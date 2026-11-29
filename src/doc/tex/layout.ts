@@ -102,8 +102,8 @@ const parskip = (v: VList) => { v.glue(0, C.parskipSt); v.glue(0); };
 
 /** something drawn on a page; y is the baseline (a rule's or picture's y is its top) */
 export type Draw =
-  | { k: 'text'; x: number; y: number; s: string; face: Face; id?: string; from?: number; to?: number; href?: string; at?: number }
-  | { k: 'math'; x: number; y: number; latex: string; display: boolean; w: number; h: number; d: number; id?: string; from?: number; part?: MathPart }
+  | { k: 'text'; x: number; y: number; s: string; face: Face; id?: string; from?: number; to?: number; href?: string; at?: number; live?: true }
+  | { k: 'math'; x: number; y: number; latex: string; display: boolean; w: number; h: number; d: number; id?: string; from?: number; part?: MathPart; live?: true }
   | { k: 'rule'; x: number; y: number; w: number; h: number }
   | { k: 'img'; x: number; y: number; w: number; h: number; src: string; id: string }
   | { k: 'box'; x: number; y: number; w: number; h: number; id: string; part: string };
@@ -574,7 +574,8 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
   // space at the left margin, between the pairs and at the right margin.
   const every = [b.latex, ...b.lines.map(l => l.latex)], shown = shownLines(b);
   const rows = [b.latex, ...shown.map(i => fullRow(every, i + 1))];
-  const rules = ['', ...shown.map(i => (b.show === 'final' ? '' : b.lines[i].rule.trim()))];
+  const rules = ['', ...shown.map(i => (b.show === 'final' && !b.lines[i].live ? '' : b.lines[i].rule.trim()))];
+  const live = [false, ...shown.map(i => !!b.lines[i].live)];
   // a row whose left side is the row above's shows only "= the rest" (as the export writes it)
   const bare = bareRows(rows);
   const split = rows.map((r, k) => { const s = splitRow(r); return bare[k] ? { left: '', right: s.right } : s; });
@@ -598,6 +599,7 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
     if (split[k].left) draws.push({ k: 'math', x: left + lw - L[k].w, y: 0, latex: split[k].left, display: true, w: L[k].w, h: L[k].h, d: L[k].d, id: b.id, from: k });
     draws.push({ k: 'math', x: left + lw, y: 0, latex: `{}${split[k].right}`, display: true, w: R[k].w, h: R[k].h, d: R[k].d, id: b.id, from: k });
     if (rules[k]) draws.push({ k: 'text', x: left + lw + rw + gap, y: 0, s: rules[k], face: F.rm, id: b.id });
+    if (live[k]) for (const d of draws) (d as { live?: true }).live = true;
     if (num && k === (rows.length - 1) / 2) draws.push({ k: 'text', x: C.leqno ? 0 : TEXT.width - numW, y: 0, s: num, face: F.rm, id: b.id });
     if (k) v.pen(10000);
     v.box(h, d, draws, b.id);

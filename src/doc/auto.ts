@@ -11,7 +11,7 @@
 //   lone a) join them into one formula: "x in D" and "a = b + 1" are one formula each
 // - English words end a formula; a word is decided when it ends (space or punctuation), never halfway
 import { Doc, Run, MathRun, PBlock, TextRun } from './model';
-import { Pos, insert, normal } from './edit';
+import { Pos, insert, normal, toFlat, fromFlat } from './edit';
 
 /* ---------- reading a word ---------- */
 
@@ -115,6 +115,30 @@ function word(w: string): string {
 /* ---------- typing ---------- */
 
 const mathRun = (src: string): MathRun => ({ t: 'math', latex: toTex(src), src });
+
+/** a full stop, comma or colon held at the end of a formula (3. may become 3.14) is punctuation once
+ *  the caret has left it: put out after it, in block `id`. Where `keep` (a place in that block) is now */
+export function settle(doc: Doc, id: string, keep: Pos | null): { changed: boolean; pos: Pos | null } {
+  const b = doc.blocks.find(x => x.id === id);
+  if (b?.k !== 'p') return { changed: false, pos: keep };
+  const mine = keep?.id === id, k = mine ? mathBefore(b.runs, normal(doc, keep!)) : -1;
+  let flat = mine ? toFlat(doc, normal(doc, keep!)) : 0, changed = false;
+  for (let i = b.runs.length - 1; i >= 0; i--) {
+    const r = b.runs[i];
+    if (r.t !== 'math' || r.src === undefined || i === k) continue;
+    const mark = /(?:[.,:]|'s)+$/.exec(r.src)?.[0];
+    if (!mark || r.src.length === mark.length) continue;
+    r.src = r.src.slice(0, -mark.length); r.latex = toTex(r.src);
+    const nx = b.runs[i + 1];
+    if (nx?.t === 'text') nx.s = mark + nx.s; else b.runs.splice(i + 1, 0, { t: 'text', s: mark });
+    // the place after it moves on by the mark's letters
+    const at = b.runs.slice(0, i).reduce((n, x) => n + (x.t === 'text' ? x.s.length : 1), 0);
+    if (mine && at < flat) flat += mark.length;
+    changed = true;
+  }
+  if (changed) b.runs = tidyText(b.runs);
+  return { changed, pos: mine && changed ? fromFlat(doc, id, flat) : keep };
+}
 
 /** the formula right before a place (with nothing between), if it was typed here */
 function mathBefore(runs: Run[], q: Pos): number {

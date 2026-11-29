@@ -8,7 +8,7 @@ import { measurer, drawPage, settle, setPaperPt, fontsReady, mathPt } from './te
 import { stops, find, hit, vertical, lineEnd, Stop } from './tex/caret';
 import { Pos, insert, insertMath, erase, split, step, start, end, normal, writable, runsOf, HEAD_IDS, plainBrackets, shortcut, compare, ordered, eraseRange, styleRange, wordAt, rangeText, toFlat, fromFlat } from './edit';
 import { mathField, MathField } from '../ui/mathfield';
-import { typeAuto, flip, toTex } from './auto';
+import { typeAuto, flip, toTex, settle as settleMarks } from './auto';
 
 export interface PaperHost {
   doc(): Doc;
@@ -19,6 +19,10 @@ export interface PaperHost {
   operators: string;
   /** the caret moved (the toolbar shows what is under it) */
   moved?(): void;
+  /** the line the stage is on for a line of maths worked on there, if it is not one already kept */
+  live?(id: string): { latex: string; rule: string } | null;
+  /** Ctrl+Enter on a formula: work on it on the stage (run -1: a line of maths) */
+  work?(id: string, run: number): void;
 }
 
 /** a formula being written: the paragraph's run, or a whole line of maths (run -1) */
@@ -28,8 +32,8 @@ interface Writing { id: string; run: number; f: MathField; box: HTMLElement }
  *  size and source length, not its whole data) */
 function sigOf(d: Draw): string {
   const at = `${d.k}${d.x.toFixed(2)},${d.y.toFixed(2)}`;
-  if (d.k === 'text') return `${at}${d.face.name}${d.face.size}${d.id}${d.from}.${d.at}${d.href ?? ''}|${d.s}`;
-  if (d.k === 'math') return `${at}${d.w.toFixed(2)}${d.id}${d.from}${d.display ? 'D' : ''}${d.part ? JSON.stringify(d.part) : ''}|${d.latex}`;
+  if (d.k === 'text') return `${at}${d.face.name}${d.face.size}${d.id}${d.from}.${d.at}${d.href ?? ''}${d.live ? 'L' : ''}|${d.s}`;
+  if (d.k === 'math') return `${at}${d.w.toFixed(2)}${d.id}${d.from}${d.display ? 'D' : ''}${d.live ? 'L' : ''}${d.part ? JSON.stringify(d.part) : ''}|${d.latex}`;
   if (d.k === 'img') return `${at}${d.w},${d.h}${d.id}${d.src.length}${d.src.slice(-32)}`;
   return `${at}${d.w},${d.h}${'id' in d ? d.id : ''}${'part' in d ? d.part : ''}`;
 }
@@ -71,7 +75,7 @@ export class Paper {
     host.append(this.el);
     this.input.addEventListener('keydown', e => this.key(e));
     this.input.addEventListener('input', () => { const s = this.input.value; this.input.value = ''; if (s && this.pos) this.type(s); });
-    this.input.addEventListener('blur', () => { if (!this.writing) this.caretEl.hidden = true; });
+    this.input.addEventListener('blur', () => { if (!this.writing) { this.caretEl.hidden = true; if (this.settle(true)) { this.h.changed(); this.draw(); } } });
     this.input.addEventListener('focus', () => this.place());
     this.pagesEl.addEventListener('mousedown', e => this.click(e));
     this.pagesEl.addEventListener('dblclick', e => this.word(e));
@@ -97,7 +101,7 @@ export class Paper {
     if (!this.ready) return;
     const doc = this.h.doc(), cls = doc.paper ?? DEFAULT_CLASS;
     setPaperPt(...mathSize(cls));
-    this.pages = layout(doc, this.measure, cls);
+    this.pages = layout(this.withLive(doc), this.measure, cls);
     // the whole page across the column; on a narrower one the type stays readable (13.6px at 10pt) and
     // the margins give way, the column centred on the lines, never cutting them
     const col = this.el.clientWidth || PAPER.w;
@@ -118,12 +122,30 @@ export class Paper {
     this.drawn = next;
     this.all = next.flatMap(d => d.stops);
     for (const el of fresh) settle(el);
+    // the live line came in with a step: it rises into place (SMOOTH), as the stage's pieces travel
+    if (this.liveMoved) this.pagesEl.querySelectorAll('.tx-live').forEach(e => e.animate([{ transform: 'translateY(4px)', opacity: 0.5 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.3,.6,.2,1)' }));
     this.placeholders(doc);
     if (this.pos && !writable(doc).includes(this.pos.id)) this.pos = null;
     if (this.pos) this.pos = normal(doc, this.pos);
     this.place();
     if (this.writing) this.cover(this.writing);
   }
+
+  /** the document as set, with the stage's live line under each line of maths worked on there */
+  private liveKey = '';
+  private withLive(doc: Doc): Doc {
+    let key = '';
+    const blocks = doc.blocks.map(b => {
+      const l = b.k === 'math' && b.work ? this.h.live?.(b.id) : null;
+      if (!l || b.k !== 'math') return b;
+      key += `${b.id}${l.latex}|`;
+      return { ...b, lines: [...b.lines, { latex: l.latex, rule: l.rule, live: true as const }] };
+    });
+    this.liveMoved = key !== this.liveKey;
+    this.liveKey = key;
+    return key ? { ...doc, blocks } : doc;
+  }
+  private liveMoved = false;
 
   /** an empty title, author or date says what goes there, faintly (it is not on the paper: it never prints) */
   private placeholders(doc: Doc) {
@@ -143,7 +165,20 @@ export class Paper {
   }
 
   /** the caret where its place is drawn (and the hidden box keys go to, beside it) */
+  /** the block the caret was last placed in: a mark held in its formulas settles when the caret leaves */
+  private placedIn: string | null = null;
+  /** marks held at the end of formulas the caret has left go out as punctuation (true if any did) */
+  private settle(leaving = false): boolean {
+    const doc = this.h.doc(), p = this.pos;
+    let changed = false;
+    if (this.placedIn && this.placedIn !== p?.id) changed = settleMarks(doc, this.placedIn, null).changed;
+    if (p) { const r = settleMarks(doc, p.id, leaving ? null : p); if (r.changed) { this.pos = r.pos; changed = true; } }
+    this.placedIn = p?.id ?? null;
+    return changed;
+  }
+
   private place() {
+    if (this.settle()) { this.h.changed(); return this.draw(); }
     this.drawSel();
     const s = this.pos && this.stopOf(this.pos);
     const show = !!s && document.activeElement === this.input;
@@ -223,6 +258,11 @@ export class Paper {
     const after = doc.blocks.slice(j + 1).find(x => ids.includes(x.id)), before = doc.blocks.slice(0, j).reverse().find(x => ids.includes(x.id));
     const q = where === 'end' ? (after ? start(doc, after.id) : before && end(doc, before.id)) : (before ? end(doc, before.id) : after && start(doc, after.id));
     this.focus(q);
+  }
+  /** a block brought into view (lines kept from the stage land there) */
+  show(id: string) {
+    const el = [...this.pagesEl.querySelectorAll<HTMLElement>('.tx-m')].filter(m => m.dataset.id === id).pop();
+    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   get active() { return document.activeElement === this.input || !!this.writing; }
 
@@ -315,6 +355,16 @@ export class Paper {
     if (mod && (k === 'b' || k === 'i') && !e.shiftKey) {
       e.preventDefault(); e.stopPropagation();
       return this.style(k as 'b' | 'i');
+    }
+    // Ctrl+Enter beside a formula: work on it on the stage, as from inside it
+    if (mod && e.key === 'Enter') {
+      e.preventDefault(); e.stopPropagation();
+      if (this.settle(true)) { this.h.changed(); this.draw(); }
+      const q = normal(doc, this.pos!), runs = runsOf(doc, q.id);
+      const m = runs[q.run]?.t === 'math' ? q.run : q.at === 0 && runs[q.run - 1]?.t === 'math' ? q.run - 1 : -1;
+      const near = m >= 0 ? m : runs.findIndex(r => r.t === 'math');
+      this.h.work?.(q.id, near);
+      return;
     }
     if (mod || e.altKey) return; // undo, copy, menus: the page's and the browser's
     const guess = this.guess;
@@ -524,6 +574,7 @@ export class Paper {
     const w = this.writing;
     if (!w) return false;
     if ((e.ctrlKey || e.metaKey) && /^[zZyY]$/.test(e.key)) return false;
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { const { id, run } = w; this.close(true, 1); this.h.work?.(id, run); return true; }
     const latex = w.f.latex(), before = w.f.before();
     const atEnd = before.length >= latex.length, atStart = before.length === 0;
     const doc = this.h.doc(), b = doc.blocks.find(x => x.id === w.id);

@@ -689,4 +689,35 @@ if $f:\RR^3\rightarrow\RR$.
     assert(d.blocks.map(b => b.k).join(' ') === 'p math p', `a line of maths, then words: ${d.blocks.map(b => b.k)}`);
     assert(d.blocks[1].latex === 'x^{2}' && d.blocks[2].runs.some(r => r.t === 'math' && r.latex === 'y'), JSON.stringify(d.blocks));
   },
+
+  async 'the paper: Ctrl+Enter on a formula in a sentence works on it on the stage; the paper shows the line you are on; y keeps it; a full stop after maths stays punctuation'(h) {
+    const { load, p, key, assert, wait, until } = h;
+    await load('2x + 3 = 7');
+    const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
+    await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
+    await wait(300);
+    await write(p, 'We solve 2x + 3 = 7 for x.');
+    for (let i = 0; i < 7; i++) await key('ArrowLeft');
+    await key('Control+Enter');
+    await until(s => s.eq === '2x + 3 = 7', 'on the stage');
+    let d = await doc(p);
+    const para = d.blocks[0].runs.map(r => (r.t === 'text' ? r.s : `$${r.latex}$`)).join('');
+    assert(para === 'We solve $2x + 3 = 7$ for $x$.', `the full stop is the sentence's: ${para}`);
+    assert(d.blocks[1]?.k === 'math' && d.blocks[1].work, `worked out on a line of its own under it: ${JSON.stringify(d.blocks[1])}`);
+    await p.evaluate(() => { const a = window.algebrix; let id = null; const v = n => { if (!n || typeof n !== 'object') return; if (!id && n.k === 'num' && n.v === 3) id = n.id; for (const x of Object.values(n)) if (Array.isArray(x)) x.forEach(v); else if (x && typeof x === 'object' && x.k) v(x); }; v(a.eq); a.select(id); });
+    await key('m');
+    await until(s => s.eq === '2x = 7 − 3', 'moved 3 across');
+    await wait(200);
+    assert(await p.locator('.tx-pages .tx-live').count() > 0, 'the paper shows the line the stage is on');
+    await key('y');
+    await wait(200);
+    d = await doc(p);
+    assert(d.blocks[1].lines.length === 1 && d.blocks[1].lines[0].rule === 'move 3 across', `kept: ${JSON.stringify(d.blocks[1].lines)}`);
+    assert(await p.locator('.tx-pages .tx-live').count() === 0, 'kept: the line is ink now');
+    const set = await p.evaluate(() => [...document.querySelectorAll('.tx-pages .tx-t')].map(e => e.textContent).join(' '));
+    assert(set.includes('move 3 across'), `its move beside it: ${set}`);
+    await key('Control+Enter');
+    await wait(300);
+    assert(await p.evaluate(() => document.activeElement?.classList.contains('tx-input')), 'Ctrl+Enter on the stage: back to writing on the paper');
+  },
 };

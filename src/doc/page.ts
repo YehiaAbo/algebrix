@@ -94,7 +94,7 @@ export class Page implements PageEvents {
     const paperHost = host.querySelector<HTMLElement>('.page-paper')!;
     paperHost.classList.add('on-paper');
     this.sheet.hidden = true;
-    this.paper = new Paper(paperHost, { doc: () => this.doc, changed: step => this.paperChanged(step), moved: () => this.paperMoved(), release: () => this.release(), operators: OPERATORS });
+    this.paper = new Paper(paperHost, { doc: () => this.doc, changed: step => this.paperChanged(step), moved: () => this.paperMoved(), work: (id, run) => this.workFromPaper(id, run), live: id => this.liveLines.get(id) ?? null, release: () => this.release(), operators: OPERATORS });
     // keys typed on the page are the page's: the stage's single-letter moves must not see them
     host.addEventListener('keydown', e => { e.stopPropagation(); this.pageKey(e); });
     host.addEventListener('keyup', e => e.stopPropagation());
@@ -201,6 +201,10 @@ export class Page implements PageEvents {
     if (this.view === 'visual') return this.paper.focus();
     this.focusBlock(this.doc.blocks.length - 1, 'end');
   }
+
+  /** the line each worked-on line of maths is on now on the stage (the paper draws it under the kept ones) */
+  private liveLines = new Map<string, { latex: string; rule: string } | null>();
+  private liveDraw = 0;
 
   /** the toolbar follows the paper's caret, drawn again only when what it shows would change */
   private toolsKey = '';
@@ -460,6 +464,10 @@ export class Page implements PageEvents {
         box.style.clipPath = lhsOf(cur.latex) && lhsOf(cur.latex) === lhsOf(last) && Number.isFinite(eqX) ? bareClip(eqX, px) : '';
         rule.textContent = cur.rule;
         this.alignRows(el);
+        // the paper draws the same line, set as TeX sets it
+        const same = cur.latex === last || cur.latex === b.from;
+        this.liveLines.set(b.id, same ? null : cur);
+        if (this.view === 'visual' && !this.liveDraw) this.liveDraw = requestAnimationFrame(() => { this.liveDraw = 0; this.paper.draw(); });
       }));
     }
     this.markShown(el, b);
@@ -1398,6 +1406,36 @@ export class Page implements PageEvents {
     this.port.focus(r.work);
   }
 
+  /** Ctrl+Enter on the paper: a line of maths is worked on in place; a formula in a sentence is
+   *  worked out on a line of its own under its paragraph (the same as the blocks editor does) */
+  private workFromPaper(id: string, run: number) {
+    const i = this.doc.blocks.findIndex(x => x.id === id), b = this.doc.blocks[i];
+    if (!b) return;
+    this.render();
+    const el = this.sheet.querySelector<HTMLElement>(`.pb[data-id="${id}"]`);
+    if (b.k === 'math') { if (el) this.workOn(el); return; }
+    if (b.k !== 'p') return;
+    const r0 = b.runs[run];
+    if (r0?.t !== 'math') return this.note('No maths here: put the caret beside a formula');
+    const latex = workable([r0.latex], 0);
+    if (!latex) return this.note('Nothing to work on in this formula yet');
+    // worked on already: its line under this paragraph, and its work, again
+    const next = this.doc.blocks[i + 1];
+    if (next?.k === 'math' && next.work && next.latex === latex && this.port.has(next.work)) return this.port.focus(next.work);
+    const r = this.port.open(latex);
+    if ('error' in r) { this.note(r.error); return; }
+    this.doc.blocks.splice(i + 1, 0, { id: blockId(), k: 'math', latex, lines: [], work: r.work, from: this.port.current(r.work)?.latex, ...(b.box ? { box: b.box } : {}) });
+    this.writeOn();
+    this.save(); this.remember(); this.render();
+    this.port.focus(r.work);
+  }
+
+  /** a line of maths last on the page gets a paragraph after it, so the paper can write on under it */
+  private writeOn() {
+    const last = this.doc.blocks[this.doc.blocks.length - 1];
+    if (last && last.k !== 'p' && last.k !== 'h') this.doc.blocks.push({ id: blockId(), k: 'p', runs: [], ...(last.box ? { box: last.box } : {}) });
+  }
+
   private refused(el: HTMLElement, why: string) {
     const t = el.closest<HTMLElement>('.pb') ?? el;
     t.classList.remove('refused'); void t.offsetWidth; t.classList.add('refused');
@@ -1439,6 +1477,7 @@ export class Page implements PageEvents {
       else this.doc.blocks.splice(at + 1, 0, b);
       i = this.doc.blocks.indexOf(b);
       this.lastAt = b.id;
+      this.writeOn();
     }
     const b = this.doc.blocks[i] as MBlock;
     const rows = [b.latex, ...b.lines.map(l => l.latex)];
@@ -1459,7 +1498,8 @@ export class Page implements PageEvents {
     if (!added && !fresh) return 0;
     this.save();
     let node: HTMLElement;
-    if (fresh) { this.render(); node = this.sheet.children[i] as HTMLElement; }
+    // (behind the paper the blocks are drawn again whole: keys on the paper change only the document)
+    if (fresh || this.view === 'visual') { this.render(); node = this.sheet.children[i] as HTMLElement; }
     else {
       const old = this.sheet.querySelector<HTMLElement>(`.pb[data-id="${b.id}"]`)!;
       this.stops.get(b.id)?.();
@@ -1471,6 +1511,8 @@ export class Page implements PageEvents {
     const kept = [...node.querySelectorAll<HTMLElement>(':scope > .pl:not(.live) > .pm-line')].slice(-Math.max(1, added));
     kept.forEach((r, k) => r.animate([{ opacity: 0.4, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: k * 60, fill: 'backwards', easing: 'cubic-bezier(.3,.6,.2,1)' }));
     node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    // on the paper the kept lines are set as TeX sets them, and shown
+    if (this.view === 'visual') { this.paper.draw(); this.paper.show(b.id); }
     return added + (fresh ? 1 : 0);
   }
 

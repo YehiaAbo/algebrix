@@ -18,7 +18,8 @@ export type Run = TextRun | MathRun | RefRun;
 
 /** a kept line of a derivation: the maths and the move that made it (or the note beside it) */
 /** hide: left out of the paper by hand; minor: a tidying step (simplify, arrange), left out in Key */
-export interface Line { latex: string; rule: string; hide?: true; minor?: true }
+/** live: the line the stage is on now, drawn under the kept ones on the paper (never saved) */
+export interface Line { latex: string; rule: string; hide?: true; minor?: true; live?: true }
 
 interface Common {
   id: string;
@@ -144,8 +145,9 @@ export function lhsOf(latex: string): string {
 export function shownLines(b: Pick<MBlock, 'lines' | 'show'>): number[] {
   const n = b.lines.length;
   if (!n) return [];
-  if (b.show === 'final') return [n - 1];
-  return b.lines.map((_, i) => i).filter(i => i === n - 1 || (!b.lines[i].hide && !(b.show === 'key' && b.lines[i].minor)));
+  // (under the stage's live line, the last kept line is still the last)
+  const last = (i: number) => i === n - 1 || (i === n - 2 && !!b.lines[n - 1].live);
+  return b.lines.map((_, i) => i).filter(i => last(i) || (b.show !== 'final' && !b.lines[i].hide && !(b.show === 'key' && b.lines[i].minor)));
 }
 
 /** a row of a derivation in full: one that starts at = takes the left side of the nearest row above

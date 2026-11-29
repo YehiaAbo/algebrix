@@ -236,7 +236,7 @@ function baselineDrop(family: string): number {
 function drawOne(d: Draw, px: number): HTMLElement {
   if (d.k === 'text') {
     const s = document.createElement(d.href ? 'a' : 'span');
-    s.className = 'tx-t';
+    s.className = d.live ? 'tx-t tx-live' : 'tx-t';
     if (d.href) (s as HTMLAnchorElement).href = d.href;
     s.textContent = d.s;
     const fam = `Alx ${d.face.name}`;
@@ -246,7 +246,7 @@ function drawOne(d: Draw, px: number): HTMLElement {
   }
   if (d.k === 'math') {
     const s = document.createElement('span');
-    s.className = 'tx-m';
+    s.className = d.live ? 'tx-m tx-live' : 'tx-m';
     s.innerHTML = mathHtml(d.latex, d.display);
     if (d.part) {
       // one line's part of an inline formula: its chunks, its spaces as the line set them
