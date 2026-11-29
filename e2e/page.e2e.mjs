@@ -301,4 +301,99 @@ if $f:\RR^3\rightarrow\RR$.
     d = await doc(p);
     assert(now.id !== first && now.eq === '2x + 3 = 7' && now.n === 3 && d.title === 'First notes', `opened as a third document with its work: ${JSON.stringify(now)} ${d.title}`);
   },
+
+  async 'references: @ lists the maths, numbers what it names, draws (1) and Theorem 1, follows renumbering, \\eqref out; Enter twice leaves a line of maths'(h) {
+    const { load, p, assert, wait } = h;
+    await load('2x + 3 = 7');
+    await p.click('.page-sheet .pb');
+    await p.keyboard.type('$'); await p.keyboard.type('$'); await write(p, 'a=1');
+    await p.keyboard.press('Enter'); await p.keyboard.press('Enter');
+    let d = await doc(p);
+    assert(d.blocks.length === 2 && d.blocks[0].k === 'math' && !d.blocks[0].lines.length && d.blocks[1].k === 'p', `Enter twice: out of the maths, the = line gone: ${JSON.stringify(d.blocks)}`);
+    await write(p, 'By ');
+    await p.keyboard.type('@');
+    await wait(150);
+    const rows = await p.evaluate(() => [...document.querySelectorAll('.page-pop .ref-item')].map(r => r.textContent));
+    assert(rows.length === 1 && /gets a number/.test(rows[0]), `the picker lists the line: ${rows}`);
+    await p.keyboard.press('Enter');
+    await write(p, 'done.');
+    await wait(400);
+    d = await doc(p);
+    assert(d.blocks[0].num && d.blocks[0].label === 'eq1', `picking it numbers and labels it: ${JSON.stringify(d.blocks[0])}`);
+    assert(d.blocks[1].runs.some(r => r.t === 'ref' && r.to === 'eq1'), `a reference in the text: ${JSON.stringify(d.blocks[1].runs)}`);
+    let shown = await p.evaluate(() => [document.querySelector('.pb.math').dataset.num, document.querySelector('.pref').textContent]);
+    assert(shown[0] === '(1)' && shown[1] === '(1)', `drawn as (1) on both: ${shown}`);
+    // a numbered line before it: the reference follows, now (2)
+    await p.click('.page-sheet .pb.math .pm-line');
+    await p.keyboard.press('Home');
+    await p.evaluate(() => { const pg = window.algebrix.pagePort.page; pg.doc.blocks.unshift({ id: 'z0', k: 'math', latex: 'b=2', lines: [], num: true, label: 'eq9' }); pg.render(); });
+    shown = await p.evaluate(() => document.querySelector('.pref').textContent);
+    assert(shown === '(2)', `renumbered: ${shown}`);
+    // the number can't go while something refers to it
+    const tex = await p.evaluate(() => window.algebrix.pagePort.page.latex());
+    assert(tex.includes('\\begin{equation}\\label{eq1}\n  a=1\n\\end{equation}') && tex.includes('By \\eqref{eq1} done.'), `LaTeX: ${tex}`);
+    // a theorem is referred to by name; typing narrows the list
+    await p.evaluate(() => { const pg = window.algebrix.pagePort.page; pg.doc.blocks.push({ id: 't1', k: 'box', kind: 'theorem', title: 'Clairaut', box: 't1' }, { id: 't2', k: 'p', runs: [{ t: 'text', s: 'Mixed partials agree.' }], box: 't1' }, { id: 'q', k: 'p', runs: [] }); pg.render(); pg.focusBlock(pg.doc.blocks.length - 1, 'start'); });
+    await p.keyboard.type('@'); await write(p, 'thm');
+    await wait(150);
+    const narrowed = await p.evaluate(() => [...document.querySelectorAll('.page-pop .ref-item')].map(r => r.textContent));
+    assert(narrowed.length === 1 && /Theorem 1/.test(narrowed[0]), `narrowed to the theorem: ${narrowed}`);
+    await p.keyboard.press('Enter');
+    await wait(300);
+    shown = await p.evaluate(() => [...document.querySelectorAll('.pref')].map(r => r.textContent));
+    assert(shown[1] === 'Theorem 1', `drawn by name: ${shown}`);
+    const tex2 = await p.evaluate(() => window.algebrix.pagePort.page.latex());
+    assert(tex2.includes('\\begin{theorem}[Clairaut]\\label{thm1}') && tex2.includes('Theorem~\\ref{thm1}'), `LaTeX: ${tex2}`);
+  },
+
+  async 'links: Ctrl+K on words asks in the toolbar, Enter makes the link; a pasted address over words links them'(h) {
+    const { load, p, assert, wait } = h;
+    await load('2x + 3 = 7');
+    await p.click('.page-sheet .pb');
+    await write(p, 'see the notes');
+    await p.keyboard.down('Shift'); for (let i = 0; i < 5; i++) await p.keyboard.press('ArrowLeft'); await p.keyboard.up('Shift');
+    await p.keyboard.press('Control+k');
+    await wait(150);
+    const asking = await p.evaluate(() => document.activeElement?.classList.contains('link-in'));
+    assert(asking, 'the toolbar asks for the link');
+    await write(p, 'example.com/notes');
+    await p.keyboard.press('Enter');
+    await wait(400);
+    const d = await doc(p);
+    const r = d.blocks[0].runs;
+    assert(r.length === 2 && r[0].s === 'see the ' && r[1].s === 'notes' && r[1].href === 'https://example.com/notes', `linked: ${JSON.stringify(r)}`);
+    const tex = await p.evaluate(() => window.algebrix.pagePort.page.latex());
+    assert(tex.includes('see the \\href{https://example.com/notes}{notes}') && tex.includes('\\usepackage{hyperref}'), `LaTeX: ${tex}`);
+  },
+
+  async 'figures: a picture becomes Figure 1 with a caption, sized by its corner, referred to with @, and goes out in a .zip with main.tex'(h) {
+    const { load, p, assert, wait } = h;
+    await load('2x + 3 = 7');
+    await p.click('.page-sheet .pb');
+    await write(p, 'Look:');
+    // a 2x2 PNG
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==', 'base64');
+    await p.setInputFiles('.page-pics', { name: 'My Plot.png', mimeType: 'image/png', buffer: png });
+    await wait(500);
+    await write(p, 'The slices');
+    await p.keyboard.press('Enter');
+    await write(p, 'As ');
+    await p.keyboard.type('@'); await write(p, 'fig'); await p.keyboard.press('Enter');
+    await wait(400);
+    let d = await doc(p);
+    const f = d.blocks.find(b => b.k === 'img');
+    assert(f && f.file === 'my-plot.png' && f.src.startsWith('data:image/png') && f.caption[0].s === 'The slices' && f.label === 'fig1', `the figure: ${JSON.stringify({ ...f, src: f?.src.slice(0, 30) })}`);
+    const look = await p.evaluate(() => [document.querySelector('.pcap').dataset.head, document.querySelector('.pref').textContent]);
+    assert(look[0] === 'Figure 1' && look[1] === 'Figure 1', `drawn: ${look}`);
+    // drag its corner to half the line
+    const g = await p.evaluate(() => { const fig = document.querySelector('.pb.img'); fig.querySelector('.pimg-grip').style.opacity = 1; const r = fig.getBoundingClientRect(), k = fig.querySelector('.pimg-grip').getBoundingClientRect(); return { mid: r.left + r.width / 2, w: r.width, x: k.left + 5, y: k.top + 5 }; });
+    await p.mouse.move(g.x, g.y); await p.mouse.down(); await p.mouse.move(g.mid + g.w * 0.25, g.y, { steps: 5 }); await p.mouse.up();
+    await wait(400);
+    d = await doc(p);
+    assert(d.blocks.find(b => b.k === 'img').w === 0.5, `sized to 50%: ${d.blocks.find(b => b.k === 'img').w}`);
+    const [dl] = await Promise.all([p.waitForEvent('download'), menu(p, 'File', 'Download for Overleaf')]);
+    const buf = await (await import('node:fs/promises')).readFile(await dl.path());
+    const s = buf.toString('latin1');
+    assert(s.startsWith('PK') && s.includes('main.tex') && s.includes('my-plot.png') && s.includes('\\includegraphics[width=0.5\\textwidth]{my-plot.png}') && s.includes('As Figure~\\ref{fig1}'), `the zip: ${s.slice(0, 300)}`);
+  },
 };

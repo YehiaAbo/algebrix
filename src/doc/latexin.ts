@@ -112,7 +112,10 @@ const DROP = new Set(['label', 'noindent', 'em', 'it', 'bf', 'medskip', 'bigskip
 const TEXT_CHARS: Record<string, string> = { '%': '%', '&': '&', '$': '$', '#': '#', '_': '_', '{': '{', '}': '}', ',': ' ', ' ': ' ', '\\': ' ' };
 const TEXT_WORDS: Record<string, string> = { ldots: '…', dots: '…', LaTeX: 'LaTeX', TeX: 'TeX', S: '§', textbackslash: '\\', quad: ' ', qquad: '  ' };
 
-/** a paragraph's text as runs: words (bold, italic) and inline maths */
+/** the word a book writes before a \ref (Theorem~\ref{…}): the page's reference says it itself */
+const REF_WORD = /\b(?:Theorems?|Lemmas?|Corollary|Corollaries|Definitions?|Examples?|Exercises?|Propositions?|Figures?|Fig\.)[ ~]*$/;
+
+/** a paragraph's text as runs: words (bold, italic, links), inline maths and references */
 function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}): Run[] {
   const out: Run[] = [];
   let text = '';
@@ -143,7 +146,30 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}): 
         if (s[j] === '{') { const [inside, e] = group(s, j); push(); out.push(...inline(inside, macros, { ...marks, ...(name === 'textbf' ? { b: true as const } : { i: true as const }) })); i = e; continue; }
       }
       if (TEXT_WORDS[name] !== undefined) { text += TEXT_WORDS[name]; i = j; while (s[i] === ' ' && name.length > 1) { i++; text += ' '; break; } continue; }
-      if (name === 'ref' || name === 'eqref' || name === 'cite' || name === 'pageref') { while (s[j] === ' ') j++; if (s[j] === '{') { const [inside, e] = group(s, j); text += name === 'cite' ? `[${inside}]` : `(${inside})`; i = e; continue; } }
+      if (name === 'ref' || name === 'eqref' || name === 'autoref' || name === 'cref' || name === 'Cref') {
+        while (s[j] === ' ') j++;
+        if (s[j] === '{') {
+          const [inside, e] = group(s, j);
+          // the page draws a reference to a theorem as "Theorem 2": the word written before \ref goes
+          text = text.replace(REF_WORD, '');
+          push();
+          out.push({ t: 'ref', to: inside.trim() });
+          i = e; continue;
+        }
+      }
+      if (name === 'href' || name === 'url') {
+        while (s[j] === ' ') j++;
+        if (s[j] === '{') {
+          const [url, e] = group(s, j);
+          let k = e, words = url;
+          if (name === 'href') { while (s[k] === ' ') k++; if (s[k] === '{') { const g = group(s, k); words = g[0]; k = g[1]; } }
+          push();
+          const href = url.trim().replace(/\\([%#_&])/g, '$1');
+          for (const r of inline(words, macros, marks)) out.push(r.t === 'text' ? { ...r, href } : r);
+          i = k; continue;
+        }
+      }
+      if (name === 'cite' || name === 'pageref') { while (s[j] === ' ') j++; if (s[j] === '{') { const [inside, e] = group(s, j); text += name === 'cite' ? `[${inside}]` : `(${inside})`; i = e; continue; } }
       if (DROP.has(name)) {
         // and the {…} they take
         let k = j; while (s[k] === ' ') k++;
@@ -172,8 +198,12 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}): 
   return tidyRuns(out);
 }
 
+/** the first \label{…} in a piece of LaTeX */
+const labelIn = (s: string) => /\\label\s*\{([^}]*)\}/.exec(s)?.[1].trim();
+
 /** rows of an aligned environment: & gone, the note after && (or a final \text{…}) as the line's note */
 function rows(inner: string, macros: Macros): { latex: string; rule: string }[] {
+  inner = inner.replace(/\\(?:begin|end)\{(?:aligned|split|gathered)\}/g, '');
   return inner.split(/\\\\(?:\[[^\]]*\])?/).map(r => r.replace(/\\(?:label|tag)\{[^}]*\}|\\nonumber|\\notag/g, '').trim()).filter(r => r.length).map(r => {
     let rule = '';
     const note = /&&\s*\\text\{([^{}]*)\}\s*$/.exec(r);
@@ -204,9 +234,9 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' }, macros: Ma
     out.push({ id: blockId(), k: 'p', runs, ...(ctx.box ? { box: ctx.box } : {}), ...(ctx.list && item ? { list: ctx.list, ...(label ? { label } : {}) } : {}) });
     item = false; label = undefined;
   };
-  const math = (list: { latex: string; rule: string }[]) => {
+  const math = (list: { latex: string; rule: string }[], num?: { label?: string }) => {
     if (!list.length) return;
-    out.push({ id: blockId(), k: 'math', latex: list[0].latex, lines: list.slice(1), ...(ctx.box ? { box: ctx.box } : {}) });
+    out.push({ id: blockId(), k: 'math', latex: list[0].latex, lines: list.slice(1), ...(ctx.box ? { box: ctx.box } : {}), ...(num ? { num: true as const, ...(num.label ? { label: num.label } : {}) } : {}) });
   };
   let i = 0;
   BLOCK_START.lastIndex = 0;
@@ -236,20 +266,41 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' }, macros: Ma
       const end = closing(s, env, inner0);
       const endTag = `\\end{${env}}`;
       const after = Math.min(s.length, end + endTag.length);
-      if (MATH_ENVS.test(env)) { math(rows(s.slice(inner0, end), macros)); i = after; continue; }
+      if (MATH_ENVS.test(env)) {
+        // equation, align… without a star carry a number, unless every row says \nonumber
+        const inner = s.slice(inner0, end);
+        const rowsN = inner.split(/\\\\/).filter(r => r.trim()).length;
+        const off = inner.match(/\\(?:nonumber|notag)\b/g)?.length ?? 0;
+        const starred = env.endsWith('*') || env === 'displaymath' || off >= rowsN;
+        math(rows(inner, macros), starred ? undefined : { label: labelIn(inner) });
+        i = after; continue;
+      }
+      if (/^figure\*?$/.test(env)) {
+        const inner = s.slice(inner0, end);
+        const g = /\\includegraphics\s*(\[[^\]]*\])?\s*\{([^}]*)\}/.exec(inner);
+        if (g) {
+          const w = /width\s*=\s*([\d.]*)\s*\\(?:textwidth|linewidth|columnwidth)/.exec(g[1] ?? '');
+          const c = /\\caption\s*(?:\[[^\]]*\])?\s*\{/.exec(inner);
+          const caption = c ? inline(group(inner, c.index + c[0].length - 1)[0], macros) : [];
+          const label = labelIn(inner);
+          out.push({ id: blockId(), k: 'img', src: '', file: g[2].trim(), w: w ? Number(w[1] || 1) : 0.8, caption, ...(label ? { label } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
+        }
+        i = after; continue;
+      }
       if (LIST_ENVS[env]) { blocks(s.slice(inner0, end), { ...ctx, list: LIST_ENVS[env] }, macros, out); i = after; continue; }
       if (PLAIN_ENVS.test(env) || /^(tabular|figure|table|tikzpicture)\*?$/.test(env)) { if (!/^(tabular|figure|table|tikzpicture)/.test(env)) blocks(s.slice(inner0, end), ctx, macros, out); i = after; continue; }
       // a theorem-like environment: a box
       const [title, e2] = optional(s, inner0);
       const id = blockId();
-      out.push({ id, k: 'box', kind: env, title: title ? inline(title, macros).map(r => (r.t === 'text' ? r.s : `$${r.latex}$`)).join('') : '', box: id });
+      const lab = /^\s*\\label\s*\{([^}]*)\}/.exec(s.slice(e2, end))?.[1].trim();
+      out.push({ id, k: 'box', kind: env, title: title ? inline(title, macros).map(r => (r.t === 'text' ? r.s : r.t === 'math' ? `$${r.latex}$` : '')).join('') : '', box: id, ...(lab ? { label: lab } : {}) });
       blocks(s.slice(e2, end), { box: id }, macros, out);
       i = after; continue;
     }
     // \section{…} and friends
     const level: 1 | 2 = /^\\(?:section|chapter)/.test(tok) ? 1 : 2;
     const [title, e] = group(s, at + tok.length - 1);
-    out.push({ id: blockId(), k: 'h', text: inline(title, macros).map(r => (r.t === 'text' ? r.s : r.latex)).join(''), ...(level === 2 ? { level } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
+    out.push({ id: blockId(), k: 'h', text: inline(title, macros).map(r => (r.t === 'text' ? r.s : r.t === 'math' ? r.latex : '')).join(''), ...(level === 2 ? { level } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
     i = e;
   }
 }

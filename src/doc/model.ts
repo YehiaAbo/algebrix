@@ -8,9 +8,12 @@
 // editor simple (one block after another) and maps straight onto LaTeX environments.
 // Maths is stored as LaTeX, the one format both sides speak.
 
-export interface TextRun { t: 'text'; s: string; b?: true; i?: true }
+/** href: the words are a link */
+export interface TextRun { t: 'text'; s: string; b?: true; i?: true; href?: string }
 export interface MathRun { t: 'math'; latex: string }
-export type Run = TextRun | MathRun;
+/** a reference to a numbered thing by its label: drawn as its number, (3) or Theorem 2 */
+export interface RefRun { t: 'ref'; to: string }
+export type Run = TextRun | MathRun | RefRun;
 
 /** a kept line of a derivation: the maths and the move that made it (or the note beside it) */
 export interface Line { latex: string; rule: string }
@@ -26,10 +29,14 @@ interface Common {
 export type PBlock = Common & { k: 'p'; runs: Run[] };
 export type HBlock = Common & { k: 'h'; text: string; level?: 1 | 2 };
 /** work: the equation on the stage these lines are tied to; from: the line it started from, as Algebrix wrote it */
-export type MBlock = Common & { k: 'math'; latex: string; lines: Line[]; work?: string; from?: string };
+/** num: it carries a number, (1), and label is how references name it */
+export type MBlock = Common & { k: 'math'; latex: string; lines: Line[]; work?: string; from?: string; num?: true; label?: string };
 /** the head of a box: Theorem (its title), Definition, Example, Exercise, Proof… */
-export type BoxBlock = Common & { k: 'box'; kind: string; title: string };
-export type Block = PBlock | HBlock | MBlock | BoxBlock;
+export type BoxBlock = Common & { k: 'box'; kind: string; title: string; label?: string };
+/** a figure: the picture (a data URL; empty when a .tex named a file the page doesn't have), the file
+ *  name it goes out as, its width as a share of the line, and its caption */
+export type ImgBlock = Common & { k: 'img'; src: string; file: string; w: number; caption: Run[]; label?: string };
+export type Block = PBlock | HBlock | MBlock | BoxBlock | ImgBlock;
 
 export interface Doc { v: 1; title: string; blocks: Block[]; preamble?: string }
 
@@ -53,6 +60,29 @@ export const BOXES: { kind: string; name: string; numbered: boolean }[] = [
 export const boxName = (kind: string) => BOXES.find(b => b.kind === kind)?.name ?? ({ ex: 'Example', exer: 'Exercise', thm: 'Theorem', defn: 'Definition', def: 'Definition', lem: 'Lemma', cor: 'Corollary', prop: 'Proposition', proposition: 'Proposition' } as Record<string, string>)[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1);
 export const boxNumbered = (kind: string) => kind !== 'proof' && kind !== 'remark';
 
+/** what a label (or '#'+id, for one with no label yet) is called on the page: (3), Theorem 2, Figure 1 */
+export interface Numbered { text: string; kind: 'eq' | 'box' | 'fig'; id: string }
+export function numbering(blocks: Block[]): Map<string, Numbered> {
+  const m = new Map<string, Numbered>();
+  let eq = 0, box = 0, fig = 0;
+  for (const b of blocks) {
+    let n: Numbered | null = null;
+    if (b.k === 'math' && b.num) n = { text: `(${++eq})`, kind: 'eq', id: b.id };
+    else if (b.k === 'box' && boxNumbered(b.kind)) n = { text: `${boxName(b.kind)} ${++box}`, kind: 'box', id: b.id };
+    else if (b.k === 'img') n = { text: `Figure ${++fig}`, kind: 'fig', id: b.id };
+    if (!n) continue;
+    m.set('#' + b.id, n);
+    if ((b.k === 'math' || b.k === 'box' || b.k === 'img') && b.label) m.set(b.label, n);
+  }
+  return m;
+}
+/** the next free label of a kind: eq1, eq2… (thm, fig) */
+export function newLabel(blocks: Block[], kind: string): string {
+  let max = 0;
+  for (const b of blocks) { const m = new RegExp(`^${kind}(\\d+)$`).exec((b as { label?: string }).label ?? ''); if (m) max = Math.max(max, Number(m[1])); }
+  return `${kind}${max + 1}`;
+}
+
 /** a document read back from storage; anything unreadable is a fresh one */
 export function readDoc(json: string | null): Doc {
   if (!json) return newDoc();
@@ -69,7 +99,7 @@ export function tidyRuns(runs: Run[]): Run[] {
   for (const r of runs) {
     if (r.t === 'text' && !r.s) continue;
     const last = out[out.length - 1];
-    if (r.t === 'text' && last?.t === 'text' && !!last.b === !!r.b && !!last.i === !!r.i) last.s += r.s;
+    if (r.t === 'text' && last?.t === 'text' && !!last.b === !!r.b && !!last.i === !!r.i && last.href === r.href) last.s += r.s;
     else out.push({ ...r });
   }
   return out;
@@ -117,28 +147,44 @@ function alignLine(latex: string, rule?: string, bare = false): string {
   return rule ? `${body} && \\text{${texText(rule)}}` : body;
 }
 
-export function runsLatex(runs: Run[]): string {
+/** refs: what each label is, so a reference to a box says Theorem~\ref and one to an equation \eqref */
+export function runsLatex(runs: Run[], refs?: Map<string, Numbered>): string {
   return runs.map(r => {
     if (r.t === 'math') return `$${r.latex}$`;
+    if (r.t === 'ref') {
+      const n = refs?.get(r.to);
+      if (n?.kind === 'eq') return `\\eqref{${r.to}}`;
+      return n ? `${n.text.replace(/ \d+$/, '')}~\\ref{${r.to}}` : `\\ref{${r.to}}`;
+    }
     let s = texText(r.s);
     if (r.i) s = `\\emph{${s}}`;
     if (r.b) s = `\\textbf{${s}}`;
+    if (r.href) s = `\\href{${r.href.replace(/[%#_&]/g, c => '\\' + c)}}{${s}}`;
     return s;
   }).join('');
 }
 
-export function blockLatex(b: Block): string {
+export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
   if (b.k === 'h') return `\\${b.level === 2 ? 'subsection' : 'section'}*{${texText(b.text)}}`;
-  if (b.k === 'p') return runsLatex(b.runs);
+  if (b.k === 'p') return runsLatex(b.runs, refs);
   if (b.k === 'box') return '';
-  if (!b.lines.length) return `\\[\n  ${b.latex}\n\\]`;
+  if (b.k === 'img') {
+    const label = b.label ? `\\label{${b.label}}` : '';
+    const cap = b.caption.length ? `\n  \\caption{${runsLatex(b.caption, refs)}}${label}` : label ? `\n  ${label}` : '';
+    return `\\begin{figure}[h]\n  \\centering\n  \\includegraphics[width=${+b.w.toFixed(2)}\\textwidth]{${b.file}}${cap}\n\\end{figure}`;
+  }
+  const label = b.num && b.label ? `\\label{${b.label}}` : '';
+  if (!b.lines.length) return b.num ? `\\begin{equation}${label}\n  ${b.latex}\n\\end{equation}` : `\\[\n  ${b.latex}\n\\]`;
   const all = [b.latex, ...b.lines.map(l => l.latex)], bare = bareRows(all);
   const rows = [alignLine(b.latex), ...b.lines.map((l, i) => alignLine(l.latex, l.rule, bare[i + 1]))];
+  // a numbered derivation carries one number, as a book numbers one display: aligned inside equation
+  if (b.num) return `\\begin{equation}${label}\n\\begin{aligned}\n  ${rows.join(' \\\\\n  ')}\n\\end{aligned}\n\\end{equation}`;
   return `\\begin{align*}\n  ${rows.join(' \\\\\n  ')}\n\\end{align*}`;
 }
 
 /** the body: blocks in order, boxes as environments, runs of list items as itemize/enumerate */
 export function bodyLatex(blocks: Block[]): string {
+  const refs = numbering(blocks);
   const out: string[] = [];
   let box: { id: string; kind: string } | null = null, list: 'ul' | 'ol' | null = null;
   const endList = () => { if (list) out.push(`\\end{${list === 'ol' ? 'enumerate' : 'itemize'}}`); list = null; };
@@ -148,11 +194,11 @@ export function bodyLatex(blocks: Block[]): string {
     if (b.k === 'box') {
       endBox();
       box = { id: b.id, kind: b.kind };
-      out.push(`\\begin{${b.kind}}${b.title.trim() ? `[${texText(b.title.trim())}]` : ''}`);
+      out.push(`\\begin{${b.kind}}${b.title.trim() ? `[${texText(b.title.trim())}]` : ''}${b.label ? `\\label{${b.label}}` : ''}`);
       continue;
     }
     if (list && b.list !== list) endList();
-    const body = blockLatex(b);
+    const body = blockLatex(b, refs);
     if (b.list) {
       if (!list) { list = b.list; out.push(`\\begin{${list === 'ol' ? 'enumerate' : 'itemize'}}`); }
       out.push(`\\item${b.label ? `[${b.label}]` : ''} ${body}`);
@@ -168,6 +214,8 @@ export function bodyLatex(blocks: Block[]): string {
 export const DEFAULT_PREAMBLE = `\\documentclass[11pt]{amsart}
 \\usepackage{amsmath, amssymb, amsthm}
 \\usepackage[letterpaper, margin=1in]{geometry}
+\\usepackage{graphicx}
+\\usepackage{hyperref}
 \\newtheorem{theorem}{Theorem}
 \\newtheorem{lemma}[theorem]{Lemma}
 \\newtheorem{corollary}[theorem]{Corollary}
@@ -181,7 +229,15 @@ export const DEFAULT_PREAMBLE = `\\documentclass[11pt]{amsart}
 /** the whole document as a .tex file that compiles as it is (Overleaf, pdflatex); a page opened from
  *  a .tex keeps that file's preamble, so its own commands and theorem styles still work */
 export function docLatex(d: Doc, body: (tex: string) => string = s => s): string {
-  const pre = d.preamble ?? `${DEFAULT_PREAMBLE}\n\\title{${texText(d.title)}}\n\\date{}`;
+  let pre = d.preamble ?? `${DEFAULT_PREAMBLE}\n\\title{${texText(d.title)}}\n\\date{}`;
+  // an author's own preamble gets the packages this page uses that it doesn't load yet
+  if (d.preamble) {
+    const has = (pkg: string) => new RegExp(`\\\\usepackage(\\[[^\\]]*\\])?\\{[^}]*\\b${pkg}\\b`).test(pre);
+    const needs: string[] = [];
+    if (d.blocks.some(b => b.k === 'img') && !has('graphicx')) needs.push('graphicx');
+    if (d.blocks.some(b => (b.k === 'p' ? b.runs : b.k === 'img' ? b.caption : []).some(r => r.t === 'text' && r.href)) && !has('hyperref')) needs.push('hyperref');
+    if (needs.length) pre += '\n' + needs.map(n => `\\usepackage{${n}}`).join('\n');
+  }
   return `${pre}
 
 \\begin{document}

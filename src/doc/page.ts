@@ -9,7 +9,7 @@
 // it); $$ on an empty line makes a line of maths of its own; Enter in a line of maths adds the next
 // line, lined up at its =. Ctrl+Enter works on the line in Algebrix; there, y keeps the line you are
 // on, here. Ctrl+B, Ctrl+I, Ctrl+Z, Ctrl+Y as in any editor. Esc gives the keyboard back.
-import { Doc, Block, Run, PBlock, MBlock, BoxBlock, BOXES, blockId, readDoc, tidyRuns, docLatex, bodyLatex, boxName, boxNumbered, relAt, lhsOf } from './model';
+import { Doc, Block, Run, PBlock, MBlock, BoxBlock, ImgBlock, BOXES, blockId, readDoc, tidyRuns, docLatex, bodyLatex, boxName, relAt, lhsOf, numbering, newLabel, Numbered } from './model';
 import { readLatex, collapse } from './latexin';
 import { WorkPort, PageEvents, Suggestion } from './port';
 import { mathField, MathField } from '../ui/mathfield';
@@ -23,6 +23,8 @@ const ICON: Record<string, string> = {
   redo: '<path d="M13 8H7a4 4 0 0 0 0 8h4"/><path d="M10.5 5.5 13 8l-2.5 2.5"/>',
   ul: '<circle cx="5" cy="6" r="1.1"/><circle cx="5" cy="10" r="1.1"/><circle cx="5" cy="14" r="1.1"/><path d="M8.5 6H16M8.5 10H16M8.5 14H16"/>',
   ol: '<path d="M4 5h1.2v3M4 8h2.4M4 12.2c.4-.6 2-.7 2 .3 0 .8-2 1.4-2 2.3h2.2"/><path d="M8.5 6H16M8.5 10H16M8.5 14H16"/>',
+  link: '<path d="M8.5 11.5a3 3 0 0 0 4.2 0l2.3-2.3a3 3 0 0 0-4.2-4.2l-1 1"/><path d="M11.5 8.5a3 3 0 0 0-4.2 0L5 10.8A3 3 0 0 0 9.2 15l1-1"/>',
+  pic: '<rect x="3" y="4.5" width="14" height="11" rx="1.5"/><circle cx="7.5" cy="8.5" r="1.3"/><path d="M3.5 14l4-3.5 3 2.5 2.5-2 3.5 3"/>',
   box: '<rect x="3.5" y="4" width="13" height="12" rx="2"/><path d="M6.5 7.5h4"/><path d="M6.5 10.5h7M6.5 13h5"/>',
 };
 const svg = (k: string) => `<svg viewBox="0 0 20 20" aria-hidden="true">${ICON[k]}</svg>`;
@@ -73,6 +75,7 @@ export class Page implements PageEvents {
       </div>
       <div class="page-scroll"><div class="page-paper"><div class="page-sheet"></div></div><textarea class="page-code" spellcheck="false" hidden></textarea></div>
       <div class="page-pop" hidden></div>
+      <input type="file" class="page-pics" accept="image/*" multiple hidden>
       <input type="file" class="page-file" accept=".algebrix,.tex,.txt,.json,text/x-tex,text/plain" hidden>`;
     this.sheet = host.querySelector('.page-sheet')!;
     this.code = host.querySelector('.page-code')!;
@@ -89,9 +92,30 @@ export class Page implements PageEvents {
     host.querySelectorAll<HTMLButtonElement>('.page-menus button').forEach(b => b.addEventListener('mousedown', e => { e.preventDefault(); this.openMenu(b); }));
     host.querySelectorAll<HTMLButtonElement>('.page-view button').forEach(b => b.addEventListener('mousedown', e => { e.preventDefault(); this.setView(b.dataset.v as 'visual' | 'code'); }));
     host.querySelector<HTMLInputElement>('.page-file')!.addEventListener('change', e => this.openFile((e.target as HTMLInputElement).files?.[0]));
+    host.querySelector<HTMLInputElement>('.page-pics')!.addEventListener('change', e => { const inp = e.target as HTMLInputElement; void this.addPictures([...inp.files ?? []], this.where?.el ?? this.sheet.lastElementChild).then(() => { inp.value = ''; }); });
+    // pictures pasted or dropped onto the page become figures (dropped on a waiting figure: its picture)
+    this.sheet.addEventListener('paste', e => {
+      const files = [...e.clipboardData?.files ?? []].filter(f => f.type.startsWith('image/'));
+      if (!files.length) return;
+      e.preventDefault();
+      void this.addPictures(files, (e.target as HTMLElement).closest('.pb'));
+    });
+    this.sheet.addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+    this.sheet.addEventListener('drop', e => {
+      const files = [...e.dataTransfer?.files ?? []].filter(f => f.type.startsWith('image/'));
+      if (!files.length) return;
+      e.preventDefault();
+      const at = (e.target as HTMLElement).closest('.pb'), b = at ? this.blockOf(at) : undefined;
+      void this.addPictures(files, at ?? this.sheet.lastElementChild, b?.k === 'img' && !b.src ? b : undefined);
+    });
+    // a link opens with Ctrl (or Cmd) held, as in a document editor; a plain click writes in it
+    this.sheet.addEventListener('click', e => {
+      const a = (e.target as HTMLElement).closest?.('a');
+      if (a && (e.ctrlKey || e.metaKey)) { e.preventDefault(); window.open(a.href, '_blank', 'noopener'); }
+    });
     this.sheet.addEventListener('focusin', () => this.track());
-    this.sheet.addEventListener('focusout', () => requestAnimationFrame(() => { if (!this.sheet.contains(document.activeElement)) { this.where = null; this.markBox(null); this.drawTools(); } }));
-    document.addEventListener('selectionchange', () => { if (this.where?.kind === 'text') this.drawTools(); });
+    this.sheet.addEventListener('focusout', () => requestAnimationFrame(() => { if (!this.sheet.contains(document.activeElement) && !this.tools.contains(document.activeElement)) { if (this.picker) { this.picker = null; this.closePop(); } this.where = null; this.markBox(null); this.drawTools(); } }));
+    document.addEventListener('selectionchange', () => { if (this.where?.kind === 'text' && !this.linking) this.drawTools(); });
     document.addEventListener('mousedown', e => { if (!this.pop.hidden && !this.pop.contains(e.target as Node) && !(e.target as HTMLElement).closest?.('.page-menus')) this.closePop(); });
     // clicking the empty paper under the last block writes at the end
     host.querySelector('.page-paper')!.addEventListener('mousedown', e => { if (e.target === this.sheet || (e.target as HTMLElement).classList.contains('page-paper')) { e.preventDefault(); this.focusBlock(this.doc.blocks.length - 1, 'end'); } });
@@ -125,7 +149,7 @@ export class Page implements PageEvents {
   /** write the document now */
   private flush() {
     clearTimeout(this.saveTimer);
-    try { localStorage.setItem(this.key, JSON.stringify(this.doc)); this.savedEl.textContent = 'Saved'; } catch { this.savedEl.textContent = 'Not saved (storage is off)'; }
+    try { localStorage.setItem(this.key, JSON.stringify(this.doc)); this.savedEl.textContent = 'Saved'; } catch { this.savedEl.textContent = this.doc.blocks.some(b => b.k === 'img' && b.src) ? 'Not saved: storage is full (pictures take room). Save as an Algebrix file' : 'Not saved (storage is off)'; }
     this.remember();
   }
 
@@ -203,9 +227,11 @@ export class Page implements PageEvents {
     if (over > 0) scroller.scrollLeft = over / 2;
   }
 
-  /** boxes drawn round their blocks, numbers on boxes and numbered lists */
+  /** boxes drawn round their blocks, numbers on boxes, numbered lines, figures and lists, and every
+   *  reference showing the number of what it names */
   private decorate() {
-    let n = 0, li = 0, lastList: string | undefined;
+    let li = 0, lastList: string | undefined;
+    const nums = this.nums = numbering(this.doc.blocks);
     const els = [...this.sheet.children] as HTMLElement[];
     els.forEach((el, i) => {
       const b = this.doc.blocks[i];
@@ -219,20 +245,64 @@ export class Page implements PageEvents {
       const listKey = b.list ? `${b.list}|${b.box ?? ''}` : undefined;
       if (b.list === 'ol') { li = listKey === lastList ? li + 1 : 1; el.dataset.n = b.label ?? `${li}.`; } else delete el.dataset.n;
       lastList = listKey;
-      if (b.k === 'box') { if (boxNumbered(b.kind)) n++; el.dataset.head = boxNumbered(b.kind) ? `${boxName(b.kind)} ${n}` : boxName(b.kind); }
+      if (b.k === 'box') el.dataset.head = nums.get('#' + b.id)?.text ?? boxName(b.kind);
+      if (b.k === 'math') { const t = nums.get('#' + b.id)?.text; if (t) el.dataset.num = t; else delete el.dataset.num; }
+      if (b.k === 'img') el.querySelector<HTMLElement>('.pcap')!.dataset.head = nums.get('#' + b.id)?.text ?? 'Figure';
     });
+    this.sheet.querySelectorAll<HTMLElement>('.pref').forEach(r => this.drawRef(r));
+  }
+  /** what each label is called now (decorate keeps it) */
+  private nums = new Map<string, Numbered>();
+
+  /** a reference shows the number of what it names, or ?? (as LaTeX does) when that is gone */
+  private drawRef(r: HTMLElement) {
+    const n = this.nums.get(r.dataset.to ?? '');
+    r.textContent = n?.text ?? '(??)';
+    r.classList.toggle('missing', !n);
+    r.title = n ? 'Click to go there' : `Nothing is labelled ${r.dataset.to} any more`;
+  }
+
+  private refEl(to: string): HTMLElement {
+    const r = document.createElement('span');
+    r.className = 'pref';
+    r.contentEditable = 'false';
+    r.dataset.to = to;
+    r.addEventListener('mousedown', e => { e.preventDefault(); this.goTo(to); });
+    this.drawRef(r);
+    return r;
+  }
+
+  /** words, links, maths and references, as the editor shows them */
+  private fillRuns(el: HTMLElement, runs: Run[]) {
+    for (const r of runs) el.append(r.t === 'math' ? this.inlineMath(r.latex) : r.t === 'ref' ? this.refEl(r.to) : marked(r));
+  }
+
+  /** Click on a reference: the page goes to what it names, which lights up for a moment */
+  private goTo(label: string) {
+    const n = this.nums.get(label);
+    const el = n && this.sheet.querySelector<HTMLElement>(`.pb[data-id="${n.id}"]`);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.animate([{ backgroundColor: 'var(--sel-fill)' }, { backgroundColor: 'transparent' }], { duration: 1200, easing: 'cubic-bezier(.3,.6,.2,1)' });
   }
 
   private blockEl(b: Block): HTMLElement {
     if (b.k === 'math') return this.mathBlockEl(b);
+    if (b.k === 'img') return this.figureEl(b);
     const el = document.createElement(b.k === 'h' ? (b.level === 2 ? 'h3' : 'h2') : 'div');
     el.className = `pb ${b.k === 'box' ? 'box-head' : b.k}`;
     el.dataset.id = b.id;
-    el.contentEditable = 'true';
-    el.spellcheck = false;
     if (b.k === 'h') el.textContent = b.text;
     else if (b.k === 'box') el.textContent = b.title;
-    else for (const r of b.runs) el.append(r.t === 'math' ? this.inlineMath(r.latex) : marked(r));
+    else this.fillRuns(el, b.runs);
+    this.editable(el, b);
+    return el;
+  }
+
+  /** a line you write in: its keys, reading it back as you type, and what a paste brings */
+  private editable(el: HTMLElement, b: Block) {
+    el.contentEditable = 'true';
+    el.spellcheck = false;
     el.addEventListener('keydown', e => this.textKey(e, el));
     el.addEventListener('input', () => this.readBlock(el));
     el.addEventListener('beforeinput', e => {
@@ -241,15 +311,78 @@ export class Page implements PageEvents {
         const t = e.dataTransfer?.getData('text/plain');
         if (t == null) return;
         e.preventDefault();
+        // a web address pasted over words makes them a link
+        const sel = getSelection();
+        if (/^https?:\/\/\S+$/.test(t.trim()) && sel && !sel.isCollapsed) { document.execCommand('createLink', false, t.trim()); return this.readBlock(el); }
         if (/\\(?:begin|section|\[)|\$\$/.test(t) && b.k === 'p') return this.pasteLatex(el, t);
         if (/\$[^$]+\$/.test(t) && b.k === 'p') {
-          for (const r of readLatex(t).blocks.flatMap(x => (x.k === 'p' ? x.runs : []))) insertAtCaret(r.t === 'math' ? this.inlineMath(r.latex) : document.createTextNode(r.s));
+          for (const r of readLatex(t).blocks.flatMap(x => (x.k === 'p' ? x.runs : []))) insertAtCaret(r.t === 'math' ? this.inlineMath(r.latex) : r.t === 'ref' ? this.refEl(r.to) : marked(r));
           return this.readBlock(el);
         }
         document.execCommand('insertText', false, t.replace(/\n+/g, ' '));
       }
     });
+  }
+
+  /** a figure: the picture (or, from a .tex, where it goes), a handle to size it, and its caption */
+  private figureEl(b: ImgBlock): HTMLElement {
+    const el = document.createElement('div');
+    el.className = 'pb img';
+    el.dataset.id = b.id;
+    const frame = document.createElement('div');
+    frame.className = 'pimg';
+    frame.style.width = `${b.w * 100}%`;
+    if (b.src) {
+      const img = document.createElement('img');
+      img.src = b.src;
+      img.alt = b.file;
+      img.draggable = false;
+      frame.append(img);
+    } else {
+      const ph = document.createElement('div');
+      ph.className = 'pimg-missing';
+      ph.textContent = `${b.file}: drop the picture here`;
+      frame.append(ph);
+    }
+    const grip = document.createElement('span');
+    grip.className = 'pimg-grip';
+    grip.title = 'Drag to size it';
+    frame.append(grip);
+    grip.addEventListener('pointerdown', e => this.sizeFigure(e, el, frame, b));
+    frame.addEventListener('mousedown', e => { if (e.target !== grip) { e.preventDefault(); this.focusCaption(el, 'start'); } });
+    const cap = document.createElement('div');
+    cap.className = 'pcap';
+    this.fillRuns(cap, b.caption);
+    this.editable(cap, b);
+    el.append(frame, cap);
     return el;
+  }
+
+  private focusCaption(el: HTMLElement, where: 'start' | 'end') {
+    const cap = el.querySelector<HTMLElement>('.pcap');
+    if (!cap) return;
+    cap.focus();
+    caretTo(cap, where);
+  }
+
+  /** dragging a picture's corner: its width as a share of the line, in steps of 5%, both sides moving
+   *  together since it is centred */
+  private sizeFigure(e: PointerEvent, el: HTMLElement, frame: HTMLElement, b: ImgBlock) {
+    e.preventDefault();
+    const grip = e.target as HTMLElement;
+    grip.setPointerCapture(e.pointerId);
+    const line = el.getBoundingClientRect();
+    const mid = line.left + line.width / 2;
+    const move = (ev: PointerEvent) => {
+      const w = Math.max(0.1, Math.min(1, Math.round((2 * Math.abs(ev.clientX - mid) / line.width) * 20) / 20));
+      if (w === b.w) return;
+      b.w = w;
+      frame.style.width = `${w * 100}%`;
+      this.drawTools();
+    };
+    const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); this.save(); };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up);
   }
 
   /** an inline piece of maths in a line of text: a live field the text flows around */
@@ -354,22 +487,27 @@ export class Page implements PageEvents {
     if (!b) return;
     if (b.k === 'h') b.text = el.textContent ?? '';
     else if (b.k === 'box') b.title = el.textContent ?? '';
-    else if (b.k === 'p') {
-      const runs: Run[] = [];
-      const walk = (node: Node, marks: { b?: true; i?: true }) => node.childNodes.forEach(n => {
-        // the editor writes a space at the end of a line as a no-break space: it is a space
-        if (n.nodeType === Node.TEXT_NODE) runs.push({ t: 'text', s: (n.textContent ?? '').replace(/ /g, ' '), ...marks });
-        else if (n instanceof HTMLElement && n.classList.contains('pm')) runs.push({ t: 'math', latex: this.fields.get(n)?.latex() ?? '' });
-        else if (n instanceof HTMLElement && n.tagName !== 'BR') {
-          const bold = /^(B|STRONG)$/.test(n.tagName) || /bold|[6-9]00/.test(n.style.fontWeight);
-          const ital = /^(I|EM)$/.test(n.tagName) || n.style.fontStyle === 'italic';
-          walk(n, { ...marks, ...(bold ? { b: true as const } : {}), ...(ital ? { i: true as const } : {}) });
-        }
-      });
-      walk(el, {});
-      b.runs = tidyRuns(runs);
-    }
+    else if (b.k === 'p') b.runs = this.readRuns(el);
+    else if (b.k === 'img') b.caption = this.readRuns(el.closest('.pb')!.querySelector<HTMLElement>('.pcap')!);
     this.save();
+  }
+
+  private readRuns(el: HTMLElement): Run[] {
+    const runs: Run[] = [];
+    const walk = (node: Node, marks: { b?: true; i?: true; href?: string }) => node.childNodes.forEach(n => {
+      // the editor writes a space at the end of a line as a no-break space: it is a space
+      if (n.nodeType === Node.TEXT_NODE) runs.push({ t: 'text', s: (n.textContent ?? '').replace(/\u00a0/g, ' '), ...marks });
+      else if (n instanceof HTMLElement && n.classList.contains('pm')) runs.push({ t: 'math', latex: this.fields.get(n)?.latex() ?? '' });
+      else if (n instanceof HTMLElement && n.classList.contains('pref')) runs.push({ t: 'ref', to: n.dataset.to ?? '' });
+      else if (n instanceof HTMLElement && n.tagName !== 'BR') {
+        const bold = /^(B|STRONG)$/.test(n.tagName) || /bold|[6-9]00/.test(n.style.fontWeight);
+        const ital = /^(I|EM)$/.test(n.tagName) || n.style.fontStyle === 'italic';
+        const href = n.tagName === 'A' ? n.getAttribute('href') ?? undefined : undefined;
+        walk(n, { ...marks, ...(bold ? { b: true as const } : {}), ...(ital ? { i: true as const } : {}), ...(href ? { href } : {}) });
+      }
+    });
+    walk(el, {});
+    return tidyRuns(runs);
   }
 
   /* ---------- moving between blocks ---------- */
@@ -385,6 +523,7 @@ export class Page implements PageEvents {
       if (f) { f.focus(); f.caretAt(where === 'start' ? 0 : f.latex().length); }
       return;
     }
+    if (el.classList.contains('img')) return this.focusCaption(el, where);
     el.focus();
     if (el.isContentEditable) caretTo(el, where);
   }
@@ -450,8 +589,16 @@ export class Page implements PageEvents {
     const b = this.blockOf(el)!;
     const sel = getSelection()!;
     const atStart = caretAtEdge(el, 'start'), atEnd = caretAtEdge(el, 'end');
+    if (this.picker && this.pickerKey(e)) return;
     if (e.key === 'Escape') { e.preventDefault(); return this.release(); }
-    if (e.key === '$' && b.k === 'p') {
+    if (e.key === '@' && (b.k === 'p' || b.k === 'img')) { e.preventDefault(); return this.openPicker(el); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && (b.k === 'p' || b.k === 'img')) { e.preventDefault(); return this.askLink(); }
+    if (b.k === 'img') {
+      // a caption: Enter writes on after the figure; Backspace in an empty one takes the figure away (Ctrl+Z brings it back)
+      if (e.key === 'Enter') { e.preventDefault(); return void this.insertAfter(el.closest('.pb'), this.next(b, false)); }
+      if (e.key === 'Backspace' && !el.textContent && !el.querySelector('.pm, .pref')) { e.preventDefault(); const i = this.index(el); this.removeBlock(el.closest('.pb') as HTMLElement); this.focusBlock(Math.max(0, i - 1), 'end'); return; }
+    }
+    if (e.key === '$' && (b.k === 'p' || b.k === 'img')) {
       e.preventDefault();
       // $ on an empty line, then $ again: a line of maths of its own
       const span = this.inlineMath('');
@@ -544,7 +691,8 @@ export class Page implements PageEvents {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { this.workOn(block, k); return true; }
     if (e.key === 'Enter') {
       // an empty last line ends the maths; otherwise the next line, lined up with this one
-      if (!latex && k === rows.length - 1 && k > 0) { b.lines.pop(); el.remove(); this.fields.delete(el); this.save(); this.insertAfter(block, this.next(b)); return true; }
+      // (a last line that is only the = Enter put there counts as empty: Enter twice leaves the maths)
+      if (/^\s*(?:=|<|>|\\(?:le|ge|leq|geq|ne|neq))?\s*$/.test(latex) && k === rows.length - 1 && k > 0) { b.lines.pop(); el.remove(); this.fields.delete(el); this.save(); this.insertAfter(block, this.next(b)); return true; }
       const at = relAt(latex);
       b.lines.splice(k, 0, { latex: at > 0 ? latex.slice(at, at + 1) : '', rule: '' });
       const nr = this.rowField(block, b, k + 1, b.lines[k].latex, '');
@@ -599,7 +747,7 @@ export class Page implements PageEvents {
     const row = a!.closest<HTMLElement>('.pl, .pm');
     const f = row ? this.fields.get(row) : undefined;
     if (f && row) this.where = { kind: 'math', el: row, f, row: row.classList.contains('pm') ? -1 : [...pb.children].indexOf(row), inline: row.classList.contains('pm') };
-    else this.where = { kind: 'text', el: pb };
+    else this.where = { kind: 'text', el: pb.classList.contains('img') ? pb.querySelector<HTMLElement>('.pcap')! : pb };
     if (this.sug && this.sug.f !== f) this.sug = null;
     this.lastAt = pb.dataset.id ?? '';
     this.markBox(pb);
@@ -637,23 +785,39 @@ export class Page implements PageEvents {
       + `<button type="button" class="drop" data-k="zoom" title="Zoom">${this.zoom ? `${Math.round(this.zoom * 100)}%` : 'Fit'}<span class="caret">▾</span></button>` + sep;
     if (this.view === 'code') {
       h += '<span class="tip">The page as LaTeX. Edit it here; Visual reads it back.</span>';
+    } else if (this.linking) {
+      h += `<input class="link-in" placeholder="Paste or type a link, ↵" spellcheck="false">` + btn('link-ok', 'Apply', 'Make it a link (Enter)') + btn('link-off', 'Remove', 'No link');
     } else if (w?.kind === 'math') {
       if (this.sug) h += this.sug.items.map((s, i) => `<button type="button" class="sug${i === this.sug!.i ? ' on' : ''}" data-s="${i}" title="↓ ↑ pick, Tab takes it"><b>${esc(s.look)}</b><span>${esc(s.name)}</span></button>`).join('');
       else h += btn('/', 'a/b', 'Fraction: /') + btn('^', '<em>x</em>²', 'Power: ^') + btn('_', '<em>x</em>₁', 'Subscript: _') + btn('sqrt', '√', 'Root: sqrt') + btn('int', '∫', 'Integral: int') + btn('sum', 'Σ', 'Sum: sum') + btn('lim', 'lim', 'Limit: lim') + btn('pd', '∂', 'Partial: ∂/∂x');
-      const linked = !w.inline && !!(this.blockOf(w.el) as MBlock | undefined)?.work;
+      const mb = w.inline ? undefined : this.blockOf(w.el) as MBlock | undefined;
+      if (mb) h += sep + btn('num', '(1)', mb.num ? 'Numbered: references can name it (click to take the number off)' : 'Number this line, so the text can refer to it (@ in a line does it too)', !!mb.num);
+      const linked = !!mb?.work;
       h += sep + btn('work', `${linked ? 'To its work' : 'Work on it'} <kbd>Ctrl</kbd><kbd>↵</kbd>`, 'Pick this maths up onto the stage and work on it. Back here: Ctrl+Enter on the stage');
     } else {
       const b = w ? this.blockOf(w.el) : undefined;
+      if (b?.k === 'img') {
+        h += `<button type="button" class="drop" data-k="width" title="Its width on the line (or drag its corner)">Width ${Math.round(b.w * 100)}%<span class="caret">▾</span></button>`
+          + btn('repic', b.src ? 'Replace picture' : 'Add the picture', 'Choose a picture file') + sep
+          + btn('$', '<em>x</em>', 'Maths in the caption ($)') + btn('@', '@ Refer', 'Refer to an equation, theorem or figure (@)') + btn('k', 'Link', 'Link (Ctrl+K)');
+        this.tools.innerHTML = h;
+        this.tools.querySelectorAll<HTMLButtonElement>('button').forEach(x => x.addEventListener('mousedown', ev => { ev.preventDefault(); this.toolClick(x); }));
+        return;
+      }
+      const inLink = !!(getSelection()?.anchorNode?.parentElement?.closest('a'));
       const style = b?.k === 'h' ? (b.level === 2 ? 'Heading 2' : 'Heading 1') : b?.k === 'box' ? `${boxName(b.kind)} title` : 'Normal text';
       const bold = w ? document.queryCommandState('bold') : false, ital = w ? document.queryCommandState('italic') : false;
       h += `<button type="button" class="drop" data-k="style" title="Text style">${esc(style)}<span class="caret">▾</span></button>` + sep
         + btn('b', '<b>B</b>', 'Bold (Ctrl+B)', bold, b?.k !== 'p') + btn('i', '<em class="it">I</em>', 'Italic (Ctrl+I)', ital, b?.k !== 'p') + sep
         + btn('$', '<em>x</em>', 'Maths in the line ($)', false, b?.k !== 'p') + btn('$$', '<em>x</em>=', 'A line of maths ($$)') + sep
         + btn('ul', svg('ul'), 'Bulleted list (- and a space)', b?.list === 'ul') + btn('ol', svg('ol'), 'Numbered list (1. and a space)', b?.list === 'ol') + sep
-        + `<button type="button" class="drop" data-k="boxes" title="Theorem, definition, example…">${svg('box')}<span>${b?.box ? esc(boxName((this.doc.blocks.find(x => x.id === b.box) as BoxBlock).kind)) : 'Box'}</span><span class="caret">▾</span></button>`;
+        + `<button type="button" class="drop" data-k="boxes" title="Theorem, definition, example…">${svg('box')}<span>${b?.box ? esc(boxName((this.doc.blocks.find(x => x.id === b.box) as BoxBlock).kind)) : 'Box'}</span><span class="caret">▾</span></button>` + sep
+        + btn('@', '@', 'Refer to an equation, theorem or figure (@)', false, b?.k !== 'p') + btn('k', svg('link'), inLink ? 'Change the link (Ctrl+K)' : 'Link (Ctrl+K)', inLink, b?.k !== 'p') + btn('pic', svg('pic'), 'Insert a picture (or paste or drop one)');
     }
     this.tools.innerHTML = h;
     this.tools.querySelectorAll<HTMLButtonElement>('button').forEach(x => x.addEventListener('mousedown', ev => { ev.preventDefault(); this.toolClick(x); }));
+    const inp = this.tools.querySelector<HTMLInputElement>('.link-in');
+    inp?.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); this.applyLink(inp.value); } if (e.key === 'Escape') { e.preventDefault(); this.linking = null; this.where?.el.focus(); this.drawTools(); } });
   }
 
   private toolClick(x: HTMLButtonElement) {
@@ -666,6 +830,19 @@ export class Page implements PageEvents {
       { label: 'Normal text', run: () => this.setStyle('p') }, { label: 'Heading 1', keys: '#', run: () => this.setStyle('h1') }, { label: 'Heading 2', keys: '##', run: () => this.setStyle('h2') }]);
     if (k === 'boxes') return this.openPop(x, this.boxItems());
     if (k === 'zoom') return this.openPop(x, this.zoomItems());
+    if (k === 'link-ok') return this.applyLink(this.tools.querySelector<HTMLInputElement>('.link-in')?.value ?? '');
+    if (k === 'link-off') return this.applyLink(null);
+    if (k === 'pic') return this.el.querySelector<HTMLInputElement>('.page-pics')!.click();
+    if (k === 'width' && w?.kind === 'text') { const b = this.blockOf(w.el) as ImgBlock; return this.openPop(x, [0.25, 0.4, 0.5, 0.6, 0.75, 1].map(z => ({ label: `${z * 100}%`, on: b.w === z, run: () => { b.w = z; (w.el.closest('.pb')!.querySelector('.pimg') as HTMLElement).style.width = `${z * 100}%`; this.save(); this.drawTools(); } }))); }
+    if (k === 'repic' && w?.kind === 'text') {
+      const b = this.blockOf(w.el) as ImgBlock, inp = this.el.querySelector<HTMLInputElement>('.page-pics')!;
+      const once = async () => { inp.removeEventListener('change', once, true); const f = inp.files?.[0]; if (f) { b.src = ''; await this.addPictures([f], null, b); } };
+      inp.addEventListener('change', once, true);
+      return inp.click();
+    }
+    if (k === '@' && w?.kind === 'text') { w.el.focus(); return this.openPicker(w.el); }
+    if (k === 'k') { this.where?.el.focus(); return this.askLink(); }
+    if (k === 'num' && w?.kind === 'math') return this.toggleNumber(w.el);
     if (w?.kind === 'math') {
       if (k === 'work') return w.inline ? this.workOnInline(w.el) : this.workOn(w.el.closest<HTMLElement>('.pb')!, w.row);
       w.f.focus();
@@ -757,6 +934,7 @@ export class Page implements PageEvents {
         'sep',
         { label: 'Save as an Algebrix file', run: () => this.downloadDoc() },
         { label: 'Download as .tex', run: () => this.downloadTex() },
+        { label: 'Download for Overleaf (.zip, with pictures)', run: () => this.downloadZip() },
         { label: 'Print, or save as PDF', keys: 'Ctrl+P', run: () => this.print() },
       ],
       Edit: [
@@ -771,6 +949,10 @@ export class Page implements PageEvents {
       Insert: [
         { label: 'Maths in the line', keys: '$', run: () => this.insertInline() },
         { label: 'Line of maths', keys: '$$', run: () => this.insertMathLine() },
+        'sep',
+        { label: 'Picture…', keys: 'paste or drop', run: () => this.el.querySelector<HTMLInputElement>('.page-pics')!.click() },
+        { label: 'Reference to…', keys: '@', run: () => { if (this.where?.kind === 'text') { this.where.el.focus(); this.openPicker(this.where.el); } } },
+        { label: 'Link', keys: 'Ctrl+K', run: () => { this.where?.el.focus(); this.askLink(); } },
         'sep',
         ...BOXES.map(x => ({ label: x.name, run: () => this.insertBox(x.kind) })),
         'sep',
@@ -817,6 +999,182 @@ export class Page implements PageEvents {
     this.pop.hidden = true;
     delete this.pop.dataset.m;
     this.el.querySelectorAll('.page-menus button.on').forEach(b => b.classList.remove('on'));
+  }
+
+  /* ---------- references, links, figures ---------- */
+
+  /** the @ picker: what is open, where the reference goes, what you typed to narrow it */
+  private picker: { at: Range; el: HTMLElement; i: number; q: string; items: { to: string | null; id: string; kind: 'eq' | 'box' | 'fig'; num: string; text: string; latex?: string }[] } | null = null;
+
+  /** @ in a line: every line of maths, theorem-like box and figure, to refer to */
+  private openPicker(el: HTMLElement) {
+    const s = getSelection();
+    if (!s?.rangeCount) return;
+    const items: NonNullable<Page['picker']>['items'] = [];
+    for (const b of this.doc.blocks) {
+      const n = this.nums.get('#' + b.id);
+      if (b.k === 'math' && b.latex.trim()) items.push({ to: b.label ?? null, id: b.id, kind: 'eq', num: n?.text ?? '', text: b.latex, latex: b.latex });
+      else if (b.k === 'box' && n) items.push({ to: b.label ?? null, id: b.id, kind: 'box', num: n.text, text: b.title || this.firstWords(b.id) });
+      else if (b.k === 'img') items.push({ to: b.label ?? null, id: b.id, kind: 'fig', num: n?.text ?? 'Figure', text: b.caption.map(r => (r.t === 'text' ? r.s : r.t === 'math' ? r.latex : '')).join('') || b.file });
+    }
+    this.picker = { at: s.getRangeAt(0).cloneRange(), el, i: 0, q: '', items };
+    this.drawPicker();
+  }
+
+  private firstWords(box: string) {
+    const p = this.doc.blocks.find(b => b.box === box && b.k === 'p') as PBlock | undefined;
+    return (p?.runs ?? []).map(r => (r.t === 'text' ? r.s : '…')).join('').slice(0, 60);
+  }
+
+  private pickerItems() {
+    const P = this.picker!, q = P.q.toLowerCase();
+    // what you might type for each: its number, its words, and the short names LaTeX writers use
+    const also = { eq: 'equation eq', box: 'thm', fig: 'fig' };
+    return q ? P.items.filter(x => `${x.num} ${x.text} ${x.to ?? ''} ${also[x.kind]}`.toLowerCase().includes(q)) : P.items;
+  }
+
+  private drawPicker() {
+    const P = this.picker;
+    if (!P) return;
+    const list = this.pickerItems();
+    P.i = Math.max(0, Math.min(P.i, list.length - 1));
+    const p = this.pop;
+    p.innerHTML = `<div class="ref-q">${P.q ? `Refer to <b>${esc(P.q)}</b>` : 'Refer to… <span>type to narrow, ↵ picks</span>'}</div>`;
+    if (!list.length) p.insertAdjacentHTML('beforeend', `<div class="ref-none">${P.items.length ? 'Nothing matches.' : 'Nothing to refer to yet: a line of maths ($$), a theorem or a figure.'}</div>`);
+    list.forEach((x, i) => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = `ref-item${i === P.i ? ' on' : ''}`;
+      const num = document.createElement('span');
+      num.className = 'ref-num';
+      num.textContent = x.num || 'gets a number';
+      const look = document.createElement('span');
+      look.className = 'ref-look';
+      const drawn = x.latex ? this.port.draw(x.latex, 15) : null;
+      if (drawn) look.append(drawn.el); else look.textContent = x.text;
+      row.append(num, look);
+      row.addEventListener('mousedown', ev => { ev.preventDefault(); P.i = i; this.pick(); });
+      p.append(row);
+    });
+    if (p.hidden) {
+      p.hidden = false;
+      const r = P.at.getBoundingClientRect(), host = this.el.getBoundingClientRect();
+      p.style.left = `${Math.max(6, Math.min(r.left - host.left, host.width - 320))}px`;
+      p.style.top = `${r.bottom - host.top + 6}px`;
+      p.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 140, easing: 'cubic-bezier(.3,.6,.2,1)' });
+    }
+    p.querySelector('.ref-item.on')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** keys while the picker is open: ↑ ↓ choose, ↵ or Tab picks, letters narrow it, Esc leaves it */
+  private pickerKey(e: KeyboardEvent): boolean {
+    const P = this.picker!;
+    const list = this.pickerItems();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); P.i = (P.i + (e.key === 'ArrowDown' ? 1 : -1) + Math.max(1, list.length)) % Math.max(1, list.length); this.drawPicker(); return true; }
+    if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); if (list.length) this.pick(); else this.closePicker(); return true; }
+    if (e.key === 'Escape') { e.preventDefault(); this.closePicker(); return true; }
+    if (e.key === 'Backspace') { e.preventDefault(); if (P.q) { P.q = P.q.slice(0, -1); this.drawPicker(); } else this.closePicker(); return true; }
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) { e.preventDefault(); P.q += e.key; P.i = 0; this.drawPicker(); return true; }
+    this.closePicker();
+    return false;
+  }
+
+  private closePicker() {
+    if (!this.picker) return;
+    const { el, at } = this.picker;
+    this.picker = null;
+    this.closePop();
+    el.focus();
+    const s = getSelection()!;
+    s.removeAllRanges(); s.addRange(at);
+  }
+
+  /** the reference goes in; what it names gets a label (and, a line of maths, its number) if it has none */
+  private pick() {
+    const P = this.picker!;
+    const x = this.pickerItems()[P.i];
+    if (!x) return;
+    const b = this.doc.blocks.find(y => y.id === x.id) as MBlock | BoxBlock | ImgBlock;
+    if (!b.label) b.label = newLabel(this.doc.blocks, x.kind === 'eq' ? 'eq' : x.kind === 'fig' ? 'fig' : 'thm');
+    if (b.k === 'math') b.num = true;
+    const { el, at } = P;
+    this.picker = null;
+    this.closePop();
+    el.focus();
+    const s = getSelection()!;
+    s.removeAllRanges(); s.addRange(at);
+    insertAtCaret(this.refEl(b.label));
+    insertAtCaret(document.createTextNode('\u00a0'));
+    this.readBlock(el);
+    this.decorate();
+  }
+
+  /** a line of maths numbered, or not: references to it keep it numbered */
+  private toggleNumber(el: HTMLElement) {
+    const b = this.blockOf(el);
+    if (b?.k !== 'math') return;
+    if (b.num) {
+      const used = !!b.label && this.doc.blocks.some(x => (x.k === 'p' ? x.runs : x.k === 'img' ? x.caption : []).some(r => r.t === 'ref' && r.to === b.label));
+      if (used) { this.refused(el, 'Something refers to this line, so it keeps its number. Take the reference out first.'); return; }
+      delete b.num;
+    } else {
+      b.num = true;
+      if (!b.label) b.label = newLabel(this.doc.blocks, 'eq');
+    }
+    this.decorate();
+    this.save();
+    this.drawTools();
+  }
+
+  /** Ctrl+K: the toolbar asks for the address (it never covers the page) */
+  private linking: Range | null = null;
+  private askLink() {
+    const s = getSelection();
+    if (!s?.rangeCount || this.where?.kind !== 'text') return;
+    this.linking = s.getRangeAt(0).cloneRange();
+    this.drawTools();
+    const inp = this.tools.querySelector<HTMLInputElement>('.link-in');
+    const a = (s.anchorNode as HTMLElement | null)?.parentElement?.closest('a');
+    if (inp) { inp.value = a?.getAttribute('href') ?? ''; inp.focus(); inp.select(); }
+  }
+  private applyLink(url: string | null) {
+    const r = this.linking, w = this.where;
+    this.linking = null;
+    if (!r || w?.kind !== 'text') return this.drawTools();
+    w.el.focus();
+    const s = getSelection()!;
+    s.removeAllRanges(); s.addRange(r);
+    url = url?.trim() ?? '';
+    if (url && !/^[a-z]+:/i.test(url)) url = `https://${url}`;
+    if (url) {
+      if (s.isCollapsed) insertAtCaret(marked({ s: url.replace(/^https?:\/\//, ''), href: url }));
+      else document.execCommand('createLink', false, url);
+    } else document.execCommand('unlink');
+    this.readBlock(w.el);
+    this.drawTools();
+  }
+
+  /** pictures (from a file, a paste or a drop) become figures after the line given, or fill a
+   *  figure that is waiting for its picture */
+  private async addPictures(files: File[], after: Element | null, into?: ImgBlock) {
+    for (const f of files.filter(f => f.type.startsWith('image/'))) {
+      const src = await shrink(f);
+      if (into && !into.src) { into.src = src; this.replaceBlock(this.sheet.querySelector<HTMLElement>(`.pb[data-id="${into.id}"]`)!, into); into = undefined; continue; }
+      const used = new Set(this.doc.blocks.map(b => (b.k === 'img' ? b.file : '')));
+      const ext = src.startsWith('data:image/png') ? 'png' : 'jpg';
+      let base = f.name.replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'figure', file = `${base}.${ext}`;
+      for (let k = 2; used.has(file); k++) file = `${base}-${k}.${ext}`;
+      const at = after?.closest('.pb') ?? null, ab = at ? this.blockOf(at) : undefined;
+      const b: ImgBlock = { id: blockId(), k: 'img', src, file, w: 0.6, caption: [], ...(ab?.box ? { box: ab.box } : {}) };
+      after = this.insertAfter(at, b);
+    }
+  }
+
+  /** the page as Overleaf takes it: main.tex and every picture beside it, in one .zip */
+  private downloadZip() {
+    const files: { name: string; data: Uint8Array }[] = [{ name: 'main.tex', data: new TextEncoder().encode(this.latex()) }];
+    for (const b of this.doc.blocks) if (b.k === 'img' && b.src.startsWith('data:')) files.push({ name: b.file, data: Uint8Array.from(atob(b.src.split(',')[1]), c => c.charCodeAt(0)) });
+    download(new Blob([zip(files) as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), `${this.fileName()}.zip`);
   }
 
   /* ---------- views: the paper, or its LaTeX ---------- */
@@ -912,6 +1270,16 @@ export class Page implements PageEvents {
     const t = el.closest<HTMLElement>('.pb') ?? el;
     t.classList.remove('refused'); void t.offsetWidth; t.classList.add('refused');
     t.title = why;
+    this.note(why);
+  }
+
+  /** a short word in the bar, where Saved shows, for a few seconds: why something didn't happen */
+  private noteTimer = 0;
+  private note(why: string) {
+    clearTimeout(this.noteTimer);
+    this.savedEl.textContent = why;
+    this.savedEl.classList.add('why');
+    this.noteTimer = window.setTimeout(() => { this.savedEl.classList.remove('why'); this.savedEl.textContent = 'Saved'; }, 4500);
   }
 
   /** Ctrl+Enter on the stage: back to the page, at this work's lines */
@@ -1015,10 +1383,11 @@ function download(blob: Blob, name: string) {
 }
 
 /** a run of text with its marks, as the editor shows it */
-function marked(r: { s: string; b?: true; i?: true }): Node {
+function marked(r: { s: string; b?: true; i?: true; href?: string }): Node {
   let n: Node = document.createTextNode(r.s);
   if (r.i) { const e = document.createElement('i'); e.append(n); n = e; }
   if (r.b) { const e = document.createElement('b'); e.append(n); n = e; }
+  if (r.href) { const e = document.createElement('a'); e.href = r.href; e.title = `${r.href}  (Ctrl+click opens it)`; e.append(n); n = e; }
   return n;
 }
 
@@ -1099,4 +1468,46 @@ export function workable(rows: string[], k: number): string {
   let latex = rows[k].trim().replace(/(?:\\[,;!: ]|\\quad|\\qquad|~|\s)*[.,;]\s*$/, '').trim();
   if (relAt(latex) === 0) for (let j = k - 1; j >= 0; j--) { const l = lhsOf(rows[j]); if (l) { latex = `${l}${latex}`; break; } }
   return latex;
+}
+
+/** a picture made small enough to keep in the page: at most 1600px wide, PNG kept for drawings */
+async function shrink(f: File): Promise<string> {
+  const url = await new Promise<string>(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.readAsDataURL(f); });
+  const img = new Image();
+  await new Promise(ok => { img.onload = ok; img.onerror = ok; img.src = url; });
+  const max = 1600;
+  if (!img.naturalWidth || (img.naturalWidth <= max && f.size < 600_000)) return url;
+  const k = Math.min(1, max / img.naturalWidth);
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+  return f.type === 'image/png' ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.9);
+}
+
+/** a .zip of files as they are (stored, not compressed): what Overleaf's upload takes */
+export function zip(files: { name: string; data: Uint8Array }[]): Uint8Array {
+  const crcT = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (d: Uint8Array) => { let c = 0xffffffff; for (const x of d) c = crcT[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const parts: Uint8Array[] = [], central: Uint8Array[] = [];
+  let off = 0;
+  for (const f of files) {
+    const name = new TextEncoder().encode(f.name), c = crc(f.data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);
+    h.setUint32(14, c, true); h.setUint32(18, f.data.length, true); h.setUint32(22, f.data.length, true); h.setUint16(26, name.length, true);
+    const cd = new DataView(new ArrayBuffer(46));
+    cd.setUint32(0, 0x02014b50, true); cd.setUint16(4, 20, true); cd.setUint16(6, 20, true); cd.setUint16(8, 0x0800, true);
+    cd.setUint32(16, c, true); cd.setUint32(20, f.data.length, true); cd.setUint32(24, f.data.length, true); cd.setUint16(28, name.length, true); cd.setUint32(42, off, true);
+    parts.push(new Uint8Array(h.buffer), name, f.data);
+    central.push(new Uint8Array(cd.buffer), name);
+    off += 30 + name.length + f.data.length;
+  }
+  const size = central.reduce((n, x) => n + x.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, size, true); end.setUint32(16, off, true);
+  const all = [...parts, ...central, new Uint8Array(end.buffer)];
+  const out = new Uint8Array(all.reduce((n, x) => n + x.length, 0));
+  let at = 0;
+  for (const x of all) { out.set(x, at); at += x.length; }
+  return out;
 }
