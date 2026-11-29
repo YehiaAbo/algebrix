@@ -27,6 +27,8 @@ export interface WorkPort {
 
 /** what Algebrix tells the page */
 export interface PageEvents {
-  /** keep the work's current line on the page (its block, or a new one for work that has none) */
-  keep(work: string, first: { latex: string }, line: { latex: string; rule: string }): boolean;
+  /** keep the work's lines on the page (its block, or a new one for work that has none): path is every
+   *  step from the first line to the line you are on; the page adds the ones after the last it has.
+   *  The number of lines added (a new block counts its first line) */
+  keep(work: string, first: { latex: string }, path: { latex: string; rule: string }[]): number;
 }

@@ -175,6 +175,8 @@ export function key(this: App, e: KeyboardEvent) {
     if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); return this.growEdge(k === 'ArrowLeft' ? -1 : 1); }
     // Ctrl + ↑ ↓: previous / next equation
     if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); return this.stepEquation(k === 'ArrowUp' ? -1 : 1); }
+    // Ctrl + Enter: back to the page, at this equation's lines (the page's Ctrl+Enter brings maths here)
+    if (k === 'Enter') { e.preventDefault(); return this.pagePort.back(); }
     if (k.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); this.undo(); }
     else if ((k.toLowerCase() === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); this.redo(); }
     return;

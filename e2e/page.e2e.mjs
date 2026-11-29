@@ -1,7 +1,9 @@
 // The page beside the stage (doc/page.ts through doc/port.ts): writing text and maths by keys,
-// working on a line of maths in Algebrix and keeping lines, LaTeX out. Also: maths inside words is
+// working on a line of maths in Algebrix and keeping lines, LaTeX out. The document bar (menus,
+// toolbar, Visual/LaTeX), boxes and lists as in a book, and a .tex file opened into the page. Also: maths inside words is
 // drawn as maths, and light mode sets maths in Computer Modern.
 const doc = p => p.evaluate(() => JSON.parse(JSON.stringify(window.algebrix.pagePort.page.doc)));
+const menu = async (p, m, item) => { await p.click(`.page-menus button[data-m="${m}"]`); await p.waitForTimeout(150); await p.click(`.page-pop button:has-text("${item}")`); await p.waitForTimeout(150); };
 const write = async (p, s) => { for (const c of s) { await p.keyboard.type(c); await p.waitForTimeout(15); } };
 
 export const tests = {
@@ -32,7 +34,7 @@ export const tests = {
     const tex = await p.evaluate(() => window.algebrix.pagePort.page.latex());
     assert(tex.includes('\\section*{Notes}') && tex.includes('mass is $x^{2}$ here') && tex.includes('\\[\n  y=3\n\\]'), `the LaTeX: ${tex}`);
     // the toolbar above shows the maths choices while typing maths
-    const bar = await p.evaluate(() => document.querySelector('.page-ctx').textContent);
+    const bar = await p.evaluate(() => document.querySelector('.page-tools').textContent);
     assert(/Work on it/.test(bar), `a line of maths offers Work on it: ${bar}`);
   },
 
@@ -67,7 +69,7 @@ export const tests = {
     b = (await doc(p)).blocks[0];
     assert(b.lines.length === 2, `two lines kept: ${JSON.stringify(b.lines)}`);
     const tex = await p.evaluate(() => window.algebrix.pagePort.page.latex());
-    assert(tex.includes('\\begin{align*}') && tex.includes('2x &=4'), `an aligned derivation: ${tex}`);
+    assert(tex.includes('\\begin{align*}') && tex.includes('2x &=7-3') && tex.includes('\n  &=4'), `an aligned derivation, a repeated left side left out as in a book: ${tex}`);
     // y on an equation that did not start on the page puts it there, first line and all
     await p.evaluate(() => window.algebrix.loadFresh('a + 1 = 2'));
     await wait(150);
@@ -81,14 +83,158 @@ export const tests = {
     assert(last.latex === 'a+1=2' && last.lines.length === 1, `a new derivation for it: ${JSON.stringify(last)}`);
   },
 
+  async 'the document bar: Insert a theorem with its title, its body inside, Enter twice leaves it; a numbered list'(h) {
+    const { p, assert, wait } = h;
+    await p.click('.page-sheet .pb');
+    await menu(p, 'File', 'New page');
+    await write(p, 'Intro');
+    await menu(p, 'Insert', 'Theorem');
+    await write(p, 'Clairaut');
+    await p.keyboard.press('Enter');
+    await write(p, 'Mixed partials agree.');
+    await p.keyboard.press('Enter');
+    await p.keyboard.press('Enter');
+    await write(p, '1. ');
+    await write(p, 'first');
+    await p.keyboard.press('Enter');
+    await write(p, 'second');
+    await p.keyboard.press('Enter');
+    await p.keyboard.press('Enter');
+    await write(p, 'after');
+    await wait(400);
+    const d = await doc(p);
+    const head = d.blocks.find(b => b.k === 'box');
+    assert(head && head.kind === 'theorem' && head.title === 'Clairaut', `a theorem with its title: ${JSON.stringify(d.blocks)}`);
+    const inside = d.blocks.filter(b => b.box === head.id && b !== head);
+    assert(inside.length === 1 && inside[0].runs[0].s === 'Mixed partials agree.', `its body is inside: ${JSON.stringify(inside)}`);
+    const items = d.blocks.filter(b => b.list === 'ol');
+    assert(items.length === 2 && !items[0].box && items.map(b => b.runs[0].s).join() === 'first,second', `a numbered list after the box: ${JSON.stringify(items)}`);
+    const last = d.blocks[d.blocks.length - 1];
+    assert(!last.list && !last.box && last.runs[0].s === 'after', `Enter on an empty item ends the list: ${JSON.stringify(last)}`);
+    const look = await p.evaluate(() => ({ head: document.querySelector('.pb.box-head').dataset.head, n: [...document.querySelectorAll('.pb.ol')].map(e => e.dataset.n) }));
+    assert(look.head === 'Theorem 1' && look.n.join() === '1.,2.', `drawn as a book: ${JSON.stringify(look)}`);
+    const tex = await p.evaluate(() => window.algebrix.pagePort.page.latex());
+    assert(tex.includes('\\begin{theorem}[Clairaut]\n\nMixed partials agree.\n\n\\end{theorem}') && tex.includes('\\begin{enumerate}\n\\item first\n\\item second\n\\end{enumerate}'), `the LaTeX: ${tex}`);
+    // the toolbar follows the cursor: in text it offers styles and lists, the style shows where you are
+    const tools = await p.evaluate(() => document.querySelector('.page-tools').textContent);
+    assert(/Normal text/.test(tools), `the toolbar in text: ${tools}`);
+  },
+
+  async 'Visual and LaTeX: the page as code, edited there, read back into the page'(h) {
+    const { p, assert, wait } = h;
+    await p.click('.page-sheet .pb');
+    await menu(p, 'Insert', 'Theorem');
+    await write(p, 'Clairaut');
+    await p.keyboard.press('Enter');
+    await write(p, 'Mixed partials agree.');
+    await wait(400);
+    await p.click('.page-view button[data-v="code"]');
+    await wait(200);
+    const code = await p.evaluate(() => document.querySelector('.page-code').value);
+    assert(code.includes('\\begin{theorem}[Clairaut]'), `the page as LaTeX: ${code}`);
+    await p.evaluate(() => { const t = document.querySelector('.page-code'); t.value += '\n\n\\begin{definition}[Gradient]\nThe vector $\\nabla f$.\n\\end{definition}'; t.dispatchEvent(new Event('input')); });
+    await p.click('.page-view button[data-v="visual"]');
+    await wait(300);
+    const d = await doc(p);
+    const def = d.blocks.find(b => b.k === 'box' && b.kind === 'definition');
+    assert(def && def.title === 'Gradient', `the definition came back as a box: ${JSON.stringify(d.blocks.slice(-3))}`);
+    const body = d.blocks.find(b => b.box === def.id && b !== def);
+    assert(body.runs.some(r => r.t === 'math' && r.latex === '\\nabla f'), `with its maths: ${JSON.stringify(body)}`);
+    const shown = await p.evaluate(() => !document.querySelector('.page-paper').hidden && document.querySelector('.page-code').hidden);
+    assert(shown, 'the paper is back');
+  },
+
+  async 'a .tex file opens into the page: boxes, labelled lists, aligned maths, the author\'s macros kept on the way out'(h) {
+    const { p, assert, wait } = h;
+    const tex = String.raw`\documentclass{book}
+\newcommand{\RR}{\mathbb{R}}
+\newtheorem{exer}{Exercise}
+\title{Calc 3}
+\begin{document}
+\begin{eqnarray*}
+f_y(-1,3)&=&8(0)+3267\\
+&=&3267.
+\end{eqnarray*}
+\begin{exer}\em Find formulas for
+\begin{enumerate}
+\item[(a)] $f_x$,
+\item[(b)] $f_y$,
+\end{enumerate}
+if $f:\RR^3\rightarrow\RR$.
+\end{exer}
+\end{document}`;
+    await p.setInputFiles('.page-file', { name: 'calc3.tex', mimeType: 'text/x-tex', buffer: Buffer.from(tex) });
+    await wait(500);
+    const d = await doc(p);
+    assert(d.title === 'Calc 3', `the title: ${d.title}`);
+    assert(d.blocks[0].k === 'math' && d.blocks[0].lines.length === 1, `the eqnarray is one maths block of two rows: ${JSON.stringify(d.blocks[0])}`);
+    const look = await p.evaluate(() => ({
+      head: document.querySelector('.pb.box-head')?.dataset.head,
+      labels: [...document.querySelectorAll('.pb.ol')].map(e => e.dataset.n),
+      eqs: [...document.querySelectorAll('.pb.math')[0].querySelectorAll('.pm-line')].map(r => { const rel = [...r.querySelectorAll('.mq-root-block *')].find(x => x.textContent === '=' && !x.children.length); return rel ? Math.round(rel.getBoundingClientRect().left) : null; }),
+    }));
+    assert(look.head === 'Exercise 1' && look.labels.join() === '(a),(b)', `drawn as the book: ${JSON.stringify(look)}`);
+    assert(look.eqs.length === 2 && look.eqs[0] !== null && Math.abs(look.eqs[0] - look.eqs[1]) <= 2, `the rows line up at =: ${JSON.stringify(look.eqs)}`);
+    const out = await p.evaluate(() => window.algebrix.pagePort.page.latex());
+    assert(out.includes('\\newcommand{\\RR}{\\mathbb{R}}') && out.includes('$f:\\RR^3\\rightarrow\\RR$'), `his macros on the way out: ${out}`);
+  },
+
+  async 'maths in a sentence: Ctrl+Enter works it out under its paragraph; y keeps every step; Ctrl+Enter on the stage goes back'(h) {
+    const { p, assert, until, key, wait } = h;
+    await p.click('.page-sheet .pb');
+    await write(p, 'We solve ');
+    await p.keyboard.type('$');
+    await write(p, 'x^2-5x+6=0');
+    await p.keyboard.press('Control+Enter');
+    await until(s => s.eq.includes('5x') && s.eq.endsWith('= 0') && s.mode === 'solve', 'the sentence\'s maths on the stage');
+    let d = await doc(p);
+    assert(d.blocks[0].k === 'p' && d.blocks[0].runs.some(r => r.t === 'math'), `the sentence keeps its maths: ${JSON.stringify(d.blocks[0])}`);
+    assert(d.blocks[1].k === 'math' && d.blocks[1].work && d.blocks[1].latex === 'x^{2}-5x+6=0', `worked out under it: ${JSON.stringify(d.blocks[1])}`);
+    const at = await p.evaluate(() => document.querySelector('.app').dataset.at);
+    assert(at === 'stage', `the stage has the room now: ${at}`);
+    await key('e');
+    await until(s => /x = 2|x = 3/.test(s.eq), 'solved');
+    await wait(300);
+    await key('y');
+    await wait(300);
+    d = await doc(p);
+    const rules = d.blocks[1].lines.map(l => l.rule);
+    assert(rules.length >= 3 && rules[0] === 'factor', `every step since the last kept line, as on paper: ${JSON.stringify(d.blocks[1].lines)}`);
+    assert(/lines on the page/.test(await p.evaluate(() => window.said(document.getElementById('hints')))), 'the bar says how many');
+    await key('Control+Enter');
+    await wait(300);
+    const back = await p.evaluate(() => ({ inPage: !!document.activeElement?.closest('.page'), at: document.querySelector('.app').dataset.at }));
+    assert(back.inPage && back.at === 'page', `back on the page, which has the room again: ${JSON.stringify(back)}`);
+  },
+
+  async 'one row of an aligned block: Ctrl+Enter takes it with the left side above it, without the full stop'(h) {
+    const { p, assert, until, wait } = h;
+    await p.click('.page-sheet .pb');
+    await p.keyboard.type('$'); await p.keyboard.type('$');
+    await write(p, 'y=(x+1)^2');
+    await p.keyboard.press('ArrowRight');
+    await p.keyboard.press('Enter');
+    await write(p, 'x^2+2x+1.');
+    await wait(200);
+    let d = await doc(p);
+    assert(d.blocks[0].lines.length === 1 && d.blocks[0].lines[0].latex.startsWith('='), `the next row starts at its =: ${JSON.stringify(d.blocks[0])}`);
+    await p.keyboard.press('Control+Enter');
+    await until(s => s.eq.startsWith('y = ') && !s.eq.includes('.') && !s.eq.includes('('), 'the row, as an equation, on the stage');
+    d = await doc(p);
+    assert(d.blocks[0].lines.length === 1 && d.blocks[0].latex.includes('x+1') && d.blocks[0].lines[0].latex.endsWith('.'), `the rows stay as written: ${JSON.stringify(d.blocks[0])}`);
+  },
+
   async 'Esc on the page gives the keys back to the stage'(h) {
-    const { load, p, key, until, assert } = h;
+    const { load, p, key, until, assert, wait } = h;
     await load('2x + 3x = 10');
     await p.click('.page-sheet .pb');
     await write(p, 'hi');
     await key('Escape');
     const inPage = await p.evaluate(() => !!document.activeElement?.closest('.page'));
     assert(!inPage, 'the page let go of the keys');
+    await wait(500);
+    const room = await p.evaluate(() => ({ at: document.querySelector('.app').dataset.at, page: document.querySelector('.pagecol').offsetWidth, stage: document.querySelector('.desk').offsetWidth }));
+    assert(room.at === 'stage' && room.stage > room.page, `the stage gets the room back: ${JSON.stringify(room)}`);
     await key('a', 's');
     await until(s => s.eq === '5x = 10', 's simplifies on the stage again');
   },

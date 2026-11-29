@@ -149,7 +149,7 @@ equation; the equation glides to make room). Everything else differs:
 Mouse clicks for all three go through one `mousedown` handler in `bind()` that re-dispatches fake
 key events per mode.
 
-### 6.3 The page (2026-11-29, prototype)
+### 6.3 The page (2026-11-29)
 
 The right column is a document (`doc/page.ts`): text blocks (contenteditable, inline maths as live
 MathQuill fields), headings, and maths blocks. A maths block is a line you typed, or a derivation:
@@ -163,6 +163,16 @@ plays the same transition, by node id, so the same pieces travel) and `pagePort.
 Rule: anything the page needs from Algebrix goes through the port; anything new on the stage that
 the page should see goes through `stageMoved`/`keep`. Keys on the page stop at `.page` so the
 stage's single-letter moves never see them; Esc gives the keys back. e2e: `e2e/page.e2e.mjs`.
+
+The page looks and works like a document editor (Google Docs over an Overleaf file): a bar with
+File/Edit/View/Insert/Format/Help, a toolbar that follows the cursor (text: style, bold, italic,
+maths, lists, boxes; maths: templates or notation cards, Work on it), and a Visual/LaTeX switch.
+The model is a flat list of blocks; a box (Theorem, Definition, Exercise…) is a head block plus the
+blocks that carry its id, and a list item is a block with `list` (and an optional fixed `label`
+like (a)). That maps one to one onto LaTeX environments, so `.tex` in (`doc/latexin.ts`: preamble
+kept, simple macros expanded for MathQuill, eqnarray/align rows split at `&`) and out
+(`docLatex`, with `collapse` putting the author's own macros back) round trip
+(tests/latexin.test.ts). The LaTeX view edits the body; Visual reads it back through the importer.
 
 Storage: one page in localStorage (`algebrix.page`) for now; per-Work pages are next.
 

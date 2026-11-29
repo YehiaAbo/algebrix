@@ -24,7 +24,7 @@ export class Settings {
       { key: 'theme', label: 'Theme', options: [{ v: 'system', name: 'System' }, { v: 'dark', name: 'Dark' }, { v: 'light', name: 'Light' }] },
       { key: 'accent', label: 'Accent', options: ACCENTS },
       { key: 'look', label: 'Look', options: LOOKS.map(l => ({ v: l.id, name: l.name, blurb: l.blurb })) },
-      { key: 'graphAt', label: 'Graph', options: [{ v: 'right', name: 'Right' }, { v: 'below', name: 'Below', blurb: 'Under the work, with a wide sheet. Shift+G cycles. Drag the gaps between panels to resize.' }, { v: 'float', name: 'Floating', blurb: 'A window you move and stretch anywhere: drag its top bar, pull its edges.' }, { v: 'hidden', name: 'Hidden' }] },
+      { key: 'graphAt', label: 'Graph', options: [{ v: 'right', name: 'Under the page' }, { v: 'below', name: 'Below', blurb: 'Under the work, with a wide sheet. Shift+G cycles. Drag the gaps between panels to resize.' }, { v: 'float', name: 'Floating', blurb: 'A window you move and stretch anywhere: drag its top bar, pull its edges.' }, { v: 'hidden', name: 'Hidden' }] },
       { key: 'size', label: 'Math size', options: [{ v: 0.85, name: 'Small' }, { v: 1, name: 'Normal' }, { v: 1.15, name: 'Large' }, { v: 1.3, name: 'Huge' }] },
       { key: 'tempo', label: 'Speed', range: { min: 0.5, max: 3, step: 0.25, show: v => `${v}×`, blurb: 'How fast every move animates. z jumps to ⚡ flash and back.' } },
       { key: 'sounds', label: 'Sounds', options: SOUND_PACKS.map(p => ({ v: p.id, name: p.name, blurb: p.blurb })) },

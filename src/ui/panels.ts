@@ -3,15 +3,32 @@
 import { prefs, setPref, PANEL_DEFAULTS } from './prefs';
 
 type Key = 'railW' | 'sideW' | 'sideH';
-const LIMITS: Record<Key, [number, number]> = { railW: [150, 560], sideW: [220, 760], sideH: [160, 600] };
+const LIMITS: Record<Key, [number, number]> = { railW: [150, 560], sideW: [260, 1600], sideH: [160, 600] };
 const VAR: Record<Key, string> = { railW: '--rail-w', sideW: '--side-w', sideH: '--side-h' };
 
 export function applyPanels() {
   const app = document.querySelector<HTMLElement>('.app')!;
-  for (const k of Object.keys(VAR) as Key[]) app.style.setProperty(VAR[k], `${prefs[k]}px`);
+  for (const k of Object.keys(VAR) as Key[]) app.style.setProperty(VAR[k], `${k === 'sideW' ? sideW() : prefs[k]}px`);
+  // the paper keeps one size (the page's width while you write), so it never reflows when the page narrows
+  app.style.setProperty('--page-fit', `${(prefs.sideW || wideW()) - 34}px`);
   app.style.setProperty('--tree-h', `${prefs.treeH}px`);
   app.dataset.graph = prefs.graphAt;
   if (prefs.graphAt === 'float') placeFloat();
+}
+
+/** the page's width: as dragged, or (by itself) wide while you write on the page and narrow while you
+ *  work on the stage, the paper sliding over rather than shrinking */
+const room = () => window.innerWidth - prefs.railW - 40;
+const wideW = () => Math.max(LIMITS.sideW[0], Math.round(room() * 0.62));
+const sideW = () => prefs.sideW || (writing ? wideW() : Math.max(LIMITS.sideW[0], Math.round(room() * 0.4)));
+let writing = false;
+
+/** the keys went to the page (true) or back to the stage: the two trade room */
+export function pageFocus(on: boolean) {
+  if (on === writing) return;
+  writing = on;
+  document.querySelector<HTMLElement>('.app')!.dataset.at = on ? 'page' : 'stage';
+  if (!prefs.sideW) applyPanels();
 }
 
 /** the floating graph's window, kept on screen (a smaller window or another screen) */
@@ -42,7 +59,7 @@ export function initPanels() {
       el.classList.add('drag');
       document.body.classList.add('resizing');
       document.body.style.cursor = dir === 'v' ? 'col-resize' : 'row-resize';
-      const start = dir === 'v' ? e.clientX : e.clientY, from = prefs[key];
+      const start = dir === 'v' ? e.clientX : e.clientY, from = key === 'sideW' ? sideW() : prefs[key];
       let now = from;
       const move = (m: PointerEvent) => {
         const d = (dir === 'v' ? m.clientX : m.clientY) - start;
@@ -174,5 +191,5 @@ function initGraphHead() {
       });
     });
   }
-  window.addEventListener('resize', () => { if (prefs.graphAt === 'float') placeFloat(); });
+  window.addEventListener('resize', () => { if (prefs.graphAt === 'float') placeFloat(); if (!prefs.sideW) applyPanels(); });
 }

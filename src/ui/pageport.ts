@@ -12,6 +12,7 @@ import { place } from './sheet';
 import { notationAt, noteTex } from './notation';
 import { sound } from './sound';
 import { $ } from './shared';
+import { pageFocus } from './panels';
 
 interface LiveView { host: HTMLElement; stage: Stage; size: number; onLine: (cur: { latex: string; rule: string }) => void; shown: string }
 
@@ -21,6 +22,9 @@ export class PagePort implements WorkPort {
 
   constructor(private app: App, host: HTMLElement) {
     this.page = new Page(host, this);
+    // writing on the page widens it; going back to the stage gives the stage the room
+    host.addEventListener('focusin', () => pageFocus(true));
+    host.addEventListener('focusout', () => requestAnimationFrame(() => { if (!host.contains(document.activeElement)) pageFocus(false); }));
   }
 
   private slotOf(work: string) { return this.app.slots.findIndex(s => s.uid === work); }
@@ -39,12 +43,16 @@ export class PagePort implements WorkPort {
 
   open(latex: string): { work: string } | { error: string } {
     let eq: Eq;
-    try { eq = fromLatex(latex, true); } catch (e) { return { error: (e as Error).message }; }
+    try { eq = fromLatex(latex, true); } catch (e) {
+      const why = `Algebrix can't read that maths yet: ${(e as Error).message}`;
+      this.app.refuse(why);
+      return { error: why };
+    }
     if (isIdentity(eq)) eq = { ...eq, rel: '≟' };
     const a = this.app;
     a.closeModes();
     const full = place(a, eq, a.slots.length > 0);
-    if (full) return { error: full };
+    if (full) { a.refuse(full); return { error: full }; }
     a.writing = 'edit';
     a.setMode('solve');
     sound.commit();
@@ -52,7 +60,7 @@ export class PagePort implements WorkPort {
     a.renderAll(null);
     a.entrance();
     a.save();
-    a.say(`On the stage: work on it with your moves. y keeps the line you are on, on the page.`);
+    a.say(`On the stage: work on it with your moves. y puts your steps on the page; Ctrl ↵ goes back there.`);
     return { work: a.slots[a.cur].uid! };
   }
 
@@ -61,7 +69,7 @@ export class PagePort implements WorkPort {
     if (i < 0) return;
     (document.activeElement as HTMLElement | null)?.blur();
     if (i !== this.app.cur) this.app.switchTo(i);
-    this.app.say('Back on the stage: keys are moves again. y keeps the line you are on, on the page.');
+    this.app.say('Back on the stage: keys are moves again. y puts your steps on the page; Ctrl ↵ goes back there.');
   }
 
   has(work: string) { return this.slotOf(work) >= 0; }
@@ -113,13 +121,13 @@ export class PagePort implements WorkPort {
     for (const v of set) this.show(v, st.eq, s.at === 0 ? '' : st.label, tr);
   }
 
-  /** y: the line you are on goes onto the page */
+  /** y: the line you are on goes onto the page, with the steps that led there since the last line it has */
   keep() {
     const a = this.app, s = a.slot;
     if (!s?.uid) return;
-    const st = s.steps[s.at];
-    const added = this.page.keep(s.uid, { latex: toLatex(s.steps[0].eq) }, { latex: toLatex(st.eq), rule: s.at === 0 ? '' : st.label });
-    if (added) { sound.tick(3); a.say('On the page.'); }
+    const path = s.steps.slice(1, s.at + 1).map(st => ({ latex: toLatex(st.eq), rule: st.label }));
+    const n = this.page.keep(s.uid, { latex: toLatex(s.steps[0].eq) }, path);
+    if (n) { sound.tick(3); a.say(n > 1 ? `${n} lines on the page.` : 'On the page.'); }
     else a.refuse('That line is on the page already. Make a move, then y keeps the next one.');
   }
 
@@ -128,6 +136,13 @@ export class PagePort implements WorkPort {
     if (!got) return null;
     const items: Suggestion[] = got.items.map(n => ({ look: n.look, name: n.name, tex: noteTex(n) }));
     return { from: got.from, to: got.to, items };
+  }
+
+  /** Ctrl+Enter on the stage: back to the page, at the lines of the equation you are on */
+  back() {
+    const s = this.app.slot;
+    if (s?.uid && this.page.showWork(s.uid)) { this.app.say('On the page, at its lines. Ctrl ↵ there goes back to the stage.'); return; }
+    this.app.refuse('This equation is not on the page yet: y puts it there, where you last wrote.');
   }
 
   release() {

@@ -16,7 +16,10 @@ export interface Prefs {
   hints: boolean;
   /** panel layout: widths of the rail and graph, the graph's height when below, and where the graph sits */
   railW: number;
+  /** the page's width in px; 0 is half of what the rail leaves */
   sideW: number;
+  /** which layout the panel sizes were made for: a new layout resets them once */
+  layoutV: number;
   sideH: number;
   graphAt: 'right' | 'below' | 'float' | 'hidden';
   /** the floating graph's window: left, top, width, height in px (x < 0 until first placed) */
@@ -28,7 +31,7 @@ export interface Prefs {
 }
 
 const KEY = 'algebrix.prefs';
-const DEFAULTS: Prefs = { theme: 'system', look: 'studio', sounds: 'classic', volume: 0.8, muted: false, speed: 'standard', tempo: 1, size: 1, hints: true, railW: 216, sideW: 400, sideH: 300, graphAt: 'right', treeH: 176, floatX: -1, floatY: 0, floatW: 460, floatH: 380, accent: '' };
+const DEFAULTS: Prefs = { theme: 'system', look: 'studio', sounds: 'classic', volume: 0.8, muted: false, speed: 'standard', tempo: 1, size: 1, hints: true, railW: 216, sideW: 0, layoutV: 2, sideH: 300, graphAt: 'hidden', treeH: 176, floatX: -1, floatY: 0, floatW: 460, floatH: 380, accent: '' };
 /** how long animations take relative to standard; flash is fast but still visible */
 export const SPEED_FACTOR: Record<Speed, number> = { calm: 1.45, standard: 1, flash: 0.38 };
 
@@ -44,6 +47,8 @@ function load(): Prefs {
       p.muted = localStorage.getItem('algebrix.muted') === '1';
     }
   } catch { /* storage blocked */ }
+  // 2026-11-29: the page takes half the screen and the graph is off for now (Settings brings it back)
+  if ((p.layoutV ?? 0) < 2) { p.sideW = 0; p.graphAt = 'hidden'; p.layoutV = 2; }
   return p;
 }
 

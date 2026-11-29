@@ -21,7 +21,7 @@ describe('the page as data', () => {
   it('the whole document compiles as it is: preamble, title, headings', () => {
     const d: Doc = { v: 1, title: 'Notes', blocks: [{ id: 'h', k: 'h', text: 'Intro' }, { id: 'p', k: 'p', runs: [] }] };
     const t = docLatex(d);
-    expect(t).toContain('\\usepackage{amsmath, amssymb}');
+    expect(t).toContain('\\usepackage{amsmath, amssymb, amsthm}');
     expect(t).toContain('\\title{Notes}');
     expect(t).toContain('\\section*{Intro}');
     expect(t.trim().endsWith('\\end{document}')).toBe(true);
@@ -34,5 +34,14 @@ describe('the page as data', () => {
   });
   it('joins neighbouring text and drops empty runs', () => {
     expect(tidyRuns([{ t: 'text', s: 'a' }, { t: 'text', s: '' }, { t: 'text', s: 'b' }, { t: 'math', latex: 'x' }])).toEqual([{ t: 'text', s: 'ab' }, { t: 'math', latex: 'x' }]);
+  });
+});
+
+describe('a derivation as a book sets it', () => {
+  it('a row with the same left side as the row above says only = the rest', async () => {
+    const { bareRows, blockLatex } = await import('../src/doc/model');
+    expect(bareRows(['f(x)=x^2+2x', 'f(x)=x(x+2)', 'x(x+2)=0', 'x=0'])).toEqual([false, true, false, false]);
+    const tex = blockLatex({ id: 'a', k: 'math', latex: 'y=(x+1)^2', lines: [{ latex: 'y=x^2+2x+1', rule: 'expand' }] });
+    expect(tex).toBe('\\begin{align*}\n  y &=(x+1)^2 \\\\\n  &=x^2+2x+1 && \\text{expand}\n\\end{align*}');
   });
 });

@@ -86,6 +86,10 @@ button { font: inherit; color: inherit; }
   padding: 10px;
 }
 
+/* the page and the stage trade room when the keys move between them, gliding (panels.ts pageFocus) */
+.app[data-at] { transition: grid-template-columns .42s var(--ease); }
+body.resizing .app { transition: none; }
+
 /* ---------- left rail ---------- */
 .rail { display: flex; flex-direction: column; gap: 26px; padding: 14px 10px 8px 12px; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .brand { display: flex; align-items: baseline; gap: 9px; }
@@ -880,64 +884,148 @@ body[data-mode="write"] .input-keys { display: flex; }
 .app[data-graph="hidden"], .app[data-graph="float"] { grid-template-columns: var(--rail-w, 216px) minmax(0, 1fr) var(--side-w, 400px); }
 .app[data-graph="hidden"] .split-side, .app[data-graph="float"] .split-side, .app[data-graph="below"] .split-side { display: block; }
 
-.page { display: flex; flex-direction: column; background: var(--desk); border-radius: 14px; box-shadow: 0 0 0 1px var(--line); overflow: hidden; }
-.page-head { display: flex; align-items: center; gap: 6px; padding: 10px 12px 4px 22px; }
-.page-title { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--ink); font: 600 15px var(--ui-font); padding: 4px 0; }
+.page { position: relative; display: flex; flex-direction: column; background: var(--desk); border-radius: 14px; box-shadow: 0 0 0 1px var(--line); overflow: hidden;
+  --paper: var(--desk); --paper-desk: var(--panel); --paper-edge: var(--line); }
+:root:not([data-theme="dark"]) .page { --paper: #ffffff; --paper-desk: #eeeeec; --paper-edge: #dcdcd8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .page { --paper: #2b2b29; --paper-desk: #1f1e1d; --paper-edge: #3a3935; } }
+:root[data-theme="dark"] .page { --paper: #2b2b29; --paper-desk: #1f1e1d; --paper-edge: #3a3935; }
+/* the bar on top, as a document's: icon, title, menus under it; the view toggle on the right */
+.page-bar { flex: none; background: var(--desk); border-bottom: 1px solid var(--line); padding: 8px 12px 6px; }
+.page-top { display: flex; align-items: center; gap: 10px; }
+.page-icon svg { width: 26px; height: 26px; fill: none; stroke: var(--sel); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; display: block; }
+.page-tt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.page-title { border: 0; background: none; outline: none; color: var(--ink); font: 500 16px var(--ui-font); padding: 1px 6px; margin-left: -6px; border-radius: 5px; width: 100%; max-width: 420px; }
+.page-title:hover { box-shadow: inset 0 0 0 1px var(--line); }
+.page-title:focus { box-shadow: inset 0 0 0 1.5px var(--sel); }
 .page-title::placeholder { color: var(--faint); }
-.page-gap { flex: 0; }
-.page-head button { font: 500 12px var(--ui-font); color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 7px; padding: 3px 9px; cursor: pointer; }
-.page-head button:hover { color: var(--ink); border-color: var(--faint); }
-.page-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 10px 22px 60px; }
-.page-sheet { font: 17px/1.6 var(--math-font); color: var(--ink); min-height: 100%; cursor: text; }
-.pb { outline: none; margin: 0 0 6px; min-height: 1.6em; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.pb.h { font: 600 20px/1.35 var(--math-font); margin: 16px 0 6px; }
+.page-menus { display: flex; align-items: center; gap: 0; margin-left: -7px; white-space: nowrap; overflow: hidden; }
+.page-menus button { font: 400 13px var(--ui-font); color: var(--muted); background: none; border: 0; border-radius: 5px; padding: 2px 7px; cursor: pointer; }
+.page-menus button:hover, .page-menus button.on { background: var(--sel-fill); color: var(--ink); }
+.page-saved { font: 12px var(--ui-font); color: var(--faint); margin-left: 10px; }
+.page-view { display: flex; padding: 2px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line); flex: none; }
+.page-view button { font: 500 12px var(--ui-font); color: var(--muted); background: none; border: 0; border-radius: 7px; padding: 4px 11px; cursor: pointer; transition: background .18s var(--ease), color .18s var(--ease); }
+.page-view button.on { background: var(--sel-fill); color: var(--ink); box-shadow: inset 0 0 0 1px var(--sel); }
+/* the toolbar: one rounded strip; what it holds follows the cursor, it never covers the page */
+.page-tools { display: flex; gap: 1px; align-items: center; margin-top: 7px; padding: 3px 6px; min-height: 36px; border-radius: 18px; background: var(--panel); white-space: nowrap; overflow: hidden; }
+.page-tools button { flex: none; font: 500 13px var(--ui-font); border: 0; background: none; color: var(--muted); height: 28px; min-width: 28px; padding: 0 7px; border-radius: 6px; cursor: pointer; display: inline-flex; gap: 5px; align-items: center; justify-content: center; }
+.page-tools button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.page-tools button svg circle { fill: currentColor; stroke: none; }
+.page-tools button b { font: 700 15px var(--ui-font); }
+.page-tools button .it { font: italic 600 15px Georgia, var(--math-font); }
+.page-tools button em { font: italic 16px var(--math-font); }
+.page-tools button:hover:not(:disabled), .page-tools button.on { background: var(--sel-fill); color: var(--ink); }
+.page-tools button:disabled { opacity: .35; cursor: default; }
+.page-tools button.drop { padding: 0 6px 0 9px; color: var(--ink); font-weight: 400; }
+.page-tools .caret { font-size: 10px; color: var(--faint); }
+.page-tools i { width: 1px; height: 18px; background: var(--line); margin: 0 4px; flex: none; }
+.page-tools .sug { flex-direction: column; gap: 0; height: 30px; line-height: 1.1; }
+.page-tools .sug b { font: 400 15px var(--math-font); color: var(--ink); }
+.page-tools .sug span { font-size: 10.5px; }
+.page-tools .tip { font: 12px var(--ui-font); color: var(--faint); padding: 0 6px; }
+.page-tools kbd { font-size: 10px; }
+/* a menu from the bar or a toolbar dropdown */
+.page-pop { position: absolute; z-index: 30; min-width: 220px; padding: 6px 0; background: var(--desk); border-radius: 8px; box-shadow: 0 0 0 1px var(--line), 0 8px 28px var(--shadow); }
+.page-pop button { display: flex; width: 100%; align-items: center; gap: 18px; border: 0; background: none; color: var(--ink); font: 13px var(--ui-font); padding: 6px 16px 6px 18px; text-align: left; cursor: pointer; }
+.page-pop button span { flex: 1; }
+.page-pop button:hover { background: var(--sel-fill); }
+.page-pop button.on span::before { content: '✓'; position: absolute; margin-left: -13px; color: var(--sel); }
+.page-pop kbd { font: 11.5px var(--ui-font); color: var(--faint); background: none; border: 0; box-shadow: none; padding: 0; }
+.page-pop hr { border: 0; border-top: 1px solid var(--line); margin: 5px 0; }
+/* the paper: a letter page as amsart sets it at 11pt (1in margins, 13.6pt lines, Computer Modern),
+   scaled to the column, or at a fixed zoom. --pt is one TeX point on this paper */
+.page-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; background: var(--paper-desk); padding: 16px 16px 60px; }
+.page-paper { width: var(--page-fit, 100%); flex: none; margin: 0 auto; background: var(--paper); box-shadow: 0 0 0 1px var(--paper-edge), 0 1px 3px var(--shadow); container-type: inline-size; }
+.page-paper[hidden] { display: none; }
+.page-code { display: block; width: 100%; height: 100%; box-sizing: border-box; resize: none; border: 0; outline: none; background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--paper-edge); padding: 20px 24px; font: 13px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; tab-size: 2; }
+.page-code[hidden] { display: none; }
+.page-sheet { --pt: calc(100cqw / 612); font-family: var(--math-font); font-size: calc(10.95 * var(--pt)); line-height: calc(13.6 * var(--pt)); color: var(--ink);
+  min-height: calc(792 * var(--pt)); box-sizing: border-box; padding: calc(72 * var(--pt)); cursor: text; }
+/* the title as \maketitle in amsart: bold capitals, centred */
+.page-sheet::before { content: attr(data-title); display: block; text-align: center; font-weight: 700; text-transform: uppercase; font-size: calc(10.95 * var(--pt)); letter-spacing: .02em; margin: 0 0 calc(26 * var(--pt)); }
+.page-sheet[data-title="Untitled"]::before { color: var(--faint); }
+.pb { outline: none; margin: 0; min-height: 1lh; white-space: pre-wrap; overflow-wrap: anywhere; position: relative; }
+/* paragraphs indent as LaTeX's do, except after a heading, a box head or displayed maths (the same paragraph going on) */
+.pb.p { text-indent: 1.15em; }
+.pb.p:first-child, .pb.h + .pb.p, .pb.math + .pb.p, .pb.ul, .pb.ol, .pb.ul + .pb.p, .pb.ol + .pb.p, .pb.box-head + .pb.p { text-indent: 0; }
 .pb.p:only-child:empty::before { content: 'Write here. $ starts maths, $$ a line of maths.'; color: var(--faint); pointer-events: none; }
+/* \section*: centred small capitals; \subsection*: bold, run into its paragraph */
+.pb.h { font-weight: 400; font-variant: small-caps; text-align: center; letter-spacing: .03em; margin: calc(14 * var(--pt)) 0 calc(7 * var(--pt)); }
+h3.pb.h { font-weight: 700; font-variant: normal; text-align: left; letter-spacing: 0; display: inline; margin: 0; padding-right: .5em; }
+h3.pb.h::after { content: '.'; }
 .pb.h:empty::before { content: 'Heading'; color: var(--faint); }
+/* lists: enumerate's label (1., or a fixed one like (a)) hung in the margin, 2.5em in */
+.pb.ul, .pb.ol { padding-left: 2.5em; }
+.pb.ul::before, .pb.ol::before { position: absolute; top: 0; pointer-events: none; color: var(--ink); font-style: normal; }
+.pb.ul::before { content: '•'; left: 1.5em; }
+.pb.ol::before { content: attr(data-n); left: 0; width: 2.1em; text-align: right; }
+/* boxes as amsthm sets them, run into their first line: Theorem 3 (title). and the body,
+   italic for theorems, upright for definitions and examples, Proof. in italics ending in ∎ */
+/* the head and the box's first paragraph share a line, the way LaTeX runs them in: both inline */
+.pb.box-head { display: inline; margin: 0; padding-right: .5em; font-style: normal; font-weight: 400; }
+.pb.box-head + .pb.p, h3.pb.h + .pb.p { display: inline; }
+.pb.box-head + .pb.p:empty, h3.pb.h + .pb.p:empty { padding-right: 2em; }
+/* what follows a run-in pair starts a line of its own, with the box's space above */
+/* an inline paragraph ends its line itself, with the space after a box when the box ends there */
+.pb.box-head + .pb.p::after, h3.pb.h + .pb.p::after { content: ''; display: block; }
+.pb.box-head + .pb.p.box-last::after { height: calc(6 * var(--pt)); }
+.page-sheet > .pb:has(+ .box-head) { margin-bottom: calc(6 * var(--pt)); }
+.page-sheet > .pb:has(+ h3.h) { margin-bottom: calc(10 * var(--pt)); }
+.pb.box-head::before { content: attr(data-head); font-weight: 700; }
+.pb.box-head:not(:empty)::before { content: attr(data-head) ' ('; }
+.pb.box-head:not(:empty)::after { content: ').'; }
+.pb.box-head:empty::after { content: '.'; font-weight: 700; }
+.pb.box-head:focus:empty::after { content: '. Title'; color: var(--faint); font-weight: 400; }
+.pb.box-head[data-kind="proof"]::before, .pb.box-head[data-kind="remark"]::before { font-weight: 400; font-style: italic; }
+.pb.box-head[data-kind="proof"]:empty::after, .pb.box-head[data-kind="remark"]:empty::after { font-weight: 400; font-style: italic; }
+.pb.inbox.box-last { margin-bottom: calc(6 * var(--pt)); }
+.page-sheet .pb.box-head.inbox { font-style: normal; }
+.pb.inbox[data-kind="theorem"], .pb.inbox[data-kind="lemma"], .pb.inbox[data-kind="corollary"], .pb.inbox[data-kind="proposition"], .pb.inbox[data-kind="prop"], .pb.inbox[data-kind="thm"], .pb.inbox[data-kind="cor"], .pb.inbox[data-kind="lem"] { font-style: italic; }
+.page-sheet .pb.inbox[data-kind="proof"].box-last::after { content: '∎'; display: block; text-align: right; height: 0; transform: translateY(-1lh); font-style: normal; }
+/* while you write in a box, a thin rule in the margin shows what is inside it (never printed) */
+.pb.inbox.here { box-shadow: calc(-12 * var(--pt)) 0 0 calc(-10.5 * var(--pt)) var(--sel); }
 .page .mq-editable-field { border: 0; box-shadow: none !important; outline: none; }
 /* the page's maths in the page's face (Computer Modern in light), sitting on the line of the text */
 .page .mq-math-mode, .page .mq-math-mode var, .page .mq-math-mode .mq-nonSymbola, .page .mq-math-mode big, .page .mq-math-mode .mq-operator-name, .page .mq-math-mode .mq-paren, .page .mq-math-mode .mq-large-operator { font-family: var(--math-font); }
+/* MathQuill's spacing was set for Times; in the page's face a subscript sits where TeX puts it and f needs no padding */
+.page .mq-math-mode var.mq-f { margin: 0 .04em 0 0; }
+.page .mq-math-mode .mq-supsub:not(.mq-sup-only) { vertical-align: -0.28em; }
+.page .mq-math-mode .mq-supsub { font-size: 75%; }
+.page .mq-math-mode .mq-supsub.mq-sup-only { vertical-align: 0.42em; }
+.page .mq-math-mode { text-indent: 0; }
 .pm, .pm .mq-root-block { display: inline; vertical-align: baseline; }
 .pm .mq-math-mode { font-size: 1em; }
-.pm { display: inline-block; vertical-align: baseline; margin: 0 1px; }
-.pm > .mf { display: inline; font-size: 17px; min-width: 10px; overflow: visible; }
+.pm { display: inline-block; vertical-align: baseline; margin: 0 .08em; text-indent: 0; }
+.pm > .mf { display: inline; font-size: 1em; min-width: .6em; overflow: visible; }
 .pm > .mf .mq-root-block { padding: 0; }
-.pm > .mf.mf-empty { min-width: 18px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--faint); }
-.pm:focus-within > .mf { background: var(--sel-fill); border-radius: 4px; }
-.pb.math { display: flex; justify-content: center; padding: 4px 0; margin: 4px 0 12px; }
-.pm-line { min-width: 80px; font-size: 20px; justify-content: center; border-radius: 6px; padding: 2px 8px; }
+.pm > .mf.mf-empty { min-width: 1em; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--faint); }
+.pm:focus-within > .mf { background: var(--sel-fill); border-radius: 3px; }
+.pm-line { min-width: 3em; font-size: 1em; border-radius: 4px; padding: 0 .3em; }
 .pm-line:focus-within { background: var(--sel-fill); }
 .pm-line.mf-empty { box-shadow: inset 0 0 0 1px var(--line); }
-.pb.math.derivation { display: block; padding: 6px 10px; cursor: default; }
-.pb.math.derivation:focus { box-shadow: 0 0 0 1.5px var(--sel); }
-.pl { display: flex; align-items: center; gap: 16px; padding: 3px 0; min-height: 30px; }
 .pl-math { flex: 0 0 auto; position: relative; }
-.pl-rule { margin-left: auto; font: 12px var(--ui-font); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
+.pl-rule { font: italic 1em var(--math-font); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pl.live { color: var(--sel); }
 .pl.live .pl-rule { color: var(--sel); opacity: .8; }
 .pl.live.same { display: none; }
 .pb.refused { animation: page-resist .3s cubic-bezier(.3, .7, .3, 1); box-shadow: inset 0 0 0 1px var(--bad); }
 @keyframes page-resist { 25% { transform: translateX(-5px); } 55% { transform: translateX(4px); } 80% { transform: translateX(-2px); } }
-.page-ctx { display: flex; gap: 2px; align-items: center; margin: 2px 12px 0; padding: 3px; min-height: 36px; border-radius: 10px; overflow: hidden; white-space: nowrap;
-  box-shadow: 0 0 0 1px var(--line); }
-.page-ctx.idle { box-shadow: none; }
-.page-ctx button { font: 500 12.5px var(--ui-font); border: 0; background: none; color: var(--muted); padding: 4px 8px; border-radius: 7px; cursor: pointer; display: inline-flex; gap: 5px; align-items: center; }
-.page-ctx button em { font: italic 15px var(--math-font); }
-.page-ctx button sup, .page-ctx button sub { font: 11px var(--math-font); }
-.page-ctx button:hover, .page-ctx button.on { background: var(--sel-fill); color: var(--ink); }
-.page-ctx i { width: 1px; height: 16px; background: var(--line); margin: 0 3px; }
-.page-ctx .sug { flex-direction: column; gap: 1px; padding: 3px 8px; }
-.page-ctx .sug b { font: 400 16px var(--math-font); color: var(--ink); }
-.page-ctx .sug span { font-size: 11px; }
-.page-ctx .tip { font: 11px var(--ui-font); color: var(--faint); padding: 0 6px; }
-.page-ctx kbd { font-size: 10px; }
-/* printing (PDF): only the paper, black on white, the title on top */
+/* displayed maths, or a derivation (maths tied to its work on the stage, the moving line under it): the rows in one centred column lined up at their =, as align*
+   sets them, the move (or note) that made each row on the right; space above and below as TeX's */
+.pb.math { clear: left; text-indent: 0; margin: calc(8 * var(--pt)) 0; overflow-x: auto; overflow-y: hidden; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: 1em; row-gap: calc(3 * var(--pt)); }
+.pb.math > .pl { display: contents; }
+.pb.math > .pl.live.same { display: none; }
+.pb.math > .pl > :first-child { grid-column: 2; justify-self: start; }
+.pb.math > .pl > .pl-rule { grid-column: 3; justify-self: end; max-width: 100%; }
+/* printing (PDF): only the paper, black on white, on a letter page the same size as on screen */
 @media print {
+  @page { size: letter; margin: 0; }
   body.printing-page { background: #fff !important; }
-  body.printing-page .app > :not(.pagecol), body.printing-page .page-head, body.printing-page .page-ctx, body.printing-page .pl.live { display: none !important; }
+  body.printing-page .app > :not(.pagecol), body.printing-page .page-bar, body.printing-page .page-code, body.printing-page .pl.live { display: none !important; }
   body.printing-page .app { display: block; padding: 0; height: auto; }
   body.printing-page .page { box-shadow: none; background: #fff; overflow: visible; }
-  body.printing-page .page-scroll { overflow: visible; padding: 0; }
+  body.printing-page .page-scroll { overflow: visible; padding: 0; background: #fff; }
+  body.printing-page .page-paper { box-shadow: none; width: 100% !important; background: #fff; }
+  body.printing-page .pb.inbox.here { box-shadow: none; }
   body.printing-page .page-sheet { color: #000; }
-  body.printing-page .page-sheet::before { content: attr(data-title); display: block; text-align: center; font: 24px var(--math-font); margin: 0 0 28px; }
   body.printing-page .pl-rule { color: #555; }
 }
