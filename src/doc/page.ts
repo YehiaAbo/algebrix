@@ -94,7 +94,7 @@ export class Page implements PageEvents {
     const paperHost = host.querySelector<HTMLElement>('.page-paper')!;
     paperHost.classList.add('on-paper');
     this.sheet.hidden = true;
-    this.paper = new Paper(paperHost, { doc: () => this.doc, changed: step => this.paperChanged(step), moved: () => this.paperMoved(), work: (id, run) => this.workFromPaper(id, run), live: id => this.liveLines.get(id) ?? null, release: () => this.release(), operators: OPERATORS });
+    this.paper = new Paper(paperHost, { doc: () => this.doc, changed: step => this.paperChanged(step), moved: () => this.paperMoved(), work: (id, run) => this.workFromPaper(id, run), refer: () => this.openPicker(null), link: href => this.askLink(href), keyFirst: e => !!this.picker && this.pickerKey(e), live: id => this.liveLines.get(id) ?? null, release: () => this.release(), operators: OPERATORS });
     // keys typed on the page are the page's: the stage's single-letter moves must not see them
     host.addEventListener('keydown', e => { e.stopPropagation(); this.pageKey(e); });
     host.addEventListener('keyup', e => e.stopPropagation());
@@ -210,7 +210,7 @@ export class Page implements PageEvents {
   private toolsKey = '';
   private paperMoved() {
     const b = this.paperBlock(), m = this.paper.marks();
-    const key = b ? `${b.id}${b.k}${b.k === 'h' ? b.level : ''}${b.list}${b.box}${m.b}${m.i}${this.hi}` : '';
+    const key = b ? `${b.id}${b.k}${b.k === 'h' ? b.level : ''}${b.list}${b.box}${m.b}${m.i}${m.href}${this.hi}` : '';
     if (key !== this.toolsKey) { this.toolsKey = key; this.drawTools(); }
   }
   private paperBlock(): Block | undefined { return this.view === 'visual' ? this.doc.blocks.find(x => x.id === this.paper.pos?.id) : undefined; }
@@ -885,7 +885,7 @@ export class Page implements PageEvents {
         this.tools.querySelectorAll<HTMLButtonElement>('button').forEach(x => x.addEventListener('mousedown', ev => { ev.preventDefault(); this.toolClick(x); }));
         return;
       }
-      const inLink = !!(getSelection()?.anchorNode?.parentElement?.closest('a'));
+      const inLink = onPaper ? !!this.paper.marks().href : !!(getSelection()?.anchorNode?.parentElement?.closest('a'));
       const style = b?.k === 'h' ? (b.level === 2 ? 'Heading 2' : 'Heading 1') : b?.k === 'box' ? `${boxName(b.kind)} title` : 'Normal text';
       const m = onPaper ? this.paper.marks() : null;
       const bold = m ? m.b : w ? document.queryCommandState('bold') : false, ital = m ? m.i : w ? document.queryCommandState('italic') : false;
@@ -894,12 +894,12 @@ export class Page implements PageEvents {
         + btn('$', '<em>x</em>', 'Maths in the line ($)', false, b?.k !== 'p') + btn('$$', '<em>x</em>=', 'A line of maths ($$)') + sep
         + btn('ul', svg('ul'), 'Bulleted list (- and a space)', b?.list === 'ul') + btn('ol', svg('ol'), 'Numbered list (1. and a space)', b?.list === 'ol') + sep
         + `<button type="button" class="drop" data-k="boxes" title="Theorem, definition, example…">${svg('box')}<span>${b?.box ? esc(boxName((this.doc.blocks.find(x => x.id === b.box) as BoxBlock).kind)) : 'Box'}</span><span class="caret">▾</span></button>` + sep
-        + btn('@', '@', 'Refer to an equation, theorem or figure (@)', false, b?.k !== 'p' || onPaper) + btn('k', svg('link'), inLink ? 'Change the link (Ctrl+K)' : 'Link (Ctrl+K)', inLink, b?.k !== 'p' || onPaper) + btn('pic', svg('pic'), 'Insert a picture (or paste or drop one)');
+        + btn('@', '@', 'Refer to an equation, theorem or figure (@)', false, b?.k !== 'p') + btn('k', svg('link'), inLink ? 'Change the link (Ctrl+K)' : 'Link (Ctrl+K)', inLink, b?.k !== 'p') + btn('pic', svg('pic'), 'Insert a picture (or paste or drop one)');
     }
     this.tools.innerHTML = h;
     this.tools.querySelectorAll<HTMLButtonElement>('button').forEach(x => x.addEventListener('mousedown', ev => { ev.preventDefault(); this.toolClick(x); }));
     const inp = this.tools.querySelector<HTMLInputElement>('.link-in');
-    inp?.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); this.applyLink(inp.value); } if (e.key === 'Escape') { e.preventDefault(); this.linking = null; this.where?.el.focus(); this.drawTools(); } });
+    inp?.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); this.applyLink(inp.value); } if (e.key === 'Escape') { e.preventDefault(); const onPaper = this.linking === 'paper'; this.linking = null; if (onPaper) this.paper.focus(); else this.where?.el.focus(); this.drawTools(); } });
   }
 
   private toolClick(x: HTMLButtonElement) {
@@ -922,6 +922,7 @@ export class Page implements PageEvents {
       inp.addEventListener('change', once, true);
       return inp.click();
     }
+    if ((k === '@' || k === 'k') && this.view === 'visual') { this.paper.focus(); return k === '@' ? this.openPicker(null) : this.paper.askLink(); }
     if (k === '@' && w?.kind === 'text') { w.el.focus(); return this.openPicker(w.el); }
     if (k === 'k') { this.where?.el.focus(); return this.askLink(); }
     if (k === 'num' && w?.kind === 'math') return this.toggleNumber(w.el);
@@ -1068,8 +1069,8 @@ export class Page implements PageEvents {
         { label: 'Cases', run: () => this.insertGrid('cases') },
         'sep',
         { label: 'Picture…', keys: 'paste or drop', run: () => this.el.querySelector<HTMLInputElement>('.page-pics')!.click() },
-        { label: 'Reference to…', keys: '@', run: () => { if (this.where?.kind === 'text') { this.where.el.focus(); this.openPicker(this.where.el); } } },
-        { label: 'Link', keys: 'Ctrl+K', run: () => { this.where?.el.focus(); this.askLink(); } },
+        { label: 'Reference to…', keys: '@', run: () => { if (this.view === 'visual') { this.paper.focus(); return this.openPicker(null); } if (this.where?.kind === 'text') { this.where.el.focus(); this.openPicker(this.where.el); } } },
+        { label: 'Link', keys: 'Ctrl+K', run: () => { if (this.view === 'visual') { this.paper.focus(); return this.paper.askLink(); } this.where?.el.focus(); this.askLink(); } },
         'sep',
         ...BOXES.map(x => ({ label: x.name, run: () => this.insertBox(x.kind) })),
         'sep',
@@ -1124,12 +1125,14 @@ export class Page implements PageEvents {
   /* ---------- references, links, figures ---------- */
 
   /** the @ picker: what is open, where the reference goes, what you typed to narrow it */
-  private picker: { at: Range; el: HTMLElement; i: number; q: string; items: { to: string | null; id: string; kind: 'eq' | 'box' | 'fig'; num: string; text: string; latex?: string }[] } | null = null;
+  private picker: { at: Range; el: HTMLElement | null; i: number; q: string; items: { to: string | null; id: string; kind: 'eq' | 'box' | 'fig'; num: string; text: string; latex?: string }[] } | null = null;
 
   /** @ in a line: every line of maths, theorem-like box and figure, to refer to */
-  private openPicker(el: HTMLElement) {
+  /** the picker at the caret: in a block (el), or on the paper (null) */
+  private openPicker(el: HTMLElement | null) {
     const s = getSelection();
-    if (!s?.rangeCount) return;
+    let at: Range;
+    if (el) { if (!s?.rangeCount) return; at = s.getRangeAt(0).cloneRange(); } else { at = document.createRange(); at.selectNode(this.paper.caret); }
     const items: NonNullable<Page['picker']>['items'] = [];
     for (const b of this.doc.blocks) {
       const n = this.nums.get('#' + b.id);
@@ -1137,7 +1140,7 @@ export class Page implements PageEvents {
       else if (b.k === 'box' && n) items.push({ to: b.label ?? null, id: b.id, kind: 'box', num: n.text, text: b.title || this.firstWords(b.id) });
       else if (b.k === 'img') items.push({ to: b.label ?? null, id: b.id, kind: 'fig', num: n?.text ?? 'Figure', text: b.caption.map(r => (r.t === 'text' ? r.s : r.t === 'math' ? r.latex : '')).join('') || b.file });
     }
-    this.picker = { at: s.getRangeAt(0).cloneRange(), el, i: 0, q: '', items };
+    this.picker = { at, el, i: 0, q: '', items };
     this.drawPicker();
   }
 
@@ -1204,6 +1207,7 @@ export class Page implements PageEvents {
     const { el, at } = this.picker;
     this.picker = null;
     this.closePop();
+    if (!el) return this.paper.focus();
     el.focus();
     const s = getSelection()!;
     s.removeAllRanges(); s.addRange(at);
@@ -1220,6 +1224,7 @@ export class Page implements PageEvents {
     const { el, at } = P;
     this.picker = null;
     this.closePop();
+    if (!el) { this.paper.refer(b.label); this.render(); return this.paper.focus(); }
     el.focus();
     const s = getSelection()!;
     s.removeAllRanges(); s.addRange(at);
@@ -1247,25 +1252,30 @@ export class Page implements PageEvents {
   }
 
   /** Ctrl+K: the toolbar asks for the address (it never covers the page) */
-  private linking: Range | null = null;
-  private askLink() {
+  private linking: Range | 'paper' | null = null;
+  /** the address asked for in the toolbar; on the paper (href given) the paper says what it links */
+  private askLink(href?: string) {
     const s = getSelection();
-    if (!s?.rangeCount || this.where?.kind !== 'text') return;
-    this.linking = s.getRangeAt(0).cloneRange();
+    if (href !== undefined) this.linking = 'paper';
+    else {
+      if (!s?.rangeCount || this.where?.kind !== 'text') return;
+      this.linking = s.getRangeAt(0).cloneRange();
+    }
     this.drawTools();
     const inp = this.tools.querySelector<HTMLInputElement>('.link-in');
-    const a = (s.anchorNode as HTMLElement | null)?.parentElement?.closest('a');
-    if (inp) { inp.value = a?.getAttribute('href') ?? ''; inp.focus(); inp.select(); }
+    const a = href !== undefined ? null : (s!.anchorNode as HTMLElement | null)?.parentElement?.closest('a');
+    if (inp) { inp.value = href ?? a?.getAttribute('href') ?? ''; inp.focus(); inp.select(); }
   }
   private applyLink(url: string | null) {
     const r = this.linking, w = this.where;
     this.linking = null;
+    url = url?.trim() ?? '';
+    if (url && !/^[a-z]+:/i.test(url)) url = `https://${url}`;
+    if (r === 'paper') { this.paper.link(url || null); return this.drawTools(); }
     if (!r || w?.kind !== 'text') return this.drawTools();
     w.el.focus();
     const s = getSelection()!;
     s.removeAllRanges(); s.addRange(r);
-    url = url?.trim() ?? '';
-    if (url && !/^[a-z]+:/i.test(url)) url = `https://${url}`;
     if (url) {
       if (s.isCollapsed) insertAtCaret(marked({ s: url.replace(/^https?:\/\//, ''), href: url }));
       else document.execCommand('createLink', false, url);

@@ -6,7 +6,7 @@ import { Doc, MBlock, PBlock, MathRun, DEFAULT_CLASS, blockId } from './model';
 import { layout, mathSize, Page, PAPER, TEXT, Draw } from './tex/layout';
 import { measurer, drawPage, settle, setPaperPt, fontsReady, mathPt } from './tex/render';
 import { stops, find, hit, vertical, lineEnd, Stop } from './tex/caret';
-import { Pos, insert, insertMath, erase, split, step, start, end, normal, writable, runsOf, HEAD_IDS, plainBrackets, shortcut, compare, ordered, eraseRange, styleRange, wordAt, rangeText, toFlat, fromFlat } from './edit';
+import { Pos, insert, insertMath, insertRef, linkRange, erase, split, step, start, end, normal, writable, runsOf, HEAD_IDS, plainBrackets, shortcut, compare, ordered, eraseRange, styleRange, wordAt, rangeText, toFlat, fromFlat } from './edit';
 import { mathField, MathField } from '../ui/mathfield';
 import { typeAuto, flip, toTex, settle as settleMarks } from './auto';
 
@@ -21,6 +21,12 @@ export interface PaperHost {
   moved?(): void;
   /** the line the stage is on for a line of maths worked on there, if it is not one already kept */
   live?(id: string): { latex: string; rule: string } | null;
+  /** Ctrl+K: the page asks for the address (the link there now, if any) */
+  link?(href: string): void;
+  /** @ typed: the page's picker of what can be referred to opens at the caret */
+  refer?(): void;
+  /** a key the page takes first (its picker's keys while it is open) */
+  keyFirst?(e: KeyboardEvent): boolean;
   /** Ctrl+Enter on a formula: work on it on the stage (run -1: a line of maths) */
   work?(id: string, run: number): void;
 }
@@ -79,6 +85,13 @@ export class Paper {
     this.input.addEventListener('focus', () => this.place());
     this.pagesEl.addEventListener('mousedown', e => this.click(e));
     this.pagesEl.addEventListener('dblclick', e => this.word(e));
+    // a link on the paper: a click writes there, as on any word; Ctrl+click opens it
+    this.pagesEl.addEventListener('click', e => {
+      const a = (e.target as HTMLElement).closest?.('a');
+      if (!a) return;
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) window.open(a.href, '_blank', 'noopener');
+    });
     this.input.addEventListener('copy', e => this.copy(e, false));
     this.input.addEventListener('cut', e => this.copy(e, true));
     this.input.addEventListener('paste', e => { e.preventDefault(); this.paste(e.clipboardData?.getData('text/plain') ?? ''); });
@@ -194,11 +207,11 @@ export class Paper {
   }
 
   /** bold and italic where the caret writes: the words just before it */
-  marks(): { b: boolean; i: boolean } {
+  marks(): { b: boolean; i: boolean; href?: string } {
     const doc = this.h.doc();
     if (!this.pos || !doc.blocks.some(x => x.id === this.pos!.id)) return { b: false, i: false };
     const q = normal(doc, this.pos), runs = runsOf(doc, q.id), r = q.at > 0 ? runs[q.run] : runs[q.run - 1] ?? runs[q.run];
-    return r?.t === 'text' ? { b: !!r.b, i: !!r.i } : { b: false, i: false };
+    return r?.t === 'text' ? { b: !!r.b, i: !!r.i, href: r.href } : { b: false, i: false };
   }
 
   /** the selection as a band over each line it covers, under the caret */
@@ -259,6 +272,33 @@ export class Paper {
     const q = where === 'end' ? (after ? start(doc, after.id) : before && end(doc, before.id)) : (before ? end(doc, before.id) : after && start(doc, after.id));
     this.focus(q);
   }
+  /** Ctrl+K: the selection (or the word at the caret) is what the address the page asks for links */
+  askLink() {
+    const doc = this.h.doc(), p = this.pos;
+    if (!p || !this.h.link) return;
+    this.linkAt = this.anchor ? [this.anchor, p] : wordAt(doc, p);
+    this.h.link(this.marks().href ?? '');
+  }
+  /** what Ctrl+K links: the selection, or the word at the caret */
+  private linkAt: [Pos, Pos] | null = null;
+  /** the address the page asked for goes on (or, null, the link comes off) */
+  link(href: string | null) {
+    const at = this.linkAt;
+    this.linkAt = null;
+    if (at) this.edit(linkRange(this.h.doc(), at[0], at[1], href), true);
+    this.focus();
+  }
+
+  /** a reference put in at the caret (from the page's @ picker) */
+  refer(to: string) {
+    if (!this.pos) return;
+    this.takeSel();
+    this.focus();
+    this.edit(insertRef(this.h.doc(), this.pos!, to), true);
+  }
+  /** the caret on screen: where a picker opens */
+  get caret(): HTMLElement { return this.caretEl; }
+
   /** a block brought into view (lines kept from the stage land there) */
   show(id: string) {
     const el = [...this.pagesEl.querySelectorAll<HTMLElement>('.tx-m')].filter(m => m.dataset.id === id).pop();
@@ -325,6 +365,7 @@ export class Paper {
     if (!this.pos) return;
     const had = this.takeSel();
     if (s === '$') { if (had) this.edit(this.pos); return this.openMath(); }
+    if (s === '@' && this.h.refer) { if (had) this.edit(this.pos); return this.h.refer(); }
     const doc = this.h.doc();
     const short = shortcut(doc, this.pos, s);
     if (short) return this.edit(short);
@@ -340,11 +381,13 @@ export class Paper {
   private guess: { blocks: string; pos: Pos; typed: string } | null = null;
 
   private key(e: KeyboardEvent) {
+    if (this.h.keyFirst?.(e)) return;
     const doc = this.h.doc(), p = this.pos;
     if (!p) return;
     // Ctrl+Space: the piece before the caret, words to maths or maths to words
     if (e.ctrlKey && e.key === ' ') { e.preventDefault(); this.guess = null; return this.edit(flip(doc, p), true); }
     const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+    if (mod && k === 'k' && this.h.link) { e.preventDefault(); e.stopPropagation(); return this.askLink(); }
     if (mod && k === 'a') {
       e.preventDefault();
       // the title, author or date you are in; else the whole body

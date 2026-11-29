@@ -720,4 +720,35 @@ if $f:\RR^3\rightarrow\RR$.
     await wait(300);
     assert(await p.evaluate(() => document.activeElement?.classList.contains('tx-input')), 'Ctrl+Enter on the stage: back to writing on the paper');
   },
+
+  async 'the paper: @ opens the picker at the caret and puts in a reference (the line gets its number); Ctrl+K links the word, and words after a link are not linked'(h) {
+    const { load, p, key, assert, wait } = h;
+    await load('2x + 3 = 7');
+    const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
+    await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
+    await wait(300);
+    const flat = async () => (await doc(p)).blocks.at(-1).runs.map(r => (r.t === 'text' ? (r.href ? `[${r.s}](${r.href})` : r.s) : r.t === 'ref' ? `@${r.to}` : `$${r.latex}$`)).join('');
+    await write(p, 'Consider');
+    await key('Enter');
+    await write(p, '$$a^2+b^2=c^2');
+    await key('Enter');
+    await write(p, 'By @');
+    assert(await p.locator('.page-pop .ref-item').count() === 1, 'the picker lists the line of maths');
+    await key('Enter');
+    await write(p, ' we see it. Read the docs');
+    const d = await doc(p);
+    assert(d.blocks[1].num && d.blocks[1].label, `the line is numbered and labelled: ${JSON.stringify(d.blocks[1])}`);
+    assert((await flat()).startsWith(`By @${d.blocks[1].label} we see it.`), `the reference is in the sentence: ${await flat()}`);
+    const set = await p.evaluate(() => [...document.querySelectorAll('.tx-pages .tx-t')].map(e => e.textContent).join(' '));
+    assert(set.includes('(1)') && set.includes('By (1)'), `the number is set at the line and in the sentence: ${set}`);
+    await key('Control+k');
+    await p.keyboard.type('example.com');
+    await key('Enter');
+    await write(p, ' now');
+    assert((await flat()).endsWith('Read the [docs](https://example.com) now'), `the word is linked, the words after it are not: ${await flat()}`);
+    assert(await p.locator('.tx-pages a[href="https://example.com"]').count() === 1, 'the link is on the paper');
+    await write(p, ' @');
+    await key('Escape');
+    assert((await flat()).endsWith('now '), `Esc leaves the picker and puts nothing in: ${await flat()}`);
+  },
 };

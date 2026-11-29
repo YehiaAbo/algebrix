@@ -80,6 +80,16 @@ export function insert(doc: Doc, p: Pos, s: string): Pos {
   let { run, at } = q;
   if (!runs.length) { runs.push({ t: 'text', s: '' }); run = 0; at = 0; }
   const r = runs[run];
+  // at the end of a link the words go on after it, not into it (as a word processor does)
+  if (r.t === 'text' && r.href && at === r.s.length && at > 0) {
+    const nx = runs[run + 1];
+    if (nx?.t === 'text' && !nx.href) { nx.s = s + nx.s; setRuns(doc, p.id, runs); return { id: p.id, run: run + 1, at: s.length }; }
+    const t: TextRun = { ...r, s };
+    delete t.href;
+    runs.splice(run + 1, 0, t);
+    setRuns(doc, p.id, runs);
+    return { id: p.id, run: run + 1, at: s.length };
+  }
   if (r.t === 'text') {
     r.s = r.s.slice(0, at) + s + r.s.slice(at);
     setRuns(doc, p.id, runs);
@@ -111,6 +121,15 @@ export function insertMath(doc: Doc, p: Pos, latex = ''): Pos {
   } else { k = at === 0 ? run : run + 1; runs.splice(k, 0, { t: 'math', latex }); }
   setRuns(doc, p.id, runs);
   return { id: p.id, run: k, at: 0 };
+}
+
+/** a reference (\ref) at a place, where a formula would go; the place after it */
+export function insertRef(doc: Doc, p: Pos, to: string): Pos {
+  const q = insertMath(doc, p);
+  const b = doc.blocks.find(x => x.id === q.id);
+  if (b?.k !== 'p' || b.runs[q.run]?.t !== 'math') return p;
+  b.runs[q.run] = { t: 'ref', to };
+  return { id: q.id, run: q.run, at: 1 };
 }
 
 /** Backspace (-1) or Delete (+1): the character, or the whole formula, on that side. At a block's
@@ -317,6 +336,26 @@ export function styleRange(doc: Doc, a: Pos, b: Pos, key: 'b' | 'i'): [Pos, Pos]
   }
   // runs merge, so the two ends are found again by their character counts (in the order given)
   return [fromFlat(doc, a0.id, fa), fromFlat(doc, b0.id, fb)];
+}
+
+/** a link over a stretch (or none, href null); with nothing selected, the address goes in as its own
+ *  words, linked. Where the caret goes: after it */
+export function linkRange(doc: Doc, a: Pos, b: Pos, href: string | null): Pos {
+  [a, b] = ordered(doc, a, b);
+  const b0 = doc.blocks.find(x => x.id === a.id);
+  if (b0?.k !== 'p') return b;
+  const from = flatOf(doc, a), to = flatOf(doc, b);
+  if (from === to) {
+    if (!href) return b;
+    const { before, after } = cut(b0.runs, from, from), s = href.replace(/^https?:\/\//, '');
+    setRuns(doc, a.id, mergeText([...before, { t: 'text', s, href }, ...after]));
+    return fromFlat(doc, a.id, from + s.length);
+  }
+  const end = a.id === b.id ? to : total(doc, a.id);
+  const { before, mid, after } = cut(b0.runs, from, end);
+  const linked = mid.map(r => { if (r.t !== 'text') return r; const t: TextRun = { ...r }; if (href) t.href = href; else delete t.href; return t; });
+  setRuns(doc, a.id, mergeText([...before, ...linked, ...after]));
+  return fromFlat(doc, a.id, end);
 }
 
 /** the word around a place (letters, digits and marks of a formula count one) as two places */
