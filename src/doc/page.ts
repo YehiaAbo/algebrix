@@ -9,10 +9,11 @@
 // it); $$ on an empty line makes a line of maths of its own; Enter in a line of maths adds the next
 // line, lined up at its =. Ctrl+Enter works on the line in Algebrix; there, y keeps the line you are
 // on, here. Ctrl+B, Ctrl+I, Ctrl+Z, Ctrl+Y as in any editor. Esc gives the keyboard back.
-import { Doc, Block, Run, PBlock, MBlock, BoxBlock, ImgBlock, BOXES, blockId, readDoc, tidyRuns, docLatex, bodyLatex, boxName, relAt, lhsOf, numbering, newLabel, Numbered, shownLines } from './model';
+import { Doc, Block, Run, PBlock, MBlock, BoxBlock, ImgBlock, BOXES, blockId, readDoc, tidyRuns, docLatex, bodyLatex, boxName, relAt, lhsOf, numbering, newLabel, Numbered, shownLines, PaperClass, DEFAULT_CLASS } from './model';
 import { readLatex, collapse } from './latexin';
 import { WorkPort, PageEvents, Suggestion } from './port';
 import { mathField, MathField } from '../ui/mathfield';
+import { Paper } from './paper';
 
 /** what a paper writes upright besides sin, ln, lim…: \det A, \max, \ker T (inf is ∞ when typed, so not here) */
 const OPERATORS = 'det dim ker max min gcd lcm deg arg sup hom Pr lg arcsec arccsc arccot sech csch coth';
@@ -54,7 +55,10 @@ export class Page implements PageEvents {
   private saveTimer = 0;
   private history: string[] = [];
   private hi = -1;
-  view: 'visual' | 'code' = 'visual';
+  /** the paper as pdflatex sets it, written on in place (visual); the blocks editor, which has every
+   *  tool (blocks); or its LaTeX (code) */
+  view: 'visual' | 'blocks' | 'code' = 'visual';
+  private paper!: Paper;
   /** the block you last wrote in: where a line from the stage lands */
   private lastAt = '';
   /** where this document is stored. STORE itself is a page with no work yet (and the one page of v82):
@@ -87,6 +91,10 @@ export class Page implements PageEvents {
     this.titleEl = host.querySelector('.page-title')!;
     this.savedEl = host.querySelector('.page-saved')!;
     this.doc = readDoc(this.load());
+    const paperHost = host.querySelector<HTMLElement>('.page-paper')!;
+    paperHost.classList.add('on-paper');
+    this.sheet.hidden = true;
+    this.paper = new Paper(paperHost, { doc: () => this.doc, changed: () => this.paperChanged(), release: () => this.release(), operators: OPERATORS });
     // keys typed on the page are the page's: the stage's single-letter moves must not see them
     host.addEventListener('keydown', e => { e.stopPropagation(); this.pageKey(e); });
     host.addEventListener('keyup', e => e.stopPropagation());
@@ -190,7 +198,15 @@ export class Page implements PageEvents {
     this.doc = JSON.parse(this.history[to]);
     try { localStorage.setItem(this.key, this.history[to]); } catch { /* the page lives this session */ }
     this.render();
+    if (this.view === 'visual') return this.paper.focus();
     this.focusBlock(this.doc.blocks.length - 1, 'end');
+  }
+
+  /** a key on the paper changed the document: saved (and a step for undo), the title in the bar */
+  private paperChanged() {
+    const t = this.doc.title === 'Untitled' ? '' : this.doc.title;
+    if (this.titleEl.value !== t) { this.titleEl.value = t; if (t.trim()) this.port.named(t.trim()); }
+    this.save();
   }
 
   /* ---------- drawing the blocks ---------- */
@@ -203,6 +219,7 @@ export class Page implements PageEvents {
     this.sheet.dataset.title = this.doc.title;
     this.sheet.replaceChildren(...this.doc.blocks.map(b => this.blockEl(b)));
     this.decorate();
+    this.paper?.draw();
   }
 
   /** the size maths is drawn at on this paper, in pixels: the text's size, as TeX sets display maths */
@@ -554,6 +571,7 @@ export class Page implements PageEvents {
   private index(el: Element) { return [...this.sheet.children].indexOf(el.closest('.pb')!); }
 
   focusBlock(i: number, where: 'start' | 'end') {
+    if (this.view === 'visual') return this.paper.focusBlock(i, where);
     const el = this.sheet.children[Math.max(0, Math.min(i, this.sheet.children.length - 1))] as HTMLElement | undefined;
     if (!el) return;
     if (el.classList.contains('math')) {
@@ -998,7 +1016,8 @@ export class Page implements PageEvents {
         { label: 'Redo', keys: 'Ctrl+Y', run: () => this.undo(1) },
       ],
       View: [
-        { label: 'Visual', run: () => this.setView('visual'), on: this.view === 'visual' },
+        { label: 'Paper', run: () => this.setView('visual'), on: this.view === 'visual' },
+        { label: 'Blocks (every tool)', run: () => this.setView('blocks'), on: this.view === 'blocks' },
         { label: 'LaTeX code', run: () => this.setView('code'), on: this.view === 'code' },
         'sep', ...this.zoomItems(),
       ],
@@ -1026,6 +1045,9 @@ export class Page implements PageEvents {
         { label: 'Italic', keys: 'Ctrl+I', run: () => { if (this.where?.kind === 'text') { this.where.el.focus(); document.execCommand('italic'); this.readBlock(this.where.el); } } },
         'sep',
         { label: 'Leave the box', run: () => this.leaveBox() },
+        'sep',
+        ...([['article', 'Article (Overleaf’s default)'], ['amsart', 'AMS article (amsart)']] as const).map(([cls, label]) => ({ label, run: () => this.setPaper({ ...this.paperClass(), cls }), on: this.paperClass().cls === cls })),
+        ...([10, 11, 12] as const).map(pt => ({ label: `${pt}pt`, run: () => this.setPaper({ ...this.paperClass(), pt }), on: this.paperClass().pt === pt })),
       ],
       Help: [
         { label: '$ maths in a line, $$ a line of maths', run: () => {} },
@@ -1235,15 +1257,34 @@ export class Page implements PageEvents {
     download(new Blob([zip(files) as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), `${this.fileName()}.zip`);
   }
 
+  /* ---------- the paper's class and size ---------- */
+
+  private paperClass(): PaperClass { return this.doc.paper ?? DEFAULT_CLASS; }
+  /** the paper set in another class or size; a file's own preamble says the same in its \documentclass */
+  private setPaper(c: PaperClass) {
+    this.doc.paper = c;
+    if (this.doc.preamble) this.doc.preamble = this.doc.preamble.replace(/\\documentclass(?:\[([^\]]*)\])?\{[^}]*\}/, (_, o: string | undefined) => {
+      const opts = (o ?? '').split(',').map(x => x.trim()).filter(x => x && !/^\d+pt$/.test(x));
+      if (c.pt !== 10) opts.unshift(`${c.pt}pt`);
+      return `\\documentclass${opts.length ? `[${opts.join(',')}]` : ''}{${c.cls}}`;
+    });
+    this.render();
+    this.save();
+    if (this.view === 'visual') this.paper.focus();
+  }
+
   /* ---------- views: the paper, or its LaTeX ---------- */
 
-  setView(v: 'visual' | 'code') {
+  setView(v: 'visual' | 'blocks' | 'code') {
     if (v === this.view) return;
+    this.sheet.hidden = v !== 'blocks';
+    this.paper.el.hidden = v !== 'visual';
+    this.el.querySelector('.page-paper')!.classList.toggle('on-paper', v === 'visual');
     if (v === 'code') {
       this.code.value = collapse(bodyLatex(this.doc.blocks), this.doc.preamble);
       this.code.hidden = false;
       this.el.querySelector<HTMLElement>('.page-paper')!.hidden = true;
-    } else {
+    } else if (this.view === 'code') {
       // the LaTeX you wrote is read back into the page
       const was = collapse(bodyLatex(this.doc.blocks), this.doc.preamble);
       if (this.code.value !== was) {
@@ -1258,9 +1299,10 @@ export class Page implements PageEvents {
       this.el.querySelector<HTMLElement>('.page-paper')!.hidden = false;
     }
     this.view = v;
-    this.el.querySelectorAll<HTMLButtonElement>('.page-view button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+    this.el.querySelectorAll<HTMLButtonElement>('.page-view button').forEach(b => b.classList.toggle('on', b.dataset.v === (v === 'blocks' ? 'visual' : v)));
     this.drawTools();
     if (v === 'code') this.code.focus();
+    else this.render();
   }
 
   /** LaTeX pasted into a line: read as blocks of the page, after this one */

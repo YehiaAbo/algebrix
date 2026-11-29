@@ -262,6 +262,7 @@ function drawOne(d: Draw, px: number): HTMLElement {
     s.style.cssText = `left:${d.x * px}px;top:${(d.y - d.h) * px}px;font-size:${mathPt() * px}px;height:${(d.h + d.d) * px}px`;
     s.dataset.y = String(d.y * px);
     if (d.id) s.dataset.id = d.id;
+    if (d.from !== undefined) s.dataset.run = String(d.from);
     return s;
   }
   if (d.k === 'img') {

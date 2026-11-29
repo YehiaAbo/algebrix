@@ -1,0 +1,235 @@
+// Writing on the paper, as data: the place a caret stands (block, run, character) and what each key
+// does to the document there. Pure, so every key is unit tested; the page (paper.ts) only draws the
+// result and the caret. Headings and the title, author and date are written like a paragraph with one
+// run of words.
+import { Doc, Block, Run, TextRun, blockId } from './model';
+import { Pos } from './tex/caret';
+
+export type { Pos };
+/** the parts of \maketitle written on the paper itself */
+export const HEAD_IDS = ['title', 'author', 'date'] as const;
+type HeadId = typeof HEAD_IDS[number];
+const isHead = (id: string): id is HeadId => (HEAD_IDS as readonly string[]).includes(id);
+
+/** the blocks a caret writes in, in order: the title, author and date, then paragraphs and headings */
+export function writable(doc: Doc): string[] {
+  return [...HEAD_IDS, ...doc.blocks.filter(b => b.k === 'p' || b.k === 'h').map(b => b.id)];
+}
+
+/** a place's runs (a heading or the title as one run of words) */
+export function runsOf(doc: Doc, id: string): Run[] {
+  if (isHead(id)) return [{ t: 'text', s: (id === 'title' ? (doc.title === 'Untitled' ? '' : doc.title) : doc[id]) ?? '' }];
+  const b = doc.blocks.find(x => x.id === id);
+  if (!b) return [];
+  if (b.k === 'p') return b.runs;
+  if (b.k === 'h') return [{ t: 'text', s: b.text }];
+  return [];
+}
+
+function setRuns(doc: Doc, id: string, runs: Run[]) {
+  const words = () => runs.map(r => (r.t === 'text' ? r.s : '')).join('');
+  if (isHead(id)) { if (id === 'title') doc.title = words() || 'Untitled'; else doc[id] = words(); return; }
+  const b = doc.blocks.find(x => x.id === id);
+  if (b?.k === 'p') b.runs = runs;
+  else if (b?.k === 'h') b.text = words();
+}
+
+const runLen = (r: Run | undefined) => (!r ? 0 : r.t === 'text' ? r.s.length : 1);
+
+/** the same place, said the one way the page keeps it: in a run of words where there is one (the end of
+ *  words before a formula rather than the formula's start) */
+export function normal(doc: Doc, p: Pos): Pos {
+  const runs = runsOf(doc, p.id);
+  if (!runs.length) return { id: p.id, run: 0, at: 0 };
+  let { run, at } = p;
+  run = Math.min(Math.max(run, 0), runs.length - 1);
+  at = Math.min(Math.max(at, 0), runLen(runs[run]));
+  const r = runs[run];
+  if (r.t !== 'text') {
+    if (at === 0 && runs[run - 1]?.t === 'text') return { id: p.id, run: run - 1, at: runLen(runs[run - 1]) };
+    if (at === 1 && runs[run + 1]?.t === 'text') return { id: p.id, run: run + 1, at: 0 };
+  }
+  return { id: p.id, run, at };
+}
+
+/** one character left (-1) or right (+1); a formula is one step; off a block's end, into the next */
+export function step(doc: Doc, p: Pos, dir: -1 | 1): Pos {
+  const runs = runsOf(doc, p.id);
+  let { run, at } = normal(doc, p);
+  const r = runs[run];
+  if (r && at + dir >= 0 && at + dir <= runLen(r)) return normal(doc, { id: p.id, run, at: at + dir });
+  // across into the next run: its first step (a formula: over it)
+  const nr = run + dir;
+  if (runs[nr]) return normal(doc, { id: p.id, run: nr, at: dir > 0 ? 1 : runLen(runs[nr]) - 1 });
+  const ids = writable(doc), i = ids.indexOf(p.id), to = ids[i + dir];
+  if (!to) return normal(doc, p);
+  return dir > 0 ? start(doc, to) : end(doc, to);
+}
+
+export const start = (doc: Doc, id: string): Pos => normal(doc, { id, run: 0, at: 0 });
+export function end(doc: Doc, id: string): Pos {
+  const runs = runsOf(doc, id);
+  return normal(doc, { id, run: Math.max(0, runs.length - 1), at: runLen(runs[runs.length - 1]) });
+}
+
+/** words typed at a place (into the run of words there, or a new one beside a formula); where the
+ *  caret goes after them */
+export function insert(doc: Doc, p: Pos, s: string): Pos {
+  const runs = runsOf(doc, p.id).map(r => ({ ...r }));
+  const q = normal(doc, p);
+  let { run, at } = q;
+  if (!runs.length) { runs.push({ t: 'text', s: '' }); run = 0; at = 0; }
+  const r = runs[run];
+  if (r.t === 'text') {
+    r.s = r.s.slice(0, at) + s + r.s.slice(at);
+    setRuns(doc, p.id, runs);
+    return { id: p.id, run, at: at + s.length };
+  }
+  // beside a formula with no words there yet: a run of its own
+  const k = at === 0 ? run : run + 1;
+  runs.splice(k, 0, { t: 'text', s });
+  setRuns(doc, p.id, runs);
+  return { id: p.id, run: k, at: s.length };
+}
+
+/** a formula put in at a place; the caret stands just before it (where its box opens) */
+export function insertMath(doc: Doc, p: Pos, latex = ''): Pos {
+  const runs = runsOf(doc, p.id).map(r => ({ ...r }));
+  if (isHead(p.id) || doc.blocks.find(b => b.id === p.id)?.k !== 'p') return p;
+  const { run, at } = normal(doc, p);
+  const r = runs[run];
+  let k: number;
+  if (!r) { runs.push({ t: 'math', latex }); k = 0; }
+  else if (r.t === 'text') {
+    const a = r.s.slice(0, at), b = r.s.slice(at);
+    const parts: Run[] = [];
+    if (a) parts.push({ ...r, s: a });
+    k = run + parts.length;
+    parts.push({ t: 'math', latex });
+    if (b) parts.push({ ...r, s: b });
+    runs.splice(run, 1, ...parts);
+  } else { k = at === 0 ? run : run + 1; runs.splice(k, 0, { t: 'math', latex }); }
+  setRuns(doc, p.id, runs);
+  return { id: p.id, run: k, at: 0 };
+}
+
+/** Backspace (-1) or Delete (+1): the character, or the whole formula, on that side. At a block's
+ *  start, Backspace joins it to the block before (a list item first stops being one) */
+export function erase(doc: Doc, p: Pos, dir: -1 | 1): Pos {
+  const runs = runsOf(doc, p.id);
+  const n = toFlat(doc, normal(doc, p)), total = runs.reduce((s, r) => s + flatLen(r), 0);
+  const gone = dir < 0 ? n - 1 : n;
+  if (gone < 0) return joinBack(doc, p.id);
+  if (gone >= total) return joinNext(doc, p.id);
+  const out: Run[] = [];
+  let k = 0;
+  for (const r of runs) {
+    const l = flatLen(r);
+    if (gone >= k && gone < k + l) { if (r.t === 'text') out.push({ ...r, s: r.s.slice(0, gone - k) + r.s.slice(gone - k + 1) }); }
+    else out.push(r);
+    k += l;
+  }
+  setRuns(doc, p.id, mergeText(out));
+  return fromFlat(doc, p.id, gone);
+}
+
+const flatLen = (r: Run) => (r.t === 'text' ? r.s.length : 1);
+/** a place counted as characters from the block's start (a formula counts one) */
+function fromFlat(doc: Doc, id: string, n: number): Pos {
+  const runs = runsOf(doc, id);
+  for (let i = 0; i < runs.length; i++) {
+    const l = flatLen(runs[i]);
+    if (n <= l) return normal(doc, { id, run: i, at: runs[i].t === 'text' ? n : n > 0 ? 1 : 0 });
+    n -= l;
+  }
+  return end(doc, id);
+}
+function toFlat(doc: Doc, p: Pos): number {
+  const runs = runsOf(doc, p.id);
+  return runs.slice(0, p.run).reduce((s, r) => s + flatLen(r), 0) + p.at;
+}
+
+function mergeText(runs: Run[]): Run[] {
+  const out: Run[] = [];
+  for (const r of runs) {
+    if (r.t === 'text' && !r.s) continue;
+    const last = out[out.length - 1];
+    if (r.t === 'text' && last?.t === 'text' && !!last.b === !!r.b && !!last.i === !!r.i && last.href === r.href) out[out.length - 1] = { ...last, s: last.s + r.s };
+    else out.push(r);
+  }
+  return out;
+}
+
+/** Backspace at a block's start: a list item becomes a plain paragraph; else the block joins the one
+ *  before it (a heading's words come along as words) */
+function joinBack(doc: Doc, id: string): Pos {
+  const i = doc.blocks.findIndex(b => b.id === id), b = doc.blocks[i];
+  if (!b) return start(doc, id);
+  if (b.list) { delete b.list; delete b.label; return start(doc, id); }
+  const ids = writable(doc), prev = ids[ids.indexOf(id) - 1];
+  if (!prev || isHead(prev)) return start(doc, id);
+  const pb = doc.blocks.find(x => x.id === prev)!;
+  // only into the block right before (a formula or picture between stays where it is)
+  if (doc.blocks[i - 1] !== pb) return start(doc, id);
+  const at = toFlat(doc, end(doc, prev));
+  setRuns(doc, prev, mergeText([...runsOf(doc, prev), ...runsOf(doc, id)]));
+  doc.blocks.splice(i, 1);
+  return fromFlat(doc, prev, at);
+}
+function joinNext(doc: Doc, id: string): Pos {
+  const ids = writable(doc), next = ids[ids.indexOf(id) + 1];
+  if (!next || isHead(id)) return end(doc, id);
+  const j = doc.blocks.findIndex(b => b.id === next);
+  if (doc.blocks[j - 1]?.id !== id) return end(doc, id);
+  return joinBack(doc, next);
+}
+
+/** Enter: the block splits at the place, the rest starts a new paragraph (in the same list and box);
+ *  Enter in an empty list item ends the list; in the title, author or date it moves on */
+export function split(doc: Doc, p: Pos): Pos {
+  if (isHead(p.id)) { const ids = writable(doc); return start(doc, ids[ids.indexOf(p.id) + 1] ?? p.id); }
+  const i = doc.blocks.findIndex(b => b.id === p.id), b = doc.blocks[i];
+  if (!b) return p;
+  const runs = runsOf(doc, p.id);
+  if (b.list && !runs.some(r => r.t !== 'text' || r.s)) { delete b.list; delete b.label; return start(doc, p.id); }
+  const n = toFlat(doc, normal(doc, p));
+  const a: Run[] = [], c: Run[] = [];
+  let k = 0;
+  for (const r of runs) {
+    const l = flatLen(r);
+    if (k + l <= n) a.push(r);
+    else if (k >= n) c.push(r);
+    else { const t = r as TextRun; a.push({ ...t, s: t.s.slice(0, n - k) }); c.push({ ...t, s: t.s.slice(n - k) }); }
+    k += l;
+  }
+  const nb: Block = { id: blockId(), k: 'p', runs: mergeText(c), ...(b.box ? { box: b.box } : {}), ...(b.list ? { list: b.list } : {}) };
+  if (b.k === 'h') b.text = a.map(r => (r.t === 'text' ? r.s : '')).join('');
+  else if (b.k === 'p') b.runs = mergeText(a);
+  doc.blocks.splice(i + 1, 0, nb);
+  return start(doc, nb.id);
+}
+
+/** a space after a mark at the start of an empty paragraph, as in the blocks editor: # a section,
+ *  ## a subsection, - or * a bulleted list, 1. a numbered one. The place to write after it, or null */
+export function shortcut(doc: Doc, p: Pos, typed: string): Pos | null {
+  const i = doc.blocks.findIndex(b => b.id === p.id), b = doc.blocks[i];
+  if (typed !== ' ' || b?.k !== 'p' || b.runs.length !== 1 || b.runs[0].t !== 'text') return null;
+  const t = b.runs[0].s;
+  if (t === '#' || t === '##') doc.blocks[i] = { id: b.id, k: 'h', text: '', ...(t === '##' ? { level: 2 as const } : {}), ...(b.box ? { box: b.box } : {}) };
+  else if (t === '-' || t === '*' || t === '1.') { b.runs = []; b.list = t === '1.' ? 'ol' : 'ul'; }
+  else return null;
+  return start(doc, b.id);
+}
+
+/** the formula as a paper writes it: brackets MathQuill grows (\left( \right)) are plain ones when
+ *  nothing tall is inside, as an author types f(x, y) (TeX spaces a \left pair like a box) */
+export function plainBrackets(t: string): string {
+  const pair = /\\left([(\[|]|\\\{)((?:(?!\\left(?![a-zA-Z])|\\right(?![a-zA-Z])).)*)\\right([)\]|]|\\\})/g;
+  const tall = /\\(?:d?frac|tfrac|sum|prod|int|iint|oint|begin|binom|lim)(?![a-zA-Z])/;
+  // innermost pairs first; a tall one is set aside (as \LEFT) so the pair round it is seen next
+  for (let hit = true; hit;) {
+    hit = false;
+    t = t.replace(pair, (_, a: string, mid: string, b: string) => { hit = true; return tall.test(mid) ? `\\LEFT${a}${mid}\\RIGHT${b}` : `${a}${mid}${b}`; });
+  }
+  return t.replace(/\\LEFT/g, '\\left').replace(/\\RIGHT/g, '\\right');
+}

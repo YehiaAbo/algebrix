@@ -890,8 +890,9 @@ body[data-mode="write"] .input-keys { display: flex; }
 .page { position: relative; display: flex; flex-direction: column; background: var(--desk); border-radius: 14px; box-shadow: 0 0 0 1px var(--line); overflow: hidden;
   --paper: var(--desk); --paper-desk: var(--panel); --paper-edge: var(--line); }
 :root:not([data-theme="dark"]) .page { --paper: #ffffff; --paper-desk: #eeeeec; --paper-edge: #dcdcd8; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .page { --paper: #2b2b29; --paper-desk: #1f1e1d; --paper-edge: #3a3935; } }
-:root[data-theme="dark"] .page { --paper: #2b2b29; --paper-desk: #1f1e1d; --paper-edge: #3a3935; }
+/* dark: the paper is the app's own surface (the stage's), its ink the app's */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .page { --paper: var(--desk); --paper-desk: var(--bg); --paper-edge: #3a3935; } }
+:root[data-theme="dark"] .page { --paper: var(--desk); --paper-desk: var(--bg); --paper-edge: #3a3935; }
 /* the bar on top, as a document's: icon, title, menus under it; the view toggle on the right */
 .page-bar { flex: none; background: var(--desk); border-bottom: 1px solid var(--line); padding: 8px 12px 6px; }
 .page-top { display: flex; align-items: center; gap: 10px; }
@@ -1077,6 +1078,9 @@ h3.pb.h::after { content: '.'; }
   body.printing-page .page-paper { box-shadow: none; width: 100% !important; background: #fff; }
   body.printing-page .pb.inbox.here { box-shadow: none; }
   body.printing-page .page-sheet { color: #000; }
+  body.printing-page .tx-pages { gap: 0; }
+  body.printing-page .page .tx-page { background: #fff; color: #000; box-shadow: none; break-after: page; }
+  body.printing-page .tx-caret, body.printing-page .tx-field, body.printing-page .tx-ph { display: none !important; }
   body.printing-page .pl-rule { color: #555; }
 }
 
@@ -1110,6 +1114,20 @@ h3.pb.h::after { content: '.'; }
 
 /* The paper as pdflatex prints it (doc/tex): pages, words and maths placed by layout.ts */
 .tx-page { position: relative; background: #fff; color: #000; flex: none; }
+/* the paper in the editor: pages one under another, in the theme's paper and ink */
+.page-paper.on-paper { background: none; box-shadow: none; }
+.tx-paper { position: relative; width: 100%; overflow-x: clip; }
+.tx-paper[hidden] { display: none; }
+.tx-ph { position: absolute; line-height: 1; transform: translateX(-50%); white-space: nowrap; color: var(--faint); font-family: "Alx cmr10", serif; pointer-events: none; }
+.tx-pages { display: flex; flex-direction: column; gap: 16px; cursor: text; }
+.page .tx-page { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--paper-edge), 0 1px 3px var(--shadow); }
+.tx-caret { position: absolute; width: 1.5px; margin-left: -.75px; background: var(--ink); pointer-events: none; z-index: 2; }
+.tx-caret.on { animation: tx-blink 1.06s steps(1) infinite; }
+@keyframes tx-blink { 50% { opacity: 0; } }
+.tx-input { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; overflow: hidden; pointer-events: none; }
+/* a formula being written: a live box over its own place, at the paper's maths size */
+.tx-field { position: absolute; z-index: 3; background: var(--paper); box-shadow: 0 0 0 1.5px var(--sel); border-radius: 2px; color: var(--ink); white-space: nowrap; line-height: normal; }
+.tx-field .mf { font-size: 1em; }
 .tx-page .tx-t { position: absolute; line-height: 0; white-space: pre; color: inherit; text-decoration: none; font-kerning: normal; font-feature-settings: "kern" 1, "liga" 1; }
 .tx-page .tx-m { position: absolute; line-height: 0; white-space: nowrap; }
 .tx-page .tx-m .katex { font-size: 1em; line-height: 0; }

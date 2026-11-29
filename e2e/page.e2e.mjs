@@ -4,13 +4,15 @@
 // drawn as maths, and light mode sets maths in Computer Modern.
 const doc = p => p.evaluate(() => JSON.parse(JSON.stringify(window.algebrix.pagePort.page.doc)));
 const menu = async (p, m, item) => { await p.click(`.page-menus button[data-m="${m}"]`); await p.waitForTimeout(150); await p.click(`.page-pop button:has-text("${item}")`); await p.waitForTimeout(150); };
+/** the blocks editor (every tool); the paper is the page's default view */
+const blocks = p => p.evaluate(() => window.algebrix.pagePort.page.setView('blocks'));
 const write = async (p, s) => { for (const c of s) { await p.keyboard.type(c); await p.waitForTimeout(15); } };
 
 export const tests = {
   async 'the page: keys type there (not moves), # a heading, $ maths in a line, $$ a line of maths, LaTeX out'(h) {
     const { load, p, until, assert, wait } = h;
     await load('2x + 3 = 7');
-    await p.click('.page-sheet .pb');
+    await blocks(p); await p.click('.page-sheet .pb');
     await write(p, '# ');
     await write(p, 'Notes');
     await p.keyboard.press('Enter');
@@ -40,7 +42,7 @@ export const tests = {
 
   async 'Ctrl+Enter works on a line of maths on the stage; the page follows each move; y keeps the line'(h) {
     const { p, until, assert, key, wait } = h;
-    await p.click('.page-sheet .pb');
+    await blocks(p); await p.click('.page-sheet .pb');
     await p.keyboard.type('$'); await p.keyboard.type('$');
     await write(p, '2x+3=7');
     await p.keyboard.press('Control+Enter');
@@ -85,7 +87,7 @@ export const tests = {
 
   async 'the document bar: Insert a theorem with its title, its body inside, Enter twice leaves it; a numbered list'(h) {
     const { p, assert, wait } = h;
-    await p.click('.page-sheet .pb');
+    await blocks(p); await p.click('.page-sheet .pb');
     await menu(p, 'File', 'New document');
     await write(p, 'Intro');
     await menu(p, 'Insert', 'Theorem');
@@ -122,7 +124,7 @@ export const tests = {
 
   async 'Visual and LaTeX: the page as code, edited there, read back into the page'(h) {
     const { p, assert, wait } = h;
-    await p.click('.page-sheet .pb');
+    await blocks(p); await p.click('.page-sheet .pb');
     await menu(p, 'Insert', 'Theorem');
     await write(p, 'Clairaut');
     await p.keyboard.press('Enter');
@@ -181,7 +183,7 @@ if $f:\RR^3\rightarrow\RR$.
 
   async 'maths in a sentence: Ctrl+Enter works it out under its paragraph; y keeps every step; Ctrl+Enter on the stage goes back'(h) {
     const { p, assert, until, key, wait } = h;
-    await p.click('.page-sheet .pb');
+    await blocks(p); await p.click('.page-sheet .pb');
     await write(p, 'We solve ');
     await p.keyboard.type('$');
     await write(p, 'x^2-5x+6=0');
@@ -209,7 +211,7 @@ if $f:\RR^3\rightarrow\RR$.
 
   async 'one row of an aligned block: Ctrl+Enter takes it with the left side above it, without the full stop'(h) {
     const { p, assert, until, wait } = h;
-    await p.click('.page-sheet .pb');
+    await blocks(p); await p.click('.page-sheet .pb');
     await p.keyboard.type('$'); await p.keyboard.type('$');
     await write(p, 'y=(x+1)^2');
     await p.keyboard.press('ArrowRight');
@@ -227,7 +229,7 @@ if $f:\RR^3\rightarrow\RR$.
   async 'Esc on the page gives the keys back to the stage'(h) {
     const { load, p, key, until, assert, wait } = h;
     await load('2x + 3x = 10');
-    await p.click('.page-sheet .pb');
+    await blocks(p); await p.click('.page-sheet .pb');
     await write(p, 'hi');
     await key('Escape');
     const inPage = await p.evaluate(() => !!document.activeElement?.closest('.page'));
@@ -305,7 +307,7 @@ if $f:\RR^3\rightarrow\RR$.
   async 'references: @ lists the maths, numbers what it names, draws (1) and Theorem 1, follows renumbering, \\eqref out; Enter twice leaves a line of maths'(h) {
     const { load, p, assert, wait } = h;
     await load('2x + 3 = 7');
-    await p.click('.page-sheet .pb');
+    await blocks(p); await p.click('.page-sheet .pb');
     await p.keyboard.type('$'); await p.keyboard.type('$'); await write(p, 'a=1');
     await p.keyboard.press('Enter'); await p.keyboard.press('Enter');
     let d = await doc(p);
@@ -349,7 +351,7 @@ if $f:\RR^3\rightarrow\RR$.
   async 'links: Ctrl+K on words asks in the toolbar, Enter makes the link; a pasted address over words links them'(h) {
     const { load, p, assert, wait } = h;
     await load('2x + 3 = 7');
-    await p.click('.page-sheet .pb');
+    await blocks(p); await p.click('.page-sheet .pb');
     await write(p, 'see the notes');
     await p.keyboard.down('Shift'); for (let i = 0; i < 5; i++) await p.keyboard.press('ArrowLeft'); await p.keyboard.up('Shift');
     await p.keyboard.press('Control+k');
@@ -369,7 +371,7 @@ if $f:\RR^3\rightarrow\RR$.
   async 'figures: a picture becomes Figure 1 with a caption, sized by its corner, referred to with @, and goes out in a .zip with main.tex'(h) {
     const { load, p, assert, wait } = h;
     await load('2x + 3 = 7');
-    await p.click('.page-sheet .pb');
+    await blocks(p); await p.click('.page-sheet .pb');
     await write(p, 'Look:');
     // a 2x2 PNG
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==', 'base64');
@@ -399,7 +401,7 @@ if $f:\RR^3\rightarrow\RR$.
 
   async 'which steps the paper shows: y keeps every step; Steps gives All, Key (no tidying) or Final line; Hide line takes one out; LaTeX follows'(h) {
     const { p, until, assert, key, wait } = h;
-    await p.click('.page-sheet .pb');
+    await blocks(p); await p.click('.page-sheet .pb');
     await p.keyboard.type('$'); await p.keyboard.type('$');
     await write(p, '2x+3=7');
     await p.keyboard.press('Control+Enter');
@@ -477,7 +479,7 @@ if $f:\RR^3\rightarrow\RR$.
   async 'a matrix and cases by keys: Insert gives one cell, & the next (a new column after the last), Enter a row, Backspace takes an empty row away, Enter on an empty last row leaves'(h) {
     const { p, assert, wait } = h;
     const maths = async () => (await doc(p)).blocks.filter(b => b.k === 'math').map(b => b.latex);
-    await p.click('.page-sheet .pb');
+    await blocks(p); await p.click('.page-sheet .pb');
     await menu(p, 'Insert', 'Matrix');
     await write(p, '1&2');
     await p.keyboard.press('Enter');
@@ -503,5 +505,110 @@ if $f:\RR^3\rightarrow\RR$.
     assert((await maths())[1] === '\\begin{cases}1&x>0\\\\0&x<0\\end{cases}', `the cases: ${await maths()}`);
     const drawn = await p.evaluate(() => [...document.querySelectorAll('.mq-matrix')].map(m => m.querySelectorAll('.mq-mx-cell').length));
     assert(drawn.join() === '6,4', `both drawn as grids: ${drawn}`);
+  },
+  async 'the paper: click the title and write the title, author and date; words, $ maths in the sentence, → out of it, Backspace takes the formula whole, Enter a new paragraph'(h) {
+    const { load, p, key, assert, wait } = h;
+    await load('2x + 3 = 7');
+    // the faint Title on an empty paper, where the title goes
+    const ph = await p.locator('.tx-ph').first().boundingBox();
+    await p.mouse.click(ph.x + ph.width / 2, ph.y + ph.height / 2);
+    await write(p, 'On Mixed Partials');
+    await key('Enter');
+    // m, s and d are moves on the stage; here they are letters
+    await write(p, 'Ada Lovelace');
+    await key('Enter');
+    await write(p, 'May 2026');
+    await key('Enter');
+    await write(p, 'Let ');
+    await p.keyboard.type('$');
+    await write(p, 'f(x,y)');
+    await key('ArrowRight');
+    await write(p, ' be smooth.');
+    let d = await doc(p);
+    assert(d.title === 'On Mixed Partials' && d.author === 'Ada Lovelace' && d.date === 'May 2026', `the heads: ${JSON.stringify(d)}`);
+    assert(JSON.stringify(d.blocks[0].runs) === JSON.stringify([{ t: 'text', s: 'Let ' }, { t: 'math', latex: 'f(x,y)' }, { t: 'text', s: ' be smooth.' }]), `words and a formula (plain brackets): ${JSON.stringify(d.blocks[0].runs)}`);
+    const words = await p.evaluate(() => [...document.querySelectorAll('.tx-pages .tx-t')].map(e => e.textContent).join(' '));
+    assert(words.includes('On Mixed Partials') && words.includes('be smooth.') && !(await p.locator('.tx-ph').count()), `the paper sets it: ${words}`);
+    assert(await p.evaluate(() => document.querySelectorAll('.tx-pages .tx-m').length) === 1, 'the formula is set as maths');
+    // the caret: before the space after the formula, then Backspace takes the formula whole
+    for (let i = 0; i < ' be smooth.'.length; i++) await key('ArrowLeft');
+    await key('Backspace');
+    d = await doc(p);
+    assert(JSON.stringify(d.blocks[0].runs) === JSON.stringify([{ t: 'text', s: 'Let  be smooth.' }]), `the formula went whole: ${JSON.stringify(d.blocks[0].runs)}`);
+    await p.keyboard.press('Control+z'); await wait(200);
+    d = await doc(p);
+    assert(d.blocks[0].runs.length === 3, `Ctrl+Z brings it back: ${JSON.stringify(d.blocks[0].runs)}`);
+    await key('End', 'Enter');
+    await write(p, 'Second.');
+    d = await doc(p);
+    assert(d.blocks.length === 2 && d.blocks[1].runs[0].s === 'Second.', `Enter starts a paragraph: ${JSON.stringify(d.blocks)}`);
+    const caret = await p.locator('.tx-caret').boundingBox(), pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
+    assert(caret && caret.x > pg.x + pg.width * 0.15 && caret.y > pg.y + pg.height * 0.2 && caret.y < pg.y + pg.height / 2, `the caret is on the paper: ${JSON.stringify(caret)}`);
+  },
+
+  async 'the paper: a formula clicked opens over its own place; ← at the end of words walks into it; Esc leaves; class and size from Format'(h) {
+    const { load, p, key, assert, wait } = h;
+    await load('2x + 3 = 7');
+    await p.evaluate(() => { const pg = window.algebrix.pagePort.page; pg.doc.title = 'Notes'; pg.doc.blocks = [{ id: 'a', k: 'p', runs: [{ t: 'text', s: 'Take ' }, { t: 'math', latex: 'x^{2}' }, { t: 'text', s: ' here.' }] }]; pg.render(); });
+    await wait(200);
+    const m = await p.locator('.tx-pages .tx-m').first().boundingBox();
+    await p.mouse.click(m.x + m.width / 2, m.y + m.height / 2);
+    await wait(400);
+    // (the page widens while you write in it: the formula is where the paper set it now)
+    const f = await p.locator('.tx-field').boundingBox(), at = await p.locator('.tx-pages .tx-m').first().boundingBox();
+    assert(f && Math.abs(f.x - at.x) < 3 && Math.abs(f.y + f.height / 2 - (at.y + at.height / 2)) < 6, `the box opens on the formula: ${JSON.stringify({ f, at })}`);
+    await write(p, '+1');
+    let d = await doc(p);
+    assert(d.blocks[0].runs[1].latex === 'x^{2}+1', `writes into it live: ${JSON.stringify(d.blocks[0].runs)}`);
+    await key('Escape');
+    assert(await p.evaluate(() => !document.querySelector('.tx-field') && document.activeElement?.classList.contains('tx-input')), 'Esc closes the box, the caret stays on the paper');
+    await key('ArrowRight', 'ArrowLeft', 'ArrowLeft');
+    assert(await p.evaluate(() => !!document.querySelector('.tx-field')), '← walks into the formula beside the caret');
+    await key('Escape');
+    // a second Esc gives the keys back to the stage
+    await key('Escape');
+    assert(await p.evaluate(() => !document.activeElement?.closest('.page')), 'Esc on the paper lets go of the keys');
+    await menu(p, 'Format', 'AMS article');
+    await wait(200);
+    const title = await p.evaluate(() => [...document.querySelectorAll('.tx-pages .tx-t')].map(e => e.textContent).join(' '));
+    assert(title.includes('NOTES'), `amsart sets the title in capitals: ${title}`);
+    await menu(p, 'Format', '12pt');
+    d = await doc(p);
+    assert(d.paper.cls === 'amsart' && d.paper.pt === 12, `the class and size are the document's: ${JSON.stringify(d.paper)}`);
+    const tex = await p.evaluate(() => window.algebrix.pagePort.page.latex());
+    assert(tex.startsWith('\\documentclass[12pt]{amsart}'), `and go out: ${tex.slice(0, 60)}`);
+  },
+
+  async 'the paper follows the theme: dark is the app\'s own surface and ink, light is black on white'(h) {
+    const { p, assert } = h;
+    const look = () => p.evaluate(() => { const s = getComputedStyle(document.querySelector('.tx-pages > .tx-page')); return [s.backgroundColor, s.color, getComputedStyle(document.querySelector('.desk')).backgroundColor]; });
+    await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+    const [bg, ink, desk] = await look();
+    assert(bg === desk && ink !== 'rgb(0, 0, 0)', `dark paper: ${bg} ${ink} (stage ${desk})`);
+    await p.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+    const [lbg, link] = await look();
+    assert(lbg === 'rgb(255, 255, 255)' && link === 'rgb(0, 0, 0)', `light paper: ${lbg} ${link}`);
+  },
+  async 'the paper: # and a space a section, - a list (Enter twice leaves it), $$ a line of maths, Enter under it writes on'(h) {
+    const { load, p, key, assert, wait } = h;
+    await load('2x + 3 = 7');
+    const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
+    await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
+    await wait(300);
+    await write(p, '# Intro');
+    await key('Enter');
+    await write(p, '- one');
+    await key('Enter');
+    await write(p, 'two');
+    await key('Enter', 'Enter');
+    await write(p, '$$a^2+b^2=c^2');
+    await key('Enter');
+    await write(p, 'so.');
+    const d = await doc(p);
+    const shape = d.blocks.map(b => `${b.k}${b.list ? ':' + b.list : ''}`).join(' ');
+    assert(shape === 'h p:ul p:ul math p', `a section, a list, a line of maths and words: ${shape}`);
+    assert(d.blocks[0].text === 'Intro' && d.blocks[3].latex === 'a^{2}+b^{2}=c^{2}' && d.blocks[4].runs[0].s === 'so.', JSON.stringify(d.blocks));
+    const set = await p.evaluate(() => [...document.querySelectorAll('.tx-pages .tx-t')].map(e => e.textContent));
+    assert(set.includes('Intro') && set.includes('•'), `the paper sets the section and the bullets: ${set}`);
   },
 };
