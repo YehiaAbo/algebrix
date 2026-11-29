@@ -16,7 +16,8 @@ export interface RefRun { t: 'ref'; to: string }
 export type Run = TextRun | MathRun | RefRun;
 
 /** a kept line of a derivation: the maths and the move that made it (or the note beside it) */
-export interface Line { latex: string; rule: string }
+/** hide: left out of the paper by hand; minor: a tidying step (simplify, arrange), left out in Key */
+export interface Line { latex: string; rule: string; hide?: true; minor?: true }
 
 interface Common {
   id: string;
@@ -30,7 +31,8 @@ export type PBlock = Common & { k: 'p'; runs: Run[] };
 export type HBlock = Common & { k: 'h'; text: string; level?: 1 | 2 };
 /** work: the equation on the stage these lines are tied to; from: the line it started from, as Algebrix wrote it */
 /** num: it carries a number, (1), and label is how references name it */
-export type MBlock = Common & { k: 'math'; latex: string; lines: Line[]; work?: string; from?: string; num?: true; label?: string };
+/** show: which kept lines the paper shows: every one (by default), the key moves, or only the final line */
+export type MBlock = Common & { k: 'math'; latex: string; lines: Line[]; work?: string; from?: string; num?: true; label?: string; show?: 'key' | 'final' };
 /** the head of a box: Theorem (its title), Definition, Example, Exercise, Proof… */
 export type BoxBlock = Common & { k: 'box'; kind: string; title: string; label?: string };
 /** a figure: the picture (a data URL; empty when a .tex named a file the page doesn't have), the file
@@ -133,6 +135,23 @@ export function lhsOf(latex: string): string {
   return at > 0 ? latex.slice(0, at).trim() : '';
 }
 
+/** the lines (indexes into lines) the paper shows: a line hidden by hand never; in Key the tidying
+ *  steps neither; in Final only the last. The last line always shows: it is where the work got to */
+export function shownLines(b: Pick<MBlock, 'lines' | 'show'>): number[] {
+  const n = b.lines.length;
+  if (!n) return [];
+  if (b.show === 'final') return [n - 1];
+  return b.lines.map((_, i) => i).filter(i => i === n - 1 || (!b.lines[i].hide && !(b.show === 'key' && b.lines[i].minor)));
+}
+
+/** a row of a derivation in full: one that starts at = takes the left side of the nearest row above
+ *  that has one (what a book means by writing only = the rest) */
+export function fullRow(rows: string[], k: number): string {
+  if (relAt(rows[k].trim()) !== 0) return rows[k];
+  for (let j = k - 1; j >= 0; j--) { const l = lhsOf(rows[j]); if (l) return `${l}${rows[k].trim()}`; }
+  return rows[k];
+}
+
 /** the rows of a derivation as a book sets them: a row whose left side is the row above's says only
  *  "= the rest", lined up under the = above it */
 export function bareRows(rows: string[]): boolean[] {
@@ -175,8 +194,11 @@ export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
   }
   const label = b.num && b.label ? `\\label{${b.label}}` : '';
   if (!b.lines.length) return b.num ? `\\begin{equation}${label}\n  ${b.latex}\n\\end{equation}` : `\\[\n  ${b.latex}\n\\]`;
-  const all = [b.latex, ...b.lines.map(l => l.latex)], bare = bareRows(all);
-  const rows = [alignLine(b.latex), ...b.lines.map((l, i) => alignLine(l.latex, l.rule, bare[i + 1]))];
+  // the lines the paper shows, each in full, then set as a book sets them (= the rest under the same left side)
+  const every = [b.latex, ...b.lines.map(l => l.latex)], shown = shownLines(b);
+  const lines = shown.map(i => ({ latex: fullRow(every, i + 1), rule: b.show === 'final' ? '' : b.lines[i].rule }));
+  const all = [b.latex, ...lines.map(l => l.latex)], bare = bareRows(all);
+  const rows = [alignLine(b.latex), ...lines.map((l, i) => alignLine(l.latex, l.rule, bare[i + 1]))];
   // a numbered derivation carries one number, as a book numbers one display: aligned inside equation
   if (b.num) return `\\begin{equation}${label}\n\\begin{aligned}\n  ${rows.join(' \\\\\n  ')}\n\\end{aligned}\n\\end{equation}`;
   return `\\begin{align*}\n  ${rows.join(' \\\\\n  ')}\n\\end{align*}`;

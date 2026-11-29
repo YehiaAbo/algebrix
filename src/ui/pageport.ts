@@ -127,7 +127,8 @@ export class PagePort implements WorkPort {
   keep() {
     const a = this.app, s = a.slot;
     if (!s?.uid) return;
-    const path = s.steps.slice(1, s.at + 1).map(st => ({ latex: toLatex(st.eq), rule: st.label }));
+    // a tidying step (played by itself after a move, or a simplify) is minor: Key steps on the page leave it out
+    const path = s.steps.slice(1, s.at + 1).map(st => ({ latex: toLatex(st.eq), rule: st.label, minor: !!st.auto || /^(simplify|tidy|arrange|standard order|collect)/i.test(st.label) }));
     const n = this.page.keep(s.uid, { latex: toLatex(s.steps[0].eq) }, path);
     if (n) { sound.tick(3); a.say(n > 1 ? `${n} lines on the page.` : 'On the page.'); }
     else a.refuse('That line is on the page already. Make a move, then y keeps the next one.');

@@ -108,3 +108,31 @@ By \eqref{eq:main} and Theorem~\ref{thm:big}, see \href{https://a.b/c}{the site}
     expect(strip(readLatex(docLatex({ v: 1, title: 'R', blocks })).blocks)).toEqual(strip(blocks));
   });
 });
+
+describe('which steps of a derivation the page shows', () => {
+  const b = {
+    id: 'd', k: 'math' as const, latex: 'y=(x+1)^2',
+    lines: [
+      { latex: '=(x+1)(x+1)', rule: 'write out', minor: true as const },
+      { latex: '=x^2+x+x+1', rule: 'expand' },
+      { latex: '=x^2+2x+1', rule: 'simplify', minor: true as const },
+    ],
+  };
+  it('all: every line, key: the moves without the tidying, final: the first line and the last', async () => {
+    const { shownLines } = await import('../src/doc/model');
+    expect(shownLines(b)).toEqual([0, 1, 2]);
+    expect(shownLines({ ...b, show: 'key' })).toEqual([1, 2]);
+    expect(shownLines({ ...b, show: 'final' })).toEqual([2]);
+    expect(shownLines({ ...b, lines: b.lines.map((l, i) => (i === 1 ? { ...l, hide: true as const } : l)) })).toEqual([0, 2]);
+  });
+  it('the last line always shows (where the work got to); LaTeX out has only the shown lines, the final line without a move name since many moves made it', async () => {
+    const { blockLatex } = await import('../src/doc/model');
+    expect(blockLatex({ ...b, show: 'final' })).toBe('\\begin{align*}\n  y &=(x+1)^2 \\\\\n  &=x^2+2x+1\n\\end{align*}');
+    expect(blockLatex({ ...b, show: 'key' })).toBe('\\begin{align*}\n  y &=(x+1)^2 \\\\\n  &=x^2+x+x+1 && \\text{expand} \\\\\n  &=x^2+2x+1 && \\text{simplify}\n\\end{align*}');
+  });
+  it('a shown line after hidden ones with another left side gets its own left side back', async () => {
+    const { blockLatex } = await import('../src/doc/model');
+    const d = { id: 'e', k: 'math' as const, latex: 'x^2=4', lines: [{ latex: 'x=\\pm 2', rule: 'root', hide: true as const }, { latex: '=\\pm 2', rule: 'tidy' }] };
+    expect(blockLatex(d)).toBe('\\begin{align*}\n  x^2 &=4 \\\\\n  x &=\\pm 2 && \\text{tidy}\n\\end{align*}');
+  });
+});

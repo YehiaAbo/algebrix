@@ -9,7 +9,7 @@
 // it); $$ on an empty line makes a line of maths of its own; Enter in a line of maths adds the next
 // line, lined up at its =. Ctrl+Enter works on the line in Algebrix; there, y keeps the line you are
 // on, here. Ctrl+B, Ctrl+I, Ctrl+Z, Ctrl+Y as in any editor. Esc gives the keyboard back.
-import { Doc, Block, Run, PBlock, MBlock, BoxBlock, ImgBlock, BOXES, blockId, readDoc, tidyRuns, docLatex, bodyLatex, boxName, relAt, lhsOf, numbering, newLabel, Numbered } from './model';
+import { Doc, Block, Run, PBlock, MBlock, BoxBlock, ImgBlock, BOXES, blockId, readDoc, tidyRuns, docLatex, bodyLatex, boxName, relAt, lhsOf, numbering, newLabel, Numbered, shownLines } from './model';
 import { readLatex, collapse } from './latexin';
 import { WorkPort, PageEvents, Suggestion } from './port';
 import { mathField, MathField } from '../ui/mathfield';
@@ -116,7 +116,7 @@ export class Page implements PageEvents {
     this.sheet.addEventListener('focusin', () => this.track());
     this.sheet.addEventListener('focusout', () => requestAnimationFrame(() => { if (!this.sheet.contains(document.activeElement) && !this.tools.contains(document.activeElement)) { if (this.picker) { this.picker = null; this.closePop(); } this.where = null; this.markBox(null); this.drawTools(); } }));
     document.addEventListener('selectionchange', () => { if (this.where?.kind === 'text' && !this.linking) this.drawTools(); });
-    document.addEventListener('mousedown', e => { if (!this.pop.hidden && !this.pop.contains(e.target as Node) && !(e.target as HTMLElement).closest?.('.page-menus')) this.closePop(); });
+    document.addEventListener('mousedown', e => { if (!this.pop.hidden && !this.pop.contains(e.target as Node) && !(e.target as HTMLElement).closest?.('.page-menus, .page-tools button.drop')) this.closePop(); });
     // clicking the empty paper under the last block writes at the end
     host.querySelector('.page-paper')!.addEventListener('mousedown', e => { if (e.target === this.sheet || (e.target as HTMLElement).classList.contains('page-paper')) { e.preventDefault(); this.focusBlock(this.doc.blocks.length - 1, 'end'); } });
     this.code.addEventListener('input', () => { this.savedEl.textContent = 'Editing LaTeX…'; });
@@ -431,8 +431,44 @@ export class Page implements PageEvents {
         this.alignRows(el);
       }));
     }
+    this.markShown(el, b);
     requestAnimationFrame(() => this.alignRows(el));
     return el;
+  }
+
+  /** the lines the paper leaves out (Key, Final, or hidden by hand) stay here, faint, so you can
+   *  bring them back; print and LaTeX leave them out */
+  private markShown(el: HTMLElement, b: MBlock) {
+    const shown = new Set(shownLines(b));
+    [...el.querySelectorAll<HTMLElement>(':scope > .pl:not(.live)')].forEach((r, i) => {
+      const off = i > 0 && !shown.has(i - 1);
+      r.classList.toggle('off', off);
+      r.title = off ? (b.lines[i - 1]?.hide ? 'Hidden from the paper: Show line in the toolbar brings it back' : `Left out in ${b.show === 'final' ? 'Final line' : 'Key steps'}`) : '';
+    });
+    if (b.show === 'final') el.dataset.show = 'final'; else if (b.show === 'key') el.dataset.show = 'key'; else delete el.dataset.show;
+  }
+
+  /** which steps of this derivation the paper shows */
+  private setShow(el: HTMLElement, show: 'all' | 'key' | 'final') {
+    const b = this.blockOf(el);
+    if (b?.k !== 'math') return;
+    if (show === 'all') delete b.show; else b.show = show;
+    this.markShown(el, b);
+    this.alignRows(el);
+    this.save();
+    this.drawTools();
+  }
+
+  /** one line of a derivation out of the paper, or back in */
+  private toggleLine(el: HTMLElement, row: number) {
+    const b = this.blockOf(el);
+    if (b?.k !== 'math' || row < 1 || !b.lines[row - 1]) return;
+    const l = b.lines[row - 1];
+    if (row === b.lines.length) return this.refused(el, 'The last line is where the work got to: it always shows. Undo on the stage or delete it to take it away.');
+    if (l.hide) delete l.hide; else l.hide = true;
+    this.markShown(el, b);
+    this.save();
+    this.drawTools();
   }
 
   private rowField(el: HTMLElement, b: MBlock, i: number, latex: string, rule: string): HTMLElement {
@@ -792,6 +828,11 @@ export class Page implements PageEvents {
       else h += btn('/', 'a/b', 'Fraction: /') + btn('^', '<em>x</em>²', 'Power: ^') + btn('_', '<em>x</em>₁', 'Subscript: _') + btn('sqrt', '√', 'Root: sqrt') + btn('int', '∫', 'Integral: int') + btn('sum', 'Σ', 'Sum: sum') + btn('lim', 'lim', 'Limit: lim') + btn('pd', '∂', 'Partial: ∂/∂x');
       const mb = w.inline ? undefined : this.blockOf(w.el) as MBlock | undefined;
       if (mb) h += sep + btn('num', '(1)', mb.num ? 'Numbered: references can name it (click to take the number off)' : 'Number this line, so the text can refer to it (@ in a line does it too)', !!mb.num);
+      if (mb?.lines.length) {
+        const r = w.row, l = mb.lines[r - 1];
+        h += `<button type="button" class="drop" data-k="steps" title="Which steps the paper shows">${mb.show === 'final' ? 'Final line' : mb.show === 'key' ? 'Key steps' : 'All steps'}<span class="caret">▾</span></button>`;
+        if (l && r < mb.lines.length) h += btn('hide', l.hide ? 'Show line' : 'Hide line', l.hide ? 'Put this line back on the paper' : 'Leave this line off the paper (it stays here, faint)', !!l.hide);
+      }
       const linked = !!mb?.work;
       h += sep + btn('work', `${linked ? 'To its work' : 'Work on it'} <kbd>Ctrl</kbd><kbd>↵</kbd>`, 'Pick this maths up onto the stage and work on it. Back here: Ctrl+Enter on the stage');
     } else {
@@ -843,6 +884,8 @@ export class Page implements PageEvents {
     if (k === '@' && w?.kind === 'text') { w.el.focus(); return this.openPicker(w.el); }
     if (k === 'k') { this.where?.el.focus(); return this.askLink(); }
     if (k === 'num' && w?.kind === 'math') return this.toggleNumber(w.el);
+    if (k === 'steps' && w?.kind === 'math') { const el = w.el.closest<HTMLElement>('.pb')!, b = this.blockOf(el) as MBlock; return this.openPop(x, [{ label: 'All steps', on: !b.show, run: () => this.setShow(el, 'all') }, { label: 'Key steps (no tidying)', on: b.show === 'key', run: () => this.setShow(el, 'key') }, { label: 'Final line', on: b.show === 'final', run: () => this.setShow(el, 'final') }]); }
+    if (k === 'hide' && w?.kind === 'math') return this.toggleLine(w.el.closest<HTMLElement>('.pb')!, w.row);
     if (w?.kind === 'math') {
       if (k === 'work') return w.inline ? this.workOnInline(w.el) : this.workOn(w.el.closest<HTMLElement>('.pb')!, w.row);
       w.f.focus();
@@ -1292,7 +1335,7 @@ export class Page implements PageEvents {
   }
 
   /** y on the stage: the line you are on goes onto the page under the lines before it */
-  keep(work: string, first: { latex: string }, path: { latex: string; rule: string }[]) {
+  keep(work: string, first: { latex: string }, path: { latex: string; rule: string; minor?: boolean }[]) {
     let i = this.doc.blocks.findIndex(b => b.k === 'math' && b.work === work);
     const fresh = i < 0;
     if (fresh) {
@@ -1320,7 +1363,7 @@ export class Page implements PageEvents {
       if (line.latex === last || line.latex === b.from) continue;
       // a book writes a line with the same left side as the line above as = the rest
       const at = relAt(line.latex);
-      b.lines.push({ latex: at > 0 && lhsOf(line.latex) === lhsOf(last) ? line.latex.slice(at) : line.latex, rule: line.rule });
+      b.lines.push({ latex: at > 0 && lhsOf(line.latex) === lhsOf(last) ? line.latex.slice(at) : line.latex, rule: line.rule, ...(line.minor ? { minor: true as const } : {}) });
       last = line.latex;
       added++;
     }

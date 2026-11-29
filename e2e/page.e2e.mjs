@@ -396,4 +396,44 @@ if $f:\RR^3\rightarrow\RR$.
     const s = buf.toString('latin1');
     assert(s.startsWith('PK') && s.includes('main.tex') && s.includes('my-plot.png') && s.includes('\\includegraphics[width=0.5\\textwidth]{my-plot.png}') && s.includes('As Figure~\\ref{fig1}'), `the zip: ${s.slice(0, 300)}`);
   },
+
+  async 'which steps the paper shows: y keeps every step; Steps gives All, Key (no tidying) or Final line; Hide line takes one out; LaTeX follows'(h) {
+    const { p, until, assert, key, wait } = h;
+    await p.click('.page-sheet .pb');
+    await p.keyboard.type('$'); await p.keyboard.type('$');
+    await write(p, '2x+3=7');
+    await p.keyboard.press('Control+Enter');
+    await until(s => s.eq === '2x + 3 = 7' && s.mode === 'solve', 'on the stage');
+    await p.evaluate(() => { const a = window.algebrix; let id = null; const v = n => { if (!n || typeof n !== 'object') return; if (!id && n.k === 'num' && n.v === 3) id = n.id; for (const x of Object.values(n)) if (Array.isArray(x)) x.forEach(v); else if (x && typeof x === 'object' && x.k) v(x); }; v(a.eq); a.select(id); });
+    await key('m');
+    await until(s => s.eq === '2x = 7 − 3', 'moved');
+    await key('s');
+    await until(s => s.eq === '2x = 4', 'simplified');
+    await key('y');
+    await wait(300);
+    let b = (await doc(p)).blocks[0];
+    assert(b.lines.length === 2 && !b.lines[0].minor && b.lines[1].minor, `every step kept, the simplify marked as tidying: ${JSON.stringify(b.lines)}`);
+    await p.keyboard.press('Control+Enter');
+    await wait(300);
+    // on the first kept line: Steps ▾ and Hide line
+    await p.click('.pb.math .pl:nth-child(2) .pm-line');
+    await wait(150);
+    let bar = await p.evaluate(() => document.querySelector('.page-tools').textContent);
+    assert(/All steps/.test(bar) && /Hide line/.test(bar), `the toolbar offers the steps: ${bar}`);
+    await p.click('.page-tools button[data-k="hide"]');
+    await wait(200);
+    b = (await doc(p)).blocks[0];
+    let tex = await p.evaluate(() => window.algebrix.pagePort.page.latex());
+    assert(b.lines[0].hide && !/7-3/.test(tex) && tex.includes('2x &=4'), `the line is off the paper, the next has its left side back: ${tex}`);
+    const faint = await p.evaluate(() => document.querySelector('.pb.math .pl:nth-child(2)').classList.contains('off'));
+    assert(faint, 'still on the page, faint');
+    await p.click('.page-tools button[data-k="hide"]');
+    await wait(150);
+    await p.click('.page-tools button[data-k="steps"]');
+    await wait(150);
+    await p.click('.page-pop button:has-text("Final line")');
+    await wait(200);
+    tex = await p.evaluate(() => window.algebrix.pagePort.page.latex());
+    assert(!/7-3/.test(tex) && /2x &=4\n/.test(tex), `final line only, no move name: ${tex}`);
+  },
 };

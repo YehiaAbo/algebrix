@@ -1028,6 +1028,9 @@ h3.pb.h::after { content: '.'; }
 .pb.math > .pl.live.same { display: none; }
 .pb.math > .pl > :first-child { grid-column: 2; justify-self: start; }
 .pb.math > .pl > .pl-rule { grid-column: 3; justify-self: end; max-width: 100%; }
+/* a kept step the paper leaves out (Key steps, Final line, or hidden by hand): still here, faint */
+.pb.math > .pl.off > * { opacity: .3; transition: opacity .2s var(--ease); }
+.pb.math > .pl.off:hover > *, .pb.math > .pl.off:focus-within > * { opacity: .6; }
 /* a numbered line: its number at the right margin, level with the middle of the display, as amsart sets (1) */
 .pb.math[data-num] { padding-right: 2.6em; }
 .pb.math[data-num]::after { content: attr(data-num); position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-style: normal; color: var(--ink); }
@@ -1063,7 +1066,7 @@ h3.pb.h::after { content: '.'; }
 @media print {
   @page { size: letter; margin: 0; }
   body.printing-page { background: #fff !important; }
-  body.printing-page .app > :not(.pagecol), body.printing-page .page-bar, body.printing-page .page-code, body.printing-page .pl.live, body.printing-page .pimg-grip { display: none !important; }
+  body.printing-page .app > :not(.pagecol), body.printing-page .page-bar, body.printing-page .page-code, body.printing-page .pl.live, body.printing-page .pimg-grip, body.printing-page .pl.off > * { display: none !important; }
   body.printing-page .pimg { outline: none !important; }
   body.printing-page .pcap:empty::after { content: none; }
   body.printing-page .app { display: block; padding: 0; height: auto; }
