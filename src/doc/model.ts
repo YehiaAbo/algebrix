@@ -10,7 +10,8 @@
 
 /** href: the words are a link */
 export interface TextRun { t: 'text'; s: string; b?: true; i?: true; href?: string }
-export interface MathRun { t: 'math'; latex: string }
+/** a formula; src: what was typed for it on the paper (plain keys, read as maths by doc/auto.ts), so typing on after it goes on writing it */
+export interface MathRun { t: 'math'; latex: string; src?: string }
 /** a reference to a numbered thing by its label: drawn as its number, (3) or Theorem 2 */
 export interface RefRun { t: 'ref'; to: string }
 export type Run = TextRun | MathRun | RefRun;

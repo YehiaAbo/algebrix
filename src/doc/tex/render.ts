@@ -258,9 +258,12 @@ function drawOne(d: Draw, px: number): HTMLElement {
         b.querySelectorAll<HTMLElement>(':scope > .mspace').forEach(m => { m.style.marginRight = `${(spaces[sp++] ?? 0) * px}px`; });
       });
     }
-    // KaTeX's box: its top is h above the baseline
-    s.style.cssText = `left:${d.x * px}px;top:${(d.y - d.h) * px}px;font-size:${mathPt() * px}px;height:${(d.h + d.d) * px}px`;
+    // KaTeX's box: its top is h above the baseline, less what settle() found KaTeX's line box adds
+    // (the same for the same formula at the same size, so found once)
+    const fs = mathPt() * px, key = shiftKey(d), sh = SHIFT.get(key);
+    s.style.cssText = `left:${d.x * px}px;top:${(d.y - d.h) * px + (sh ?? 0) * fs}px;font-size:${fs}px;height:${(d.h + d.d) * px}px`;
     s.dataset.y = String(d.y * px);
+    if (sh === undefined) s.dataset.shift = key;
     if (d.id) s.dataset.id = d.id;
     if (d.from !== undefined) s.dataset.run = String(d.from);
     return s;
@@ -280,16 +283,24 @@ function drawOne(d: Draw, px: number): HTMLElement {
 
 /** once the pages are in the document: each formula moved so its baseline (a strut's bottom less its
  *  depth) is exactly where layout put it, whatever line box KaTeX's own CSS made around it */
+const SHIFT = new Map<string, number>();
+const shiftKey = (d: Extract<Draw, { k: 'math' }>) => `${sizeKey}|${d.display ? 'D' : 'T'}|${d.h.toFixed(3)}|${d.part ? JSON.stringify(d.part) : ''}|${d.latex}`;
 export function settle(root: HTMLElement) {
-  root.querySelectorAll<HTMLElement>('.tx-page').forEach(page => {
+  const pages = (root.classList.contains('tx-page') ? [root] : [...root.querySelectorAll<HTMLElement>('.tx-page')]).filter(p => p.querySelector('.tx-m[data-shift]'));
+  // every position read first, then every move written: one layout, not one per formula
+  const moves: [HTMLElement, number][] = [];
+  for (const page of pages) {
     const pr = page.getBoundingClientRect(), z = pr.width / (page.offsetWidth || 1) || 1;
-    page.querySelectorAll<HTMLElement>('.tx-m').forEach(s => {
-      const t = s.querySelector<HTMLElement>('.katex-html > .base > .strut');
+    page.querySelectorAll<HTMLElement>('.tx-m[data-shift]').forEach(s => {
+      const t = s.querySelector<HTMLElement>('.katex-html > .base > .strut'), key = s.dataset.shift!;
+      delete s.dataset.shift;
       if (!t) return;
-      const em = parseFloat(getComputedStyle(t).fontSize) || 1;
+      const em = parseFloat(s.style.fontSize) || 1;
       const base = (t.getBoundingClientRect().bottom - pr.top) / z + (parseFloat(t.style.verticalAlign) || 0) * em;
-      const want = Number(s.dataset.y);
-      if (Math.abs(base - want) > 0.01) s.style.top = `${parseFloat(s.style.top) + want - base}px`;
+      const dy = Number(s.dataset.y) - base;
+      SHIFT.set(key, dy / em);
+      if (Math.abs(dy) > 0.01) moves.push([s, dy]);
     });
-  });
+  }
+  for (const [s, dy] of moves) s.style.top = `${parseFloat(s.style.top) + dy}px`;
 }

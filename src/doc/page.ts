@@ -94,7 +94,7 @@ export class Page implements PageEvents {
     const paperHost = host.querySelector<HTMLElement>('.page-paper')!;
     paperHost.classList.add('on-paper');
     this.sheet.hidden = true;
-    this.paper = new Paper(paperHost, { doc: () => this.doc, changed: () => this.paperChanged(), release: () => this.release(), operators: OPERATORS });
+    this.paper = new Paper(paperHost, { doc: () => this.doc, changed: step => this.paperChanged(step), moved: () => this.paperMoved(), release: () => this.release(), operators: OPERATORS });
     // keys typed on the page are the page's: the stage's single-letter moves must not see them
     host.addEventListener('keydown', e => { e.stopPropagation(); this.pageKey(e); });
     host.addEventListener('keyup', e => e.stopPropagation());
@@ -103,7 +103,7 @@ export class Page implements PageEvents {
     host.querySelectorAll<HTMLButtonElement>('.page-menus button').forEach(b => b.addEventListener('mousedown', e => { e.preventDefault(); this.openMenu(b); }));
     host.querySelectorAll<HTMLButtonElement>('.page-view button').forEach(b => b.addEventListener('mousedown', e => { e.preventDefault(); this.setView(b.dataset.v as 'visual' | 'code'); }));
     host.querySelector<HTMLInputElement>('.page-file')!.addEventListener('change', e => this.openFile((e.target as HTMLInputElement).files?.[0]));
-    host.querySelector<HTMLInputElement>('.page-pics')!.addEventListener('change', e => { const inp = e.target as HTMLInputElement; void this.addPictures([...inp.files ?? []], this.where?.el ?? this.sheet.lastElementChild).then(() => { inp.value = ''; }); });
+    host.querySelector<HTMLInputElement>('.page-pics')!.addEventListener('change', e => { const inp = e.target as HTMLInputElement; void this.addPictures([...inp.files ?? []], this.here()).then(() => { inp.value = ''; }); });
     // pictures pasted or dropped onto the page become figures (dropped on a waiting figure: its picture)
     this.sheet.addEventListener('paste', e => {
       const files = [...e.clipboardData?.files ?? []].filter(f => f.type.startsWith('image/'));
@@ -202,11 +202,22 @@ export class Page implements PageEvents {
     this.focusBlock(this.doc.blocks.length - 1, 'end');
   }
 
+  /** the toolbar follows the paper's caret, drawn again only when what it shows would change */
+  private toolsKey = '';
+  private paperMoved() {
+    const b = this.paperBlock(), m = this.paper.marks();
+    const key = b ? `${b.id}${b.k}${b.k === 'h' ? b.level : ''}${b.list}${b.box}${m.b}${m.i}${this.hi}` : '';
+    if (key !== this.toolsKey) { this.toolsKey = key; this.drawTools(); }
+  }
+  private paperBlock(): Block | undefined { return this.view === 'visual' ? this.doc.blocks.find(x => x.id === this.paper.pos?.id) : undefined; }
+
   /** a key on the paper changed the document: saved (and a step for undo), the title in the bar */
-  private paperChanged() {
+  private paperChanged(step = false) {
     const t = this.doc.title === 'Untitled' ? '' : this.doc.title;
     if (this.titleEl.value !== t) { this.titleEl.value = t; if (t.trim()) this.port.named(t.trim()); }
     this.save();
+    // a word written, a line split, a guess flipped: a step for Ctrl+Z (after this key is drawn)
+    if (step) setTimeout(() => this.remember(), 0);
   }
 
   /* ---------- drawing the blocks ---------- */
@@ -857,7 +868,7 @@ export class Page implements PageEvents {
       const linked = !!mb?.work;
       h += sep + btn('work', `${linked ? 'To its work' : 'Work on it'} <kbd>Ctrl</kbd><kbd>↵</kbd>`, 'Pick this maths up onto the stage and work on it. Back here: Ctrl+Enter on the stage');
     } else {
-      const b = w ? this.blockOf(w.el) : undefined;
+      const onPaper = this.view === 'visual', b = w ? this.blockOf(w.el) : this.paperBlock();
       if (b?.k === 'img') {
         h += `<button type="button" class="drop" data-k="width" title="Its width on the line (or drag its corner)">Width ${Math.round(b.w * 100)}%<span class="caret">▾</span></button>`
           + btn('repic', b.src ? 'Replace picture' : 'Add the picture', 'Choose a picture file') + sep
@@ -868,13 +879,14 @@ export class Page implements PageEvents {
       }
       const inLink = !!(getSelection()?.anchorNode?.parentElement?.closest('a'));
       const style = b?.k === 'h' ? (b.level === 2 ? 'Heading 2' : 'Heading 1') : b?.k === 'box' ? `${boxName(b.kind)} title` : 'Normal text';
-      const bold = w ? document.queryCommandState('bold') : false, ital = w ? document.queryCommandState('italic') : false;
+      const m = onPaper ? this.paper.marks() : null;
+      const bold = m ? m.b : w ? document.queryCommandState('bold') : false, ital = m ? m.i : w ? document.queryCommandState('italic') : false;
       h += `<button type="button" class="drop" data-k="style" title="Text style">${esc(style)}<span class="caret">▾</span></button>` + sep
         + btn('b', '<b>B</b>', 'Bold (Ctrl+B)', bold, b?.k !== 'p') + btn('i', '<em class="it">I</em>', 'Italic (Ctrl+I)', ital, b?.k !== 'p') + sep
         + btn('$', '<em>x</em>', 'Maths in the line ($)', false, b?.k !== 'p') + btn('$$', '<em>x</em>=', 'A line of maths ($$)') + sep
         + btn('ul', svg('ul'), 'Bulleted list (- and a space)', b?.list === 'ul') + btn('ol', svg('ol'), 'Numbered list (1. and a space)', b?.list === 'ol') + sep
         + `<button type="button" class="drop" data-k="boxes" title="Theorem, definition, example…">${svg('box')}<span>${b?.box ? esc(boxName((this.doc.blocks.find(x => x.id === b.box) as BoxBlock).kind)) : 'Box'}</span><span class="caret">▾</span></button>` + sep
-        + btn('@', '@', 'Refer to an equation, theorem or figure (@)', false, b?.k !== 'p') + btn('k', svg('link'), inLink ? 'Change the link (Ctrl+K)' : 'Link (Ctrl+K)', inLink, b?.k !== 'p') + btn('pic', svg('pic'), 'Insert a picture (or paste or drop one)');
+        + btn('@', '@', 'Refer to an equation, theorem or figure (@)', false, b?.k !== 'p' || onPaper) + btn('k', svg('link'), inLink ? 'Change the link (Ctrl+K)' : 'Link (Ctrl+K)', inLink, b?.k !== 'p' || onPaper) + btn('pic', svg('pic'), 'Insert a picture (or paste or drop one)');
     }
     this.tools.innerHTML = h;
     this.tools.querySelectorAll<HTMLButtonElement>('button').forEach(x => x.addEventListener('mousedown', ev => { ev.preventDefault(); this.toolClick(x); }));
@@ -913,6 +925,7 @@ export class Page implements PageEvents {
       w.f.typeText(k === 'pd' ? '∂/∂x(' : k === 'lim' ? 'lim ' : k);
       return;
     }
+    if ((k === 'b' || k === 'i') && this.view === 'visual') return this.paper.command(k);
     if (k === 'b' || k === 'i') { if (w?.kind === 'text') { w.el.focus(); document.execCommand(k === 'b' ? 'bold' : 'italic'); this.readBlock(w.el); this.drawTools(); } return; }
     if (k === '$') return this.insertInline();
     if (k === '$$') return this.insertMathLine();
@@ -924,11 +937,21 @@ export class Page implements PageEvents {
   }
 
   private boxItems(): Item[] {
-    const w = this.where, b = w ? this.blockOf(w.el) : undefined;
+    const w = this.where, b = w ? this.blockOf(w.el) : this.paperBlock();
     return [...BOXES.map(x => ({ label: x.name, run: () => this.insertBox(x.kind) })), ...(b?.box ? ['sep' as const, { label: 'Leave the box', run: () => this.leaveBox() }] : [])];
   }
 
+  /** where the menus put a new block: after the block being written in (on the paper, the caret's) */
+  private here(): Element | null {
+    const id = this.view === 'visual' ? this.paper.pos?.id : undefined;
+    // (the blocks behind the paper are drawn again first: keys on the paper only change the document)
+    if (this.view === 'visual') this.render();
+    if (id) return this.sheet.querySelector(`.pb[data-id="${id}"]`) ?? this.sheet.lastElementChild;
+    return this.where?.el ?? this.sheet.lastElementChild;
+  }
+
   private setStyle(s: 'p' | 'h1' | 'h2') {
+    if (this.view === 'visual') return this.paper.command(s);
     const w = this.where;
     if (w?.kind !== 'text') return;
     const b = this.blockOf(w.el)!;
@@ -939,6 +962,7 @@ export class Page implements PageEvents {
   }
 
   private toggleList(kind: 'ul' | 'ol') {
+    if (this.view === 'visual') return this.paper.command(kind);
     const w = this.where;
     if (w?.kind !== 'text') return;
     const b = this.blockOf(w.el)!;
@@ -947,6 +971,7 @@ export class Page implements PageEvents {
   }
 
   private insertInline() {
+    if (this.view === 'visual') return this.paper.command('inline');
     const w = this.where;
     if (w?.kind !== 'text') return;
     w.el.focus();
@@ -957,6 +982,7 @@ export class Page implements PageEvents {
   }
 
   private insertMathLine() {
+    if (this.view === 'visual') return this.paper.command('line');
     const at = this.where ? this.where.el.closest('.pb') : this.sheet.lastElementChild;
     const b = at ? this.blockOf(at) : undefined;
     this.insertAfter(at, { id: blockId(), k: 'math', latex: '', lines: [], ...(b?.box ? { box: b.box } : {}) });
@@ -964,6 +990,7 @@ export class Page implements PageEvents {
 
   /** a matrix or cases where the cursor is in maths (else on a new line of maths): & is the next cell, Enter a row */
   private insertGrid(env: string) {
+    if (this.view === 'visual') return this.paper.command(`grid:${env}`);
     if (this.where?.kind !== 'math') this.insertMathLine();
     const w = this.where;
     if (w?.kind !== 'math') return;
@@ -974,8 +1001,7 @@ export class Page implements PageEvents {
 
   /** a box (Theorem, Definition…) after where you are: its title, then a line inside it */
   private insertBox(kind: string) {
-    const w = this.where;
-    const at = w ? w.el.closest('.pb') : this.sheet.lastElementChild;
+    const at = this.here()?.closest('.pb') ?? null;
     const cur = at ? this.blockOf(at) : undefined;
     const id = blockId();
     // an empty line becomes the box's first line; otherwise the box goes after it
@@ -991,6 +1017,12 @@ export class Page implements PageEvents {
   }
 
   private leaveBox() {
+    if (this.view === 'visual') {
+      const b = this.doc.blocks.find(x => x.id === this.paper.pos?.id);
+      if (!b?.box || b.k === 'box') return;
+      delete b.box;
+      this.save(); this.remember(); this.render(); return this.paper.focus();
+    }
     const w = this.where;
     if (w?.kind !== 'text') return;
     const b = this.blockOf(w.el)!;
@@ -1041,8 +1073,8 @@ export class Page implements PageEvents {
         { label: 'Heading 1', keys: '# space', run: () => this.setStyle('h1') },
         { label: 'Heading 2', keys: '## space', run: () => this.setStyle('h2') },
         'sep',
-        { label: 'Bold', keys: 'Ctrl+B', run: () => { if (this.where?.kind === 'text') { this.where.el.focus(); document.execCommand('bold'); this.readBlock(this.where.el); } } },
-        { label: 'Italic', keys: 'Ctrl+I', run: () => { if (this.where?.kind === 'text') { this.where.el.focus(); document.execCommand('italic'); this.readBlock(this.where.el); } } },
+        { label: 'Bold', keys: 'Ctrl+B', run: () => { if (this.view === 'visual') return this.paper.command('b'); if (this.where?.kind === 'text') { this.where.el.focus(); document.execCommand('bold'); this.readBlock(this.where.el); } } },
+        { label: 'Italic', keys: 'Ctrl+I', run: () => { if (this.view === 'visual') return this.paper.command('i'); if (this.where?.kind === 'text') { this.where.el.focus(); document.execCommand('italic'); this.readBlock(this.where.el); } } },
         'sep',
         { label: 'Leave the box', run: () => this.leaveBox() },
         'sep',

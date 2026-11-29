@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Doc, PBlock } from '../src/doc/model';
-import { insert, insertMath, erase, split, step, start, end, writable, plainBrackets, shortcut } from '../src/doc/edit';
+import { insert, insertMath, erase, split, step, start, end, writable, plainBrackets, shortcut, eraseRange, styleRange, rangeText, wordAt, compare } from '../src/doc/edit';
 
 const doc = (): Doc => ({ v: 1, title: 'T', author: 'A', date: '', blocks: [
   { id: 'h', k: 'h', text: 'Intro' },
@@ -84,5 +84,29 @@ describe('marks at the start of a line', () => {
     shortcut(d, end(d, 'r'), ' ');
     expect(d.blocks[3]).toEqual({ id: 'r', k: 'p', runs: [], list: 'ol' });
     expect(shortcut(d, end(d, 'p'), ' ')).toBeNull();
+  });
+});
+
+describe('a stretch of the paper', () => {
+  it('deletes inside a line, and across lines (what stood between goes)', () => {
+    const d = doc();
+    expect(compare(d, { id: 'p', run: 2, at: 1 }, { id: 'p', run: 0, at: 1 })).toBe(1);
+    expect(rangeText(d, { id: 'p', run: 0, at: 1 }, { id: 'p', run: 2, at: 2 })).toBe('b $x$ c');
+    let p = eraseRange(d, { id: 'p', run: 2, at: 2 }, { id: 'p', run: 0, at: 1 });
+    expect(words(d, 'p')).toBe('ad');
+    expect(p).toEqual({ id: 'p', run: 0, at: 1 });
+    const e = doc();
+    p = eraseRange(e, { id: 'h', run: 0, at: 2 }, { id: 'p', run: 0, at: 1 });
+    expect(e.blocks.map(b => b.id)).toEqual(['h', 'q']);
+    expect((e.blocks[0] as { text: string }).text).toBe('Inb  cd');
+  });
+  it('bold on, then off again; the word around the caret', () => {
+    const d = doc();
+    styleRange(d, { id: 'p', run: 0, at: 0 }, { id: 'p', run: 2, at: 3 }, 'b');
+    const runs = (d.blocks[1] as PBlock).runs;
+    expect(runs.filter(r => r.t === 'text').every(r => r.t === 'text' && r.b)).toBe(true);
+    styleRange(d, { id: 'p', run: 0, at: 0 }, { id: 'p', run: 2, at: 3 }, 'b');
+    expect((d.blocks[1] as PBlock).runs.some(r => r.t === 'text' && r.b)).toBe(false);
+    expect(rangeText(d, ...wordAt(d, { id: 'p', run: 2, at: 2 }))).toBe('cd');
   });
 });

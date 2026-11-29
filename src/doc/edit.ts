@@ -135,7 +135,7 @@ export function erase(doc: Doc, p: Pos, dir: -1 | 1): Pos {
 
 const flatLen = (r: Run) => (r.t === 'text' ? r.s.length : 1);
 /** a place counted as characters from the block's start (a formula counts one) */
-function fromFlat(doc: Doc, id: string, n: number): Pos {
+export function fromFlat(doc: Doc, id: string, n: number): Pos {
   const runs = runsOf(doc, id);
   for (let i = 0; i < runs.length; i++) {
     const l = flatLen(runs[i]);
@@ -144,7 +144,7 @@ function fromFlat(doc: Doc, id: string, n: number): Pos {
   }
   return end(doc, id);
 }
-function toFlat(doc: Doc, p: Pos): number {
+export function toFlat(doc: Doc, p: Pos): number {
   const runs = runsOf(doc, p.id);
   return runs.slice(0, p.run).reduce((s, r) => s + flatLen(r), 0) + p.at;
 }
@@ -232,4 +232,105 @@ export function plainBrackets(t: string): string {
     t = t.replace(pair, (_, a: string, mid: string, b: string) => { hit = true; return tall.test(mid) ? `\\LEFT${a}${mid}\\RIGHT${b}` : `${a}${mid}${b}`; });
   }
   return t.replace(/\\LEFT/g, '\\left').replace(/\\RIGHT/g, '\\right');
+}
+
+/* ---------- a stretch of the paper: selecting, deleting, styling, copying ---------- */
+
+/** which of two places comes first in reading order (-1, 0 or 1) */
+export function compare(doc: Doc, a: Pos, b: Pos): number {
+  const ids = writable(doc), i = ids.indexOf(a.id), j = ids.indexOf(b.id);
+  if (i !== j) return i < j ? -1 : 1;
+  return Math.sign(toFlat(doc, normal(doc, a)) - toFlat(doc, normal(doc, b)));
+}
+export const ordered = (doc: Doc, a: Pos, b: Pos): [Pos, Pos] => (compare(doc, a, b) <= 0 ? [a, b] : [b, a]);
+
+/** a block's runs split at two character counts: before, between and after (a formula counts one) */
+function cut(runs: Run[], from: number, to: number): { before: Run[]; mid: Run[]; after: Run[] } {
+  const before: Run[] = [], mid: Run[] = [], after: Run[] = [];
+  let k = 0;
+  for (const r of runs) {
+    const l = flatLen(r);
+    if (r.t !== 'text') (k < from ? before : k < to ? mid : after).push(r);
+    else {
+      const a = Math.max(0, Math.min(l, from - k)), b = Math.max(0, Math.min(l, to - k));
+      if (a > 0) before.push({ ...r, s: r.s.slice(0, a) });
+      if (b > a) mid.push({ ...r, s: r.s.slice(a, b) });
+      if (b < l) after.push({ ...r, s: r.s.slice(b) });
+    }
+    k += l;
+  }
+  return { before, mid, after };
+}
+const flatOf = (doc: Doc, p: Pos) => toFlat(doc, normal(doc, p));
+const total = (doc: Doc, id: string) => runsOf(doc, id).reduce((s, r) => s + flatLen(r), 0);
+
+/** the stretch from a to b, block by block: each block's runs inside it */
+export function rangeRuns(doc: Doc, a: Pos, b: Pos): { id: string; runs: Run[] }[] {
+  [a, b] = ordered(doc, a, b);
+  const ids = writable(doc), i = ids.indexOf(a.id), j = ids.indexOf(b.id);
+  return ids.slice(i, j + 1).map(id => {
+    const from = id === a.id ? flatOf(doc, a) : 0, to = id === b.id ? flatOf(doc, b) : total(doc, id);
+    return { id, runs: cut(runsOf(doc, id), from, to).mid };
+  });
+}
+
+/** the stretch from a to b taken out: the first block keeps what is before it and takes what is after
+ *  it in the last; whatever stood between (lines of maths, pictures too) goes. Where the caret goes */
+export function eraseRange(doc: Doc, a: Pos, b: Pos): Pos {
+  [a, b] = ordered(doc, a, b);
+  const fa = flatOf(doc, a), fb = flatOf(doc, b);
+  if (a.id === b.id) {
+    const { before, after } = cut(runsOf(doc, a.id), fa, fb);
+    setRuns(doc, a.id, mergeText([...before, ...after]));
+    return fromFlat(doc, a.id, fa);
+  }
+  // the title, author and date are each their own: a stretch from one only takes the rest of it
+  if (isHead(a.id) || isHead(b.id)) {
+    const { before } = cut(runsOf(doc, a.id), fa, total(doc, a.id));
+    setRuns(doc, a.id, before);
+    return fromFlat(doc, a.id, fa);
+  }
+  const { before } = cut(runsOf(doc, a.id), fa, Infinity), { after } = cut(runsOf(doc, b.id), fb, fb);
+  const ia = doc.blocks.findIndex(x => x.id === a.id), ib = doc.blocks.findIndex(x => x.id === b.id);
+  setRuns(doc, a.id, mergeText([...before, ...after]));
+  doc.blocks.splice(ia + 1, ib - ia);
+  return fromFlat(doc, a.id, fa);
+}
+
+/** bold or italic over a stretch: on everywhere, or off where every word of it already has it */
+export function styleRange(doc: Doc, a: Pos, b: Pos, key: 'b' | 'i'): [Pos, Pos] {
+  const a0 = a, b0 = b, fa = flatOf(doc, a), fb = flatOf(doc, b);
+  const parts = rangeRuns(doc, a, b).filter(x => doc.blocks.find(y => y.id === x.id)?.k === 'p');
+  const texts = parts.flatMap(x => x.runs).filter((r): r is TextRun => r.t === 'text' && !!r.s.trim());
+  const on = !texts.length || !texts.every(r => r[key]);
+  [a, b] = ordered(doc, a, b);
+  for (const { id } of parts) {
+    const runs = runsOf(doc, id), from = id === a.id ? flatOf(doc, a) : 0, to = id === b.id ? flatOf(doc, b) : total(doc, id);
+    const { before, mid, after } = cut(runs, from, to);
+    const styled = mid.map(r => {
+      if (r.t !== 'text') return r;
+      const t: TextRun = { ...r };
+      if (on) t[key] = true; else delete t[key];
+      return t;
+    });
+    setRuns(doc, id, mergeText([...before, ...styled, ...after]));
+  }
+  // runs merge, so the two ends are found again by their character counts (in the order given)
+  return [fromFlat(doc, a0.id, fa), fromFlat(doc, b0.id, fb)];
+}
+
+/** the word around a place (letters, digits and marks of a formula count one) as two places */
+export function wordAt(doc: Doc, p: Pos): [Pos, Pos] {
+  const q = normal(doc, p), runs = runsOf(doc, p.id), r = runs[q.run];
+  const base = toFlat(doc, { ...q, at: 0 });
+  if (!r || r.t !== 'text') return [fromFlat(doc, p.id, base), fromFlat(doc, p.id, base + 1)];
+  let i = q.at, j = q.at;
+  while (i > 0 && /[\w'’-]/.test(r.s[i - 1])) i--;
+  while (j < r.s.length && /[\w'’-]/.test(r.s[j])) j++;
+  return [fromFlat(doc, p.id, base + i), fromFlat(doc, p.id, base + j)];
+}
+
+/** the stretch as plain text with its maths as $…$ (what a LaTeX editor takes), a line per block */
+export function rangeText(doc: Doc, a: Pos, b: Pos): string {
+  return rangeRuns(doc, a, b).map(x => x.runs.map(r => (r.t === 'text' ? r.s : r.t === 'math' ? `$${r.latex}$` : '')).join('')).join('\n');
 }

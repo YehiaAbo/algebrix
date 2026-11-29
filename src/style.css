@@ -1122,8 +1122,11 @@ h3.pb.h::after { content: '.'; }
 .tx-pages { display: flex; flex-direction: column; gap: 16px; cursor: text; }
 .page .tx-page { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--paper-edge), 0 1px 3px var(--shadow); }
 .tx-caret { position: absolute; width: 1.5px; margin-left: -.75px; background: var(--ink); pointer-events: none; z-index: 2; }
-.tx-caret.on { animation: tx-blink 1.06s steps(1) infinite; }
+.tx-sel > div { position: absolute; background: var(--sel-fill); box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--sel) 14%, transparent); pointer-events: none; z-index: 1; }
+.tx-caret { animation: tx-blink 1.06s steps(1) infinite; }
+.tx-caret.b2 { animation-name: tx-blink2; }
 @keyframes tx-blink { 50% { opacity: 0; } }
+@keyframes tx-blink2 { 50% { opacity: 0; } }
 .tx-input { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; overflow: hidden; pointer-events: none; }
 /* a formula being written: a live box over its own place, at the paper's maths size */
 .tx-field { position: absolute; z-index: 3; background: var(--paper); box-shadow: 0 0 0 1.5px var(--sel); border-radius: 2px; color: var(--ink); white-space: nowrap; line-height: normal; }

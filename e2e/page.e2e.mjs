@@ -611,4 +611,82 @@ if $f:\RR^3\rightarrow\RR$.
     const set = await p.evaluate(() => [...document.querySelectorAll('.tx-pages .tx-t')].map(e => e.textContent));
     assert(set.includes('Intro') && set.includes('•'), `the paper sets the section and the bullets: ${set}`);
   },
+
+  async 'the paper finds maths as you type: a letter, x^2 + 1 = y as one formula; Backspace after a guess gives the words back; Ctrl+Space flips the last piece'(h) {
+    const { load, p, key, assert, wait } = h;
+    await load('2x + 3 = 7');
+    const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
+    await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
+    await wait(300);
+    const flat = async () => (await doc(p)).blocks.at(-1).runs.map(r => (r.t === 'text' ? r.s : `$${r.latex}$`)).join('');
+    await write(p, 'Let f be smooth and x^2 + 1 = y hold. ');
+    const t = await flat();
+    assert(t === 'Let $f$ be smooth and $x^{2} + 1 = y$ hold. ', `maths found in the sentence: ${t}`);
+    await write(p, 'Take x');
+    await key('Space');
+    assert((await flat()).endsWith('Take $x$ '), `a lone letter is maths: ${await flat()}`);
+    await key('Backspace');
+    assert((await flat()).endsWith('Take x '), `Backspace straight after takes the guess back: ${await flat()}`);
+    await key('Control+Space');
+    assert((await flat()).endsWith('Take $x$ '), `Ctrl+Space flips it back to maths: ${await flat()}`);
+    const n = await p.locator('.tx-pages .tx-m').count();
+    assert(n >= 3, `the formulas are set on the paper: ${n}`);
+  },
+
+  async 'the paper selects like a word processor: Shift+arrows, double-click a word, drag; Ctrl+B keeps the selection, Backspace takes it, Ctrl+Z puts it back, paste over it'(h) {
+    const { load, p, key, assert, wait } = h;
+    await load('2x + 3 = 7');
+    const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
+    await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
+    await wait(300);
+    const flat = async () => (await doc(p)).blocks.at(-1).runs.map(r => (r.t === 'text' ? (r.b ? `**${r.s}**` : r.s) : `$${r.latex}$`)).join('');
+    await write(p, 'Let f be smooth and so it holds');
+    for (let i = 0; i < 5; i++) await key('Shift+ArrowLeft');
+    assert(await p.locator('.tx-sel > div').count() === 1, 'the selection is drawn');
+    await key('Control+b');
+    assert((await flat()).endsWith('it **holds**'), `bold over the selection: ${await flat()}`);
+    await key('Backspace');
+    assert((await flat()).endsWith('so it '), `Backspace takes the selection, not a letter: ${await flat()}`);
+    await key('Control+z'); await wait(200);
+    assert((await flat()).endsWith('it **holds**'), `Ctrl+Z puts it back: ${await flat()}`);
+    const w = await p.locator('.tx-pages .tx-t', { hasText: 'smooth' }).first().boundingBox();
+    await p.mouse.dblclick(w.x + w.width / 2, w.y + w.height / 2); await wait(100);
+    await write(p, 'round');
+    assert((await flat()).includes('be round and'), `double-click a word and type over it: ${await flat()}`);
+    const a = await p.locator('.tx-pages .tx-t', { hasText: 'Let' }).first().boundingBox();
+    const z = await p.locator('.tx-pages .tx-t', { hasText: 'round' }).first().boundingBox();
+    await p.mouse.move(a.x + 1, a.y + a.height / 2); await p.mouse.down(); await p.mouse.move(z.x + z.width, z.y + z.height / 2, { steps: 5 }); await p.mouse.up();
+    await p.evaluate(() => { const ta = document.querySelector('.tx-input'); const dt = new DataTransfer(); dt.setData('text/plain', 'Then $\\int_0^1 x\\,dx$ is half'); ta.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); });
+    await wait(100);
+    assert((await flat()).startsWith('Then $\\int_0^1 x\\,dx$ is half and'), `paste over a dragged selection, its $…$ as maths: ${await flat()}`);
+    await key('Control+a', 'Delete');
+    assert((await doc(p)).blocks.every(b => !b.runs?.length), 'Ctrl+A and Delete empty the body');
+  },
+
+  async 'the paper: Insert and Format menus and the toolbar act at the caret (heading, list, bold, a line of maths, maths in the line)'(h) {
+    const { load, p, key, assert, wait } = h;
+    await load('2x + 3 = 7');
+    const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
+    await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
+    await wait(300);
+    await write(p, 'Intro words here');
+    await menu(p, 'Format', 'Heading 1');
+    assert((await doc(p)).blocks.at(-1).k === 'h', 'Format > Heading 1 makes it a section');
+    await menu(p, 'Format', 'Normal text');
+    await menu(p, 'Insert', 'Bulleted list');
+    assert((await doc(p)).blocks.at(-1).list === 'ul', 'Insert > Bulleted list');
+    await p.click('.page-tools button[data-k="b"]'); await wait(100);
+    assert((await doc(p)).blocks.at(-1).runs.some(r => r.b && r.s === 'here'), 'the toolbar B bolds the word at the caret');
+    assert(await p.locator('.page-tools button[data-k="b"].on').count() === 1, 'and shows it bold');
+    await menu(p, 'Insert', 'Line of maths');
+    await write(p, 'x^2');
+    await key('Enter');
+    await write(p, 'then ');
+    await menu(p, 'Insert', 'Maths in the line');
+    await write(p, 'y');
+    await key('Escape');
+    const d = await doc(p);
+    assert(d.blocks.map(b => b.k).join(' ') === 'p math p', `a line of maths, then words: ${d.blocks.map(b => b.k)}`);
+    assert(d.blocks[1].latex === 'x^{2}' && d.blocks[2].runs.some(r => r.t === 'math' && r.latex === 'y'), JSON.stringify(d.blocks));
+  },
 };

@@ -162,6 +162,8 @@ const faceOf = (r: { b?: true; i?: true }, base: Face): Face =>
 
 interface ParOpts { indent: boolean; afterHead?: boolean; beforeDisplay?: boolean; leadId?: string; leadText?: number; base?: Face; lead?: Piece[]; leadDraw?: (x: number) => Draw[]; width?: number; left?: number }
 
+const BREAKS = new Map<string, ReturnType<typeof breakLines>>();
+
 /** a paragraph's lines into the list (with \clubpenalty, \widowpenalty, \brokenpenalty between them);
  *  returns the last line's natural width (for the short display skips) */
 function paragraph(v: VList, id: string, runs: Run[], refs: Map<string, { text: string }>, m: Measure, o: ParOpts): number {
@@ -177,7 +179,11 @@ function paragraph(v: VList, id: string, runs: Run[], refs: Map<string, { text: 
     else { const n = refs.get(r.to); pieces.push({ t: 'text', s: (n?.text ?? '??').replace(/ /g, ' '), face: base }); src.push({ run: ri, at: 0 }); marks.push(r); }
   });
   const width = o.width ?? TEXT.width, left = o.left ?? 0;
-  const { items, lines } = breakLines(pieces, { ...ARTICLE, hsize: width, parindent: C.parindent }, { indent: o.indent });
+  // the same words at the same width break the same way: a key in one paragraph re-breaks only that one
+  const bk = `${C.pt}${C.ams}|${width}|${C.parindent}|${o.indent}|${JSON.stringify(pieces)}`;
+  let br = BREAKS.get(bk);
+  if (!br) { br = breakLines(pieces, { ...ARTICLE, hsize: width, parindent: C.parindent }, { indent: o.indent }); if (BREAKS.size > 4000) BREAKS.clear(); BREAKS.set(bk, br); }
+  const { items, lines } = br;
   // where each piece starts, in item positions
   const starts: number[] = [];
   let pos = 0;
