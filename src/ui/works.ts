@@ -14,6 +14,8 @@ export interface Work<S = unknown> {
 
 interface Store<S> { v: 1; current: string; list: Work<S>[] }
 const KEY = 'algebrix.works';
+/** each work's document is stored under this and its id */
+export const PAGE = 'algebrix.page.';
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 let store: Store<unknown> | null = null;
@@ -75,11 +77,14 @@ export const works = {
     const copy: Work = { ...JSON.parse(JSON.stringify(w)), id: uid(), name: `${w.name} copy`, created: Date.now(), updated: Date.now() };
     s.list.push(copy);
     write();
+    // its document comes along (the page beside it, ui/pageport.ts)
+    try { const pg = localStorage.getItem(PAGE + id); if (pg) localStorage.setItem(PAGE + copy.id, pg); } catch { /* storage off */ }
     return copy as Work<S>;
   },
   remove(id: string) {
     const s = read();
     s.list = s.list.filter(w => w.id !== id);
+    try { localStorage.removeItem(PAGE + id); } catch { /* storage off */ }
     if (s.current === id) s.current = s.list.sort((a, b) => b.updated - a.updated)[0]?.id ?? '';
     write();
   },

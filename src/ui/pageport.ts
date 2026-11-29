@@ -13,6 +13,8 @@ import { notationAt, noteTex } from './notation';
 import { sound } from './sound';
 import { $ } from './shared';
 import { pageFocus } from './panels';
+import { works, PAGE } from './works';
+import type { Slot } from './shared';
 
 interface LiveView { host: HTMLElement; stage: Stage; size: number; onLine: (cur: { latex: string; rule: string }) => void; shown: string }
 
@@ -143,6 +145,41 @@ export class PagePort implements WorkPort {
     const s = this.app.slot;
     if (s?.uid && this.page.showWork(s.uid)) { this.app.say('On the page, at its lines. Ctrl ↵ there goes back to the stage.'); return; }
     this.app.refuse('This equation is not on the page yet: y puts it there, where you last wrote.');
+  }
+
+  /** the App opened, made or first saved a work: the page shows that work's document */
+  workChanged() {
+    if (this.app.workId) this.page.use(PAGE + this.app.workId);
+  }
+
+  named(title: string) {
+    const a = this.app;
+    if (!a.workId) a.save();
+    if (!a.workId) return;
+    works.rename(a.workId, title);
+    $('work-name').textContent = works.get(a.workId)?.name ?? title;
+  }
+
+  fresh() {
+    this.app.newWork();
+    // a work is stored from its first save: the new document has its own place straight away
+    this.app.save();
+    this.workChanged();
+  }
+
+  library() { this.app.closeModes(); this.app.library.open(); }
+
+  snapshot() {
+    const a = this.app;
+    return { slots: a.slots, cur: a.cur, domains: a.domains };
+  }
+
+  restore(work: unknown) {
+    const w = work as { slots?: Slot[]; cur?: number; domains?: Record<string, unknown> };
+    if (!Array.isArray(w?.slots) || !w.slots.length) return this.fresh();
+    const made = works.create<Slot>(w.slots);
+    works.save<Slot>(made.id, { slots: w.slots, cur: w.cur ?? 0, domains: (w.domains ?? {}) as never });
+    this.app.openWork(made.id);
   }
 
   release() {

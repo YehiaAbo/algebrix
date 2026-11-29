@@ -3,7 +3,7 @@
 import { Eq, bumpIds } from '../engine/ast';
 import { layout } from '../render/layout';
 import { Stage } from '../render/stage';
-import { works, Work } from './works';
+import { works, Work, PAGE } from './works';
 import { sound } from './sound';
 
 interface SlotLike { steps: { eq: Eq; answer?: string }[]; at: number; bad?: string }
@@ -102,7 +102,16 @@ export class Library {
   private draw(host: HTMLElement, w: Work<SlotLike>) {
     const W = host.clientWidth - 8;
     const eqs = w.slots.slice(0, 3).map(s => s.steps[Math.min(s.at, s.steps.length - 1)]?.eq).filter(Boolean) as Eq[];
-    if (!eqs.length) { host.innerHTML = '<span class="lib-empty">Empty</span>'; return; }
+    if (!eqs.length) {
+      // a document with no equations yet: its first words
+      let words = '';
+      try { const d = JSON.parse(localStorage.getItem(PAGE + w.id) ?? 'null'); words = (d?.blocks ?? []).map((b: { runs?: { s?: string }[]; text?: string }) => b.text ?? (b.runs ?? []).map(r => r.s ?? '…').join('')).join(' ').trim().slice(0, 140); } catch { /* none */ }
+      const e = document.createElement('span');
+      e.className = 'lib-empty';
+      e.textContent = words || 'Empty';
+      host.replaceChildren(e);
+      return;
+    }
     const size = eqs.length === 1 ? 24 : eqs.length === 2 ? 18 : 15;
     for (const e of eqs) {
       const copy = JSON.parse(JSON.stringify(e)) as Eq;

@@ -23,6 +23,16 @@ export interface WorkPort {
   suggest(before: string, latex: string): { from: number; to: number; items: Suggestion[] } | null;
   /** the stage gives the keyboard back to the page */
   release(): void;
+  /** the document was renamed: the work it belongs to takes the name */
+  named(title: string): void;
+  /** a new document, with a fresh work of its own (the page hears use() with its key) */
+  fresh(): void;
+  /** show every document (each is a work with its page) to open one */
+  library(): void;
+  /** the work behind this page, as data to save in a file with it (opaque to the page) */
+  snapshot(): unknown;
+  /** a work from a file becomes a new work of its own (the page hears use() with its key) */
+  restore(work: unknown): void;
 }
 
 /** what Algebrix tells the page */

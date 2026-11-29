@@ -15,6 +15,8 @@ import { WorkPort, PageEvents, Suggestion } from './port';
 import { mathField, MathField } from '../ui/mathfield';
 
 const STORE = 'algebrix.page';
+/** an Algebrix document file: the page and the work behind it, together */
+interface DocFile { algebrix: 1; doc: Doc; work?: unknown }
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const ICON: Record<string, string> = {
   undo: '<path d="M7 8H13a4 4 0 0 1 0 8H9"/><path d="M9.5 5.5 7 8l2.5 2.5"/>',
@@ -50,6 +52,9 @@ export class Page implements PageEvents {
   view: 'visual' | 'code' = 'visual';
   /** the block you last wrote in: where a line from the stage lands */
   private lastAt = '';
+  /** where this document is stored. STORE itself is a page with no work yet (and the one page of v82):
+   *  the first work it meets takes it */
+  private key = STORE;
 
   constructor(host: HTMLElement, private port: WorkPort) {
     this.el = host;
@@ -68,7 +73,7 @@ export class Page implements PageEvents {
       </div>
       <div class="page-scroll"><div class="page-paper"><div class="page-sheet"></div></div><textarea class="page-code" spellcheck="false" hidden></textarea></div>
       <div class="page-pop" hidden></div>
-      <input type="file" class="page-file" accept=".tex,.txt,text/x-tex,text/plain" hidden>`;
+      <input type="file" class="page-file" accept=".algebrix,.tex,.txt,.json,text/x-tex,text/plain" hidden>`;
     this.sheet = host.querySelector('.page-sheet')!;
     this.code = host.querySelector('.page-code')!;
     this.tools = host.querySelector('.page-tools')!;
@@ -79,7 +84,7 @@ export class Page implements PageEvents {
     // keys typed on the page are the page's: the stage's single-letter moves must not see them
     host.addEventListener('keydown', e => { e.stopPropagation(); this.pageKey(e); });
     host.addEventListener('keyup', e => e.stopPropagation());
-    this.titleEl.addEventListener('input', () => { this.doc.title = this.titleEl.value || 'Untitled'; this.sheet.dataset.title = this.doc.title; this.save(); });
+    this.titleEl.addEventListener('input', () => { this.doc.title = this.titleEl.value || 'Untitled'; this.sheet.dataset.title = this.doc.title; this.save(); if (this.titleEl.value.trim()) this.port.named(this.titleEl.value.trim()); });
     this.titleEl.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); this.focusBlock(0, 'start'); } if (e.key === 'Escape') this.release(); });
     host.querySelectorAll<HTMLButtonElement>('.page-menus button').forEach(b => b.addEventListener('mousedown', e => { e.preventDefault(); this.openMenu(b); }));
     host.querySelectorAll<HTMLButtonElement>('.page-view button').forEach(b => b.addEventListener('mousedown', e => { e.preventDefault(); this.setView(b.dataset.v as 'visual' | 'code'); }));
@@ -103,21 +108,42 @@ export class Page implements PageEvents {
       w = nw;
       if (this.doc.blocks.some(b => b.k === 'math' && b.work) && !this.sheet.contains(document.activeElement)) this.render();
     }).observe(this.el.querySelector('.page-paper')!);
-    // a page narrower than its paper (while you work on the stage) shows the paper's middle, where maths sits
+    // a page narrower than its paper (while you work on the stage) shows the whole paper smaller, never
+    // cut at the sides and never reflowed; at a chosen zoom it shows the paper's middle, where maths sits
     const scroller = host.querySelector<HTMLElement>('.page-scroll')!;
-    new ResizeObserver(() => { const over = scroller.scrollWidth - scroller.clientWidth; if (over > 0) scroller.scrollLeft = over / 2; }).observe(scroller);
+    new ResizeObserver(() => this.fitPaper()).observe(scroller);
   }
 
   /* ---------- storage and history ---------- */
 
-  private load(): string | null { try { return localStorage.getItem(STORE); } catch { return null; } }
+  private load(key = this.key): string | null { try { return localStorage.getItem(key); } catch { return null; } }
   private save() {
     clearTimeout(this.saveTimer);
     this.savedEl.textContent = 'Saving…';
-    this.saveTimer = window.setTimeout(() => {
-      try { localStorage.setItem(STORE, JSON.stringify(this.doc)); this.savedEl.textContent = 'Saved'; } catch { this.savedEl.textContent = 'Not saved (storage is off)'; }
-      this.remember();
-    }, 300);
+    this.saveTimer = window.setTimeout(() => this.flush(), 300);
+  }
+  /** write the document now */
+  private flush() {
+    clearTimeout(this.saveTimer);
+    try { localStorage.setItem(this.key, JSON.stringify(this.doc)); this.savedEl.textContent = 'Saved'; } catch { this.savedEl.textContent = 'Not saved (storage is off)'; }
+    this.remember();
+  }
+
+  /** the page of another work (key is where it is stored): this one is saved, that one opens, with
+   *  its own undo. A work that has no page yet takes the page written before any work existed */
+  use(key: string) {
+    if (key === this.key) return;
+    if (this.saveTimer) this.flush();
+    const there = this.load(key);
+    if (!there && this.key === STORE) { try { localStorage.removeItem(STORE); } catch { /* fine */ } }
+    else this.doc = readDoc(there);
+    this.key = key;
+    this.history = []; this.hi = -1;
+    try { localStorage.setItem(key, JSON.stringify(this.doc)); } catch { /* this session only */ }
+    this.remember();
+    this.render();
+    this.el.querySelector<HTMLElement>('.page-scroll')!.scrollTop = 0;
+    this.drawTools();
   }
   /** a step for Ctrl+Z: the page as it is now, if it changed */
   private remember() {
@@ -135,7 +161,7 @@ export class Page implements PageEvents {
     if (to < 0 || to >= this.history.length) return;
     this.hi = to;
     this.doc = JSON.parse(this.history[to]);
-    try { localStorage.setItem(STORE, this.history[to]); } catch { /* the page lives this session */ }
+    try { localStorage.setItem(this.key, this.history[to]); } catch { /* the page lives this session */ }
     this.render();
     this.focusBlock(this.doc.blocks.length - 1, 'end');
   }
@@ -161,7 +187,20 @@ export class Page implements PageEvents {
     this.zoom = z;
     try { localStorage.setItem(STORE + '.zoom', String(z)); } catch { /* this session only */ }
     this.el.querySelector<HTMLElement>('.page-paper')!.style.width = z ? `${Math.round(816 * z)}px` : '';
+    this.fitPaper();
     this.drawTools();
+  }
+
+  private fitPaper() {
+    const scroller = this.el.querySelector<HTMLElement>('.page-scroll')!, paper = this.el.querySelector<HTMLElement>('.page-paper')!;
+    paper.style.zoom = '';
+    if (!this.zoom) {
+      const room = scroller.clientWidth - 32, w = paper.offsetWidth;
+      if (w > room && room > 0) paper.style.zoom = String(room / w);
+      return;
+    }
+    const over = scroller.scrollWidth - scroller.clientWidth;
+    if (over > 0) scroller.scrollLeft = over / 2;
   }
 
   /** boxes drawn round their blocks, numbers on boxes and numbered lists */
@@ -293,7 +332,9 @@ export class Page implements PageEvents {
     rows.forEach(r => (r.style.marginLeft = ''));
     if (live) live.style.marginLeft = '';
     if (rows.length + (live ? 1 : 0) < 2) return;
-    const at = rows.map(r => relX(r));
+    // measured on screen, set in the page's own pixels: the paper may be drawn smaller (fitPaper)
+    const z = el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1;
+    const at = rows.map(r => { const x = relX(r); return x === null ? null : x / z; });
     // the stage draws the moving line: its = is centred at eqx, about 0.39em from its left edge
     const liveAt = live && live.dataset.eqx ? Number(live.dataset.eqx) - 0.39 * px : null;
     const left = Math.max(0, ...at.map(x => x ?? 0), liveAt ?? 0);
@@ -710,9 +751,11 @@ export class Page implements PageEvents {
     const m = b.dataset.m!;
     const items: Record<string, Item[]> = {
       File: [
-        { label: 'New page', run: () => { this.doc = { v: 1, title: 'Untitled', blocks: [{ id: blockId(), k: 'p', runs: [] }] }; this.render(); this.save(); this.focusBlock(0, 'start'); } },
-        { label: 'Open a .tex file…', run: () => this.el.querySelector<HTMLInputElement>('.page-file')!.click() },
+        { label: 'New document', run: () => { this.port.fresh(); this.focusBlock(0, 'start'); } },
+        { label: 'Your documents…', keys: 'w', run: () => this.port.library() },
+        { label: 'Open a file (.algebrix or .tex)…', run: () => this.el.querySelector<HTMLInputElement>('.page-file')!.click() },
         'sep',
+        { label: 'Save as an Algebrix file', run: () => this.downloadDoc() },
         { label: 'Download as .tex', run: () => this.downloadTex() },
         { label: 'Print, or save as PDF', keys: 'Ctrl+P', run: () => this.print() },
       ],
@@ -816,13 +859,21 @@ export class Page implements PageEvents {
     this.focusBlock(i + d.blocks.length - 1, 'end');
   }
 
+  /** a file opens as a document of its own: an Algebrix file with its work (each equation where you
+   *  left it), or a .tex as a new document; the page you were on stays as it was */
   private async openFile(file?: File) {
     if (!file) return;
     const text = await file.text();
-    this.doc = readLatex(text, file.name.replace(/\.tex$/i, ''));
+    let got: DocFile | null = null;
+    try { const j = JSON.parse(text); if (j?.algebrix === 1 && j.doc) got = j; } catch { /* LaTeX */ }
+    const doc = got ? readDoc(JSON.stringify(got.doc)) : readLatex(text, file.name.replace(/\.(tex|txt)$/i, ''));
+    if (got?.work) this.port.restore(got.work); else this.port.fresh();
+    this.doc = doc;
     this.render();
-    this.save();
+    this.flush();
+    if (doc.title && doc.title !== 'Untitled') this.port.named(doc.title);
     this.el.querySelector<HTMLElement>('.page-scroll')!.scrollTop = 0;
+    (this.el.querySelector('.page-file') as HTMLInputElement).value = '';
   }
 
   /* ---------- working on maths in Algebrix ---------- */
@@ -934,12 +985,12 @@ export class Page implements PageEvents {
 
   latex() { return docLatex(this.doc, tex => collapse(tex, this.doc.preamble)); }
 
-  private downloadTex() {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([this.latex()], { type: 'application/x-tex' }));
-    a.download = `${(this.doc.title || 'page').replace(/[^\w\- ]+/g, '').trim() || 'page'}.tex`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  private fileName() { return (this.doc.title || 'page').replace(/[^\w\- ]+/g, '').trim() || 'page'; }
+  private downloadTex() { download(new Blob([this.latex()], { type: 'application/x-tex' }), `${this.fileName()}.tex`); }
+  /** the document and its work in one file: open it later (or elsewhere) and every equation is where you left it */
+  private downloadDoc() {
+    const f: DocFile = { algebrix: 1, doc: this.doc, work: this.port.snapshot() };
+    download(new Blob([JSON.stringify(f)], { type: 'application/json' }), `${this.fileName()}.algebrix`);
   }
 
   /** the browser's print (Save as PDF): only the paper prints, black on white */
@@ -954,6 +1005,14 @@ export class Page implements PageEvents {
 }
 
 /* ---------- helpers ---------- */
+
+function download(blob: Blob, name: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 
 /** a run of text with its marks, as the editor shows it */
 function marked(r: { s: string; b?: true; i?: true }): Node {

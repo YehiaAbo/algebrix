@@ -86,7 +86,7 @@ export const tests = {
   async 'the document bar: Insert a theorem with its title, its body inside, Enter twice leaves it; a numbered list'(h) {
     const { p, assert, wait } = h;
     await p.click('.page-sheet .pb');
-    await menu(p, 'File', 'New page');
+    await menu(p, 'File', 'New document');
     await write(p, 'Intro');
     await menu(p, 'Insert', 'Theorem');
     await write(p, 'Clairaut');
@@ -269,5 +269,36 @@ if $f:\RR^3\rightarrow\RR$.
     await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
     const dark = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--math-font'));
     assert(/^\s*"STIX Two Text"/.test(dark), `dark: ${dark}`);
+  },
+
+  async 'each work has its own document: File > New document, the title names the work, switching works switches pages, an Algebrix file brings both back'(h) {
+    const { load, p, assert, wait } = h;
+    await load('2x + 3 = 7');
+    await p.click('.page-title'); await write(p, 'First notes'); await p.keyboard.press('Enter'); await write(p, 'one');
+    await wait(400);
+    const first = await p.evaluate(() => window.algebrix.workId);
+    await menu(p, 'File', 'New document');
+    await p.click('.page-title'); await write(p, 'Second'); await p.keyboard.press('Enter'); await write(p, 'two');
+    await wait(400);
+    let d = await doc(p);
+    assert(d.title === 'Second' && d.blocks[0].runs[0].s === 'two', `the new document: ${JSON.stringify(d)}`);
+    const names = await p.evaluate(() => JSON.parse(localStorage.getItem('algebrix.works')).list.map(w => w.name));
+    assert(names.includes('First notes') && names.includes('Second'), `titles name the works: ${names}`);
+    await p.evaluate(id => window.algebrix.openWork(id), first);
+    await wait(300);
+    d = await doc(p);
+    assert(d.title === 'First notes' && d.blocks[0].runs[0].s === 'one', `back to the first: ${JSON.stringify(d)}`);
+    const eq = await p.evaluate(() => window.toText(window.algebrix.eq));
+    assert(eq === '2x + 3 = 7', `with its equation: ${eq}`);
+    // the Algebrix file: the document and its work, opened as a new document
+    const [dl] = await Promise.all([p.waitForEvent('download'), menu(p, 'File', 'Save as an Algebrix file')]);
+    const file = await (await import('node:fs/promises')).readFile(await dl.path(), 'utf8');
+    const j = JSON.parse(file);
+    assert(j.algebrix === 1 && j.doc.title === 'First notes' && j.work.slots.length === 1, `the file: ${file.slice(0, 200)}`);
+    await p.setInputFiles('.page-file', { name: 'First notes.algebrix', mimeType: 'application/json', buffer: Buffer.from(file) });
+    await wait(500);
+    const now = await p.evaluate(() => ({ id: window.algebrix.workId, eq: window.toText(window.algebrix.eq), n: JSON.parse(localStorage.getItem('algebrix.works')).list.length }));
+    d = await doc(p);
+    assert(now.id !== first && now.eq === '2x + 3 = 7' && now.n === 3 && d.title === 'First notes', `opened as a third document with its work: ${JSON.stringify(now)} ${d.title}`);
   },
 };

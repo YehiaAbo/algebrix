@@ -508,6 +508,7 @@ body:not([data-mode="solve"]) .spots { display: none; }
 }
 .lib-eq { flex: none; }
 .lib-empty, .lib-more { color: var(--faint); font-size: 12px; }
+.lib-empty { padding: 0 12px; text-align: center; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .lib-name { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lib-rename { font: 600 14px var(--ui-font); border: 1px solid var(--sel); border-radius: 6px; padding: 2px 6px; background: var(--desk); color: var(--ink); outline: none; }
 .lib-meta { color: var(--muted); font-size: 12px; }
@@ -938,8 +939,11 @@ body[data-mode="write"] .input-keys { display: flex; }
 .page-paper[hidden] { display: none; }
 .page-code { display: block; width: 100%; height: 100%; box-sizing: border-box; resize: none; border: 0; outline: none; background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--paper-edge); padding: 20px 24px; font: 13px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; tab-size: 2; }
 .page-code[hidden] { display: none; }
-.page-sheet { --pt: calc(100cqw / 612); font-family: var(--math-font); font-size: calc(10.95 * var(--pt)); line-height: calc(13.6 * var(--pt)); color: var(--ink);
-  min-height: calc(792 * var(--pt)); box-sizing: border-box; padding: calc(72 * var(--pt)); cursor: text; }
+/* a letter page in true proportion when it fits; on a narrower column the type never drops below a
+   readable size (11pt at 1.36px a point, about 15px): the margins give way instead, and the lines
+   reflow, as LaTeX will reflow them anyway */
+.page-sheet { --pt: max(calc(100cqw / 612), 1.36px); font-family: var(--math-font); font-size: calc(10.95 * var(--pt)); line-height: calc(13.6 * var(--pt)); color: var(--ink);
+  min-height: calc(792 * var(--pt)); box-sizing: border-box; padding: calc(72 * var(--pt)) max(26px, calc((100cqw - 468 * var(--pt)) / 2)); cursor: text; }
 /* the title as \maketitle in amsart: bold capitals, centred */
 .page-sheet::before { content: attr(data-title); display: block; text-align: center; font-weight: 700; text-transform: uppercase; font-size: calc(10.95 * var(--pt)); letter-spacing: .02em; margin: 0 0 calc(26 * var(--pt)); }
 .page-sheet[data-title="Untitled"]::before { color: var(--faint); }

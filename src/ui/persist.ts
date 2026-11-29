@@ -29,7 +29,7 @@ export function restoreSlots(this: App, slots: Slot[], cur: number) {
 
 export function save(this: App) {
   if (this.noSave) return;
-  if (!this.workId || !works.get(this.workId)) this.workId = works.create<Slot>().id;
+  if (!this.workId || !works.get(this.workId)) { this.workId = works.create<Slot>().id; this.pagePort?.workChanged(); }
   works.save<Slot>(this.workId, { slots: this.slots, cur: this.cur, domains: this.domains });
 }
 
@@ -42,7 +42,20 @@ export function restore(this: App): boolean {
 export function load(this: App, id: string): boolean {
   try {
     const w = works.get<Slot>(id);
-    if (!w || !w.slots.length) return false;
+    if (!w) return false;
+    // a document with no equations yet is still a work: it opens empty, ready for its first one
+    if (!w.slots.length) {
+      if (this.workId === id && !this.slots.length) return true;
+      this.workId = id;
+      works.setCurrent(id);
+      this.slots = []; this.cur = 0; this.domains = { ...w.domains }; setDomains(this.domains);
+      this.syncDefs();
+      this.grouped = null; this.preview = null; this.peek = null;
+      this.stage.clear();
+      this.edit(true);
+      this.pagePort?.workChanged();
+      return true;
+    }
     const slots = JSON.parse(JSON.stringify(w.slots)) as Slot[];
     slots.forEach(sl => { linesOf(sl).forEach(l => l.forEach(st => bumpIds(st.eq))); sl.at = Math.min(sl.at, sl.steps.length - 1); sl.sel = null; });
     this.workId = id;
@@ -55,6 +68,7 @@ export function load(this: App, id: string): boolean {
     this.setMode('solve');
     this.stage.clear();
     this.renderAll(null);
+    this.pagePort?.workChanged();
     return true;
   } catch { return false; }
 }
@@ -73,6 +87,7 @@ export function newWork(this: App) {
   this.save();
   const w = works.create<Slot>();
   this.workId = w.id;
+  this.pagePort?.workChanged();
   this.slots = []; this.cur = 0; this.domains = {}; setDomains(this.domains);
   this.syncDefs();
   this.grouped = null; this.peek = null;
