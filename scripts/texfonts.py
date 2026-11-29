@@ -8,7 +8,7 @@
 import fontforge, subprocess, json, re, os
 
 FONTS = ['cmr10', 'cmr12', 'cmr17', 'cmr8', 'cmr7', 'cmr9', 'cmbx10', 'cmbx12', 'cmti10', 'cmbxti10',
-         'cmsl10', 'cmtt10', 'cmcsc10', 'cmr6', 'cmr5', 'cmti12', 'cmti8', 'cmbx9', 'cmbx8']
+         'cmsl10', 'cmtt10', 'cmcsc10', 'cmr6', 'cmr5', 'cmti12', 'cmti8', 'cmbx9', 'cmbx8', 'cmti9']
 ROOT = os.path.join(os.path.dirname(__file__), '..', 'src', 'doc', 'tex')
 os.makedirs(os.path.join(ROOT, 'fonts'), exist_ok=True)
 # ASCII that TeX's OT1 fonts set as another glyph

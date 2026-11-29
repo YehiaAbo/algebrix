@@ -37,6 +37,9 @@ export function measure(f: Face, word: string): { w: number; h: number; d: numbe
   return { w: w * f.size, h: h * f.size, d: d * f.size };
 }
 
+/** a character's italic correction (\/) in pt */
+export const italicCorrection = (f: Face, c: string) => (tfm(f).ic[c] ?? 0) * f.size;
+
 /** the kern TeX puts between the last letter of one piece and the first of the next in the same font */
 export function kernBetween(f: Face, a: string, b: string): number {
   return (tfm(f).kern[a]?.[b] ?? 0) * f.size;

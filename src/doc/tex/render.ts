@@ -22,10 +22,11 @@ const SIZES: Record<PaperPt, { base: number; script: number; sscript: number; te
   11: { base: 10.95, script: 8, sscript: 6, text: '', bs: 13.6 },
   12: { base: 12, script: 8, sscript: 6, text: '-12', bs: 14.5 },
 };
-let paper: PaperPt = 10;
-/** the size the page's maths is set for (see vite.config.ts: KaTeX reads globalThis.__alxTeX) */
-export function setPaperPt(pt: PaperPt) {
-  paper = pt;
+let paper: PaperPt = 10, sizeKey = '10';
+/** the size the page's maths is set for (see vite.config.ts: KaTeX reads globalThis.__alxTeX), and the
+ *  class's \baselineskip at it (an array's rows are that far apart: article 12/13.6/14.5, amsart 12/13/14) */
+export function setPaperPt(pt: PaperPt, bs = SIZES[pt].bs) {
+  paper = pt; sizeKey = `${pt}/${bs}`;
   const z = SIZES[pt], S = SIGMA as Record<string, Record<string, number>>;
   // KaTeX turns absolute lengths (pt) into ems of the text size
   const abs = { ptPerEm: z.base, doubleRuleSep: 2 / z.base, arrayRuleWidth: 0.4 / z.base, fboxsep: 3 / z.base, fboxrule: 0.4 / z.base };
@@ -33,7 +34,7 @@ export function setPaperPt(pt: PaperPt) {
     suffix: { 6: z.text, 3: `-${z.script}`, 1: `-${z.sscript}` },
     mult: { 3: z.script / z.base, 1: z.sscript / z.base },
     sigma: [{ ...S['10'], ...abs }, { ...S[z.script], ...abs }, { ...S[z.sscript], ...abs }],
-    baselineskip: z.bs,
+    baselineskip: bs,
   };
 }
 setPaperPt(10);
@@ -101,7 +102,7 @@ function kern(html: string): string {
 
 /** KaTeX's HTML for a formula (display: \displaystyle, set inline so nothing centres it) */
 export function mathHtml(latex: string, display: boolean): string {
-  const key = paper + (display ? 'D' : 'T') + latex;
+  const key = sizeKey + (display ? 'D' : 'T') + latex;
   let s = html.get(key) ?? '';
   if (!html.has(key)) {
     try { s = kern(katex.renderToString(display ? `\\displaystyle ${latex}` : latex, { throwOnError: false, output: 'html', strict: 'ignore', macros: MACROS })); }
@@ -178,7 +179,7 @@ export function measurer(): Measure {
   const cache = new Map<string, ReturnType<Measure>>();
   let box: HTMLElement | null = null;
   return (latex, display) => {
-    const key = paper + (display ? 'D' : 'T') + latex;
+    const key = sizeKey + (display ? 'D' : 'T') + latex;
     const had = cache.get(key);
     if (had) return had;
     if (!box) {

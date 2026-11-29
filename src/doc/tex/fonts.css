@@ -17,6 +17,7 @@
 @font-face { font-family: "Alx cmti10"; src: url(./fonts/cmti10.woff2) format("woff2"); }
 @font-face { font-family: "Alx cmti12"; src: url(./fonts/cmti12.woff2) format("woff2"); }
 @font-face { font-family: "Alx cmti8"; src: url(./fonts/cmti8.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmti9"; src: url(./fonts/cmti9.woff2) format("woff2"); }
 @font-face { font-family: "Alx cmtt10"; src: url(./fonts/cmtt10.woff2) format("woff2"); }
 
 /* Maths in scripts: TeX's 7pt and 5pt designs in place of KaTeX's shrunk 10pt fonts (scripts/katexfonts.py).
