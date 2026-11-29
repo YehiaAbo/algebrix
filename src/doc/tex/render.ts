@@ -1,0 +1,262 @@
+// Pages drawn in the DOM at a scale (CSS px per TeX pt): every word, maths and rule placed where
+// layout.ts put it. Text uses the Computer Modern pdflatex embeds (fonts.css: ascent = descent, so a
+// span with line-height 0 has its baseline at its top); maths is KaTeX, measured by its struts (TeX's
+// own heights and depths).
+import katex from 'katex';
+import '../../vendor/katex/katex.css';
+import './fonts.css';
+import { Page, Draw, Measure, PAPER } from './layout';
+import type { MathSeg } from './para';
+import KERN from './mathkern.json';
+import SIZED from './katexmetrics.json';
+
+// TeX's 7pt and 5pt boxes for scripts (scripts/katexfonts.py), looked up by size (vite.config.ts)
+for (const [name, m] of Object.entries(SIZED)) katex.__setFontMetrics(name, m);
+
+const html = new Map<string, string>();
+/** amsmath's definitions where KaTeX's differ. The dots are three dots a thin space apart (KaTeX draws
+ *  one wider glyph), with amsmath's extra thin space before a closing delimiter, punctuation or the end of
+ *  the formula (KaTeX misses the end). Multiple integrals are integral signs kerned together. */
+type Ctx = { future(): { text: string } };
+const AFTER_DOTS = new Set([')', ']', '\\rbrack', '\\}', '\\rbrace', '\\rangle', '\\rceil', '\\rfloor', '\\rgroup',
+  '\\rmoustache', '\\right', '\\bigr', '\\biggr', '\\Bigr', '\\Biggr', '$', ';', '.', ',', 'EOF']);
+const dots = (body: string, comma = true) => (c: Ctx) => {
+  const t = c.future().text;
+  return AFTER_DOTS.has(t) && (comma || t !== ',') ? `${body}\\,` : body;
+};
+const INT = '\\int\\mathchoice{\\mkern-9mu}{\\mkern-6mu}{\\mkern-6mu}{\\mkern-6mu}';
+const MACROS: Record<string, string | ((c: Ctx) => string)> = {
+  '\\@cdots': '\\mathinner{{\\cdot}\\mkern3mu{\\cdot}\\mkern3mu{\\cdot}}',
+  '\\ldots': '\\mathinner{{.}\\mkern3mu{.}\\mkern3mu{.}}',
+  '\\cdots': dots('\\@cdots'),
+  '\\dotso': dots('\\ldots'),
+  '\\dotsc': dots('\\ldots', false),
+  '\\iint': INT + '\\int',
+  // plain TeX's long arrows: an arrow and a bar joined (KaTeX draws one taller glyph)
+  '\\relbar': '\\mathrel{\\smash{-}}',
+  '\\Relbar': '\\mathrel{=}',
+  '\\joinrel': '\\mkern-3mu',
+  '\\longrightarrow': '\\relbar\\joinrel\\rightarrow',
+  '\\Longrightarrow': '\\Relbar\\joinrel\\Rightarrow',
+  '\\longleftarrow': '\\leftarrow\\joinrel\\relbar',
+  '\\Longleftarrow': '\\Leftarrow\\joinrel\\Relbar',
+  '\\longleftrightarrow': '\\leftarrow\\joinrel\\rightarrow',
+  '\\Longleftrightarrow': '\\Leftarrow\\joinrel\\Rightarrow',
+  // amsmath's mod: \bmod a binary operator with 5mu either side (less the medium space), \pmod spaced off
+  '\\bmod': '\\mskip-4mu\\mkern5mu\\mathbin{\\mathrm{mod}}\\mkern5mu\\mskip-4mu',
+  '\\pmod': '\\mathchoice{\\mkern18mu}{\\mkern8mu}{\\mkern8mu}{\\mkern8mu}(\\mathrm{mod}\\mkern6mu#1)',
+  '\\iiint': INT + INT + '\\int',
+};
+/** TeX kerns a maths letter against the next character of the same font (V, and d f in cmmi), and gives
+ *  every letter its italic correction; KaTeX doesn't kern and drops the corrections inside letters it
+ *  merges into one span, so each letter's right margin is set here (in scripts, from cmmi7) */
+const LETTER = /<span class="mord mathnormal( mtight)?"(?: style="margin-right:(-?[\d.]+)em;")?>([^<]+)<\/span>(?=(<span class="(?:mpunct|mord|mord mathnormal)(?: mtight)?"(?: style="[^"]*")?>([^<])<\/span>)?)/g;
+const TFM = KERN as Record<string, { kern: Record<string, Record<string, number>>; ic: Record<string, number> }>;
+const WORD_IC = /<span style="margin-right:-?[\d.]+em;">([^<])<\/span>(?=[^<])/g;
+function kern(html: string): string {
+  return html.replace(WORD_IC, '$1').replace(LETTER, (all, tight: string | undefined, ic: string | undefined, text: string, _n: unknown, b: string | undefined) => {
+    const t = TFM[tight ? '7' : '10'], cs = [...text];
+    const span = (s: string, m: number) => `<span class="mord mathnormal${tight ?? ''}"${m ? ` style="margin-right:${m.toFixed(5)}em;"` : ''}>${s}</span>`;
+    let out = '', run = '', changed = false;
+    cs.forEach((c, i) => {
+      run += c;
+      const last = i === cs.length - 1, next = last ? b : cs[i + 1];
+      // KaTeX's margin is the last letter's italic correction; the others' it dropped
+      const own = last ? parseFloat(ic ?? '0') : t.ic[c] ?? 0;
+      const m = own + (next ? t.kern[c]?.[next] ?? 0 : 0);
+      if (m || last) { out += span(run, m); run = ''; }
+      if (!last && m) changed = true;
+      if (last && Math.abs(m - parseFloat(ic ?? '0')) > 1e-6) changed = true;
+    });
+    return changed ? out : all;
+  });
+}
+
+/** KaTeX's HTML for a formula (display: \displaystyle, set inline so nothing centres it) */
+export function mathHtml(latex: string, display: boolean): string {
+  const key = (display ? 'D' : 'T') + latex;
+  let s = html.get(key) ?? '';
+  if (!html.has(key)) {
+    try { s = kern(katex.renderToString(display ? `\\displaystyle ${latex}` : latex, { throwOnError: false, output: 'html', strict: 'ignore', macros: MACROS })); }
+    catch { s = `<span class="tx-bad">${latex.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!))}</span>`; }
+    html.set(key, s);
+  }
+  return s;
+}
+
+/** h and d of KaTeX's output, in em, from its struts (each .base has one: height h + d, raised by -d) */
+function struts(el: Element): { h: number; d: number } {
+  let h = 0, d = 0;
+  el.querySelectorAll<HTMLElement>('.katex-html > .base > .strut').forEach(s => {
+    const total = parseFloat(s.style.height) || 0, dep = -(parseFloat(s.style.verticalAlign) || 0);
+    h = Math.max(h, total - dep); d = Math.max(d, dep);
+  });
+  return { h, d };
+}
+
+/** every page font loaded (text, KaTeX and the script sizes): measuring before one is in would measure
+ *  its fallback. Browsers load a face only when something uses it, so each is asked for here. */
+export function fontsReady(): Promise<unknown> {
+  const faces = [...(document.fonts as unknown as Iterable<FontFace>)].filter(f => /^"?(Alx |KaTeX)/.test(f.family));
+  return Promise.all(faces.map(f => f.load().catch(() => null)));
+}
+
+/** TeX's maths glue, by the width KaTeX gives a space (in em): \thinmuskip 3mu is rigid, \medmuskip
+ *  4mu plus 2mu minus 4mu and \thickmuskip 5mu plus 5mu stretch (an explicit \, \: \; is the same glue) */
+function mathGlue(em: number): { st: number; sh: number } {
+  if (Math.abs(em - 4 / 18) < 1e-3) return { st: 2 / 18, sh: 4 / 18 };
+  if (Math.abs(em - 5 / 18) < 1e-3) return { st: 5 / 18, sh: 0 };
+  // amsmath's \colon: \mskip6mu plus1mu after the colon
+  if (Math.abs(em - 6 / 18) < 1e-3) return { st: 1 / 18, sh: 0 };
+  return { st: 0, sh: 0 };
+}
+
+/** an inline formula's segments (para.ts MathSeg), read off KaTeX's output: each .base is a chunk that
+ *  ends where TeX may break (after a relation or binary operator), and its spaces are maths glue */
+function segments(k: HTMLElement, em: number): MathSeg[] {
+  const segs: MathSeg[] = [];
+  const bases = [...k.querySelectorAll<HTMLElement>(':scope > .katex-html > .base')];
+  let sp = 0;
+  bases.forEach((b, bi) => {
+    const r = b.getBoundingClientRect(), t = b.querySelector<HTMLElement>(':scope > .strut');
+    const total = t ? parseFloat(t.style.height) || 0 : 0, dep = t ? -(parseFloat(t.style.verticalAlign) || 0) : 0;
+    const h = (total - dep) * 10, d = dep * 10;
+    const mine: MathSeg[] = [];
+    let cur = r.left, last = '';
+    for (const c of b.children as Iterable<HTMLElement>) {
+      if (c.classList.contains('strut')) continue;
+      if (!c.classList.contains('mspace')) { last = c.className; continue; }
+      const at = c.getBoundingClientRect().left, wpx = parseFloat(getComputedStyle(c).marginRight) || 0;
+      if (at - cur > 1e-3) mine.push({ k: 'box', w: (at - cur) / 10, h, d, base: bi });
+      const g = mathGlue(wpx / em);
+      mine.push({ k: 'glue', w: wpx / 10, st: g.st * em / 10, sh: g.sh * em / 10, sp: sp++ });
+      cur = at + wpx;
+    }
+    if (r.right - cur > 1e-3) mine.push({ k: 'box', w: (r.right - cur) / 10, h, d, base: bi });
+    if (bi < bases.length - 1) {
+      // TeX's penalty comes right after the operator, before the space that follows it
+      const p = /\bmrel\b/.test(last) ? 500 : /\bmbin\b/.test(last) ? 700 : 0;
+      const tail = mine[mine.length - 1]?.k === 'glue' ? mine.pop()! : null;
+      mine.push({ k: 'pen', p });
+      if (tail) mine.push(tail);
+    }
+    segs.push(...mine);
+  });
+  return segs;
+}
+
+/** measures maths in the DOM (once per formula): width, height, depth in TeX pt at 10pt, and an inline
+ *  formula's segments */
+export function measurer(): Measure {
+  const cache = new Map<string, ReturnType<Measure>>();
+  let box: HTMLElement | null = null;
+  return (latex, display) => {
+    const key = (display ? 'D' : 'T') + latex;
+    const had = cache.get(key);
+    if (had) return had;
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'tx-page tx-measure';
+      box.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;font-size:100px;white-space:nowrap;';
+      document.body.append(box);
+    }
+    box.innerHTML = `<span class="tx-m" style="position:static">${mathHtml(latex, display)}</span>`;
+    const k = box.querySelector('.katex') as HTMLElement | null;
+    // at 100px a TeX point at 10pt is 10px
+    const w = k ? k.getBoundingClientRect().width / 10 : 0;
+    const s = k ? struts(k) : { h: 0, d: 0 };
+    const r = { w, h: s.h * 10, d: s.d * 10, ...(k && !display ? { segs: segments(k, parseFloat(getComputedStyle(k).fontSize)) } : {}) };
+    cache.set(key, r);
+    return r;
+  };
+}
+
+/** one page's element: the paper and everything on it, at `px` CSS pixels per TeX point */
+export function drawPage(p: Page, px: number): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'tx-page';
+  el.style.width = `${PAPER.w * px}px`;
+  el.style.height = `${PAPER.h * px}px`;
+  el.style.setProperty('--px', `${px}px`);
+  for (const d of p.draws) el.append(drawOne(d, px));
+  return el;
+}
+
+/** where a font's baseline falls below the top of a span with line-height 0, as a share of its size
+ *  (measured once per font: browsers place it from the font's own ascent and descent) */
+const drop = new Map<string, number>();
+function baselineDrop(family: string): number {
+  let r = drop.get(family);
+  if (r !== undefined) return r;
+  const box = document.createElement('div');
+  box.style.cssText = `position:absolute;left:-9999px;top:0;line-height:0;white-space:pre;font:100px "${family}"`;
+  const probe = document.createElement('span');
+  probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+  box.append('x', probe);
+  document.body.append(box);
+  r = (probe.getBoundingClientRect().bottom - box.getBoundingClientRect().top) / 100;
+  box.remove();
+  // a font that hasn't loaded yet has no answer worth keeping
+  if (document.fonts.check(`100px "${family}"`)) drop.set(family, r);
+  return r;
+}
+
+function drawOne(d: Draw, px: number): HTMLElement {
+  if (d.k === 'text') {
+    const s = document.createElement(d.href ? 'a' : 'span');
+    s.className = 'tx-t';
+    if (d.href) (s as HTMLAnchorElement).href = d.href;
+    s.textContent = d.s;
+    const fam = `Alx ${d.face.name}`;
+    s.style.cssText = `left:${d.x * px}px;top:${(d.y - baselineDrop(fam) * d.face.size) * px}px;font:${d.face.size * px}px "${fam}"`;
+    if (d.id) s.dataset.id = d.id;
+    return s;
+  }
+  if (d.k === 'math') {
+    const s = document.createElement('span');
+    s.className = 'tx-m';
+    s.innerHTML = mathHtml(d.latex, d.display);
+    if (d.part) {
+      // one line's part of an inline formula: its chunks, its spaces as the line set them
+      const { b0, b1, spaces } = d.part;
+      let sp = 0;
+      s.querySelectorAll<HTMLElement>('.katex-html > .base').forEach((b, bi) => {
+        const keep = bi >= b0 && bi <= b1;
+        if (!keep) { sp += b.querySelectorAll(':scope > .mspace').length; b.remove(); return; }
+        b.querySelectorAll<HTMLElement>(':scope > .mspace').forEach(m => { m.style.marginRight = `${(spaces[sp++] ?? 0) * px}px`; });
+      });
+    }
+    // KaTeX's box: its top is h above the baseline
+    s.style.cssText = `left:${d.x * px}px;top:${(d.y - d.h) * px}px;font-size:${10 * px}px;height:${(d.h + d.d) * px}px`;
+    s.dataset.y = String(d.y * px);
+    if (d.id) s.dataset.id = d.id;
+    return s;
+  }
+  if (d.k === 'img') {
+    const s = document.createElement('img');
+    s.className = 'tx-img';
+    if (d.src) s.src = d.src;
+    s.style.cssText = `left:${d.x * px}px;top:${d.y * px}px;width:${d.w * px}px;height:${d.h * px}px`;
+    return s;
+  }
+  const s = document.createElement('span');
+  s.className = d.k === 'box' ? 'tx-open' : 'tx-rule';
+  s.style.cssText = `left:${d.x * px}px;top:${d.y * px}px;width:${d.w * px}px;height:${d.h * px}px`;
+  return s;
+}
+
+/** once the pages are in the document: each formula moved so its baseline (a strut's bottom less its
+ *  depth) is exactly where layout put it, whatever line box KaTeX's own CSS made around it */
+export function settle(root: HTMLElement) {
+  root.querySelectorAll<HTMLElement>('.tx-page').forEach(page => {
+    const pr = page.getBoundingClientRect(), z = pr.width / (page.offsetWidth || 1) || 1;
+    page.querySelectorAll<HTMLElement>('.tx-m').forEach(s => {
+      const t = s.querySelector<HTMLElement>('.katex-html > .base > .strut');
+      if (!t) return;
+      const em = parseFloat(getComputedStyle(t).fontSize) || 1;
+      const base = (t.getBoundingClientRect().bottom - pr.top) / z + (parseFloat(t.style.verticalAlign) || 0) * em;
+      const want = Number(s.dataset.y);
+      if (Math.abs(base - want) > 0.01) s.style.top = `${parseFloat(s.style.top) + want - base}px`;
+    });
+  });
+}

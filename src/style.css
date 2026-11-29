@@ -1107,3 +1107,12 @@ h3.pb.h::after { content: '.'; }
 .mf-israw > .mq-editable-field { display: none !important; }
 .mf-raw { font: .78em/1.3 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--muted); background: var(--sel-fill); border-radius: 3px; padding: 0 .3em; outline: none; white-space: pre-wrap; text-indent: 0; font-style: normal; }
 .mf-raw:focus { box-shadow: inset 0 0 0 1px var(--sel); color: var(--ink); }
+
+/* The paper as pdflatex prints it (doc/tex): pages, words and maths placed by layout.ts */
+.tx-page { position: relative; background: #fff; color: #000; flex: none; }
+.tx-page .tx-t { position: absolute; line-height: 0; white-space: pre; color: inherit; text-decoration: none; font-kerning: normal; font-feature-settings: "kern" 1, "liga" 1; }
+.tx-page .tx-m { position: absolute; line-height: 0; white-space: nowrap; }
+.tx-page .tx-m .katex { font-size: 1em; line-height: 0; }
+.tx-page .tx-img { position: absolute; object-fit: contain; }
+.tx-page .tx-rule { position: absolute; background: currentColor; }
+.tx-page .tx-open { position: absolute; box-sizing: border-box; border: calc(.4 * var(--px)) solid currentColor; }

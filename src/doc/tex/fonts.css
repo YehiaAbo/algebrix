@@ -1,0 +1,40 @@
+/* The text fonts of a LaTeX paper: the Type 1 Computer Modern pdflatex embeds (scripts/texfonts.py) */
+@font-face { font-family: "Alx cmbx10"; src: url(./fonts/cmbx10.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmbx12"; src: url(./fonts/cmbx12.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmbx8"; src: url(./fonts/cmbx8.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmbx9"; src: url(./fonts/cmbx9.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmbxti10"; src: url(./fonts/cmbxti10.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmcsc10"; src: url(./fonts/cmcsc10.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmr10"; src: url(./fonts/cmr10.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmr12"; src: url(./fonts/cmr12.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmr17"; src: url(./fonts/cmr17.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmr5"; src: url(./fonts/cmr5.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmr6"; src: url(./fonts/cmr6.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmr7"; src: url(./fonts/cmr7.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmr8"; src: url(./fonts/cmr8.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmr9"; src: url(./fonts/cmr9.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmsl10"; src: url(./fonts/cmsl10.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmti10"; src: url(./fonts/cmti10.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmti12"; src: url(./fonts/cmti12.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmti8"; src: url(./fonts/cmti8.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmtt10"; src: url(./fonts/cmtt10.woff2) format("woff2"); }
+
+/* Maths in scripts: TeX's 7pt and 5pt designs in place of KaTeX's shrunk 10pt fonts (scripts/katexfonts.py).
+   size3 is \scriptstyle (7pt), size1 \scriptscriptstyle (5pt); each falls back to KaTeX's glyph. */
+@font-face { font-family: "Alx katex-main7"; src: url(./fonts/katex-main7.woff2) format("woff2"); }
+@font-face { font-family: "Alx katex-main5"; src: url(./fonts/katex-main5.woff2) format("woff2"); }
+@font-face { font-family: "Alx katex-math7"; src: url(./fonts/katex-math7.woff2) format("woff2"); font-style: italic; }
+@font-face { font-family: "Alx katex-math5"; src: url(./fonts/katex-math5.woff2) format("woff2"); font-style: italic; }
+@font-face { font-family: "Alx katex-ams7"; src: url(./fonts/katex-ams7.woff2) format("woff2"); }
+@font-face { font-family: "Alx katex-ams5"; src: url(./fonts/katex-ams5.woff2) format("woff2"); }
+.tx-page .katex .sizing.size3 { font-family: "Alx katex-main7", KaTeX_Main; }
+.tx-page .katex .sizing.size3 .mathnormal { font-family: "Alx katex-math7", KaTeX_Math; }
+.tx-page .katex .sizing.size3 .amsrm, .tx-page .katex .sizing.size3 .mathbb { font-family: "Alx katex-ams7", KaTeX_AMS; }
+.tx-page .katex .sizing.size1 { font-family: "Alx katex-main5", KaTeX_Main; }
+.tx-page .katex .sizing.size1 .mathnormal { font-family: "Alx katex-math5", KaTeX_Math; }
+.tx-page .katex .sizing.size1 .amsrm, .tx-page .katex .sizing.size1 .mathbb { font-family: "Alx katex-ams5", KaTeX_AMS; }
+/* \text, \mathrm and operator names in maths are the text font: cmr10, or cmr7 and cmr5 in scripts, with
+   its ligatures, kerns and spaces (TeX applies them in maths too) */
+.tx-page .katex .text, .tx-page .katex .mathrm, .tx-page .katex .mop:not(.op-symbol) { font-family: "Alx cmr10"; font-feature-settings: "kern" 1, "liga" 1; }
+.tx-page .katex .sizing.size3 :is(.text, .mathrm, .mop:not(.op-symbol)) { font-family: "Alx cmr7"; }
+.tx-page .katex .sizing.size1 :is(.text, .mathrm, .mop:not(.op-symbol)) { font-family: "Alx cmr5"; }

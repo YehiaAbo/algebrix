@@ -1,0 +1,501 @@
+// A document set on pages exactly as pdflatex sets our .tex export (Overleaf's default: article, 10pt,
+// letter paper). Every length below is LaTeX's own, read from article.cls / size10.clo / amsthm /
+// amsmath and checked against pdflatex's box dumps (\tracingoutput) of the same document: TeX's
+// vertical list (interline glue from \baselineskip, \lineskip and the depth before, \addvspace,
+// penalties) and TeX's page builder (least cost c = b + p, ties to the later break).
+// Pure: maths is measured by whoever calls (the page measures it in the DOM). Lengths in TeX points.
+import { Doc, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, boxName, boxNumbered, shownLines, fullRow, bareRows, relAt } from '../model';
+import { Face, measure, dimen } from './metrics';
+import { breakLines, ARTICLE, Piece, glueWidth, Item, MathSeg } from './para';
+import { badness } from './para';
+
+export const PAPER = { w: 614.295, h: 794.96999 };
+export const TEXT = { left: 72.27 + 62, top: 72.27 + 16 + 12 + 25, width: 345, height: 550, footskip: 30 };
+
+const F = {
+  rm: { name: 'cmr10', size: 10 } as Face,
+  it: { name: 'cmti10', size: 10 } as Face,
+  bf: { name: 'cmbx10', size: 10 } as Face,
+  bfit: { name: 'cmbxti10', size: 10 } as Face,
+  title: { name: 'cmr17', size: 17.28 } as Face,
+  large: { name: 'cmr12', size: 12 } as Face,
+  sec: { name: 'cmbx12', size: 14.4 } as Face,
+  subsec: { name: 'cmbx12', size: 12 } as Face,
+  subsub: { name: 'cmbx10', size: 10 } as Face,
+  sy: { name: 'cmr10', size: 10 } as Face,
+};
+
+/** something drawn on a page; y is the baseline (a rule's or picture's y is its top) */
+export type Draw =
+  | { k: 'text'; x: number; y: number; s: string; face: Face; id?: string; from?: number; to?: number; href?: string }
+  | { k: 'math'; x: number; y: number; latex: string; display: boolean; w: number; h: number; d: number; id?: string; from?: number; part?: MathPart }
+  | { k: 'rule'; x: number; y: number; w: number; h: number }
+  | { k: 'img'; x: number; y: number; w: number; h: number; src: string; id: string }
+  | { k: 'box'; x: number; y: number; w: number; h: number; id: string; part: string };
+
+/** the part of an inline formula on one line: its chunks b0..b1, and each space's width as the line set
+ *  it (spaces of those chunks not listed are dropped at the break) */
+export interface MathPart { b0: number; b1: number; spaces: Record<number, number> }
+/** a formula's box; an inline one also comes as segments (para.ts MathSeg) so it can stretch and break */
+export type Measure = (latex: string, display: boolean) => { w: number; h: number; d: number; segs?: MathSeg[] };
+export interface Page { draws: Draw[]; blocks: { id: string; top: number; bottom: number }[] }
+export interface Head { title: string; author: string; date: string }
+
+/* ---------- the vertical list ---------- */
+
+type V =
+  | { t: 'box'; h: number; d: number; draws: Draw[]; id?: string; x?: number }
+  | { t: 'glue'; w: number; st: number; sh: number }
+  | { t: 'pen'; p: number };
+
+class VList {
+  items: V[] = [];
+  /** \prevdepth: -1000pt means no interline glue before the next box */
+  prev = -1000;
+  bs = 12; ls = 1; lsl = 0;
+  glue(w: number, st = 0, sh = 0) { this.items.push({ t: 'glue', w, st, sh }); }
+  pen(p: number) { this.items.push({ t: 'pen', p }); }
+  /** LaTeX's \addvspace: a skip that doesn't add to one just before it, the larger of the two wins */
+  addv(w: number, st = 0, sh = 0) {
+    const last = this.items[this.items.length - 1];
+    if (last?.t === 'glue') { if (last.w < w) { last.w = w; last.st = st; last.sh = sh; } return; }
+    this.glue(w, st, sh);
+  }
+  /** \addpenalty: the penalty goes before the skip that is already there */
+  addpen(p: number) {
+    const last = this.items[this.items.length - 1];
+    if (last?.t === 'glue') { this.items.splice(this.items.length - 1, 0, { t: 'pen', p }); return; }
+    this.pen(p);
+  }
+  /** a box (a line, a display): the interline glue in front of it, as TeX appends it (§679) */
+  box(h: number, d: number, draws: Draw[], id?: string) {
+    if (this.prev > -1000) {
+      const g = this.bs - this.prev - h;
+      this.glue(g >= this.lsl ? g : this.ls);
+    }
+    this.items.push({ t: 'box', h, d, draws, id });
+    this.prev = d;
+  }
+}
+
+/* ---------- paragraphs ---------- */
+
+const faceOf = (r: { b?: true; i?: true }, base: Face): Face =>
+  base.name === 'cmti10' ? (r.b ? F.bfit : r.i ? F.rm : F.it) : r.b && r.i ? F.bfit : r.b ? F.bf : r.i ? F.it : base;
+
+interface ParOpts { indent: boolean; afterHead?: boolean; base?: Face; lead?: Piece[]; leadDraw?: (x: number) => Draw[]; width?: number; left?: number }
+
+/** a paragraph's lines into the list (with \clubpenalty, \widowpenalty, \brokenpenalty between them);
+ *  returns the last line's natural width (for the short display skips) */
+function paragraph(v: VList, id: string, runs: Run[], refs: Map<string, { text: string }>, m: Measure, o: ParOpts): number {
+  const base = o.base ?? F.rm;
+  const pieces: Piece[] = [...(o.lead ?? [])];
+  const src: ({ run: number; at: number } | null)[] = [];
+  const marks: (Run | null)[] = [];
+  const lead = pieces.length;
+  for (let i = 0; i < lead; i++) { src.push(null); marks.push(null); }
+  runs.forEach((r, ri) => {
+    if (r.t === 'text') { pieces.push({ t: 'text', s: r.s.replace(/\n/g, ' '), face: faceOf(r, base) }); src.push({ run: ri, at: 0 }); marks.push(r); }
+    else if (r.t === 'math') { const x = m(r.latex, false); pieces.push({ t: 'atom', ...x }); src.push({ run: ri, at: 0 }); marks.push(r); }
+    else { const n = refs.get(r.to); pieces.push({ t: 'text', s: (n?.text ?? '??').replace(/ /g, ' '), face: base }); src.push({ run: ri, at: 0 }); marks.push(r); }
+  });
+  const width = o.width ?? TEXT.width, left = o.left ?? 0;
+  const { items, lines } = breakLines(pieces, { ...ARTICLE, hsize: width }, { indent: o.indent });
+  // where each piece starts, in item positions
+  const starts: number[] = [];
+  let pos = 0;
+  for (const p of pieces) { starts.push(pos); pos += p.t === 'atom' ? 1 : p.t === 'glue' ? 0 : p.s.length; }
+  const pieceAt = (at: number) => { let k = 0; while (k + 1 < starts.length && starts[k + 1] <= at) k++; return k; };
+  let lastW = 0;
+  lines.forEach((ln, li) => {
+    const draws: Draw[] = [];
+    let x = left, h = 0, d = 0;
+    if (li === 0 && o.leadDraw) draws.push(...o.leadDraw(left));
+    // the formula being drawn on this line, piece by piece
+    let fm: { pk: number; draw: Extract<Draw, { k: 'math' }> } | null = null;
+    for (let k = ln.a; k < ln.b; k++) {
+      const it: Item = items[k];
+      if (it.seg !== undefined) {
+        const pk = pieceAt(it.from), pc = pieces[pk] as Extract<Piece, { t: 'atom' }>, g = pc.segs![it.seg];
+        if (!fm || fm.pk !== pk) {
+          const r = runs[src[pk]!.run] as Extract<Run, { t: 'math' }>;
+          fm = { pk, draw: { k: 'math', x, y: 0, latex: r.latex, display: false, w: 0, h: 0, d: 0, id, from: src[pk]!.run, part: { b0: Infinity, b1: -1, spaces: {} } } };
+          draws.push(fm.draw);
+        }
+        const dr = fm.draw, part = dr.part!;
+        if (g.k === 'glue' && it.t === 'glue') { const w = glueWidth(it, ln.r); part.spaces[g.sp] = w; x += w; }
+        else if (g.k === 'box') {
+          part.b0 = Math.min(part.b0, g.base); part.b1 = Math.max(part.b1, g.base);
+          x += g.w; dr.h = Math.max(dr.h, g.h); dr.d = Math.max(dr.d, g.d);
+          h = Math.max(h, g.h); d = Math.max(d, g.d);
+        }
+        dr.w = x - dr.x;
+        continue;
+      }
+      if (it.t === 'glue') { x += glueWidth(it, ln.r); continue; }
+      if (it.t === 'pen') continue;
+      if (it.from === it.to) { x += it.w; continue; }
+      const pk = pieceAt(it.from), pc = pieces[pk];
+      // the lead (a theorem's head) is drawn as it is set, without a source position
+      if (pk < lead) {
+        if (pc.t === 'text') draws.push({ k: 'text', x, y: 0, s: pc.s.slice(it.from - starts[pk], it.to - starts[pk]), face: pc.face, id });
+        x += it.w; h = Math.max(h, it.h); d = Math.max(d, it.d); continue;
+      }
+      if (pc.t === 'atom') {
+        const r = runs[src[pk]!.run] as Extract<Run, { t: 'math' }>;
+        draws.push({ k: 'math', x, y: 0, latex: r.latex, display: false, w: it.w, h: it.h, d: it.d, id, from: src[pk]!.run });
+      } else if (pc.t === 'text') {
+        const mk = marks[pk] as Run;
+        draws.push({ k: 'text', x, y: 0, s: pc.s.slice(it.from - starts[pk], it.to - starts[pk]), face: pc.face, id, from: src[pk]!.run, ...(mk.t === 'text' && mk.href ? { href: mk.href } : {}) });
+      }
+      x += it.w;
+      h = Math.max(h, it.h); d = Math.max(d, it.d);
+    }
+    // the hyphen of a broken word
+    const brk = items[ln.b];
+    if (ln.hyph && brk.t === 'pen') {
+      const pk = pieceAt(brk.from - 1), pc = pieces[pk];
+      if (pc.t === 'text') { draws.push({ k: 'text', x, y: 0, s: '-', face: pc.face, id }); x += brk.w; }
+    }
+    // between lines: \interlinepenalty 0, \clubpenalty 150 after the first, \widowpenalty 150 before the last,
+    // \brokenpenalty 100 after a hyphen (TeX §890)
+    if (li > 0) {
+      let p = 0;
+      if (li === 1) p += o.afterHead ? 10000 : 150;
+      if (li === lines.length - 1) p += 150;
+      if (lines[li - 1].hyph) p += 100;
+      if (p) v.pen(Math.min(p, 10000));
+    }
+    v.box(h, d, draws, id);
+    lastW = x - left;
+  });
+  return lastW;
+}
+
+/* ---------- the document ---------- */
+
+/** the whole document as pdflatex would set it: the pages and what is drawn on each */
+export function layout(doc: Doc & Partial<Head>, m: Measure): Page[] {
+  const v = new VList();
+  const refs = numbering(doc.blocks);
+  // \maketitle (article, no titlepage): \null \vskip 2em, \LARGE title, \vskip 1.5em, \large author in a
+  // tabular, \vskip 1em, \large date (its \par after the group: \baselineskip 12pt), \vskip 1.5em
+  v.box(0, 0, []);
+  v.glue(20);
+  v.glue(0, 1); v.glue(0);
+  v.bs = 22;
+  centred(v, doc.title || '', F.title, 'title');
+  v.glue(15);
+  v.glue(0, 1); v.glue(0);
+  v.bs = 14;
+  // the author's tabular: a strut row (.7 and .3 of 14pt) with the name centred, \tabcolsep 6pt each side
+  { const w = measure(F.large, doc.author ?? '').w; v.box(9.79996, 4.20004, [{ k: 'text', x: (TEXT.width - w) / 2, y: 0, s: doc.author ?? '', face: F.large, id: 'author' }], 'author'); }
+  v.glue(10);
+  v.glue(0, 1); v.glue(0);
+  v.bs = 12;
+  centred(v, doc.date ?? '', F.large, 'date');
+  v.pen(-51);
+  v.glue(10, 3, 5);
+  v.glue(15);
+  let sec = 0, sub = 0;
+  let afterHead = false, inPar = false, afterDisplay = false, lastW = 0;
+  /** where a box (theorem) is: its kind, and whether its first paragraph is still to come */
+  let box: { b: BoxBlock; first: boolean } | null = null;
+  let list: { kind: 'ul' | 'ol'; n: number } | null = null;
+  const blocks = doc.blocks;
+  const endBox = () => {
+    if (!box) return;
+    if (box.b.kind === 'proof') qed(v);
+    // \endtrivlist: \addvspace{\topsep} with a \penalty-51 in front (remark style: half)
+    v.addpen(-51);
+    if (box.b.kind === 'remark') v.addv(4, 1, 2); else if (box.b.kind === 'proof') v.addv(8, 7, 1); else v.addv(8, 2, 4);
+    box = null; inPar = false;
+  };
+  const endList = () => {
+    if (!list) return;
+    v.addpen(-51); v.addv(8, 2, 4);
+    list = null; inPar = false;
+  };
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    const cont = afterDisplay;
+    afterDisplay = false;
+    if (box && b.box !== box.b.id) endBox();
+    if (list && b.list !== list.kind) endList();
+    if (b.k === 'box') {
+      endBox();
+      // \begin{theorem}: \addvspace{\topsep} (remark: half of it), \penalty-51 before it
+      v.addpen(-51);
+      if (b.kind === 'remark') v.addv(4, 1, 2); else if (b.kind === 'proof') v.addv(8, 8, 1); else v.addv(8, 2, 4);
+      box = { b, first: true };
+      afterHead = false; inPar = false;
+      // a box with nothing in it still shows its head
+      if (blocks[i + 1]?.box !== b.id) theoremPar(v, b, [], refs, m, true);
+      continue;
+    }
+    if (b.k === 'h') {
+      endBox(); endList();
+      const level = b.level === 2 ? 2 : 1;
+      if (level === 1) { sec++; sub = 0; } else sub++;
+      const num = level === 1 ? `${sec}` : `${sec}.${sub}`;
+      const face = level === 1 ? F.sec : F.subsec;
+      // \@startsection: \addpenalty\@secpenalty (-300), \addvspace{beforeskip}; the head in its own size;
+      // \penalty10000, \vskip afterskip; the next paragraph not indented and kept with the head. Right
+      // after another head (\if@nobreak) the penalty and the skip before are left out.
+      if (!afterHead) {
+        v.addpen(-300);
+        if (level === 1) v.addv(15.0694, 4.30554, 0.86108); else v.addv(13.99301, 4.30554, 0.86108);
+      }
+      v.glue(0, 1); v.glue(0);
+      v.bs = level === 1 ? 18 : 14;
+      const nw = measure(face, num).w, quad = dimen(face, 'QUAD');
+      const tm = measure(face, b.text), nm = measure(face, num);
+      v.box(Math.max(tm.h, nm.h), Math.max(tm.d, nm.d), [
+        { k: 'text', x: 0, y: 0, s: num, face, id: b.id },
+        { k: 'text', x: nw + quad, y: 0, s: b.text, face, id: b.id, from: 0 },
+      ], b.id);
+      v.bs = 12;
+      v.pen(10000);
+      if (level === 1) v.glue(9.90276, 0.86108); else v.glue(6.45831, 0.86108);
+      afterHead = true; inPar = false;
+      continue;
+    }
+    if (b.k === 'math') {
+      lastW = display(v, b, refs, m, inPar ? lastW : null);
+      // the text after a display goes on in the same paragraph (no indent)
+      inPar = true; afterDisplay = true;
+      continue;
+    }
+    if (b.k === 'img') {
+      figure(v, b, refs, m);
+      inPar = false;
+      continue;
+    }
+    // a paragraph (in a list, a box, or on its own)
+    if (b.list) {
+      if (!list) {
+        // \begin{itemize}: \topsep-ish 4pt then \parsep as \parskip (4pt), so 8pt above the first item
+        v.addpen(-51); v.addv(4, 1, 3);
+        list = { kind: b.list, n: 0 };
+      } else { v.pen(-51); v.glue(4, 2, 1); }
+      list.n++;
+      v.glue(4, 2, 1); v.glue(0);
+      const label = b.list === 'ul' ? '•' : b.label ?? `${list.n}.`;
+      const lf = b.list === 'ul' ? { name: 'cmr10', size: 10 } as Face : F.rm;
+      const lw = b.list === 'ul' ? 5 : measure(lf, label).w;
+      paragraph(v, b.id, (b as Extract<Block, { k: 'p' }>).runs, refs, m, {
+        indent: false, width: 320, left: 25,
+        leadDraw: () => [b.list === 'ul' ? { k: 'text', x: 25 - 5 - lw, y: 0, s: '•', face: lf } : { k: 'text', x: 25 - 5 - lw, y: 0, s: label, face: lf }],
+      });
+      inPar = false;
+      continue;
+    }
+    if (box && box.first) {
+      box.first = false;
+      lastW = theoremPar(v, box.b, (b as Extract<Block, { k: 'p' }>).runs, refs, m, false, b.id);
+      inPar = true;
+      continue;
+    }
+    const runs = (b as Extract<Block, { k: 'p' }>).runs;
+    if (cont) {
+      // after a display: the same paragraph goes on, not indented
+      lastW = paragraph(v, b.id, runs, refs, m, { indent: false, base: box?.b.kind === 'theorem' || box?.b.kind === 'lemma' || box?.b.kind === 'corollary' ? F.it : F.rm });
+      inPar = true; afterHead = false;
+      continue;
+    }
+    v.glue(0, 1); v.glue(0);
+    lastW = paragraph(v, b.id, runs, refs, m, { indent: !afterHead, afterHead, base: box && italicBody(box.b.kind) ? F.it : F.rm });
+    afterHead = false; inPar = true;
+  }
+  endBox(); endList();
+  return pages(v);
+}
+
+const italicBody = (kind: string) => kind === 'theorem' || kind === 'lemma' || kind === 'corollary';
+
+/** a line set centred (the title, the date) */
+function centred(v: VList, s: string, face: Face, id: string) {
+  const mm = measure(face, s);
+  v.box(mm.h, mm.d, [{ k: 'text', x: (TEXT.width - mm.w) / 2, y: 0, s, face, id }], id);
+}
+
+/** amsthm: the head (Theorem 1. bold, Remark. italic, Proof. italic), 5pt, the body on the same line */
+function theoremPar(v: VList, b: BoxBlock, runs: Run[], refs: Map<string, { text: string }>, m: Measure, empty: boolean, id = b.id): number {
+  const n = boxNumbered(b.kind) ? refs.get('#' + b.id)?.text : boxName(b.kind);
+  const headFace = b.kind === 'remark' || b.kind === 'proof' ? F.it : F.bf;
+  const name = n ?? boxName(b.kind);
+  const lead: Piece[] = [{ t: 'text', s: name, face: headFace }];
+  if (b.title.trim()) lead.push({ t: 'text', s: ` (${b.title.trim()})`, face: b.kind === 'remark' || b.kind === 'proof' ? F.it : F.rm });
+  lead.push({ t: 'text', s: '.', face: headFace });
+  v.glue(0, 1); v.glue(0);
+  // amsthm's \thm@headsep: 5pt plus 1pt minus 1pt (the proof's label is set apart by a rigid 5pt)
+  lead.push(b.kind === 'proof' ? { t: 'glue', w: 5, st: 0, sh: 0 } : { t: 'glue', w: 5, st: 1, sh: 1 });
+  const body: Run[] = empty ? [] : runs;
+  return paragraph(v, id, body, refs, m, {
+    indent: false, base: italicBody(b.kind) ? F.it : F.rm,
+    lead,
+  });
+}
+
+/** the end of a proof: an open box (amsthm's \openbox, rules) at the right of the last line */
+function qed(v: VList) {
+  for (let k = v.items.length - 1; k >= 0; k--) {
+    const it = v.items[k];
+    if (it.t !== 'box') continue;
+    const s = 7.7778, hgt = 6.75;
+    it.draws.push({ k: 'box', x: TEXT.width - s + (s - 6) / 2, y: -hgt, w: 6, h: hgt, id: 'qed', part: 'qed' });
+    return;
+  }
+}
+
+/** a display: \[ \] or equation (one line), align* or equation+aligned (several), lined up at = */
+function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Measure, preW: number | null): number {
+  if (preW === null) {
+    // \[ in vertical mode starts a paragraph of its own: \parskip, then an empty line as wide as .6\linewidth
+    v.glue(0, 1); v.glue(0);
+    v.prev = -1000;
+    v.items.push({ t: 'box', h: 0, d: 0, draws: [] });
+    v.prev = 0;
+    preW = 0.6 * TEXT.width;
+  }
+  const num = b.num ? refs.get('#' + b.id)?.text : undefined;
+  const numW = num ? measure(F.rm, num).w : 0;
+  if (!b.lines.length) {
+    const x = m(b.latex, true);
+    const shift = (TEXT.width - x.w) / 2;
+    // \abovedisplayshortskip when the line before ends 2em short of where the display starts
+    const short = preW + 20 < shift;
+    v.pen(10000);
+    if (short) v.glue(0, 3); else v.glue(10, 2, 5);
+    const draws: Draw[] = [{ k: 'math', x: shift, y: 0, latex: b.latex, display: true, w: x.w, h: x.h, d: x.d, id: b.id }];
+    if (num) draws.push({ k: 'text', x: TEXT.width - numW, y: 0, s: num, face: F.rm, id: b.id });
+    v.box(x.h, x.d, draws, b.id);
+    v.pen(0);
+    if (short) v.glue(6, 3, 3); else v.glue(10, 2, 5);
+    return 0;
+  }
+  // several lines: amsmath's align* (\openup\jot: rows 15pt apart, \lineskip 4pt, each row at least a
+  // \strut tall), each row's left side right-aligned and its right side left-aligned at the &; the move
+  // that made a row is a second column pair (&& \text{rule}). align spreads the pairs out: the same
+  // space at the left margin, between the pairs and at the right margin.
+  const every = [b.latex, ...b.lines.map(l => l.latex)], shown = shownLines(b);
+  const rows = [b.latex, ...shown.map(i => fullRow(every, i + 1))];
+  const rules = ['', ...shown.map(i => (b.show === 'final' ? '' : b.lines[i].rule.trim()))];
+  // a row whose left side is the row above's shows only "= the rest" (as the export writes it)
+  const bare = bareRows(rows);
+  const split = rows.map((r, k) => { const s = splitRow(r); return bare[k] ? { left: '', right: s.right } : s; });
+  const L = split.map(s => (s.left ? m(s.left, true) : { w: 0, h: 0, d: 0 }));
+  const R = split.map(s => m(`{}${s.right}`, true));
+  const T = rules.map(r => (r ? measure(F.rm, r) : { w: 0, h: 0, d: 0 }));
+  const lw = Math.max(...L.map(x => x.w)), rw = Math.max(...R.map(x => x.w)), tw = Math.max(...T.map(x => x.w));
+  const pairs = rules.some(r => r) ? 2 : 1;
+  const gap = (TEXT.width - lw - rw - tw) / (pairs + 1);
+  const left = gap;
+  v.pen(10000);
+  v.glue(10, 2, 5);
+  v.glue(-3);
+  const bs = v.bs, ls = v.ls, lsl = v.lsl;
+  v.bs = 15; v.ls = 4; v.lsl = 3;
+  rows.forEach((_, k) => {
+    const h = Math.max(L[k].h, R[k].h, T[k].h, 8.39996), d = Math.max(L[k].d, R[k].d, T[k].d, 3.60004);
+    const draws: Draw[] = [];
+    if (split[k].left) draws.push({ k: 'math', x: left + lw - L[k].w, y: 0, latex: split[k].left, display: true, w: L[k].w, h: L[k].h, d: L[k].d, id: b.id, from: k });
+    draws.push({ k: 'math', x: left + lw, y: 0, latex: `{}${split[k].right}`, display: true, w: R[k].w, h: R[k].h, d: R[k].d, id: b.id, from: k });
+    if (rules[k]) draws.push({ k: 'text', x: left + lw + rw + gap, y: 0, s: rules[k], face: F.rm, id: b.id });
+    if (num && k === (rows.length - 1) / 2) draws.push({ k: 'text', x: TEXT.width - numW, y: 0, s: num, face: F.rm, id: b.id });
+    if (k) v.pen(10000);
+    v.box(h, d, draws, b.id);
+  });
+  v.bs = bs; v.ls = ls; v.lsl = lsl;
+  v.pen(10000); v.glue(0);
+  v.pen(0);
+  v.glue(10, 2, 5);
+  return 0;
+}
+
+/** a row at its first relation: y | = (x+1)^2; a row that starts with = has no left side */
+function splitRow(r: string): { left: string; right: string } {
+  const at = relAt(r);
+  if (at < 0) return { left: '', right: r };
+  return { left: r.slice(0, at).trim(), right: r.slice(at).trim() };
+}
+
+/** a figure placed here ([h]): \intextsep above and below, the picture centred, its caption under it */
+function figure(v: VList, b: ImgBlock, refs: Map<string, { text: string }>, m: Measure) {
+  const w = b.w * TEXT.width, h = w * 0.62;
+  v.addv(12, 2, 2);
+  v.prev = -1000;
+  v.items.push({ t: 'box', h, d: 0, draws: [{ k: 'img', x: (TEXT.width - w) / 2, y: -h, w, h, src: b.src, id: b.id }], id: b.id });
+  v.prev = 0;
+  if (b.caption.length) {
+    v.glue(10);
+    const n = refs.get('#' + b.id)?.text ?? 'Figure';
+    paragraph(v, b.id, [{ t: 'text', s: `${n}: ` }, ...b.caption], refs, m, { indent: false });
+  }
+  v.addv(12, 2, 2);
+}
+
+/* ---------- pages: TeX's page builder (§980-1028) ---------- */
+
+function pages(v: VList): Page[] {
+  const out: Page[] = [];
+  let items = v.items.slice();
+  let pageNo = 0;
+  while (items.length) {
+    // the top of a page: glue and penalties there are dropped; the first box gets \topskip
+    while (items.length && items[0].t !== 'box') items.shift();
+    if (!items.length) break;
+    let total = 0, st = 0, sh = 0, best = -1, bestCost = Infinity, k = 0, lastD = 0;
+    const first = items[0] as Extract<V, { t: 'box' }>;
+    const topskip = Math.max(0, 10 - first.h);
+    total = topskip;
+    for (; k < items.length; k++) {
+      const it = items[k];
+      let pi: number | null = null;
+      if (it.t === 'pen') pi = it.p;
+      else if (it.t === 'glue' && k > 0 && items[k - 1].t === 'box') pi = 0;
+      if (pi !== null && pi < 10000) {
+        const t = total + lastD - Math.max(0, lastD - 5);
+        let b: number;
+        if (t <= TEXT.height) b = badness(TEXT.height - t, st);
+        else if (t - TEXT.height <= sh) b = badness(t - TEXT.height, sh);
+        else b = Infinity;
+        let c: number;
+        if (b === Infinity) c = Infinity;
+        else if (pi <= -10000) c = pi;
+        else if (b < 10000) c = b + pi;
+        else c = 100000;
+        if (c <= bestCost) { bestCost = c; best = k; }
+        if (c === Infinity || pi <= -10000) break;
+      }
+      if (it.t === 'box') { total += lastD + it.h; lastD = it.d; }
+      else if (it.t === 'glue') { total += it.w; st += it.st; sh += it.sh; }
+    }
+    const cut = k >= items.length ? items.length : Math.max(best, 1);
+    out.push(drawPage(items.slice(0, cut), topskip, ++pageNo));
+    items = items.slice(cut);
+  }
+  if (!out.length) out.push(drawPage([], 0, 1));
+  return out;
+}
+
+function drawPage(items: V[], topskip: number, no: number): Page {
+  const draws: Draw[] = [], blocks: Page['blocks'] = [];
+  let y = TEXT.top + topskip, lastD = 0, firstBox = true;
+  for (const it of items) {
+    if (it.t === 'glue') { y += it.w; continue; }
+    if (it.t !== 'box') continue;
+    y += (firstBox ? 0 : lastD) + it.h;
+    firstBox = false;
+    for (const d of it.draws) draws.push({ ...d, x: d.x + TEXT.left, y: d.y + y } as Draw);
+    if (it.id) {
+      const b = blocks.find(x => x.id === it.id);
+      if (b) b.bottom = y + it.d; else blocks.push({ id: it.id, top: y - it.h, bottom: y + it.d });
+    }
+    lastD = it.d;
+  }
+  // the page number, centred \footskip below the text
+  const s = String(no), w = measure(F.rm, s).w;
+  draws.push({ k: 'text', x: TEXT.left + (TEXT.width - w) / 2, y: TEXT.top + TEXT.height + TEXT.footskip, s, face: F.rm });
+  return { draws, blocks };
+}

@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>TeX proof</title>
+<style>body{margin:0;background:#888} #out{display:flex;flex-direction:column;gap:0}</style>
+<div id="out"></div>
+<script type="module">
+import { layout } from '/src/doc/tex/layout.ts';
+import { measurer, drawPage, settle, fontsReady } from '/src/doc/tex/render.ts';
+import '/src/style.css';
+window.texProof = async (doc, px) => {
+  await fontsReady();
+  const pages = layout(doc, measurer());
+  const out = document.getElementById('out'); out.replaceChildren(...pages.map(p => drawPage(p, px)));
+  settle(out);
+  return pages.length;
+};
+</script>
+<script type="module">
+import { measurer, fontsReady } from '/src/doc/tex/render.ts';
+window.texMeasure = async (list) => { await fontsReady(); const m = measurer(); return list.map(([l, d]) => m(l, d)); };
+</script>
