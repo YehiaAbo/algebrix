@@ -1133,6 +1133,8 @@ h3.pb.h::after { content: '.'; }
 .tx-field .mf { font-size: 1em; }
 .tx-page .tx-t { position: absolute; line-height: 0; white-space: pre; color: inherit; text-decoration: none; font-kerning: normal; font-feature-settings: "kern" 1, "liga" 1; }
 .tx-page .tx-m { position: absolute; line-height: 0; white-space: nowrap; }
+.tx-pick { position: absolute; border: 1.5px solid var(--sel); border-radius: 7px; pointer-events: none; z-index: 1; animation: spot-in .16s cubic-bezier(.3,.6,.2,1); }
+@media print { .tx-pick { display: none; } }
 .tx-page .tx-live { color: var(--sel); } /* the line the stage is on: not on the paper yet (y keeps it) */
 @media print { .tx-page .tx-live { display: none; } }
 .tx-page .tx-m .katex { font-size: 1em; line-height: 0; }

@@ -600,7 +600,9 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
     draws.push({ k: 'math', x: left + lw, y: 0, latex: `{}${split[k].right}`, display: true, w: R[k].w, h: R[k].h, d: R[k].d, id: b.id, from: k });
     if (rules[k]) draws.push({ k: 'text', x: left + lw + rw + gap, y: 0, s: rules[k], face: F.rm, id: b.id });
     if (live[k]) for (const d of draws) (d as { live?: true }).live = true;
-    if (num && k === (rows.length - 1) / 2) draws.push({ k: 'text', x: C.leqno ? 0 : TEXT.width - numW, y: 0, s: num, face: F.rm, id: b.id });
+    // (equation round aligned: one number, centred on the rows; between the middle two when they are even)
+    const mid = (rows.length - 1) / 2;
+    if (num && k === Math.floor(mid)) draws.push({ k: 'text', x: C.leqno ? 0 : TEXT.width - numW, y: mid % 1 ? (C.bs + C.jot) / 2 : 0, s: num, face: F.rm, id: b.id });
     if (k) v.pen(10000);
     v.box(h, d, draws, b.id);
   });

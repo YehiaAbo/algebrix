@@ -210,10 +210,17 @@ export class Page implements PageEvents {
   private toolsKey = '';
   private paperMoved() {
     const b = this.paperBlock(), m = this.paper.marks();
-    const key = b ? `${b.id}${b.k}${b.k === 'h' ? b.level : ''}${b.list}${b.box}${m.b}${m.i}${m.href}${this.hi}` : '';
+    const key = b ? `${this.paper.picked ? 'P' : ''}${b.k === 'math' ? b.show + String(b.num) : ''}${b.id}${b.k}${b.k === 'h' ? b.level : ''}${b.list}${b.box}${m.b}${m.i}${m.href}${this.hi}` : '';
     if (key !== this.toolsKey) { this.toolsKey = key; this.drawTools(); }
   }
-  private paperBlock(): Block | undefined { return this.view === 'visual' ? this.doc.blocks.find(x => x.id === this.paper.pos?.id) : undefined; }
+  private paperBlock(): Block | undefined { return this.view === 'visual' ? this.doc.blocks.find(x => x.id === (this.paper.picked ?? this.paper.pos?.id)) : undefined; }
+  /** a derivation picked on the paper: its block in the blocks behind the paper (drawn again first) */
+  private pickedEl(): HTMLElement | null {
+    const id = this.view === 'visual' ? this.paper.picked : null;
+    if (!id) return null;
+    this.render();
+    return this.sheet.querySelector<HTMLElement>(`.pb[data-id="${id}"]`);
+  }
 
   /** a key on the paper changed the document: saved (and a step for undo), the title in the bar */
   private paperChanged(step = false) {
@@ -488,6 +495,14 @@ export class Page implements PageEvents {
   }
 
   /** which steps of this derivation the paper shows */
+  private setShowOnPaper(show: 'all' | 'key' | 'final') {
+    const el = this.pickedEl();
+    if (!el) return;
+    this.setShow(el, show);
+    this.remember();
+    this.paper.draw();
+  }
+
   private setShow(el: HTMLElement, show: 'all' | 'key' | 'final') {
     const b = this.blockOf(el);
     if (b?.k !== 'math') return;
@@ -863,6 +878,11 @@ export class Page implements PageEvents {
       h += '<span class="tip">The page as LaTeX. Edit it here; Visual reads it back.</span>';
     } else if (this.linking) {
       h += `<input class="link-in" placeholder="Paste or type a link, ↵" spellcheck="false">` + btn('link-ok', 'Apply', 'Make it a link (Enter)') + btn('link-off', 'Remove', 'No link');
+    } else if (!w && this.view === 'visual' && this.paperBlock()?.k === 'math') {
+      const mb = this.paperBlock() as MBlock;
+      h += `<button type="button" class="drop" data-k="steps" title="Which steps the paper shows">${mb.show === 'final' ? 'Final line' : mb.show === 'key' ? 'Key steps' : 'All steps'}<span class="caret">▾</span></button>`
+        + btn('num', '(1)', mb.num ? 'Numbered: references can name it (click to take the number off)' : 'Number this line, so the text can refer to it', !!mb.num)
+        + sep + btn('work', `${mb.work && this.port.has(mb.work) ? 'To its work' : 'Work on it'} <kbd>Ctrl</kbd><kbd>↵</kbd>`, 'Pick this maths up onto the stage and work on it. Back here: Ctrl+Enter on the stage');
     } else if (w?.kind === 'math') {
       if (this.sug) h += this.sug.items.map((s, i) => `<button type="button" class="sug${i === this.sug!.i ? ' on' : ''}" data-s="${i}" title="↓ ↑ pick, Tab takes it"><b>${esc(s.look)}</b><span>${esc(s.name)}</span></button>`).join('');
       else h += btn('/', 'a/b', 'Fraction: /') + btn('^', '<em>x</em>²', 'Power: ^') + btn('_', '<em>x</em>₁', 'Subscript: _') + btn('sqrt', '√', 'Root: sqrt') + btn('int', '∫', 'Integral: int') + btn('sum', 'Σ', 'Sum: sum') + btn('lim', 'lim', 'Limit: lim') + btn('pd', '∂', 'Partial: ∂/∂x');
@@ -926,6 +946,13 @@ export class Page implements PageEvents {
     if (k === '@' && w?.kind === 'text') { w.el.focus(); return this.openPicker(w.el); }
     if (k === 'k') { this.where?.el.focus(); return this.askLink(); }
     if (k === 'num' && w?.kind === 'math') return this.toggleNumber(w.el);
+    const pe = !w && (k === 'steps' || k === 'num' || k === 'work') ? this.pickedEl() : null;
+    if (pe) {
+      const b = this.blockOf(pe) as MBlock;
+      if (k === 'work') { this.paper.pick(null); return this.workOn(pe); }
+      if (k === 'num') { this.toggleNumber(pe); this.remember(); this.paper.draw(); return; }
+      return this.openPop(x, [{ label: 'All steps', on: !b.show, run: () => this.setShowOnPaper('all') }, { label: 'Key steps (no tidying)', on: b.show === 'key', run: () => this.setShowOnPaper('key') }, { label: 'Final line', on: b.show === 'final', run: () => this.setShowOnPaper('final') }]);
+    }
     if (k === 'steps' && w?.kind === 'math') { const el = w.el.closest<HTMLElement>('.pb')!, b = this.blockOf(el) as MBlock; return this.openPop(x, [{ label: 'All steps', on: !b.show, run: () => this.setShow(el, 'all') }, { label: 'Key steps (no tidying)', on: b.show === 'key', run: () => this.setShow(el, 'key') }, { label: 'Final line', on: b.show === 'final', run: () => this.setShow(el, 'final') }]); }
     if (k === 'hide' && w?.kind === 'math') return this.toggleLine(w.el.closest<HTMLElement>('.pb')!, w.row);
     if (w?.kind === 'math') {

@@ -60,6 +60,9 @@ export class Paper {
   /** the other end of the selection (the caret is one end), or none */
   anchor: Pos | null = null;
   private selEl: HTMLElement;
+  /** a derivation clicked: picked whole (outlined), the toolbar shows its steps and its work */
+  picked: string | null = null;
+  private pickEl: HTMLElement;
   /** maths measured once per formula and size, for the life of the paper */
   private measure = measurer();
 
@@ -77,7 +80,10 @@ export class Paper {
     this.input.spellcheck = false;
     this.selEl = document.createElement('div');
     this.selEl.className = 'tx-sel';
-    this.el.append(this.pagesEl, this.selEl, this.caretEl, this.input);
+    this.pickEl = document.createElement('div');
+    this.pickEl.className = 'tx-pick';
+    this.pickEl.hidden = true;
+    this.el.append(this.pagesEl, this.selEl, this.pickEl, this.caretEl, this.input);
     host.append(this.el);
     this.input.addEventListener('keydown', e => this.key(e));
     this.input.addEventListener('input', () => { const s = this.input.value; this.input.value = ''; if (s && this.pos) this.type(s); });
@@ -142,6 +148,7 @@ export class Paper {
     if (this.pos) this.pos = normal(doc, this.pos);
     this.place();
     if (this.writing) this.cover(this.writing);
+    if (this.picked) this.drawPick();
   }
 
   /** the document as set, with the stage's live line under each line of maths worked on there */
@@ -299,6 +306,23 @@ export class Paper {
   /** the caret on screen: where a picker opens */
   get caret(): HTMLElement { return this.caretEl; }
 
+  /** a derivation picked whole (or none): outlined round all its lines */
+  pick(id: string | null) {
+    this.picked = id;
+    this.drawPick();
+    this.h.moved?.();
+  }
+  private drawPick() {
+    const id = this.picked;
+    const parts = id ? [...this.pagesEl.querySelectorAll<HTMLElement>('.tx-m, .tx-t')].filter(e => e.dataset.id === id) : [];
+    this.pickEl.hidden = !parts.length;
+    if (!parts.length) return;
+    // one box round its lines, from where they were set (no layout read beyond their rects)
+    const host = this.el.getBoundingClientRect(), rs = parts.map(e => e.getBoundingClientRect());
+    const l = Math.min(...rs.map(r => r.left)), t = Math.min(...rs.map(r => r.top)), r = Math.max(...rs.map(r => r.right)), b = Math.max(...rs.map(r => r.bottom));
+    Object.assign(this.pickEl.style, { left: `${l - host.left - 8}px`, top: `${t - host.top - 6}px`, width: `${r - l + 16}px`, height: `${b - t + 12}px` });
+  }
+
   /** a block brought into view (lines kept from the stage land there) */
   show(id: string) {
     const el = [...this.pagesEl.querySelectorAll<HTMLElement>('.tx-m')].filter(m => m.dataset.id === id).pop();
@@ -382,6 +406,14 @@ export class Paper {
 
   private key(e: KeyboardEvent) {
     if (this.h.keyFirst?.(e)) return;
+    // a picked derivation: Ctrl+Enter goes to its work, Esc lets it go; any other key writes on as usual
+    if (this.picked) {
+      const id = this.picked;
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); this.pick(null); return this.h.work?.(id, -1); }
+      if (['Shift', 'Control', 'Meta', 'Alt'].includes(e.key)) return;
+      this.pick(null);
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return; }
+    }
     const doc = this.h.doc(), p = this.pos;
     if (!p) return;
     // Ctrl+Space: the piece before the caret, words to maths or maths to words
@@ -487,6 +519,7 @@ export class Paper {
     const doc = this.h.doc(), s = this.at(e);
     if (!s) return;
     const was = this.pos;
+    if (this.picked) this.pick(null);
     this.close(false);
     if (e.shiftKey && was) this.anchor ??= was; else this.anchor = null;
     this.focus(s);
@@ -509,6 +542,7 @@ export class Paper {
       const m = (e.target as HTMLElement).closest('.tx-m') as HTMLElement | null;
       const b = m?.dataset.id ? doc.blocks.find(x => x.id === m.dataset.id) : undefined;
       if (b?.k === 'math' && !b.lines.length) return this.openBlock(b);
+      if (b?.k === 'math') return this.pick(b.id);
       if (b?.k === 'p' && m!.dataset.run !== undefined) { this.pos = { id: b.id, run: Number(m!.dataset.run), at: 0 }; this.openMath(Number(m!.dataset.run), 'end'); }
     };
     window.addEventListener('mousemove', move);

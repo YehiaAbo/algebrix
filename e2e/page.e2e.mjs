@@ -751,4 +751,39 @@ if $f:\RR^3\rightarrow\RR$.
     await key('Escape');
     assert((await flat()).endsWith('now '), `Esc leaves the picker and puts nothing in: ${await flat()}`);
   },
+
+  async 'the paper: a derivation clicked is picked whole; the toolbar folds its steps (Final line), numbers it, and Ctrl+Enter goes to its work; Esc lets it go'(h) {
+    const { load, p, key, assert, wait, until } = h;
+    await load('2x + 3 = 7');
+    const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
+    await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
+    await wait(300);
+    await write(p, 'We solve 2x + 3 = 7 now.');
+    for (let i = 0; i < 5; i++) await key('ArrowLeft');
+    await key('Control+Enter');
+    await until(s => s.eq === '2x + 3 = 7', 'on the stage');
+    await p.evaluate(() => { const a = window.algebrix; let id = null; const v = n => { if (!n || typeof n !== 'object') return; if (!id && n.k === 'num' && n.v === 3) id = n.id; for (const x of Object.values(n)) if (Array.isArray(x)) x.forEach(v); else if (x && typeof x === 'object' && x.k) v(x); }; v(a.eq); a.select(id); });
+    await key('m'); await until(s => s.eq === '2x = 7 − 3', 'moved');
+    await key('y', 's'); await until(s => s.eq === '2x = 4', 'simplified');
+    await key('y', 'Control+Enter');
+    await wait(300);
+    const id = (await doc(p)).blocks.find(b => b.k === 'math').id;
+    const m = await p.locator(`.tx-pages .tx-m[data-id="${id}"]`).first().boundingBox();
+    await p.mouse.click(m.x + m.width / 2, m.y + m.height / 2);
+    await wait(200);
+    assert(await p.locator('.tx-pick:not([hidden])').count() === 1, 'the derivation is outlined');
+    await p.click('.page-tools button[data-k="steps"]'); await wait(150);
+    await p.click('.page-pop button:has-text("Final line")'); await wait(200);
+    let b = (await doc(p)).blocks.find(x => x.id === id);
+    assert(b.show === 'final', 'Final line from the toolbar');
+    await p.click('.page-tools button[data-k="num"]'); await wait(150);
+    b = (await doc(p)).blocks.find(x => x.id === id);
+    const set = await p.evaluate(() => [...document.querySelectorAll('.tx-pages .tx-t')].map(e => e.textContent).join(' '));
+    assert(b.num && set.includes('(1)'), `numbered, and the number is set: ${set}`);
+    await key('Escape');
+    assert(await p.locator('.tx-pick:not([hidden])').count() === 0, 'Esc lets it go');
+    await p.mouse.click(m.x + m.width / 2, m.y + m.height / 2); await wait(200);
+    await key('Control+Enter');
+    await until(s => s.eq === '2x = 4', 'Ctrl+Enter on the picked derivation: its work on the stage');
+  },
 };
