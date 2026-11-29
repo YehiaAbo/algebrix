@@ -14,6 +14,9 @@ import { readLatex, collapse } from './latexin';
 import { WorkPort, PageEvents, Suggestion } from './port';
 import { mathField, MathField } from '../ui/mathfield';
 
+/** what a paper writes upright besides sin, ln, lim…: \det A, \max, \ker T (inf is ∞ when typed, so not here) */
+const OPERATORS = 'det dim ker max min gcd lcm deg arg sup hom Pr lg arcsec arccsc arccot sech csch coth';
+
 const STORE = 'algebrix.page';
 /** an Algebrix document file: the page and the work behind it, together */
 interface DocFile { algebrix: 1; doc: Doc; work?: unknown }
@@ -392,7 +395,7 @@ export class Page implements PageEvents {
     span.contentEditable = 'false';
     const host = document.createElement('span');
     span.append(host);
-    const f = mathField(host, { onKey: e => this.mathKey(e, span, f, -1) });
+    const f = mathField(host, { onKey: e => this.mathKey(e, span, f, -1), operators: OPERATORS });
     f.setLatex(latex);
     this.fields.set(span, f);
     host.addEventListener('input', () => { this.readBlock(span.parentElement!); this.suggest(f); });
@@ -480,7 +483,7 @@ export class Page implements PageEvents {
     note.className = 'pl-rule';
     note.textContent = rule;
     row.append(host, note);
-    const f = mathField(host, { onKey: e => this.mathKey(e, row, f, i), placeholder: i ? '' : 'maths' });
+    const f = mathField(host, { onKey: e => this.mathKey(e, row, f, i), placeholder: i ? '' : 'maths', operators: OPERATORS });
     f.setLatex(latex);
     this.fields.set(row, f);
     host.addEventListener('input', () => {
@@ -941,6 +944,16 @@ export class Page implements PageEvents {
     this.insertAfter(at, { id: blockId(), k: 'math', latex: '', lines: [], ...(b?.box ? { box: b.box } : {}) });
   }
 
+  /** a matrix or cases where the cursor is in maths (else on a new line of maths): & is the next cell, Enter a row */
+  private insertGrid(env: string) {
+    if (this.where?.kind !== 'math') this.insertMathLine();
+    const w = this.where;
+    if (w?.kind !== 'math') return;
+    const at = w.f.before().length;
+    w.f.splice(at, at, `\\begin{${env}}$\\end{${env}}`);
+    w.f.focus();
+  }
+
   /** a box (Theorem, Definition…) after where you are: its title, then a line inside it */
   private insertBox(kind: string) {
     const w = this.where;
@@ -992,6 +1005,8 @@ export class Page implements PageEvents {
       Insert: [
         { label: 'Maths in the line', keys: '$', run: () => this.insertInline() },
         { label: 'Line of maths', keys: '$$', run: () => this.insertMathLine() },
+        { label: 'Matrix', keys: '& cell, Enter row', run: () => this.insertGrid('bmatrix') },
+        { label: 'Cases', run: () => this.insertGrid('cases') },
         'sep',
         { label: 'Picture…', keys: 'paste or drop', run: () => this.el.querySelector<HTMLInputElement>('.page-pics')!.click() },
         { label: 'Reference to…', keys: '@', run: () => { if (this.where?.kind === 'text') { this.where.el.focus(); this.openPicker(this.where.el); } } },

@@ -436,4 +436,72 @@ if $f:\RR^3\rightarrow\RR$.
     tex = await p.evaluate(() => window.algebrix.pagePort.page.latex());
     assert(!/7-3/.test(tex) && /2x &=4\n/.test(tex), `final line only, no move name: ${tex}`);
   },
+  async 'a book\'s maths opens drawn: matrices, cases, \\mathbb, {\\bf x}, \\iint; what it can\'t draw stays as its LaTeX'(h) {
+    const { p, assert, wait } = h;
+    const tex = String.raw`\documentclass{amsart}
+\begin{document}
+\[
+  A=\begin{bmatrix} 1 & 2 \\ 3 & 4 \end{bmatrix}
+\]
+\[
+  f(x)=\begin{cases} x^2 & x\ge 0 \\ -x & x<0 \end{cases}
+\]
+\[
+  \iint_D {\bf F}\cdot d\mathbf{S}=\left\|\mathbf{v}\right\|, \quad x\in\mathbb{R}, \quad \{1,2\}
+\]
+\[
+  \det A\not=0, \qquad \bar{x}\not\in\emptyset, \; \max(a,b)
+\]
+\[
+  \text{see \ref{x}}
+\]
+\end{document}`;
+    await p.setInputFiles('.page-file', { name: 'book.tex', mimeType: 'text/x-tex', buffer: Buffer.from(tex) });
+    await wait(600);
+    const seen = await p.evaluate(() => [...document.querySelectorAll('.pb.math')].map(b => ({
+      raw: !!b.querySelector('.mf-raw'), matrix: b.querySelectorAll('.mq-matrix').length,
+      cases: b.querySelectorAll('.mq-mx-cases').length, text: b.textContent })));
+    assert(seen.length === 5, `five lines of maths: ${JSON.stringify(seen)}`);
+    assert(!seen[0].raw && seen[0].matrix === 1, `the matrix is drawn: ${JSON.stringify(seen[0])}`);
+    assert(!seen[1].raw && seen[1].cases === 1, `the cases are drawn: ${JSON.stringify(seen[1])}`);
+    assert(!seen[3].raw && !seen[3].text.includes('¬'), `\\not= is ≠: ${seen[3].text}`);
+    assert(!seen[2].raw && seen[2].text.includes('ℝ'), `\\mathbb R, bold, \\iint and the norm are drawn: ${JSON.stringify(seen[2])}`);
+    assert(seen[4].raw && seen[4].text.includes('\\ref{x}'), `what it can't draw is kept as LaTeX: ${JSON.stringify(seen[4])}`);
+    // read back out of the editor as the book wrote it: \det upright, \not= not ¬=, \bar not \overline, \emptyset, the spaces
+    const back = await p.evaluate(() => { const pg = window.algebrix.pagePort.page; const b = document.querySelectorAll('.pb.math')[3]; return [...pg.fields].find(([el]) => b.contains(el))[1].latex(); });
+    assert(back === '\\det A\\not=0,\\qquad\\bar{x}\\not\\in\\emptyset,\\; \\max(a,b)', `as written: ${back}`);
+    const out = await p.evaluate(() => window.algebrix.pagePort.page.latex());
+    assert(/\\begin\{bmatrix\}1&2\\\\3&4\\end\{bmatrix\}/.test(out.replace(/\s/g, '')), `the matrix goes back out as written: ${out}`);
+    assert(out.includes('\\mathbb{R}') && out.includes('\\{') && out.includes('\\text{see \\ref{x}}'), `\\mathbb, braces and the kept LaTeX go back out: ${out}`);
+  },
+  async 'a matrix and cases by keys: Insert gives one cell, & the next (a new column after the last), Enter a row, Backspace takes an empty row away, Enter on an empty last row leaves'(h) {
+    const { p, assert, wait } = h;
+    const maths = async () => (await doc(p)).blocks.filter(b => b.k === 'math').map(b => b.latex);
+    await p.click('.page-sheet .pb');
+    await menu(p, 'Insert', 'Matrix');
+    await write(p, '1&2');
+    await p.keyboard.press('Enter');
+    await write(p, '3&4&5');
+    await wait(150);
+    assert((await maths())[0] === '\\begin{bmatrix}1&2&\\\\3&4&5\\end{bmatrix}', `two rows, the third column added: ${await maths()}`);
+    await p.keyboard.press('Enter');
+    await p.keyboard.press('Backspace');
+    await wait(150);
+    assert((await maths())[0] === '\\begin{bmatrix}1&2&\\\\3&4&5\\end{bmatrix}', `the empty row is gone: ${await maths()}`);
+    await p.keyboard.press('Enter');
+    await p.keyboard.press('Enter');
+    await write(p, '=B');
+    await wait(150);
+    assert((await maths())[0] === '\\begin{bmatrix}1&2&\\\\3&4&5\\end{bmatrix}=B', `Enter on the empty row left the matrix: ${await maths()}`);
+    await p.keyboard.press('Enter'); await p.keyboard.press('Enter');
+    await write(p, 'so');
+    await menu(p, 'Insert', 'Cases');
+    await write(p, '1&x>0');
+    await p.keyboard.press('Enter');
+    await write(p, '0&x<0');
+    await wait(150);
+    assert((await maths())[1] === '\\begin{cases}1&x>0\\\\0&x<0\\end{cases}', `the cases: ${await maths()}`);
+    const drawn = await p.evaluate(() => [...document.querySelectorAll('.mq-matrix')].map(m => m.querySelectorAll('.mq-mx-cell').length));
+    assert(drawn.join() === '6,4', `both drawn as grids: ${drawn}`);
+  },
 };

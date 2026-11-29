@@ -28,7 +28,7 @@ interface MQField {
   __controller: { cursor: MQCursor };
 }
 interface MQNode { parent: MQNode; ctrlSeq?: string; sub?: MQNode; sup?: MQNode; ends: Record<number, MQNode | 0>; latex(): string; [-1]: MQNode | 0; [1]: MQNode | 0 }
-interface MQCursor { parent: MQNode; [-1]: MQNode | 0; [1]: MQNode | 0 }
+interface MQCursor { parent: MQNode; [-1]: MQNode | 0; [1]: MQNode | 0; insRightOf(n: MQNode): void; insAtRightEnd(n: MQNode): void }
 
 export interface MathField {
   /** the element the field lives in (its id is the box's id) */
@@ -58,14 +58,29 @@ export interface FieldOptions {
    *  return true and the editor won't see it */
   onKey?: (e: KeyboardEvent) => boolean;
   placeholder?: string;
+  /** names drawn upright as operators beyond the app's (sin, ln, lim…): a page has \det, \max, \ker… */
+  operators?: string;
 }
 
-/** LaTeX as MathQuill takes it: it has no thin space \, (it would read a comma), so a plain one */
-const forMQ = (s: string) => s.replace(/\\,/g, '\\ ');
+/** LaTeX as MathQuill takes it: it has no thin space \, (it would read a comma), so a plain one;
+ *  \{ reaches its parser as a group's brace, so \lbrace; a \left. or \right. (or \left without its
+ *  \right) is a one-sided bracket it can't draw, so the brackets alone */
+export function forMQ(s: string): string {
+  let t = s.replace(/\\,/g, '\\ ');
+  const lefts = t.match(/\\left(?![a-zA-Z])/g)?.length ?? 0, rights = t.match(/\\right(?![a-zA-Z])/g)?.length ?? 0;
+  if (lefts !== rights || /\\(?:left|right)\s*\./.test(t)) t = t.replace(/\\(?:left|right)(?![a-zA-Z])\s*\.?/g, '');
+  // \| (a norm) reaches it as | too: \Vert, and as a bracket \lVert … \rVert
+  t = t.replace(/\\left\s*\\\|/g, '\\left\\lVert ').replace(/\\right\s*\\\|/g, '\\right\\rVert ').replace(/\\\|/g, '\\Vert ');
+  return t.replace(/(?<!\\(?:left|right)\s*)\\\{/g, '\\lbrace ').replace(/(?<!\\(?:left|right)\s*)\\\}/g, '\\rbrace ');
+}
+/** what MathQuill writes, as a book would: \{ and \} for its braces */
+const fromMQ = (s: string) => s.replace(/\\lbrace\s?/g, '\\{').replace(/\\rbrace\s?/g, '\\}').replace(/\\Vert\s?/g, '\\|');
 
 const FIELDS = new WeakMap<HTMLElement, MathField>();
 
-declare global { interface Window { MathQuill: { getInterface(v: 3): { MathField(el: HTMLElement, o: object): MQField } } } }
+declare global { interface Window { MathQuill: { getInterface(v: 3): { MathField(el: HTMLElement, o: object): MQField }; Matrix: new (...a: never[]) => MQMatrix } } }
+/** a matrix, cases or aligned grid (vendor/mathquill: Algebrix additions): its cells row by row */
+interface MQMatrix extends MQNode { env: string; spec: string; rows: number; cols: number; blocks: MQNode[] }
 
 const OPTIONS = {
   spaceBehavesLikeTab: false,
@@ -102,9 +117,12 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
   };
   const mq: MQField = window.MathQuill.getInterface(3).MathField(host, {
     ...OPTIONS,
+    ...(opts.operators ? { autoOperatorNames: `${OPTIONS.autoOperatorNames} ${opts.operators}` } : {}),
     handlers: { edit: changed },
     overrideTypedText: (t: string) => { if (!opts.onKey?.({ key: t } as KeyboardEvent)) typeOnce(t); },
     overrideKeystroke: (k: string, e: KeyboardEvent) => {
+      // in a matrix, Enter is a new row and Backspace in an empty row or column takes it away
+      if ((k === 'Enter' && grid('row')) || (k === 'Backspace' && grid('del'))) { e.preventDefault(); changed(); return; }
       if (opts.onKey?.(e)) { e.preventDefault(); return; }
       mq.keystroke(k, e);
       // Tab steps out of a slot inside the box, never out of the box: focus leaving it would strand the keys
@@ -125,6 +143,35 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
     return { block, cmd, seq: cmd.ctrlSeq.trim(), lower: cmd.ends[-1] === block, upper: cmd.ends[1] === block };
   };
   const atEnd = () => !cur()[1];
+  /** a matrix's grid, typed as LaTeX is: & goes to the next cell (a new column after the last),
+   *  Enter adds a row below (on an empty last row, leaves the matrix), Backspace in an empty cell of an empty row (or column) removes it */
+  function grid(op: 'col' | 'row' | 'del'): boolean {
+    const block = cur().parent, m = block?.parent as MQMatrix | undefined;
+    if (!m || !(m instanceof window.MathQuill.Matrix)) return false;
+    const i = m.blocks.indexOf(block), r = Math.floor(i / m.cols), c = i % m.cols;
+    const cells = Array.from({ length: m.rows }, (_, y) => m.blocks.slice(y * m.cols, (y + 1) * m.cols).map(b => b.latex()));
+    let to: [number, number] | null;
+    if (op === 'col') {
+      if (c + 1 < m.cols) { cur().insAtRightEnd(m.blocks[i + 1]); return true; }
+      cells.forEach(row => row.push('')); to = [r, c + 1];
+    } else if (op === 'row') {
+      // Enter on an empty last row ends the matrix, as Enter twice ends a line
+      if (r === m.rows - 1 && m.rows > 1 && cells[r].every(x => !x.trim())) { cells.pop(); to = null; }
+      else { cells.splice(r + 1, 0, cells[0].map(() => '')); to = [r + 1, 0]; }
+    } else {
+      if (cells[r][c].trim() || cur()[-1]) return false;
+      if (m.rows > 1 && cells[r].every(x => !x.trim())) { cells.splice(r, 1); to = [Math.max(0, r - 1), r ? m.cols - 1 : 0]; }
+      else if (m.cols > 1 && cells.every(row => !row[c].trim())) { cells.forEach(row => row.splice(c, 1)); to = [r, Math.max(0, c - 1)]; }
+      else return false;
+    }
+    const tex = `\\begin{${m.env}}${m.spec ? `{${m.spec}}` : ''}${cells.map(row => row.join('&')).join('\\\\')}\\end{${m.env}}`;
+    quiet = true;
+    cur().insRightOf(m); mq.keystroke('Shift-Left'); mq.keystroke('Backspace'); mq.write(tex);
+    quiet = false;
+    const n = cur()[-1] as MQMatrix;
+    if (n instanceof window.MathQuill.Matrix && to) cur().insAtRightEnd(n.blocks[to[0] * n.cols + to[1]]);
+    return true;
+  }
   /** moves right until the cursor is just after cmd */
   const leave = (cmd: MQNode) => { for (let i = 0; i < 40 && cur()[-1] !== cmd; i++) mq.keystroke('Right'); };
   const before = () => { const s = mq.selection(); return s.latex.slice(0, s.startIndex); };
@@ -153,6 +200,7 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
   function type(t: string) {
     // typing over everything chosen (Ctrl+A, or a box that opened chosen) replaces it, as in any box
     { const sel = mq.selection(); if (sel.endIndex > sel.startIndex && sel.startIndex === 0 && sel.endIndex >= sel.latex.length) mq.keystroke('Backspace'); }
+    if (t === '&' && grid('col')) return;
     const w = where();
     const big = w && (w.seq === '\\int' || w.seq === '\\sum' || w.seq === '\\prod');
     const inSub = w && w.cmd.sub === w.block;
@@ -270,10 +318,43 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
     if (t === 'm' && /\\lim\s*$/.test(before())) mq.cmd('_');
   }
 
+  // LaTeX the editor can't read: shown as code in its place, kept exactly, drawn again once it reads
+  let raw: string | null = null, rawEl: HTMLElement | null = null;
+  function showRaw(s: string) {
+    raw = s;
+    if (!rawEl) {
+      rawEl = document.createElement('code');
+      rawEl.className = 'mf-raw';
+      rawEl.contentEditable = 'plaintext-only';
+      rawEl.spellcheck = false;
+      rawEl.title = 'Kept as LaTeX: the editor can\'t draw this yet. Edit it here; it is drawn as soon as it can be';
+      rawEl.addEventListener('input', () => { raw = rawEl!.textContent ?? ''; });
+      rawEl.addEventListener('blur', () => { if (raw !== null) tryMath(); });
+      rawEl.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); tryMath(); if (raw === null) mq.focus(); }
+        e.stopPropagation();
+      });
+      host.append(rawEl);
+    }
+    rawEl.textContent = s;
+    host.classList.add('mf-israw');
+  }
+  function hideRaw() { raw = null; rawEl?.remove(); rawEl = null; host.classList.remove('mf-israw'); }
+  function tryMath() {
+    const s = raw ?? '';
+    quiet = true; mq.latex(forMQ(s)); quiet = false;
+    if (mq.latex() || !s.trim()) { hideRaw(); host.dispatchEvent(new Event('input', { bubbles: true })); }
+  }
+
   const f: MathField = {
     el: host,
-    latex: () => mq.latex(),
-    setLatex(s: string) { quiet = true; mq.latex(forMQ(s)); quiet = false; host.classList.toggle('mf-empty', s === ''); },
+    latex: () => raw ?? fromMQ(mq.latex()),
+    setLatex(s: string) {
+      quiet = true; mq.latex(forMQ(s)); quiet = false;
+      // maths the editor can't draw is never lost: it stays as its LaTeX, which you can edit
+      if (s.trim() && !mq.latex()) showRaw(s); else hideRaw();
+      host.classList.toggle('mf-empty', s === '');
+    },
     get value() { return latexToText(mq.latex()); },
     set value(text: string) {
       // typed in key by key, as you would type it: the text keeps its shape (I(5) stays a call of I
@@ -298,7 +379,7 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
       if (m) { const at = m.index + m[0].length; mq.selection({ latex: now, startIndex: at, endIndex: at }); mq.keystroke('Backspace'); }
       else changed();
     },
-    focus: () => mq.focus(),
+    focus: () => (rawEl ? rawEl.focus() : mq.focus()),
     blur: () => mq.blur(),
     select: () => mq.select(),
     get placeholder() { return host.dataset.placeholder ?? ''; },

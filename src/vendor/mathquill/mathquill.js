@@ -10230,6 +10230,274 @@ var __assign = (this && this.__assign) || function () {
         };
         return LatexCommandInput;
     }(MathCommand));
+    // ---------------------------------------------------------------------------------------------
+    // Algebrix additions (not in Desmos's MathQuill): the LaTeX a maths book is written in, so a page
+    // opened from a .tex draws all of its maths. Measured on a real textbook (16,000 pieces of maths):
+    // \mathbb on any letter, \mathcal, \mathfrak, {\bf x}, \colon, \iint, \{ \}, \big…, \displaystyle,
+    // \label, matrices (bmatrix, pmatrix, vmatrix, matrix, cases, array, aligned) and any other
+    // environment of rows and columns.
+    // ---------------------------------------------------------------------------------------------
+    (function () {
+        var string = Parser.string, regex = Parser.regex, optWhitespace = Parser.optWhitespace, succeed = Parser.succeed, fail = Parser.fail;
+        // a command that draws nothing and writes nothing back (\displaystyle, \limits, \big before a bracket)
+        function nothing() {
+            return { parser: function () { return succeed(new VanillaSymbol('', h.text(''))); } };
+        }
+        ['displaystyle', 'textstyle', 'scriptstyle', 'limits', 'nolimits', 'big', 'Big', 'bigg', 'Bigg', 'bigl', 'bigr', 'Bigl', 'Bigr', 'biggl', 'biggr', 'Biggl', 'Biggr', 'bigm', 'Bigm', 'nonumber', 'notag', 'displaylimits', 'mathstrut', 'strut', 'protect'].forEach(function (n) {
+            if (!LatexCmds[n]) LatexCmds[n] = nothing;
+        });
+        // \label{…}, \tag{…}: the page keeps labels itself; here they are skipped
+        LatexCmds.label = LatexCmds.tag = function () {
+            return { parser: function () { return optWhitespace.then(regex(/^\{[^{}]*\}/)).map(function () { return new VanillaSymbol('', h.text('')); }); } };
+        };
+        // \{ and \} on their own (a set written {1, 2})
+        // (\{ reaches the parser as '{', the same as a group's brace: mathfield.ts writes it \lbrace)
+        // ⟨ and ⟩ on their own, as a book writes a vector ⟨1, 2⟩ (\left\langle still makes a bracket)
+        LatexCmds.langle = bindVanillaSymbol('\\langle ', '&lang;', 'left angle');
+        LatexCmds.rangle = bindVanillaSymbol('\\rangle ', '&rang;', 'right angle');
+        LatexCmds.colon = bindVanillaSymbol('\\colon ', ':', 'colon');
+        LatexCmds.lvert = LatexCmds.rvert = bindVanillaSymbol('|', '|', 'bar');
+        LatexCmds.lVert = LatexCmds.rVert = LatexCmds.Vert = LatexCmds.lVert || bindVanillaSymbol('\\Vert ', '&#8741;', 'double bar');
+        LatexCmds.rbrace = bindVanillaSymbol('\\rbrace ', '}', 'right brace');
+        // letters in other alphabets: one letter becomes that letter (Unicode), with its LaTeX kept
+        var ALPHA = {
+            mathbb: [0x1d538, 0x1d552, { C: 0x2102, H: 0x210d, N: 0x2115, P: 0x2119, Q: 0x211a, R: 0x211d, Z: 0x2124 }, 0x1d7d8],
+            mathcal: [0x1d49c, 0x1d4b6, { B: 0x212c, E: 0x2130, F: 0x2131, H: 0x210b, I: 0x2110, L: 0x2112, M: 0x2133, R: 0x211b, e: 0x212f, g: 0x210a, o: 0x2134 }],
+            mathscr: [0x1d49c, 0x1d4b6, { B: 0x212c, E: 0x2130, F: 0x2131, H: 0x210b, I: 0x2110, L: 0x2112, M: 0x2133, R: 0x211b, e: 0x212f, g: 0x210a, o: 0x2134 }],
+            mathfrak: [0x1d504, 0x1d51e, { C: 0x212d, H: 0x210c, I: 0x2111, R: 0x211c, Z: 0x2128 }],
+        };
+        function letterIn(name, c) {
+            var a = ALPHA[name];
+            if (a[2][c]) return a[2][c];
+            if (/[A-Z]/.test(c)) return a[0] + c.charCodeAt(0) - 65;
+            if (/[a-z]/.test(c)) return a[1] + c.charCodeAt(0) - 97;
+            if (/[0-9]/.test(c) && a[3]) return a[3] + c.charCodeAt(0) - 48;
+            return 0;
+        }
+        Object.keys(ALPHA).forEach(function (name) {
+            LatexCmds[name] = function () {
+                var style = new Style('\\' + name, 'span', { class: 'mq-font mq-' + name }, name);
+                var whole = style.parser.bind(style);
+                style.parser = function () {
+                    var one = optWhitespace.then(string('{')).then(optWhitespace).then(regex(/^[A-Za-z0-9]/)).skip(optWhitespace).skip(string('}'))
+                        .or(optWhitespace.then(regex(/^[A-Za-z0-9]/)));
+                    return one.then(function (c) {
+                        var code = letterIn(name, c);
+                        return code ? succeed(new VanillaSymbol('\\' + name + '{' + c + '}', h.text(String.fromCodePoint(code)), name + ' ' + c)) : fail('no ' + name + ' ' + c);
+                    }).or(whole());
+                };
+                return style;
+            };
+        });
+        // the old switches {\bf x}, {\rm d}, {\it x}, {\cal A}: what follows in the group, in that face
+        var SWITCH = { bf: 'mathbf', rm: 'mathrm', it: 'mathit', cal: 'mathcal', sf: 'mathsf', tt: 'mathtt', bm: 'mathbf', boldsymbol: 'mathbf' };
+        Object.keys(SWITCH).forEach(function (sw) {
+            if (sw === 'bm' || sw === 'boldsymbol') { LatexCmds[sw] = LatexCmds.mathbf; return; }
+            LatexCmds[sw] = function () {
+                return {
+                    parser: function () {
+                        return latexMathParser.map(function (block) {
+                            var to = SWITCH[sw];
+                            // one letter in another alphabet is that letter; anything else in a style
+                            var only = block.getEnd(L) && block.getEnd(L) === block.getEnd(R) && block.getEnd(L).ctrlSeq;
+                            if (only && /^[A-Za-z]$/.test(only) && ALPHA[to] && letterIn(to, only)) return new VanillaSymbol('\\' + to + '{' + only + '}', h.text(String.fromCodePoint(letterIn(to, only))), to);
+                            var st = new LatexCmds[to](), cmd = st;
+                            cmd.blocks = [block];
+                            block.adopt(cmd, 0, 0);
+                            return cmd;
+                        });
+                    }
+                };
+            };
+        });
+        // more accents over a letter
+        var accent = function (seq, ch) { return function () { return new DiacriticAbove(seq, h.text(ch), [seq.slice(1) + '(', ')']); }; };
+        LatexCmds.ddot = accent('\\ddot', '¨');
+        LatexCmds.widetilde = accent('\\widetilde', '~');
+        LatexCmds.widehat = LatexCmds.widehat || accent('\\widehat', '^');
+        LatexCmds.check = accent('\\check', 'ˇ');
+        LatexCmds.breve = accent('\\breve', '˘');
+        LatexCmds.acute = accent('\\acute', '´');
+        LatexCmds.grave = accent('\\grave', '`');
+        LatexCmds.mathring = accent('\\mathring', '˚');
+        LatexCmds.overbrace = function () { return new Style('\\overbrace', 'span', { class: 'mq-non-leaf mq-overbrace' }, 'Over Brace'); };
+        LatexCmds.underbrace = function () { return new Style('\\underbrace', 'span', { class: 'mq-non-leaf mq-underbrace' }, 'Under Brace'); };
+        // double and triple integrals: the integral with more signs
+        function manyInt(seq, ch, name) {
+            return function () {
+                var cmd = new LatexCmds.integral();
+                cmd.ctrlSeq = seq;
+                cmd.ariaLabel = name;
+                var draw = cmd.domView.render;
+                cmd.domView = new DOMView(2, function (blocks) {
+                    var tree = draw(blocks);
+                    var big = tree.querySelector && tree.querySelector('big');
+                    if (big) big.textContent = ch;
+                    return tree;
+                });
+                return cmd;
+            };
+        }
+        LatexCmds.iint = LatexCmds['∬'] = manyInt('\\iint ', '∬', 'double integral');
+        LatexCmds.iiint = LatexCmds['∭'] = manyInt('\\iiint ', '∭', 'triple integral');
+        LatexCmds.oiint = manyInt('\\oiint ', '∯', 'surface integral');
+
+        // ---- rows and columns: matrices, cases, arrays, aligned ----
+        // delimiters drawn as stretched strokes, so they grow with the matrix at one weight
+        var PATHS = { '(': 'M9 1 Q1 50 9 99', ')': 'M1 1 Q9 50 1 99', '[': 'M8 1 H3 V99 H8', ']': 'M2 1 H7 V99 H2', '|': 'M5 1 V99', '‖': 'M3 1 V99 M7 1 V99', '{': 'M9 1 Q4 1 4 10 V40 Q4 50 1 50 Q4 50 4 60 V90 Q4 99 9 99', '}': 'M1 1 Q6 1 6 10 V40 Q6 50 9 50 Q6 50 6 60 V90 Q6 99 1 99' };
+        var ENVS = {
+            matrix: ['', ''], pmatrix: ['(', ')'], bmatrix: ['[', ']'], Bmatrix: ['{', '}'], vmatrix: ['|', '|'], Vmatrix: ['‖', '‖'],
+            smallmatrix: ['', ''], cases: ['{', ''], dcases: ['{', ''], rcases: ['', '}'], array: ['', ''], aligned: ['', ''], alignedat: ['', ''], split: ['', ''], gathered: ['', ''],
+        };
+        function delim(ch, side) {
+            if (!ch) return h('span', { class: 'mq-mx-nodelim' }, []);
+            var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('viewBox', '0 0 10 100');
+            svg.setAttribute('preserveAspectRatio', 'none');
+            svg.setAttribute('class', 'mq-mx-delim mq-mx-' + side);
+            var p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            p.setAttribute('d', PATHS[ch]);
+            p.setAttribute('vector-effect', 'non-scaling-stroke');
+            svg.appendChild(p);
+            return svg;
+        }
+        var Matrix = (function (_super) {
+            __extends(Matrix, _super);
+            function Matrix(env, rows, cols, spec) {
+                var _this_1 = _super.call(this, '\\begin{' + env + '}') || this;
+                _this_1.env = env;
+                _this_1.rows = rows;
+                _this_1.cols = cols;
+                _this_1.spec = spec || '';
+                var d = ENVS[env] || ['', ''];
+                var aligned = /^(aligned|alignedat|split|eqnarray\*?|align\*?)$/.test(env), left = /cases$/.test(env);
+                _this_1.domView = new DOMView(rows * cols, function (blocks) {
+                    var cells = blocks.map(function (b, i) {
+                        var c = i % cols;
+                        var cls = 'mq-mx-cell' + (aligned ? (c % 2 ? ' mq-mx-l' : ' mq-mx-r') : left ? ' mq-mx-l' : '');
+                        return h.block('span', { class: cls }, b);
+                    });
+                    return h('span', { class: 'mq-matrix mq-non-leaf' + (aligned ? ' mq-mx-aligned' : '') + (left ? ' mq-mx-cases' : '') }, [
+                        delim(d[0], 'l'),
+                        h('span', { class: 'mq-mx-grid', style: 'grid-template-columns:repeat(' + cols + ',auto)' }, cells),
+                        delim(d[1], 'r'),
+                    ]);
+                });
+                _this_1.textTemplate = ['['];
+                _this_1.ariaLabel = env;
+                return _this_1;
+            }
+            Matrix.prototype.numBlocks = function () { return this.rows * this.cols; };
+            Matrix.prototype.latexRecursive = function (ctx) {
+                var self = this, i = 0;
+                this.checkCursorContextOpen(ctx);
+                ctx.uncleanedLatex += '\\begin{' + this.env + '}' + (this.spec ? '{' + this.spec + '}' : '');
+                this.eachChild(function (child) {
+                    if (i) ctx.uncleanedLatex += i % self.cols ? '&' : '\\\\';
+                    child.latexRecursive(ctx);
+                    i += 1;
+                });
+                ctx.uncleanedLatex += '\\end{' + this.env + '}';
+                this.checkCursorContextClose(ctx);
+            };
+            Matrix.prototype.text = function () {
+                var self = this, rows = [], row = [];
+                this.eachChild(function (child) { row.push(child.text()); if (row.length === self.cols) { rows.push('[' + row.join(',') + ']'); row = []; } });
+                return '[' + rows.join(',') + ']';
+            };
+            Matrix.prototype.mathspeak = function () { return 'matrix'; };
+            Matrix.prototype.finalizeTree = function () {
+                var b = this.blocks, cols = this.cols;
+                for (var i = 0; i < b.length; i += 1) {
+                    b[i].upOutOf = i >= cols ? b[i - cols] : undefined;
+                    b[i].downOutOf = i + cols < b.length ? b[i + cols] : undefined;
+                }
+            };
+            return Matrix;
+        }(MathCommand));
+        // the cells of an environment's body: split at & and \\ outside braces and inner environments
+        function cellsOf(body) {
+            var rows = [[]], cur = '', depth = 0, env = 0;
+            for (var i = 0; i < body.length; i += 1) {
+                var c = body[i];
+                if (body.startsWith('\\begin{', i)) env += 1;
+                if (body.startsWith('\\end{', i)) env -= 1;
+                if (c === '\\' && body[i + 1] === '\\' && !depth && !env) {
+                    rows[rows.length - 1].push(cur); cur = ''; rows.push([]); i += 1;
+                    if (body[i + 1] === '[') { var close = body.indexOf(']', i); if (close > 0) i = close; }
+                    continue;
+                }
+                if (c === '\\') { cur += c + (body[i + 1] || ''); i += 1; continue; }
+                if (c === '{') depth += 1;
+                if (c === '}') depth -= 1;
+                if (c === '&' && !depth && !env) { rows[rows.length - 1].push(cur); cur = ''; continue; }
+                cur += c;
+            }
+            rows[rows.length - 1].push(cur);
+            if (rows.length > 1 && rows[rows.length - 1].length === 1 && !rows[rows.length - 1][0].trim()) rows.pop();
+            return rows;
+        }
+        function makeMatrix(env, spec, rows) {
+            var cols = Math.max.apply(null, rows.map(function (r) { return r.length; }).concat([1]));
+            var cmd = new Matrix(env, rows.length, cols, spec);
+            var blocks = [];
+            for (var r = 0; r < rows.length; r += 1) for (var c = 0; c < cols; c += 1) {
+                var src = (rows[r][c] || '').replace(/\\(?:hline|cline\{[^}]*\})/g, '').trim();
+                blocks.push(src ? latexMathParser.parse(src) : new MathBlock());
+            }
+            cmd.blocks = blocks;
+            for (var i = 0; i < blocks.length; i += 1) blocks[i].adopt(cmd, cmd.getEnd(R), 0);
+            return cmd;
+        }
+        LatexCmds.begin = function () {
+            return {
+                parser: function () {
+                    return optWhitespace.then(regex(/^\{[a-zA-Z*]+\}/)).then(function (envTok) {
+                        var env = envTok.slice(1, -1);
+                        return new Parser(function (stream, onSuccess, onFailure) {
+                            var spec = '';
+                            var m = /^\s*\{([^{}]*)\}/.exec(stream);
+                            if ((env === 'array' || env === 'alignedat') && m) { spec = m[1]; stream = stream.slice(m[0].length); }
+                            // the body up to the \end that closes this \begin
+                            var depth = 1, at = 0, b = '\\begin{' + env + '}', e = '\\end{' + env + '}';
+                            while (depth) {
+                                var nb = stream.indexOf(b, at), ne = stream.indexOf(e, at);
+                                if (ne < 0) return onFailure(stream, 'expected ' + e);
+                                if (nb >= 0 && nb < ne) { depth += 1; at = nb + b.length; } else { depth -= 1; at = ne + (depth ? e.length : 0); }
+                            }
+                            var cmd;
+                            try { cmd = makeMatrix(env, spec, cellsOf(stream.slice(0, at))); } catch (err) { return onFailure(stream, 'cannot read ' + env); }
+                            return onSuccess(stream.slice(at + e.length), cmd);
+                        });
+                    });
+                }
+            };
+        };
+        LatexCmds.end = function () { return { parser: function () { return fail('unmatched \\end'); } }; };
+        // typed: \bmatrix, \pmatrix, \cases… make one empty cell; & and Enter grow it (ui/mathfield.ts)
+        ['matrix', 'pmatrix', 'bmatrix', 'Bmatrix', 'vmatrix', 'Vmatrix', 'cases'].forEach(function (env) {
+            var builder = function () { return new Matrix(env, 1, 1); };
+            builder.typed = true;
+            if (!LatexCmds[env]) LatexCmds[env] = builder;
+        });
+        MathQuill.Matrix = Matrix;
+        // as a book writes them, kept as written: \bar (MathQuill had it as \overline), \emptyset (as
+        // \varnothing), and \not, which strikes the symbol after it (\not=, \not\in, \not\sim)
+        LatexCmds.bar = function () { return new Style('\\bar', 'span', { class: 'mq-non-leaf mq-overline mq-bar' }, 'Bar'); };
+        LatexCmds.emptyset = bindVanillaSymbol('\\emptyset ', '&empty;', 'empty set');
+        // \quad and \qquad as wide as LaTeX's (as spaces in the page they collapsed into one)
+        // and the small spaces \; \: \! (\, is read as a space by ui/mathfield.ts)
+        [[';', '.28em'], [':', '.22em'], ['!', '-.17em']].forEach(function (q) {
+            // typed, ! ; : are still themselves (3! is a factorial); only \! \; \: read from LaTeX are spaces
+            var typed = LatexCmds[q[0]];
+            if (!CharCmds[q[0]]) CharCmds[q[0]] = typed || function () { return new VanillaSymbol(q[0]); };
+            LatexCmds[q[0]] = function () { return new MQSymbol('\\' + q[0] + ' ', h('span', { class: 'mq-quad', style: 'display:inline-block;margin-right:' + q[1] }, []), ' ', 'space'); };
+        });
+        [['quad', 1], ['qquad', 2]].forEach(function (q) {
+            LatexCmds[q[0]] = function () { return new MQSymbol('\\' + q[0] + ' ', h('span', { class: 'mq-quad', style: 'display:inline-block;width:' + q[1] + 'em' }, []), ' ', q[1] * 4 + ' spaces'); };
+        });
+        LatexCmds.not = function () { return new MQSymbol('\\not ', h('span', { class: 'mq-not' }, [h.text('/')]), '/', 'not'); };
+    })();
     // For backwards compatibility, set up the global MathQuill object as an instance of API interface v1
     if (window.jQuery) {
         MQ1 = getInterface(1);

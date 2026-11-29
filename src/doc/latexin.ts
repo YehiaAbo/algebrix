@@ -204,11 +204,20 @@ const labelIn = (s: string) => /\\label\s*\{([^}]*)\}/.exec(s)?.[1].trim();
 /** rows of an aligned environment: & gone, the note after && (or a final \text{…}) as the line's note */
 function rows(inner: string, macros: Macros): { latex: string; rule: string }[] {
   inner = inner.replace(/\\(?:begin|end)\{(?:aligned|split|gathered)\}/g, '');
+  // a matrix or cases inside a row keeps its own \\ and &: set aside while the rows are cut
+  const kept: string[] = [];
+  for (let at; (at = inner.search(/\\begin\{/)) >= 0;) {
+    const env = /^\\begin\{([^}]*)\}/.exec(inner.slice(at))![1], start = at + env.length + 8;
+    const end = Math.min(inner.length, closing(inner, env, start) + env.length + 6);
+    kept.push(inner.slice(at, end));
+    inner = inner.slice(0, at) + `\u0000${kept.length - 1}\u0000` + inner.slice(end);
+  }
+  const back = (r: string) => r.replace(/\u0000(\d+)\u0000/g, (_, k) => expand(kept[+k], macros));
   return inner.split(/\\\\(?:\[[^\]]*\])?/).map(r => r.replace(/\\(?:label|tag)\{[^}]*\}|\\nonumber|\\notag/g, '').trim()).filter(r => r.length).map(r => {
     let rule = '';
     const note = /&&\s*\\text\{([^{}]*)\}\s*$/.exec(r);
     if (note) { rule = note[1]; r = r.slice(0, note.index); }
-    return { latex: expand(r.replace(/&/g, '').replace(/\s+/g, ' ').trim(), macros), rule };
+    return { latex: back(expand(r.replace(/&/g, '').replace(/\s+/g, ' ').trim(), macros)), rule };
   });
 }
 

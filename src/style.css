@@ -839,6 +839,8 @@ body[data-mode="write"] .input-keys { display: flex; }
 .mf .mq-selection, .mf .mq-selection .mq-non-leaf, .mf .mq-selection .mq-scaled { background: var(--sel-fill) !important; color: inherit !important; }
 .mf .mq-math-mode .mq-empty { background: var(--sel-fill); outline: 1px dashed var(--faint); outline-offset: -1px; border-radius: 2px; }
 .mf .mq-math-mode .mq-root-block { padding: 2px 0; }
+/* on the paper, an empty slot you aren't typing in (the top of ∬_S, a blank cell) is blank, as printed */
+.page-sheet .mf:not(:focus-within) .mq-empty:not(.mq-root-block) { background: none; outline: none; }
 .mf.mf-empty::before { content: attr(data-placeholder); position: absolute; color: var(--faint); font: 14px var(--ui-font); pointer-events: none; white-space: nowrap; }
 .op .mf.mf-empty::before, .pal-ask .mf.mf-empty::before { position: static; margin-right: -100%; font-size: 12.5px; }
 .mf .mq-textarea textarea { position: absolute; opacity: 0; width: 1px; height: 1px; }
@@ -1077,3 +1079,31 @@ h3.pb.h::after { content: '.'; }
   body.printing-page .page-sheet { color: #000; }
   body.printing-page .pl-rule { color: #555; }
 }
+
+/* MathQuill additions (vendor/mathquill: Algebrix additions): matrices, cases and aligned rows as a grid
+   between delimiters drawn as strokes that stretch with it; other alphabets; braces over and under */
+.mq-math-mode .mq-matrix { display: inline-flex; position: relative; vertical-align: middle; margin: 0 .1em; }
+/* the delimiters take the grid's height (in the flow, an SVG's own shape would set it) */
+.mq-math-mode .mq-mx-delim.mq-mx-l + .mq-mx-grid { padding-left: .55em; }
+.mq-math-mode .mq-mx-grid:has(+ .mq-mx-delim.mq-mx-r) { padding-right: .55em; }
+.mq-math-mode .mq-mx-grid { display: inline-grid; column-gap: .9em; row-gap: 0; padding: .1em 0; align-items: baseline; }
+.mq-math-mode .mq-mx-aligned .mq-mx-grid { column-gap: 0; }
+.mq-math-mode .mq-mx-aligned .mq-mx-cell.mq-mx-l { padding-right: 1.2em; }
+.mq-math-mode .mq-mx-cases .mq-mx-grid { column-gap: 1.1em; padding-left: .8em; }
+.mq-math-mode .mq-mx-cell { display: inline-block; text-align: center; min-width: .6em; line-height: 1.2; }
+.mq-math-mode .mq-mx-cell.mq-mx-l { text-align: left; }
+.mq-math-mode .mq-mx-cell.mq-mx-r { text-align: right; }
+.mq-math-mode .mq-mx-delim { position: absolute; top: 0; left: 0; height: 100%; width: .42em; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.1px; stroke-linecap: round; stroke-linejoin: round; }
+.mq-math-mode .mq-mx-delim.mq-mx-r { left: auto; right: 0; }
+.mq-math-mode .mq-mx-cases .mq-mx-delim.mq-mx-l { width: .5em; }
+.mq-math-mode .mq-mx-nodelim { width: 0; }
+.mq-math-mode .mq-mx-cell.mq-empty { background: var(--sel-fill); border-radius: 2px; }
+.mq-math-mode .mq-not { display: inline-block; width: 0; position: relative; left: .32em; z-index: 1; }
+.mq-math-mode .mq-bar { margin: 0 .08em; }
+.mq-math-mode .mq-overbrace { border-top: 1px solid currentColor; border-radius: .4em .4em 0 0; padding-top: .15em; }
+.mq-math-mode .mq-underbrace { border-bottom: 1px solid currentColor; border-radius: 0 0 .4em .4em; padding-bottom: .15em; }
+
+/* LaTeX the editor can't draw yet: kept as code in its place, editable, drawn once it reads */
+.mf-israw > .mq-editable-field { display: none !important; }
+.mf-raw { font: .78em/1.3 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--muted); background: var(--sel-fill); border-radius: 3px; padding: 0 .3em; outline: none; white-space: pre-wrap; text-indent: 0; font-style: normal; }
+.mf-raw:focus { box-shadow: inset 0 0 0 1px var(--sel); color: var(--ink); }

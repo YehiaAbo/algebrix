@@ -58,6 +58,17 @@ describe('numbers, labels and references', () => {
 });
 
 describe('reading them from a .tex', () => {
+  it('a matrix or cases inside a line keeps its own rows and columns; the rows around it are still cut', () => {
+    const d = readLatex(String.raw`\begin{document}
+\begin{align*}
+A &= \begin{bmatrix} 1 & 2 \\ 3 & 4 \end{bmatrix} \\
+f(x) &= \begin{cases} x & x > 0 \\ 0 & \text{else} \end{cases}
+\end{align*}
+\end{document}`);
+    const m = d.blocks.find(b => b.k === 'math') as Extract<Block, { k: 'math' }>;
+    expect(m.latex).toBe(String.raw`A = \begin{bmatrix} 1 & 2 \\ 3 & 4 \end{bmatrix}`);
+    expect(m.lines.map(l => l.latex)).toEqual([String.raw`f(x) = \begin{cases} x & x > 0 \\ 0 & \text{else} \end{cases}`]);
+  });
   it('equation and align with \\label are numbered with it; \\eqref and \\ref are references; \\href and \\url links; a figure is an image block', () => {
     const d = readLatex(String.raw`\documentclass{amsart}
 \begin{document}
