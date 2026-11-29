@@ -10,20 +10,49 @@ import { breakLines, ARTICLE, Piece, glueWidth, Item, MathSeg } from './para';
 import { badness } from './para';
 
 export const PAPER = { w: 614.295, h: 794.96999 };
-export const TEXT = { left: 72.27 + 62, top: 72.27 + 16 + 12 + 25, width: 345, height: 550, footskip: 30 };
 
-const F = {
-  rm: { name: 'cmr10', size: 10 } as Face,
-  it: { name: 'cmti10', size: 10 } as Face,
-  bf: { name: 'cmbx10', size: 10 } as Face,
-  bfit: { name: 'cmbxti10', size: 10 } as Face,
-  title: { name: 'cmr17', size: 17.28 } as Face,
-  large: { name: 'cmr12', size: 12 } as Face,
-  sec: { name: 'cmbx12', size: 14.4 } as Face,
-  subsec: { name: 'cmbx12', size: 12 } as Face,
-  subsub: { name: 'cmbx10', size: 10 } as Face,
-  sy: { name: 'cmr10', size: 10 } as Face,
-};
+/** the class a paper is set in: LaTeX's article at 10, 11 or 12pt */
+export interface PaperClass { cls: 'article'; pt: 10 | 11 | 12 }
+export const DEFAULT_CLASS: PaperClass = { cls: 'article', pt: 10 };
+
+interface G { w: number; st: number; sh: number }
+const g = (w: number, st = 0, sh = 0): G => ({ w, st, sh });
+/** article's lengths at each size, from article.cls and size1x.clo as pdflatex reports them (letter
+ *  paper): the text block, \baselineskip, \parindent, the fonts of each part, display and list skips */
+const ARTICLE_SIZES = {
+  10: { tw: 345, th: 550, odd: 62, top: 16, topskip: 10, bs: 12, pi: 15, rm: ['cmr10', 10], it: ['cmti10', 10], bf: ['cmbx10', 10],
+    LARGE: ['cmr17', 17.28, 22], large: ['cmr12', 12, 14], sec: ['cmbx12', 14.4, 18], subsec: ['cmbx12', 12, 14],
+    disp: g(10, 2, 5), dispShortBelow: g(6, 3, 3), topsep: g(8, 2, 4), parsep: g(4, 2, 1), partopsep: g(2, 1, 1), lm: 25, ls: 5, intext: g(12, 2, 2) },
+  11: { tw: 360, th: 541.40024, odd: 54, top: 21, topskip: 11, bs: 13.6, pi: 17, rm: ['cmr10', 10.95], it: ['cmti10', 10.95], bf: ['cmbx10', 10.95],
+    LARGE: ['cmr17', 17.28, 22], large: ['cmr12', 12, 14], sec: ['cmbx12', 14.4, 18], subsec: ['cmbx12', 12, 14],
+    disp: g(11, 3, 6), dispShortBelow: g(6.5, 3.5, 3), topsep: g(9, 3, 5), parsep: g(4.5, 2, 1), partopsep: g(3, 1, 1), lm: 27.37506, ls: 5.475, intext: g(12, 2, 2) },
+  12: { tw: 390, th: 548.5, odd: 39, top: 17, topskip: 12, bs: 14.5, pi: 17.62482, rm: ['cmr12', 12], it: ['cmti12', 12], bf: ['cmbx12', 12],
+    LARGE: ['cmr17', 20.74, 25], large: ['cmr12', 14.4, 18], sec: ['cmbx12', 17.28, 22], subsec: ['cmbx12', 14.4, 18],
+    disp: g(12, 3, 7), dispShortBelow: g(6.5, 3.5, 3), topsep: g(10, 4, 6), parsep: g(5, 2.5, 1), partopsep: g(3, 2, 2), lm: 29.3747, ls: 5.87494, intext: g(14, 4, 4) },
+} as const;
+
+/** the page's text block (set for the paper's class by layout()) */
+export const TEXT = { left: 0, top: 0, width: 345, height: 550, footskip: 30 };
+/** the class's lengths, as layout() uses them */
+let C = article(10);
+let F = C.F;
+
+function article(pt: 10 | 11 | 12) {
+  const z = ARTICLE_SIZES[pt];
+  const face = (f: readonly [string, number, ...number[]]): Face => ({ name: f[0] as Face['name'], size: f[1] });
+  const F = {
+    rm: face(z.rm), it: face(z.it), bf: face(z.bf), bfit: { name: 'cmbxti10', size: z.rm[1] } as Face,
+    title: face(z.LARGE), large: face(z.large), sec: face(z.sec), subsec: face(z.subsec),
+  };
+  const ex = dimen(F.rm, 'XHEIGHT'), em = dimen(F.rm, 'QUAD');
+  return {
+    pt, F, ex, em, bs: z.bs, parindent: z.pi, topskip: z.topskip,
+    text: { left: 72.27 + z.odd, top: 72.27 + z.top + 12 + 25, width: z.tw, height: z.th, footskip: 30 },
+    titleBs: z.LARGE[2], largeBs: z.large[2], secBs: z.sec[2], subsecBs: z.subsec[2],
+    disp: z.disp, dispShortBelow: z.dispShortBelow, topsep: z.topsep, parsep: z.parsep, partopsep: z.partopsep,
+    lm: z.lm, ls: z.ls, intext: z.intext,
+  };
+}
 
 /** something drawn on a page; y is the baseline (a rule's or picture's y is its top) */
 export type Draw =
@@ -100,7 +129,7 @@ function paragraph(v: VList, id: string, runs: Run[], refs: Map<string, { text: 
     else { const n = refs.get(r.to); pieces.push({ t: 'text', s: (n?.text ?? '??').replace(/ /g, ' '), face: base }); src.push({ run: ri, at: 0 }); marks.push(r); }
   });
   const width = o.width ?? TEXT.width, left = o.left ?? 0;
-  const { items, lines } = breakLines(pieces, { ...ARTICLE, hsize: width }, { indent: o.indent });
+  const { items, lines } = breakLines(pieces, { ...ARTICLE, hsize: width, parindent: C.parindent }, { indent: o.indent });
   // where each piece starts, in item positions
   const starts: number[] = [];
   let pos = 0;
@@ -175,28 +204,32 @@ function paragraph(v: VList, id: string, runs: Run[], refs: Map<string, { text: 
 /* ---------- the document ---------- */
 
 /** the whole document as pdflatex would set it: the pages and what is drawn on each */
-export function layout(doc: Doc & Partial<Head>, m: Measure): Page[] {
+export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = DEFAULT_CLASS): Page[] {
+  C = article(cls.pt); F = C.F;
+  Object.assign(TEXT, C.text);
   const v = new VList();
+  v.bs = C.bs;
   const refs = numbering(doc.blocks);
   // \maketitle (article, no titlepage): \null \vskip 2em, \LARGE title, \vskip 1.5em, \large author in a
-  // tabular, \vskip 1em, \large date (its \par after the group: \baselineskip 12pt), \vskip 1.5em
+  // tabular, \vskip 1em, \large date (its \par after the group: the normal \baselineskip), the end of
+  // the center (\topsep + \partopsep), \vskip 1.5em
   v.box(0, 0, []);
-  v.glue(20);
+  v.glue(2 * C.em);
   v.glue(0, 1); v.glue(0);
-  v.bs = 22;
+  v.bs = C.titleBs;
   centred(v, doc.title || '', F.title, 'title');
-  v.glue(15);
+  v.glue(1.5 * C.em);
   v.glue(0, 1); v.glue(0);
-  v.bs = 14;
-  // the author's tabular: a strut row (.7 and .3 of 14pt) with the name centred, \tabcolsep 6pt each side
-  { const w = measure(F.large, doc.author ?? '').w; v.box(9.79996, 4.20004, [{ k: 'text', x: (TEXT.width - w) / 2, y: 0, s: doc.author ?? '', face: F.large, id: 'author' }], 'author'); }
-  v.glue(10);
+  v.bs = C.largeBs;
+  // the author's tabular: a strut row (.7 and .3 of \large's \baselineskip) with the name centred
+  { const w = measure(F.large, doc.author ?? '').w; v.box(0.7 * C.largeBs, 0.3 * C.largeBs, [{ k: 'text', x: (TEXT.width - w) / 2, y: 0, s: doc.author ?? '', face: F.large, id: 'author' }], 'author'); }
+  v.glue(C.em);
   v.glue(0, 1); v.glue(0);
-  v.bs = 12;
+  v.bs = C.bs;
   centred(v, doc.date ?? '', F.large, 'date');
   v.pen(-51);
-  v.glue(10, 3, 5);
-  v.glue(15);
+  v.glue(C.topsep.w + C.partopsep.w, C.topsep.st + C.partopsep.st, C.topsep.sh + C.partopsep.sh);
+  v.glue(1.5 * C.em);
   let sec = 0, sub = 0;
   let afterHead = false, inPar = false, afterDisplay = false, lastW = 0;
   /** where a box (theorem) is: its kind, and whether its first paragraph is still to come */
@@ -208,12 +241,13 @@ export function layout(doc: Doc & Partial<Head>, m: Measure): Page[] {
     if (box.b.kind === 'proof') qed(v);
     // \endtrivlist: \addvspace{\topsep} with a \penalty-51 in front (remark style: half)
     v.addpen(-51);
-    if (box.b.kind === 'remark') v.addv(4, 1, 2); else if (box.b.kind === 'proof') v.addv(8, 7, 1); else v.addv(8, 2, 4);
+    const t = C.topsep, pt = C.partopsep;
+    if (box.b.kind === 'remark') v.addv(t.w / 2, t.st / 2, t.sh / 2); else if (box.b.kind === 'proof') v.addv(6 + pt.w, 6 + pt.st, pt.sh); else v.addv(t.w, t.st, t.sh);
     box = null; inPar = false;
   };
   const endList = () => {
     if (!list) return;
-    v.addpen(-51); v.addv(8, 2, 4);
+    v.addpen(-51); v.addv(C.topsep.w, C.topsep.st, C.topsep.sh);
     list = null; inPar = false;
   };
   for (let i = 0; i < blocks.length; i++) {
@@ -226,7 +260,9 @@ export function layout(doc: Doc & Partial<Head>, m: Measure): Page[] {
       endBox();
       // \begin{theorem}: \addvspace{\topsep} (remark: half of it), \penalty-51 before it
       v.addpen(-51);
-      if (b.kind === 'remark') v.addv(4, 1, 2); else if (b.kind === 'proof') v.addv(8, 8, 1); else v.addv(8, 2, 4);
+      // the proof is a trivlist with \topsep 6pt plus 6pt, after a paragraph (\partopsep, \parskip)
+      const t = C.topsep, pt = C.partopsep;
+      if (b.kind === 'remark') v.addv(t.w / 2, t.st / 2, t.sh / 2); else if (b.kind === 'proof') v.addv(6 + pt.w, 6 + pt.st + 1, pt.sh); else v.addv(t.w, t.st, t.sh);
       box = { b, first: true };
       afterHead = false; inPar = false;
       // a box with nothing in it still shows its head
@@ -244,19 +280,21 @@ export function layout(doc: Doc & Partial<Head>, m: Measure): Page[] {
       // after another head (\if@nobreak) the penalty and the skip before are left out.
       if (!afterHead) {
         v.addpen(-300);
-        if (level === 1) v.addv(15.0694, 4.30554, 0.86108); else v.addv(13.99301, 4.30554, 0.86108);
+        // 3.5ex plus 1ex minus .2ex (subsection: 3.25ex)
+        v.addv((level === 1 ? 3.5 : 3.25) * C.ex, C.ex, 0.2 * C.ex);
       }
       v.glue(0, 1); v.glue(0);
-      v.bs = level === 1 ? 18 : 14;
+      v.bs = level === 1 ? C.secBs : C.subsecBs;
       const nw = measure(face, num).w, quad = dimen(face, 'QUAD');
       const tm = measure(face, b.text), nm = measure(face, num);
       v.box(Math.max(tm.h, nm.h), Math.max(tm.d, nm.d), [
         { k: 'text', x: 0, y: 0, s: num, face, id: b.id },
         { k: 'text', x: nw + quad, y: 0, s: b.text, face, id: b.id, from: 0 },
       ], b.id);
-      v.bs = 12;
+      v.bs = C.bs;
       v.pen(10000);
-      if (level === 1) v.glue(9.90276, 0.86108); else v.glue(6.45831, 0.86108);
+      // 2.3ex plus .2ex (subsection: 1.5ex)
+      v.glue((level === 1 ? 2.3 : 1.5) * C.ex, 0.2 * C.ex);
       afterHead = true; inPar = false;
       continue;
     }
@@ -274,18 +312,20 @@ export function layout(doc: Doc & Partial<Head>, m: Measure): Page[] {
     // a paragraph (in a list, a box, or on its own)
     if (b.list) {
       if (!list) {
-        // \begin{itemize}: \topsep-ish 4pt then \parsep as \parskip (4pt), so 8pt above the first item
-        v.addpen(-51); v.addv(4, 1, 3);
+        // \begin{itemize} after text: \topsep less the \parsep each item brings as its \parskip
+        const t = C.topsep, p = C.parsep;
+        v.addpen(-51); v.addv(t.w - p.w, t.st - p.st + 1, t.sh - p.sh);
         list = { kind: b.list, n: 0 };
-      } else { v.pen(-51); v.glue(4, 2, 1); }
+      } else { v.pen(-51); v.glue(C.parsep.w, C.parsep.st, C.parsep.sh); }
       list.n++;
-      v.glue(4, 2, 1); v.glue(0);
+      v.glue(C.parsep.w, C.parsep.st, C.parsep.sh); v.glue(0);
       const label = b.list === 'ul' ? '•' : b.label ?? `${list.n}.`;
-      const lf = b.list === 'ul' ? { name: 'cmr10', size: 10 } as Face : F.rm;
-      const lw = b.list === 'ul' ? 5 : measure(lf, label).w;
+      // the label right-aligned \labelsep before the item's text, \leftmargin in (a bullet is .5em wide)
+      const lf = F.rm;
+      const lw = b.list === 'ul' ? 0.5 * F.rm.size : measure(lf, label).w;
       paragraph(v, b.id, (b as Extract<Block, { k: 'p' }>).runs, refs, m, {
-        indent: false, width: 320, left: 25,
-        leadDraw: () => [b.list === 'ul' ? { k: 'text', x: 25 - 5 - lw, y: 0, s: '•', face: lf } : { k: 'text', x: 25 - 5 - lw, y: 0, s: label, face: lf }],
+        indent: false, width: TEXT.width - C.lm, left: C.lm,
+        leadDraw: () => [b.list === 'ul' ? { k: 'text', x: C.lm - C.ls - lw, y: 0, s: '•', face: lf } : { k: 'text', x: C.lm - C.ls - lw, y: 0, s: label, face: lf }],
       });
       inPar = false;
       continue;
@@ -342,8 +382,9 @@ function qed(v: VList) {
   for (let k = v.items.length - 1; k >= 0; k--) {
     const it = v.items[k];
     if (it.t !== 'box') continue;
-    const s = 7.7778, hgt = 6.75;
-    it.draws.push({ k: 'box', x: TEXT.width - s + (s - 6) / 2, y: -hgt, w: 6, h: hgt, id: 'qed', part: 'qed' });
+    // .77778em wide, .675em tall, the open box .6em across
+    const s = 0.77778 * C.em, hgt = 0.675 * C.em, bw = 0.6 * C.em;
+    it.draws.push({ k: 'box', x: TEXT.width - s + (s - bw) / 2, y: -hgt, w: bw, h: hgt, id: 'qed', part: 'qed' });
     return;
   }
 }
@@ -364,14 +405,15 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
     const x = m(b.latex, true);
     const shift = (TEXT.width - x.w) / 2;
     // \abovedisplayshortskip when the line before ends 2em short of where the display starts
-    const short = preW + 20 < shift;
+    const short = preW + 2 * C.em < shift;
+    const D = C.disp, DS = C.dispShortBelow;
     v.pen(10000);
-    if (short) v.glue(0, 3); else v.glue(10, 2, 5);
+    if (short) v.glue(0, 3); else v.glue(D.w, D.st, D.sh);
     const draws: Draw[] = [{ k: 'math', x: shift, y: 0, latex: b.latex, display: true, w: x.w, h: x.h, d: x.d, id: b.id }];
     if (num) draws.push({ k: 'text', x: TEXT.width - numW, y: 0, s: num, face: F.rm, id: b.id });
     v.box(x.h, x.d, draws, b.id);
     v.pen(0);
-    if (short) v.glue(6, 3, 3); else v.glue(10, 2, 5);
+    if (short) v.glue(DS.w, DS.st, DS.sh); else v.glue(D.w, D.st, D.sh);
     return 0;
   }
   // several lines: amsmath's align* (\openup\jot: rows 15pt apart, \lineskip 4pt, each row at least a
@@ -392,12 +434,12 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
   const gap = (TEXT.width - lw - rw - tw) / (pairs + 1);
   const left = gap;
   v.pen(10000);
-  v.glue(10, 2, 5);
+  v.glue(C.disp.w, C.disp.st, C.disp.sh);
   v.glue(-3);
   const bs = v.bs, ls = v.ls, lsl = v.lsl;
-  v.bs = 15; v.ls = 4; v.lsl = 3;
+  v.bs = C.bs + 3; v.ls = 4; v.lsl = 3;
   rows.forEach((_, k) => {
-    const h = Math.max(L[k].h, R[k].h, T[k].h, 8.39996), d = Math.max(L[k].d, R[k].d, T[k].d, 3.60004);
+    const h = Math.max(L[k].h, R[k].h, T[k].h, 0.7 * C.bs), d = Math.max(L[k].d, R[k].d, T[k].d, 0.3 * C.bs);
     const draws: Draw[] = [];
     if (split[k].left) draws.push({ k: 'math', x: left + lw - L[k].w, y: 0, latex: split[k].left, display: true, w: L[k].w, h: L[k].h, d: L[k].d, id: b.id, from: k });
     draws.push({ k: 'math', x: left + lw, y: 0, latex: `{}${split[k].right}`, display: true, w: R[k].w, h: R[k].h, d: R[k].d, id: b.id, from: k });
@@ -409,7 +451,7 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
   v.bs = bs; v.ls = ls; v.lsl = lsl;
   v.pen(10000); v.glue(0);
   v.pen(0);
-  v.glue(10, 2, 5);
+  v.glue(C.disp.w, C.disp.st, C.disp.sh);
   return 0;
 }
 
@@ -423,7 +465,7 @@ function splitRow(r: string): { left: string; right: string } {
 /** a figure placed here ([h]): \intextsep above and below, the picture centred, its caption under it */
 function figure(v: VList, b: ImgBlock, refs: Map<string, { text: string }>, m: Measure) {
   const w = b.w * TEXT.width, h = w * 0.62;
-  v.addv(12, 2, 2);
+  v.addv(C.intext.w, C.intext.st, C.intext.sh);
   v.prev = -1000;
   v.items.push({ t: 'box', h, d: 0, draws: [{ k: 'img', x: (TEXT.width - w) / 2, y: -h, w, h, src: b.src, id: b.id }], id: b.id });
   v.prev = 0;
@@ -432,7 +474,7 @@ function figure(v: VList, b: ImgBlock, refs: Map<string, { text: string }>, m: M
     const n = refs.get('#' + b.id)?.text ?? 'Figure';
     paragraph(v, b.id, [{ t: 'text', s: `${n}: ` }, ...b.caption], refs, m, { indent: false });
   }
-  v.addv(12, 2, 2);
+  v.addv(C.intext.w, C.intext.st, C.intext.sh);
 }
 
 /* ---------- pages: TeX's page builder (§980-1028) ---------- */
@@ -445,17 +487,20 @@ function pages(v: VList): Page[] {
     // the top of a page: glue and penalties there are dropped; the first box gets \topskip
     while (items.length && items[0].t !== 'box') items.shift();
     if (!items.length) break;
-    let total = 0, st = 0, sh = 0, best = -1, bestCost = Infinity, k = 0, lastD = 0;
+    let total = 0, st = 0, sh = 0, best = -1, bestCost = Infinity, k = 0, lastD = 0, bestShrink = 0;
     const first = items[0] as Extract<V, { t: 'box' }>;
-    const topskip = Math.max(0, 10 - first.h);
+    const topskip = Math.max(0, C.topskip - first.h);
     total = topskip;
-    for (; k < items.length; k++) {
+    for (; k <= items.length; k++) {
       const it = items[k];
       let pi: number | null = null;
-      if (it.t === 'pen') pi = it.p;
+      // the end of the document: \end{document}'s \clearpage, a forced break
+      if (!it) pi = -10000;
+      else if (it.t === 'pen') pi = it.p;
       else if (it.t === 'glue' && k > 0 && items[k - 1].t === 'box') pi = 0;
       if (pi !== null && pi < 10000) {
-        const t = total + lastD - Math.max(0, lastD - 5);
+        // the page's total leaves out the last box's depth, except what is beyond \maxdepth (half the \topskip)
+        const t = total + Math.max(0, lastD - C.topskip / 2);
         let b: number;
         if (t <= TEXT.height) b = badness(TEXT.height - t, st);
         else if (t - TEXT.height <= sh) b = badness(t - TEXT.height, sh);
@@ -465,25 +510,28 @@ function pages(v: VList): Page[] {
         else if (pi <= -10000) c = pi;
         else if (b < 10000) c = b + pi;
         else c = 100000;
-        if (c <= bestCost) { bestCost = c; best = k; }
+        if (c <= bestCost) { bestCost = c; best = k; bestShrink = t > TEXT.height ? (t - TEXT.height) / sh : 0; }
         if (c === Infinity || pi <= -10000) break;
       }
+      if (!it) break;
       if (it.t === 'box') { total += lastD + it.h; lastD = it.d; }
       else if (it.t === 'glue') { total += it.w; st += it.st; sh += it.sh; }
     }
-    const cut = k >= items.length ? items.length : Math.max(best, 1);
-    out.push(drawPage(items.slice(0, cut), topskip, ++pageNo));
+    const cut = best < 1 ? Math.max(1, Math.min(k, items.length)) : best;
+    out.push(drawPage(items.slice(0, cut), topskip, ++pageNo, best === cut ? bestShrink : 0));
     items = items.slice(cut);
   }
   if (!out.length) out.push(drawPage([], 0, 1));
   return out;
 }
 
-function drawPage(items: V[], topskip: number, no: number): Page {
+/** a page's box: glue at its natural size, or shrunk by `shrink` of its shrink when the page is overfull
+ *  (\raggedbottom never stretches it) */
+function drawPage(items: V[], topskip: number, no: number, shrink = 0): Page {
   const draws: Draw[] = [], blocks: Page['blocks'] = [];
   let y = TEXT.top + topskip, lastD = 0, firstBox = true;
   for (const it of items) {
-    if (it.t === 'glue') { y += it.w; continue; }
+    if (it.t === 'glue') { y += it.w - shrink * it.sh; continue; }
     if (it.t !== 'box') continue;
     y += (firstBox ? 0 : lastD) + it.h;
     firstBox = false;

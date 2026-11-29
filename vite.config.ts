@@ -1,20 +1,42 @@
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
-/** KaTeX lays a script out with its 10pt boxes scaled down; TeX uses the 7pt and 5pt fonts' own. This lets
- *  KaTeX look up a script's character in "Main-Regular-7" (and so on) when the page registered one
- *  (src/doc/tex/render.ts), falling back to its own. */
+/** KaTeX lays maths out with its 10pt fonts scaled: scripts at 0.7 and 0.5 of the text size. TeX uses each
+ *  size's own fonts (cmmi7, cmmi8, cmmi12…), and a paper at 11pt or 12pt has scripts at 8pt and 6pt. This
+ *  lets the page (src/doc/tex/render.ts) set a size profile on globalThis.__alxTeX: per KaTeX size index,
+ *  which metrics to look characters up in ("Main-Regular-8"…, falling back to KaTeX's own), the size
+ *  ratio, and TeX's maths parameters at that size. Without a profile KaTeX is unchanged. */
 const katexSizes = {
   name: 'katex-sizes',
   enforce: 'pre' as const,
   transform(code: string, id: string) {
     if (!/katex[\\/]dist[\\/]katex\.mjs(\?|$)/.test(id)) return;
-    const from = 'var makeSymbol = function makeSymbol(value, fontName, mode, options, classes) {\n  var lookup = lookupSymbol(value, fontName, mode);';
-    if (!code.includes(from)) throw new Error('katex-sizes: makeSymbol not found (KaTeX changed?)');
-    return code.replace(from, `var makeSymbol = function makeSymbol(value, fontName, mode, options, classes) {
-  var sized = options && (options.size === 3 || options.size === 1) ? fontName + (options.size === 1 ? '-5' : '-7') : '';
-  var lookup = sized && fontMetricsData[sized] ? lookupSymbol(value, sized, mode) : null;
-  if (!lookup || !lookup.metrics) lookup = lookupSymbol(value, fontName, mode);`);
+    const swaps: [string, string][] = [
+      ['var makeSymbol = function makeSymbol(value, fontName, mode, options, classes) {\n  var lookup = lookupSymbol(value, fontName, mode);',
+        `var makeSymbol = function makeSymbol(value, fontName, mode, options, classes) {
+  var P = globalThis.__alxTeX, sfx = P && options ? P.suffix[options.size] : '';
+  var lookup = sfx && fontMetricsData[fontName + sfx] ? lookupSymbol(value, fontName + sfx, mode) : null;
+  if (!lookup || !lookup.metrics) lookup = lookupSymbol(value, fontName, mode);`],
+      ['this.sizeMultiplier = sizeMultipliers[this.size - 1];',
+        'this.sizeMultiplier = (globalThis.__alxTeX && globalThis.__alxTeX.mult[this.size]) || sizeMultipliers[this.size - 1];'],
+      ['sizeMultiplier: sizeMultipliers[size - 1]',
+        'sizeMultiplier: (globalThis.__alxTeX && globalThis.__alxTeX.mult[size]) || sizeMultipliers[size - 1]'],
+      ['  return fontMetricsBySizeIndex[sizeIndex];\n}',
+        `  var P = globalThis.__alxTeX, m = fontMetricsBySizeIndex[sizeIndex];
+  if (!P || !P.sigma[sizeIndex]) return m;
+  P.metrics = P.metrics || [];
+  if (!P.metrics[sizeIndex]) P.metrics[sizeIndex] = Object.assign({}, m, P.sigma[sizeIndex], { cssEmPerMu: (P.sigma[sizeIndex].quad || m.quad) / 18 });
+  return P.metrics[sizeIndex];
+}`],
+      // an array's rows: \baselineskip is the paper's (13.6pt at 11pt), not size10.clo's 12pt
+      ['}, options) : 12 * pt; // see size10.clo',
+        '}, options) : ((globalThis.__alxTeX && globalThis.__alxTeX.baselineskip) || 12) * pt; // see size10.clo'],
+    ];
+    for (const [from, to] of swaps) {
+      if (!code.includes(from)) throw new Error(`katex-sizes: "${from.slice(0, 40)}" not found (KaTeX changed?)`);
+      code = code.replace(from, to);
+    }
+    return code;
   },
 };
 

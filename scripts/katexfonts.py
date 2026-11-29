@@ -18,6 +18,7 @@ SETS = {
     'Main-Regular': ('main', ['cmr{}', 'cmsy{}', 'cmmi{}']),
     'Math-Italic': ('math', ['cmmi{}']),
     'AMS-Regular': ('ams', ['msam{}', 'msbm{}']),
+    'Main-Bold': ('bold', ['cmbx{}', 'cmbsy{}']),
 }
 # KaTeX's glyph names that differ from the Type 1 names
 ALIAS = {'uni0394': 'Delta', 'uni03A9': 'Omega', 'gradient': 'nabla', 'dotmath': 'periodcentered',
@@ -57,8 +58,9 @@ metrics, kerns = {}, {}
 for kname, (short, srcs) in SETS.items():
     k = fontforge.open(os.path.join(KATEX, f'KaTeX_{kname}.woff2'))
     want = [(g.unicode, g.glyphname) for g in k.glyphs() if g.unicode > 32]
-    for size in (7, 5):
-        names = [s.format(size) for s in srcs]
+    for size in ((5, 6, 7, 8, 12) if short != 'ams' else (5, 6, 7, 8)):
+        # 12pt papers set text-size maths in cmmi12 and cmr12, but symbols in cmsy10 (there is no cmsy12)
+        names = [s.format(10 if size == 12 and s.startswith(('cmsy', 'cmbsy')) else size) for s in srcs]
         fonts = [fontforge.open(kpse(n + '.pfb')) for n in names]
         tfms = [tfm(n) for n in names]
         for f in fonts: f.encoding = 'UnicodeFull'
@@ -85,6 +87,10 @@ for kname, (short, srcs) in SETS.items():
             skew = tfms[i][1].get(g, {}).get('tie', 0) if names[i].startswith('cmmi') else 0
             mm[str(u)] = [d, h, ic, skew, w]
         metrics[f'{kname}-{size}'] = mm
+        # advance widths to TeX's own (the Type 1 widths are rounded to 1/1000 em): a finer em first
+        out.em = 10000
+        for u, name in want:
+            if str(u) in mm and u in out: out[u].width = round(mm[str(u)][4] * 10000)
         # vertical metrics as KaTeX's own font has them, so its boxes sit the same
         for a in ('hhea_ascent', 'hhea_descent', 'os2_typoascent', 'os2_typodescent', 'os2_winascent', 'os2_windescent'):
             setattr(out, a, getattr(k, a) * 1000 // k.em)
@@ -92,6 +98,7 @@ for kname, (short, srcs) in SETS.items():
         for a in ('hhea_ascent_add', 'hhea_descent_add', 'os2_typoascent_add', 'os2_typodescent_add', 'os2_winascent_add', 'os2_windescent_add'):
             setattr(out, a, False)
         nm = f'katex-{short}{size}'
+        if short == 'bold': out.weight = 'Bold'; out.os2_weight = 700
         out.fontname = 'Alx-' + nm; out.familyname = 'Alx ' + nm; out.fullname = 'Alx ' + nm
         out.generate(os.path.join(TEX, 'fonts', nm + '.woff2'))
         print(nm, len(want) - len(missing), 'of', len(want), 'missing:', ' '.join(missing[:40]))
@@ -100,7 +107,7 @@ for kname, (short, srcs) in SETS.items():
         uni = {g.glyphname: chr(g.unicode) for g in k.glyphs() if g.unicode > 32}
         back = {v: kk for kk, v in ALIAS.items()}
         ch = lambda n: n and (uni.get(back.get(n, n)) or {'comma': ',', 'period': '.', 'slash': '/'}.get(n))
-        for size in (10, 7, 5):
+        for size in (12, 10, 8, 7, 6, 5):
             # and italic corrections: KaTeX keeps only the last one when it merges letters into one span
             t = kerns.setdefault(str(size), {'kern': {}, 'ic': {}})
             box, prog = tfm(f'cmmi{size}')
@@ -109,6 +116,16 @@ for kname, (short, srcs) in SETS.items():
             for a, row in prog.items():
                 for b, v in row.items():
                     if ch(a) and ch(b) and b != 'tie': t['kern'].setdefault(ch(a), {})[ch(b)] = v
+
+# TeX's maths parameters (cmsy's fontdimens 1-22) at each size, named as KaTeX names them
+sigmas = {}
+for size in (5, 6, 7, 8, 10):
+    pl = subprocess.check_output(['tftopl', kpse(f'cmsy{size}.tfm')]).decode('latin-1')
+    pm = re.search(r'\(FONTDIMEN(.*?)\n   \)', pl, re.S).group(1)
+    names = {'XHEIGHT': 'xHeight', 'EXTRASPACE': 'extraSpace', 'SUPDROP': 'supDrop', 'SUBDROP': 'subDrop', 'AXISHEIGHT': 'axisHeight'}
+    m = {names.get(k, k.lower()): float(v) for k, v in re.findall(r'\((\w+) R (-?[\d.]+)\)', pm)}
+    sigmas[str(size)] = m
+json.dump(sigmas, open(os.path.join(TEX, 'katexsigma.json'), 'w'), separators=(',', ':'))
 
 json.dump(metrics, open(os.path.join(TEX, 'katexmetrics.json'), 'w'), separators=(',', ':'))
 json.dump(kerns, open(os.path.join(TEX, 'mathkern.json'), 'w', encoding='utf-8'), separators=(',', ':'), ensure_ascii=False)

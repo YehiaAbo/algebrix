@@ -9,9 +9,36 @@ import { Page, Draw, Measure, PAPER } from './layout';
 import type { MathSeg } from './para';
 import KERN from './mathkern.json';
 import SIZED from './katexmetrics.json';
+import SIGMA from './katexsigma.json';
 
 // TeX's 7pt and 5pt boxes for scripts (scripts/katexfonts.py), looked up by size (vite.config.ts)
 for (const [name, m] of Object.entries(SIZED)) katex.__setFontMetrics(name, m);
+
+/** a paper's type size (\documentclass[11pt]…): its maths at the text size, and the sizes of its scripts
+ *  and their scripts, as LaTeX's size files choose them (10pt: 7 and 5; 11pt and 12pt: 8 and 6) */
+export type PaperPt = 10 | 11 | 12;
+const SIZES: Record<PaperPt, { base: number; script: number; sscript: number; text: string; bs: number }> = {
+  10: { base: 10, script: 7, sscript: 5, text: '', bs: 12 },
+  11: { base: 10.95, script: 8, sscript: 6, text: '', bs: 13.6 },
+  12: { base: 12, script: 8, sscript: 6, text: '-12', bs: 14.5 },
+};
+let paper: PaperPt = 10;
+/** the size the page's maths is set for (see vite.config.ts: KaTeX reads globalThis.__alxTeX) */
+export function setPaperPt(pt: PaperPt) {
+  paper = pt;
+  const z = SIZES[pt], S = SIGMA as Record<string, Record<string, number>>;
+  // KaTeX turns absolute lengths (pt) into ems of the text size
+  const abs = { ptPerEm: z.base, doubleRuleSep: 2 / z.base, arrayRuleWidth: 0.4 / z.base, fboxsep: 3 / z.base, fboxrule: 0.4 / z.base };
+  (globalThis as unknown as { __alxTeX: unknown }).__alxTeX = {
+    suffix: { 6: z.text, 3: `-${z.script}`, 1: `-${z.sscript}` },
+    mult: { 3: z.script / z.base, 1: z.sscript / z.base },
+    sigma: [{ ...S['10'], ...abs }, { ...S[z.script], ...abs }, { ...S[z.sscript], ...abs }],
+    baselineskip: z.bs,
+  };
+}
+setPaperPt(10);
+/** the text size of the page's maths, in pt */
+export const mathPt = () => SIZES[paper].base;
 
 const html = new Map<string, string>();
 /** amsmath's definitions where KaTeX's differ. The dots are three dots a thin space apart (KaTeX draws
@@ -55,7 +82,7 @@ const TFM = KERN as Record<string, { kern: Record<string, Record<string, number>
 const WORD_IC = /<span style="margin-right:-?[\d.]+em;">([^<])<\/span>(?=[^<])/g;
 function kern(html: string): string {
   return html.replace(WORD_IC, '$1').replace(LETTER, (all, tight: string | undefined, ic: string | undefined, text: string, _n: unknown, b: string | undefined) => {
-    const t = TFM[tight ? '7' : '10'], cs = [...text];
+    const t = TFM[tight ? SIZES[paper].script : paper === 12 ? 12 : 10], cs = [...text];
     const span = (s: string, m: number) => `<span class="mord mathnormal${tight ?? ''}"${m ? ` style="margin-right:${m.toFixed(5)}em;"` : ''}>${s}</span>`;
     let out = '', run = '', changed = false;
     cs.forEach((c, i) => {
@@ -74,7 +101,7 @@ function kern(html: string): string {
 
 /** KaTeX's HTML for a formula (display: \displaystyle, set inline so nothing centres it) */
 export function mathHtml(latex: string, display: boolean): string {
-  const key = (display ? 'D' : 'T') + latex;
+  const key = paper + (display ? 'D' : 'T') + latex;
   let s = html.get(key) ?? '';
   if (!html.has(key)) {
     try { s = kern(katex.renderToString(display ? `\\displaystyle ${latex}` : latex, { throwOnError: false, output: 'html', strict: 'ignore', macros: MACROS })); }
@@ -120,7 +147,7 @@ function segments(k: HTMLElement, em: number): MathSeg[] {
   bases.forEach((b, bi) => {
     const r = b.getBoundingClientRect(), t = b.querySelector<HTMLElement>(':scope > .strut');
     const total = t ? parseFloat(t.style.height) || 0 : 0, dep = t ? -(parseFloat(t.style.verticalAlign) || 0) : 0;
-    const h = (total - dep) * 10, d = dep * 10;
+    const h = (total - dep) * mathPt(), d = dep * mathPt();
     const mine: MathSeg[] = [];
     let cur = r.left, last = '';
     for (const c of b.children as Iterable<HTMLElement>) {
@@ -151,21 +178,24 @@ export function measurer(): Measure {
   const cache = new Map<string, ReturnType<Measure>>();
   let box: HTMLElement | null = null;
   return (latex, display) => {
-    const key = (display ? 'D' : 'T') + latex;
+    const key = paper + (display ? 'D' : 'T') + latex;
     const had = cache.get(key);
     if (had) return had;
     if (!box) {
       box = document.createElement('div');
       box.className = 'tx-page tx-measure';
-      box.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;font-size:100px;white-space:nowrap;';
+      box.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;white-space:nowrap;';
       document.body.append(box);
     }
+    // at 10px a point: the maths at its text size
+    box.style.fontSize = `${mathPt() * 10}px`;
+    box.dataset.pt = String(paper);
     box.innerHTML = `<span class="tx-m" style="position:static">${mathHtml(latex, display)}</span>`;
     const k = box.querySelector('.katex') as HTMLElement | null;
-    // at 100px a TeX point at 10pt is 10px
+    // at 10px a TeX point
     const w = k ? k.getBoundingClientRect().width / 10 : 0;
     const s = k ? struts(k) : { h: 0, d: 0 };
-    const r = { w, h: s.h * 10, d: s.d * 10, ...(k && !display ? { segs: segments(k, parseFloat(getComputedStyle(k).fontSize)) } : {}) };
+    const r = { w, h: s.h * mathPt(), d: s.d * mathPt(), ...(k && !display ? { segs: segments(k, parseFloat(getComputedStyle(k).fontSize)) } : {}) };
     cache.set(key, r);
     return r;
   };
@@ -175,6 +205,7 @@ export function measurer(): Measure {
 export function drawPage(p: Page, px: number): HTMLElement {
   const el = document.createElement('div');
   el.className = 'tx-page';
+  el.dataset.pt = String(paper);
   el.style.width = `${PAPER.w * px}px`;
   el.style.height = `${PAPER.h * px}px`;
   el.style.setProperty('--px', `${px}px`);
@@ -227,7 +258,7 @@ function drawOne(d: Draw, px: number): HTMLElement {
       });
     }
     // KaTeX's box: its top is h above the baseline
-    s.style.cssText = `left:${d.x * px}px;top:${(d.y - d.h) * px}px;font-size:${10 * px}px;height:${(d.h + d.d) * px}px`;
+    s.style.cssText = `left:${d.x * px}px;top:${(d.y - d.h) * px}px;font-size:${mathPt() * px}px;height:${(d.h + d.d) * px}px`;
     s.dataset.y = String(d.y * px);
     if (d.id) s.dataset.id = d.id;
     return s;

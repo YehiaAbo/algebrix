@@ -3,17 +3,17 @@
 <div id="out"></div>
 <script type="module">
 import { layout } from '/src/doc/tex/layout.ts';
-import { measurer, drawPage, settle, fontsReady } from '/src/doc/tex/render.ts';
+import { measurer, drawPage, settle, fontsReady, setPaperPt } from '/src/doc/tex/render.ts';
 import '/src/style.css';
-window.texProof = async (doc, px) => {
-  await fontsReady();
-  const pages = layout(doc, measurer());
+window.texProof = async (doc, px, pt = 10) => {
+  setPaperPt(pt); await fontsReady();
+  const pages = layout(doc, measurer(), { cls: 'article', pt });
   const out = document.getElementById('out'); out.replaceChildren(...pages.map(p => drawPage(p, px)));
   settle(out);
   return pages.length;
 };
 </script>
 <script type="module">
-import { measurer, fontsReady } from '/src/doc/tex/render.ts';
-window.texMeasure = async (list) => { await fontsReady(); const m = measurer(); return list.map(([l, d]) => m(l, d)); };
+import { measurer, fontsReady, setPaperPt } from '/src/doc/tex/render.ts';
+window.texMeasure = async (list, pt = 10) => { setPaperPt(pt); await fontsReady(); const m = measurer(); return list.map(([l, d]) => m(l, d)); };
 </script>
