@@ -222,7 +222,10 @@ export class TreeView {
       if (s.born !== null && b >= 1) s.born = null;
       // write only what changed: a still step costs nothing per frame
       setStyle(s.el, 'transform', `translate(${s.x - it.w / 2}px, ${s.y - it.h / 2}px)`);
-      setStyle(s.el, 'opacity', open >= 1 ? '' : String(ease(open)));
+      // the strip's top edge: a step that scrolls up under the numbers goes out softly instead of overlapping them
+      const under = this.o.strip ? Math.max(0, Math.min(1, (s.y - it.h / 2 - STRIP_TOP + 16) / 16)) : 1;
+      const o = ease(open) * under;
+      setStyle(s.el, 'opacity', o >= 1 ? '' : String(o));
       setStyle(s.el, 'clipPath', open >= 1 ? '' : `inset(0 0 ${(1 - ease(open)) * 100}% 0 round 6px)`);
       pos.set(k, { x: s.x, y: s.y, w: it.w, h: it.h, draw });
     }

@@ -1,40 +1,80 @@
 // A move's name with its maths drawn as maths: "move −96x + f(x) across" shows −96x + f(x) the way
 // the stage draws it, "Σ k² = n(n + 1)(2n + 1)/6" all of it. Words stay words; any run that
-// doesn't read as maths stays as it was written.
+// doesn't read as maths stays as it was written. Every place that shows maths inside words (the bar,
+// messages, conditions, the graph's caption) goes through here, so none of it shows as typed code.
 import { parseEquation } from '../engine/parse';
-import { cardMath } from './hub';
+import { Node } from '../engine/ast';
+import { layout } from '../render/layout';
+import { Stage } from '../render/stage';
+import { pretty } from './shared';
+
+/** math drawn small for a card, shrunk to fit its width */
+export function cardMath(n: Node, size = 15, maxW = 240, maxH = Infinity): HTMLElement {
+  let lay = layout(n, size);
+  const fit = Math.min(maxW / lay.w, maxH / (lay.asc + lay.desc));
+  if (fit < 1) lay = layout(n, Math.max(8, size * fit));
+  const mini = document.createElement('div');
+  mini.className = 'mini';
+  mini.style.width = lay.w + 'px';
+  mini.style.height = lay.asc + lay.desc + 'px';
+  new Stage(mini).show(lay, 0, 0, null);
+  return mini;
+}
 
 /** names that are maths though they are words */
 const FN = new Set(['sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'ln', 'log', 'exp', 'sinh', 'cosh', 'tanh', 'arcsin', 'arccos', 'arctan', 'sqrt', 'lim', 'det', 'dx', 'dy', 'dt', 'du', 'dv']);
 // a hyphenated word (u-substitution) is a word too
 const isWord = (t: string) => (/^[A-Za-z]{2,}[:,;.…]?$/.test(t) || /^[A-Za-z]+(-[A-Za-z]+)+[:,;.…]?$/.test(t)) && !FN.has(t.replace(/[:,;.…]$/, ''));
 const LEAD = /^([Σ∏∫÷×±√·])\s*/;
+// in a sentence, a lone letter or number ("press e", "equation 2") is a word; maths has an operator
+const MATHY = /[=<>≤≥≠^_/√∫Σ∏+−*·′|()]|\d[a-zA-Zα-ω]/;
 
-const CACHE = new Map<string, (string | { math: string; sym?: string })[]>();
+type Piece = string | { math: string; sym?: string };
+const CACHE = new Map<string, Piece[]>();
+
+/** a run split at commas that are not inside brackets: "x ≠ 1, y > 0" is two pieces of maths */
+function splitTop(run: string): string[] {
+  const out: string[] = [];
+  let depth = 0, from = 0;
+  for (let i = 0; i < run.length; i++) {
+    const c = run[i];
+    if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c)) depth--;
+    else if (c === ',' && depth === 0 && /\s/.test(run[i + 1] ?? '')) { out.push(run.slice(from, i + 1)); from = i + 1; }
+  }
+  out.push(run.slice(from));
+  return out;
+}
 
 /** the label split into words and maths, worked out once per label */
-function pieces(text: string): (string | { math: string; sym?: string })[] {
-  const hit = CACHE.get(text);
+function pieces(text: string, prose: boolean): Piece[] {
+  const ck = (prose ? 'p|' : 'l|') + text;
+  const hit = CACHE.get(ck);
   if (hit) return hit;
   const toks = text.split(/(\s+)/);
-  const out: (string | { math: string; sym?: string })[] = [];
+  const out: Piece[] = [];
   let run = '';
-  const flush = () => {
-    if (!run.trim()) { if (run) out.push(run); run = ''; return; }
-    const lead = run.match(/^\s*/)![0], tail = run.match(/\s*$/)![0];
-    let core = run.trim();
-    const punct = /[:,;]$/.test(core) ? core.slice(-1) : '';
+  const one = (part: string) => {
+    if (!part.trim()) { if (part) out.push(part); return; }
+    const lead = part.match(/^\s*/)![0], tail = part.match(/\s*$/)![0];
+    let core = part.trim();
+    // a sentence's full stop or a list's comma stays a word, after the maths
+    const punct = /[:,;.]$/.test(core) ? core.slice(-1) : '';
     if (punct) core = core.slice(0, -1);
-    const sym = LEAD.exec(core);
-    const body = sym ? core.slice(sym[0].length) : core;
-    let ok = false;
-    if (body) { try { parseEquation(body, true); ok = true; } catch { ok = false; } }
+    const parses = (t: string) => { try { parseEquation(t, true); return true; } catch { return false; } };
+    // ∫ … dx ≥ 0 is maths as a whole; a lone ∫ or Σ in front of a name ("Σ k² = …") is a symbol before it
+    let sym: RegExpExecArray | null = null, body = core, ok = false;
+    if (core && (!prose || MATHY.test(core))) ok = parses(core);
+    if (!ok && (sym = LEAD.exec(core))) { body = core.slice(sym[0].length); ok = !!body && parses(body); if (!ok) { sym = null; body = core; } }
     if (lead) out.push(lead);
-    if (ok) out.push({ math: body, sym: sym?.[1] });
-    else out.push(core);
+    // x ≠ 0: the engine has no ≠ equation, so each side is drawn and the sign set between them
+    const ne = !ok && /^(.+?)\s*≠\s*(.+)$/.exec(core);
+    if (ne && parses(ne[1]) && parses(ne[2])) out.push({ math: ne[1] }, ' ', { math: ne[2], sym: '≠' });
+    else if (ok) out.push({ math: body, sym: sym?.[1] });
+    else out.push(pretty(core));
     out.push(punct + tail);
-    run = '';
   };
+  const flush = () => { for (const part of splitTop(run)) one(part); run = ''; };
   toks.forEach((t, i) => {
     // a single letter before a word ("a factor") is English, not maths
     const article = /^(a|A)$/.test(t) && isWord(toks[i + 2] ?? '');
@@ -45,23 +85,41 @@ function pieces(text: string): (string | { math: string; sym?: string })[] {
   flush();
   const merged = out.filter(p => p !== '');
   if (CACHE.size > 500) CACHE.clear();
-  CACHE.set(text, merged);
+  CACHE.set(ck, merged);
   return merged;
 }
 
-/** the label as nodes for a chip, card or bubble: maths at this size, inline */
-export function mathLabel(text: string, size = 13): DocumentFragment {
+function build(text: string, size: number, prose: boolean): DocumentFragment {
   const f = document.createDocumentFragment();
-  for (const p of pieces(text)) {
+  for (const p of pieces(text, prose)) {
     if (typeof p === 'string') { f.append(p); continue; }
     const span = document.createElement('span');
     span.className = 'mlabel';
     // what it says, for screen readers and for reading the label back as text
-    span.setAttribute('aria-label', (p.sym ?? '') + p.math);
-    span.dataset.text = (p.sym ?? '') + p.math;
-    if (p.sym) span.append(Object.assign(document.createElement('span'), { className: 'mlabel-sym', textContent: p.sym }));
+    const said = ((p.sym ? p.sym + (p.sym === '≠' ? ' ' : '') : '') + p.math).replace(/\bsqrt\(/g, '√(');
+    span.setAttribute('aria-label', said);
+    span.dataset.text = said;
+    if (p.sym) span.append(Object.assign(document.createElement('span'), { className: p.sym === '≠' ? 'mlabel-sym rel' : 'mlabel-sym', textContent: p.sym }));
     try { span.append(cardMath(parseEquation(p.math, true), size, 360)); } catch { span.append(p.math); }
     f.append(span);
   }
   return f;
+}
+
+/** the label as nodes for a chip, card or bubble: maths at this size, inline */
+export function mathLabel(text: string, size = 13): DocumentFragment {
+  return build(text, size, false);
+}
+
+/** a sentence (a message, a caption) with its maths drawn as maths; lone letters and numbers stay words */
+export function mathProse(text: string, size = 13): DocumentFragment {
+  return build(text, size, true);
+}
+
+/** maths written as text inside HTML: marks it so `upgradeMath` draws it */
+export const mathMark = (text: string) => `<span class="ml">${text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))}</span>`;
+
+/** draw every marked piece of maths under host (once each) */
+export function upgradeMath(host: HTMLElement, size = 13) {
+  host.querySelectorAll<HTMLElement>('.ml:not([data-done])').forEach(el => { el.dataset.done = '1'; el.replaceChildren(mathLabel(el.textContent ?? '', size)); });
 }

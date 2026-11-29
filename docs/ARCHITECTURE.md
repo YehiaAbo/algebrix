@@ -27,6 +27,7 @@ hurts today, and the target shape with the plan to get there. Read this before c
 | `src/engine/` 23 files | 10.7k lines | Pure algebra. No DOM. Test-first (`npm test`). Every step it returns must pass the numeric check. |
 | `src/render/` 2 files | 0.8k | Turns a tree into positioned glyphs; animates between two layouts by glyph key. |
 | `src/ui/` 30 files | 7.6k | The app. `App` class plus "parts" (files whose functions are copied onto `App.prototype`). |
+| `src/doc/` 3 files | 0.6k | The page (a document beside the stage). Knows Algebrix only through `doc/port.ts`; never imports `engine/` or `ui/app`. |
 | `src/packs/` | 0.5k | Sound sets and looks, one file each (`docs/EXTENDING.md`). |
 | `src/vendor/mathquill` | vendored | Desmos's MathQuill fork. Only `ui/mathfield.ts` touches it. |
 | `src/style.css` | 840 lines | All styling, one file, theme tokens on `:root`. |
@@ -147,6 +148,23 @@ equation; the equation glides to make room). Everything else differs:
 
 Mouse clicks for all three go through one `mousedown` handler in `bind()` that re-dispatches fake
 key events per mode.
+
+### 6.3 The page (2026-11-29, prototype)
+
+The right column is a document (`doc/page.ts`): text blocks (contenteditable, inline maths as live
+MathQuill fields), headings, and maths blocks. A maths block is a line you typed, or a derivation:
+its first line, the lines you kept (each with its move) lined up at `=`, and a live line that is the
+work's current step on the stage. Data and LaTeX export are pure (`doc/model.ts`, tests/doc.test.ts).
+
+The page and Algebrix meet in one place: `WorkPort` (`doc/port.ts`), implemented by `ui/pageport.ts`.
+The page asks to draw LaTeX, open a line as a new equation, focus a work, follow a work live,
+and for notation cards. The App calls `pagePort.stageMoved(tr)` after drawing a step (the live line
+plays the same transition, by node id, so the same pieces travel) and `pagePort.keep()` on `y`.
+Rule: anything the page needs from Algebrix goes through the port; anything new on the stage that
+the page should see goes through `stageMoved`/`keep`. Keys on the page stop at `.page` so the
+stage's single-letter moves never see them; Esc gives the keys back. e2e: `e2e/page.e2e.mjs`.
+
+Storage: one page in localStorage (`algebrix.page`) for now; per-Work pages are next.
 
 ## 7. Where it hurts (diagnosis)
 

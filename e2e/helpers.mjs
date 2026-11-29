@@ -1,6 +1,8 @@
 // What every browser test gets: a fresh app (flash speed, no first-run tour) and small
 // helpers to press keys, aim, read the state, and wait for something to become true.
 export async function helpers(p, url) {
+  // what an element says, with drawn maths read as the text it was drawn from (its data-text)
+  await p.addInitScript(() => { window.said = el => { if (!el) return ''; const c = el.cloneNode(true); c.querySelectorAll('.mlabel').forEach(m => m.replaceWith(m.dataset.text ?? '')); return c.textContent; }; });
   await p.goto(url);
   await p.evaluate(() => { localStorage.clear(); localStorage.setItem('algebrix.toured', '1'); localStorage.setItem('algebrix.prefs', JSON.stringify({ speed: 'flash', muted: true })); });
   await p.reload();

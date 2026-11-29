@@ -29,6 +29,9 @@ export function applyTheme() {
   const root = document.documentElement;
   if (prefs.theme === 'system') delete root.dataset.theme;
   else root.dataset.theme = prefs.theme;
+  // light sets its maths in Computer Modern, dark in STIX: every glyph is measured again
+  clearMeasureCache();
+  resetMetrics();
 }
 
 export const isDark = () => {

@@ -20,6 +20,8 @@ async function start() {
       Promise.all([
         document.fonts.load('64px "STIX Two Text"'),
         document.fonts.load('italic 64px "STIX Two Text"'),
+        document.fonts.load('64px "Algebrix CM"'),
+        document.fonts.load('italic 64px "Algebrix CM"'),
         document.fonts.load('14px "Instrument Sans"'),
         ...(look(prefs.look).fonts ? [document.fonts.load(`64px ${getComputedStyle(document.documentElement).getPropertyValue('--math-font')}`)] : []),
       ]),
@@ -36,6 +38,8 @@ async function start() {
   idle(() => { try { const e = parseEquation('I(t) = int_0^1 (x^t - 1)/ln(x) dx'); calcForms(e, null); formsFor(e, null); } catch { /* a warm-up only */ } });
   // a font arriving (a maths label in a new size) re-measures everything, but never cuts a move's
   // animation short: it waits for it to end
+  // the system switching light and dark (theme set to follow it) swaps the maths font: measure again
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { clearMeasureCache(); resetMetrics(); app.renderAll(null); });
   document.fonts.addEventListener('loadingdone', () => {
     clearMeasureCache(); resetMetrics();
     const when = () => {

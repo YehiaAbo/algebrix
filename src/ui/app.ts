@@ -25,7 +25,7 @@ import { initPanels, applyPanels } from './panels';
 import { Library } from './library';
 import { Settings } from './settings';
 import { initMeter } from './fps';
-import { Step, Slot, Mode, $, MOVE_KEYS, LABEL_CHARS, DOMAIN_TEXT, Hub, livePreview, varHtml, escapeHtml, mathHtml, pretty, setHtml, onResize, aimBox } from './shared';
+import { Step, Slot, Mode, $, MOVE_KEYS, LABEL_CHARS, DOMAIN_TEXT, Hub, livePreview, varHtml, escapeHtml, setHtml, onResize, aimBox } from './shared';
 import * as nav from './nav';
 import { notationAt } from './notation';
 import { field } from './mathfield';
@@ -48,7 +48,8 @@ import * as persistPart from './persist';
 import * as calcPart from './calc';
 import * as generalPart from './general';
 import * as replayPart from './replay';
-import { mathLabel } from './mathlabel';
+import { mathLabel, mathProse, mathMark, upgradeMath } from './mathlabel';
+import { PagePort } from './pageport';
 import { dropStruck } from '../engine/series';
 
 export type { Slot };
@@ -60,6 +61,8 @@ export class App {
   memory = new Map<string, string>(); // parent id → child we came up from
   stage: Stage;
   graph: Graph;
+  /** the page beside the stage, and the door to it (ui/pageport.ts) */
+  pagePort!: PagePort;
   labels = new Map<string, string>();
   typed = '';
   message: { text: string; bad: boolean } | null = null;
@@ -115,6 +118,7 @@ export class App {
     this.treeBig = new TreeBig((c, id) => this.goStep(c, id));
     onResize($('tree'), () => { if (!$('tree').hidden) this.renderTree(false); });
     this.graph = new Graph($<HTMLCanvasElement>('graph'), $('graph-note'));
+    this.pagePort = new PagePort(this, $('page'));
     this.bind();
     let size = '';
     onResize($('stage'), () => {
@@ -201,6 +205,7 @@ export class App {
     if (this.room && $('forms').hidden && $('op').hidden) this.room = 0;
     const oy = Math.round(Math.max(H * 0.56 - (lay.asc + lay.desc) / 2, Math.min(230, H * 0.4))) + this.room;
     this.stage.show(lay, Math.round(ox), oy, tr);
+    this.pagePort?.stageMoved(tr);
     // a final answer that isn't an equation (an inequality's solution set) sits under it
     const ans = $('answer');
     // an answer that came from a one-way step (squaring) and fails the original: never shown as solved
@@ -214,9 +219,11 @@ export class App {
     ans.classList.toggle('all', !text && !proved && !!all);
     if (!text && !proved && all) {
       ans.innerHTML = all.startsWith('the only') ? all : `${(all.match(/<b>/g) ?? []).length > 2 ? 'all the answers' : 'both answers'}: ${all}`;
+      upgradeMath(ans, 16);
       ans.style.top = `${Math.round(oy + lay.asc + lay.desc + 22)}px`;
     } else if (text || proved) {
-      ans.textContent = proved ? '∎ proved' : text!;
+      if (proved) ans.textContent = '∎ proved';
+      else ans.replaceChildren(mathProse(text!, 16));
       ans.style.top = `${Math.round(oy + lay.asc + lay.desc + 22)}px`;
     }
     host.classList.toggle('preview', !!this.preview || (!!this.peek && this.mode === 'op'));
@@ -259,8 +266,8 @@ export class App {
     if (!uniq.length) return null;
     // the one that works, here: say what the others were
     const out = kin.filter(({ s }) => s.bad).map(({ e }) => toText(e.lhs.k === 'sym' ? e.rhs : e.lhs));
-    if (uniq.length === 1 && !me.bad && out.length) return `the only answer: <b>${v} = ${mathHtml(uniq[0])}</b> (${out.map(o => `${v} = ${mathHtml(o)}`).join(', ')} fails the original)`;
-    if (uniq.length === 1) return me.bad ? `<b>${v} = ${mathHtml(uniq[0])}</b>` : null;
+    if (uniq.length === 1 && !me.bad && out.length) return `the only answer: <b>${mathMark(`${v} = ${uniq[0]}`)}</b> (${out.map(o => mathMark(`${v} = ${o}`)).join(', ')} fails the original)`;
+    if (uniq.length === 1) return me.bad ? `<b>${mathMark(`${v} = ${uniq[0]}`)}</b>` : null;
     // a system: another equation gives y from x (y = x + 1), so each answer is a point
     const partner = this.slots.map((_, i) => this.eqOf(i)).find(e => {
       const w = solvedFor(e);
@@ -273,10 +280,10 @@ export class App {
         return v < w ? [a, y] : [y, a];
       });
       const names = v < w ? `(${v}, ${w})` : `(${w}, ${v})`;
-      const items = pts.map(([p, q], i) => `<b>${i ? '' : `${names} = `}(${mathHtml(p)}, ${mathHtml(q)})</b>`);
+      const items = pts.map(([p, q], i) => `<b>${mathMark(`${i ? '' : `${names} = `}(${p}, ${q})`)}</b>`);
       return items.length === 2 ? items.join(' or ') : `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`;
     }
-    return uniq.map(a => `<b>${v} = ${mathHtml(a)}</b>`).join(uniq.length > 2 ? ', ' : ' or ').replace(/, (?=[^,]*$)/, ' or ');
+    return uniq.map(a => `<b>${mathMark(`${v} = ${a}`)}</b>`).join(uniq.length > 2 ? ', ' : ' or ').replace(/, (?=[^,]*$)/, ' or ');
   }
 
   /** the status tag an equation carries: its answer, ✓, ∎, or a warning */
@@ -448,7 +455,7 @@ export class App {
     conds.replaceChildren();
     for (const c of this.step?.conditions ?? []) {
       const li = document.createElement('li');
-      li.innerHTML = mathHtml(c);
+      li.replaceChildren(mathProse(c, 15));
       li.classList.toggle('prose', /[a-z]{3,} [a-z]{2,}/.test(c));
       conds.append(li);
     }
@@ -478,8 +485,10 @@ export class App {
     const host = $('hints');
     host.classList.toggle('msg', !!this.message);
     host.classList.toggle('bad', !!this.message?.bad);
-    setHtml(host, this.message ? escapeHtml(this.message.text) : this.hintsHtml());
-    host.querySelectorAll<HTMLElement>('.ml:not([data-done])').forEach(el => { el.dataset.done = '1'; el.replaceChildren(mathLabel(el.textContent ?? '', 12)); });
+    setHtml(host, this.message ? `<span class="mp">${escapeHtml(this.message.text)}</span>` : this.hintsHtml());
+    host.querySelectorAll<HTMLElement>('.mp:not([data-done])').forEach(el => { el.dataset.done = '1'; el.replaceChildren(mathProse(el.textContent ?? '', 12)); });
+    host.querySelectorAll<HTMLElement>('.what:not([data-done])').forEach(el => { el.dataset.done = '1'; if (el.dataset.text) el.replaceChildren(mathLabel(el.dataset.text, 15)); });
+    upgradeMath(host, 12);
   }
 
   /** the hint bar for the mode we are in */
@@ -501,12 +510,12 @@ export class App {
     if (this.mode === 'op') return `<span class="aside">${({ both: 'Type what to apply to both sides.', name: 'Type a name: a letter (u), a function (I(t), or I(5) to make the 5 its letter), or what it equals.', value: 'Type a value: 0, t = 0, or a = 1, b = 2.', divide: 'Type the factor to take out.', one: 'Type what to multiply by over itself.', as: 'Edit it into the form you want; it goes in only if it is equal.' })[this.opKind]} The preview is live. <kbd>Enter</kbd> applies, <kbd>Esc</kbd> cancels.</span>`;
     const parts: string[] = [];
     const node = this.sel && this.sel !== 'eq' ? find(this.eq, this.sel) : null;
-    parts.push(`<span class="what" data-text="${node ? escapeHtml(toText(node)) : ''}">${node ? escapeHtml(pretty(toText(node))) : this.sel === 'eq' ? 'whole equation' : 'nothing aimed'}</span>`);
+    parts.push(`<span class="what" data-text="${node ? escapeHtml(toText(node)) : ''}">${node ? escapeHtml(toText(node)) : this.sel === 'eq' ? 'whole equation' : 'nothing aimed'}</span>`);
     if (!this.sel) {
       parts.push(`<span class="hint"><kbd class="wide">Space</kbd> aim</span><span class="hint"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> walk</span>`);
     } else {
       const m = moveAny(this.eq, this.sel);
-      if (!isErr(m)) parts.push(`<span class="hint"><kbd>m</kbd> <span class="ml">${escapeHtml(pretty(m.label))}</span></span>`);
+      if (!isErr(m)) parts.push(`<span class="hint"><kbd>m</kbd> <span class="ml">${escapeHtml(m.label)}</span></span>`);
       for (const k of MOVE_KEYS.slice(1)) {
         if (k.name !== 'any' && !isErr(applyMove(k.name, this.eq, this.sel))) parts.push(`<span class="hint"><kbd>${k.key}</kbd> ${k.verb}</span>`);
       }
@@ -514,7 +523,7 @@ export class App {
       // (↑ ↓ label from the move itself: checking it here would integrate numerically on every aim)
       for (const [name, arrow] of [['slideL', '←'], ['slideR', '→'], ['lift', '↑'], ['drop', '↓']] as const) {
         const r = name === 'lift' || name === 'drop' ? previewMove(name, this.eq, this.sel) : applyMove(name, this.eq, this.sel);
-        if (!isErr(r) && r.label !== 'reorder') parts.push(`<span class="hint"><kbd class="wide">⇧${arrow}</kbd> <span class="ml">${escapeHtml(pretty(r.label))}</span></span>`);
+        if (!isErr(r) && r.label !== 'reorder') parts.push(`<span class="hint"><kbd class="wide">⇧${arrow}</kbd> <span class="ml">${escapeHtml(r.label)}</span></span>`);
       }
     }
     parts.push(`<span class="hint"><kbd>=</kbd><kbd>-</kbd><kbd>.</kbd><kbd>/</kbd> both sides</span><span class="hint"><kbd>Tab</kbd> algebra</span><span class="hint"><kbd>C</kbd> calculus</span><span class="hint"><kbd>e</kbd> solve</span><span class="hint"><kbd>f</kbd> functions</span>`);
@@ -523,7 +532,7 @@ export class App {
   }
 
   say(text: string, bad = false) {
-    this.message = { text: pretty(text), bad };
+    this.message = { text, bad };
     clearTimeout(this.messageTimer);
     this.renderHints();
     this.messageTimer = window.setTimeout(() => { this.message = null; this.renderHints(); }, bad ? 3200 : 2200);
@@ -1148,7 +1157,7 @@ export class App {
     $('stage').querySelectorAll('.bubble').forEach(x => x.remove());
     const b = document.createElement('div');
     b.className = 'bubble' + (bad ? ' bad' : '');
-    b.append(mathLabel(pretty(text), 13));
+    b.append(mathLabel(text, 13));
     b.style.left = `${r.x + r.w / 2}px`;
     b.style.top = `${r.y - 14}px`;
     $('stage').append(b);

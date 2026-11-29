@@ -1,15 +1,23 @@
+/* Computer Modern, the face of LaTeX (from KaTeX, MIT, src/fonts/LICENSE-KaTeX): the maths in light mode.
+   Letters in math italic, the rest upright; big Σ and ∏ from the display size. Anything these lack
+   (≠, upright Greek) falls through to STIX. */
+@font-face { font-family: "Algebrix CM"; font-style: normal; src: url(./fonts/cm-main.woff2) format("woff2"); }
+@font-face { font-family: "Algebrix CM"; font-style: italic; src: url(./fonts/cm-math-italic.woff2) format("woff2"); }
+@font-face { font-family: "Algebrix CM"; font-style: normal; src: url(./fonts/cm-size1.woff2) format("woff2"); unicode-range: U+2211, U+220F; }
+@font-face { font-family: "Algebrix CM"; font-style: italic; src: url(./fonts/cm-size1.woff2) format("woff2"); unicode-range: U+2211, U+220F; }
+
 /* hidden means hidden, whatever display a class gives it (the replay bar showed as an empty pill) */
 [hidden] { display: none !important; }
 
 :root {
-  /* light: white paper on a quiet neutral (no blue cast), near-black ink, one hairline colour */
-  --bg: #f4f4f3;
+  /* light: a LaTeX page. White paper, black ink, Computer Modern maths, one hairline colour */
+  --bg: #f5f5f4;
   --desk: #ffffff;
-  --panel: #f4f4f3;
-  --ink: #131416;
-  --muted: #50545b;
-  --faint: #8d9098;
-  --line: #dcdddf;
+  --panel: #f5f5f4;
+  --ink: #000000;
+  --muted: #444444;
+  --faint: #8c8c8c;
+  --line: #e2e2e0;
   --sel: #2d5be3;
   --sel-fill: rgba(45, 91, 227, 0.08);
   --copy: #d9821a;
@@ -26,7 +34,7 @@
   --on-sel: #ffffff;
   --shadow: rgba(10, 12, 16, 0.12);
   --ui-font: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
-  --math-font: "STIX Two Text", "STIX Two Math", "Cambria Math", "Times New Roman", serif;
+  --math-font: "Algebrix CM", "STIX Two Text", "STIX Two Math", "Cambria Math", "Times New Roman", serif;
   --ease: cubic-bezier(.3, .6, .2, 1);
   color-scheme: light;
 }
@@ -36,6 +44,7 @@
     --line: #3a3935; --sel: #d97757; --sel-fill: rgba(217, 119, 87, 0.15); --copy: #8fb2f5; --bad: #f07b71; --good: #86c58a;
     --graph-a: #d97757; --graph-b: #8fb2f5; --grid: rgba(242, 240, 232, 0.028); --grid-major: rgba(242, 240, 232, 0.065); --axis: rgba(242, 240, 232, 0.3); --graph-label: #b1aea3;
     --key-bg: #30302e; --key-edge: #4a4944; --on-sel: #1f1e1d; --shadow: rgba(0, 0, 0, 0.45); color-scheme: dark;
+    --math-font: "STIX Two Text", "STIX Two Math", "Cambria Math", "Times New Roman", serif;
   }
 }
 :root[data-theme="dark"] {
@@ -43,6 +52,7 @@
   --line: #3a3935; --sel: #d97757; --sel-fill: rgba(217, 119, 87, 0.15); --copy: #8fb2f5; --bad: #f07b71; --good: #86c58a;
   --graph-a: #d97757; --graph-b: #8fb2f5; --grid: rgba(242, 240, 232, 0.028); --grid-major: rgba(242, 240, 232, 0.065); --axis: rgba(242, 240, 232, 0.3); --graph-label: #b1aea3;
   --key-bg: #30302e; --key-edge: #4a4944; --on-sel: #1f1e1d; --shadow: rgba(0, 0, 0, 0.45); color-scheme: dark;
+    --math-font: "STIX Two Text", "STIX Two Math", "Cambria Math", "Times New Roman", serif;
 }
 
 /* your accent (settings): aim, tree, first curve. Dark lifts it toward white so it stays readable.
@@ -843,6 +853,7 @@ body[data-mode="write"] .input-keys { display: flex; }
 .mlabel { display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; color: inherit; }
 .mlabel .mini { display: inline-block; color: inherit; }
 .mlabel-sym { font: 1.25em var(--math-font); line-height: 1; }
+.mlabel-sym.rel { font-size: 1.1em; margin: 0 .3em 0 .1em; }
 .bubble .mlabel .mini { color: inherit; }
 /* crossed out: the pieces go faint, a stroke is drawn through them, left to right */
 .g.dim { opacity: .38; transition: opacity calc(.25s * var(--pace, 1)) var(--ease); }
@@ -854,3 +865,79 @@ body[data-mode="write"] .input-keys { display: flex; }
 .tabmenu .pal-items .tab-chips .chip.tech { width: auto; height: 26px; flex-direction: row; gap: 6px; padding: 0 9px 0 5px; color: var(--ink); font-size: 12px; }
 .tabmenu .pal-items .tab-chips .chip.tech kbd { position: static; }
 .tabmenu .hub-eg { font: 14px var(--math-font); color: var(--faint); }
+
+/* ---------- the page: a document beside the stage, in the graph's old place (doc/page.ts) ---------- */
+.app { grid-template-rows: minmax(0, 1fr) auto; }
+.app > .rail, .app > .desk { grid-row: 1 / -1; }
+.pagecol { grid-column: 3; grid-row: 1; min-height: 0; }
+/* the graph docked right sits under the page, smaller: the page is the work you keep */
+.app[data-graph="right"] .side { grid-column: 3; grid-row: 2; height: var(--graph-under, 240px); grid-template-rows: minmax(0, 1fr) auto; padding: 0; }
+.app[data-graph="right"] .graph-keys { display: none; }
+.app[data-graph="right"] .graph-note { min-height: 0; font-size: 12px; }
+.app[data-graph="below"] { grid-template-columns: var(--rail-w, 216px) minmax(0, 1fr) var(--side-w, 400px); }
+.app[data-graph="below"] > .desk { grid-row: 1; }
+.app[data-graph="below"] .pagecol, .app[data-graph="hidden"] .pagecol, .app[data-graph="float"] .pagecol { grid-row: 1 / -1; }
+.app[data-graph="hidden"], .app[data-graph="float"] { grid-template-columns: var(--rail-w, 216px) minmax(0, 1fr) var(--side-w, 400px); }
+.app[data-graph="hidden"] .split-side, .app[data-graph="float"] .split-side, .app[data-graph="below"] .split-side { display: block; }
+
+.page { display: flex; flex-direction: column; background: var(--desk); border-radius: 14px; box-shadow: 0 0 0 1px var(--line); overflow: hidden; }
+.page-head { display: flex; align-items: center; gap: 6px; padding: 10px 12px 4px 22px; }
+.page-title { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--ink); font: 600 15px var(--ui-font); padding: 4px 0; }
+.page-title::placeholder { color: var(--faint); }
+.page-gap { flex: 0; }
+.page-head button { font: 500 12px var(--ui-font); color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 7px; padding: 3px 9px; cursor: pointer; }
+.page-head button:hover { color: var(--ink); border-color: var(--faint); }
+.page-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 10px 22px 60px; }
+.page-sheet { font: 17px/1.6 var(--math-font); color: var(--ink); min-height: 100%; cursor: text; }
+.pb { outline: none; margin: 0 0 6px; min-height: 1.6em; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pb.h { font: 600 20px/1.35 var(--math-font); margin: 16px 0 6px; }
+.pb.p:only-child:empty::before { content: 'Write here. $ starts maths, $$ a line of maths.'; color: var(--faint); pointer-events: none; }
+.pb.h:empty::before { content: 'Heading'; color: var(--faint); }
+.page .mq-editable-field { border: 0; box-shadow: none !important; outline: none; }
+/* the page's maths in the page's face (Computer Modern in light), sitting on the line of the text */
+.page .mq-math-mode, .page .mq-math-mode var, .page .mq-math-mode .mq-nonSymbola, .page .mq-math-mode big, .page .mq-math-mode .mq-operator-name, .page .mq-math-mode .mq-paren, .page .mq-math-mode .mq-large-operator { font-family: var(--math-font); }
+.pm, .pm .mq-root-block { display: inline; vertical-align: baseline; }
+.pm .mq-math-mode { font-size: 1em; }
+.pm { display: inline-block; vertical-align: baseline; margin: 0 1px; }
+.pm > .mf { display: inline; font-size: 17px; min-width: 10px; overflow: visible; }
+.pm > .mf .mq-root-block { padding: 0; }
+.pm > .mf.mf-empty { min-width: 18px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--faint); }
+.pm:focus-within > .mf { background: var(--sel-fill); border-radius: 4px; }
+.pb.math { display: flex; justify-content: center; padding: 4px 0; margin: 4px 0 12px; }
+.pm-line { min-width: 80px; font-size: 20px; justify-content: center; border-radius: 6px; padding: 2px 8px; }
+.pm-line:focus-within { background: var(--sel-fill); }
+.pm-line.mf-empty { box-shadow: inset 0 0 0 1px var(--line); }
+.pb.math.derivation { display: block; padding: 6px 10px; cursor: default; }
+.pb.math.derivation:focus { box-shadow: 0 0 0 1.5px var(--sel); }
+.pl { display: flex; align-items: center; gap: 16px; padding: 3px 0; min-height: 30px; }
+.pl-math { flex: 0 0 auto; position: relative; }
+.pl-rule { margin-left: auto; font: 12px var(--ui-font); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
+.pl.live { color: var(--sel); }
+.pl.live .pl-rule { color: var(--sel); opacity: .8; }
+.pl.live.same { display: none; }
+.pb.refused { animation: page-resist .3s cubic-bezier(.3, .7, .3, 1); box-shadow: inset 0 0 0 1px var(--bad); }
+@keyframes page-resist { 25% { transform: translateX(-5px); } 55% { transform: translateX(4px); } 80% { transform: translateX(-2px); } }
+.page-ctx { display: flex; gap: 2px; align-items: center; margin: 2px 12px 0; padding: 3px; min-height: 36px; border-radius: 10px; overflow: hidden; white-space: nowrap;
+  box-shadow: 0 0 0 1px var(--line); }
+.page-ctx.idle { box-shadow: none; }
+.page-ctx button { font: 500 12.5px var(--ui-font); border: 0; background: none; color: var(--muted); padding: 4px 8px; border-radius: 7px; cursor: pointer; display: inline-flex; gap: 5px; align-items: center; }
+.page-ctx button em { font: italic 15px var(--math-font); }
+.page-ctx button sup, .page-ctx button sub { font: 11px var(--math-font); }
+.page-ctx button:hover, .page-ctx button.on { background: var(--sel-fill); color: var(--ink); }
+.page-ctx i { width: 1px; height: 16px; background: var(--line); margin: 0 3px; }
+.page-ctx .sug { flex-direction: column; gap: 1px; padding: 3px 8px; }
+.page-ctx .sug b { font: 400 16px var(--math-font); color: var(--ink); }
+.page-ctx .sug span { font-size: 11px; }
+.page-ctx .tip { font: 11px var(--ui-font); color: var(--faint); padding: 0 6px; }
+.page-ctx kbd { font-size: 10px; }
+/* printing (PDF): only the paper, black on white, the title on top */
+@media print {
+  body.printing-page { background: #fff !important; }
+  body.printing-page .app > :not(.pagecol), body.printing-page .page-head, body.printing-page .page-ctx, body.printing-page .pl.live { display: none !important; }
+  body.printing-page .app { display: block; padding: 0; height: auto; }
+  body.printing-page .page { box-shadow: none; background: #fff; overflow: visible; }
+  body.printing-page .page-scroll { overflow: visible; padding: 0; }
+  body.printing-page .page-sheet { color: #000; }
+  body.printing-page .page-sheet::before { content: attr(data-title); display: block; text-align: center; font: 24px var(--math-font); margin: 0 0 28px; }
+  body.printing-page .pl-rule { color: #555; }
+}

@@ -44,19 +44,19 @@ export const tests = {
   async 'a root that fails the original is marked, never shown as solved'({ load, key, until, p, assert }) {
     await load('sqrt(x + 3) = x - 3');
     await key('e'); await until(s => s.eq === 'x = 6', 'it lands on the case that works', 12000);
-    const only = await p.evaluate(() => document.getElementById('answer').textContent);
+    const only = await p.evaluate(() => said(document.getElementById('answer')));
     assert(only.includes('the only answer') && only.includes('x = 1 fails'), `says which one fails: ${only}`);
     await p.keyboard.press('Alt+ArrowRight');
     await until(s => s.eq === 'x = 1', 'x = 1 is the other case');
-    const look = await p.evaluate(() => ({ stage: document.getElementById('stage').classList.contains('extraneous'), ans: document.getElementById('answer').textContent, vars: document.getElementById('vars').textContent }));
+    const look = await p.evaluate(() => ({ stage: document.getElementById('stage').classList.contains('extraneous'), ans: said(document.getElementById('answer')), vars: document.getElementById('vars').textContent }));
     assert(look.stage && look.ans.includes('not a solution') && look.vars.includes('not a solution'), `marked: ${JSON.stringify(look)}`);
   },
 
   async 'a trig equation gives every solution, not only the first'({ load, key, until, p, assert }) {
     await load('sin(x) = 1/2');
     await key('e'); await until(s => s.eq === 'x = π/6', 'solved', 12000);
-    await p.waitForFunction(() => document.getElementById('answer').textContent.includes('every solution'), null, { timeout: 5000 }).catch(() => {});
-    const ans = await p.evaluate(() => document.getElementById('answer').textContent);
+    await p.waitForFunction(() => said(document.getElementById('answer')).includes('every solution'), null, { timeout: 5000 }).catch(() => {});
+    const ans = await p.evaluate(() => said(document.getElementById('answer')));
     assert(ans.includes('5π/6 + 2kπ'), `every solution: ${ans}`);
   },
 
@@ -70,15 +70,15 @@ export const tests = {
 
   async 'the graph pictures calculus: an area, and a slope field'({ load, p, assert, wait }) {
     await load('int_0^2 x^2 dx'); await wait(500);
-    let note = await p.evaluate(() => document.getElementById('graph-note').textContent);
+    let note = await p.evaluate(() => said(document.getElementById('graph-note')));
     assert(note.includes('shaded area') && note.includes('2.667'), `the area: ${note}`);
     await load("y' = x y"); await wait(500);
-    note = await p.evaluate(() => document.getElementById('graph-note').textContent);
+    note = await p.evaluate(() => said(document.getElementById('graph-note')));
     assert(note.includes('slope field'), `a slope field: ${note}`);
   },
   async 'a pole is not a crossing: the graph frames where the sides really meet'({ load, p, assert, wait }) {
     await load('(2x + 3)/(x - 1) = 5'); await wait(900);
-    const note = await p.evaluate(() => document.getElementById('graph-note').textContent);
+    const note = await p.evaluate(() => said(document.getElementById('graph-note')));
     assert(/x ≈ 2\.667\./.test(note), `only x ≈ 2.667, not the pole at 1: ${note}`);
   },
   async "a function's power sits on its name, and brackets stay when more follows"({ load, p, assert, wait }) {
@@ -90,8 +90,8 @@ export const tests = {
   async 'a quadratic solved in cases shows both answers together, and a cubic factors'({ load, key, until, p, assert }) {
     await load('x^2 - 5x + 6 = 0');
     await key('e'); await until(s => s.eq === 'x = 2' || s.eq === 'x = 3', 'solved in cases', 12000);
-    await p.waitForFunction(() => document.getElementById('answer').textContent.includes('both answers'), null, { timeout: 4000 }).catch(() => {});
-    const ans = await p.evaluate(() => document.getElementById('answer').textContent);
+    await p.waitForFunction(() => said(document.getElementById('answer')).includes('both answers'), null, { timeout: 4000 }).catch(() => {});
+    const ans = await p.evaluate(() => said(document.getElementById('answer')));
     assert(/both answers: x = 2 or x = 3/.test(ans.replace(/\u2009/g, ' ')), `both answers: ${ans}`);
     await load('x^3 = 4x');
     await key('e'); await until(s => /^x = (0|2|−2)$/.test(s.eq), 'a cubic factors and splits', 12000);
@@ -113,7 +113,7 @@ export const tests = {
   async 'a trig inequality answers once, with + 2kπ'({ load, key, p, assert, wait }) {
     await load('sin(x) > 0');
     await key('e'); await wait(1500);
-    const ans = await p.evaluate(() => document.getElementById('answer').textContent);
+    const ans = await p.evaluate(() => said(document.getElementById('answer')));
     assert(ans.includes('2kπ') && !ans.includes('∪'), `one period: ${ans}`);
   },
   async 'the both-sides box squares, roots and logs too'({ load, key, type, until }) {
@@ -130,7 +130,7 @@ export const tests = {
     const side = () => p.evaluate(() => { const r = document.querySelector('.side').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, at: document.querySelector('.app').dataset.graph }; });
     await p.hover('.side'); await wait(250);
     const g = await p.locator('.gh-grip').boundingBox();
-    await p.mouse.move(g.x + 20, g.y + 10); await p.mouse.down(); await p.mouse.move(g.x - 300, g.y + 150, { steps: 8 }); await p.mouse.up();
+    await p.mouse.move(g.x + 20, g.y + 10); await p.mouse.down(); await p.mouse.move(g.x - 300, g.y - 300, { steps: 8 }); await p.mouse.up();
     const a = await side();
     assert(a.at === 'float', `popped out: ${a.at}`);
     const c = await p.locator('.gh-rs.se').boundingBox();

@@ -306,8 +306,8 @@ export const tests = {
     await until(s => s.eq.startsWith('f(1, 2) = '), 'f(1, 2) as its own equation');
     await load('g(x) = 2x + 3');
     await until(() => true, '');
-    for (let i = 0; i < 20 && !(await p.evaluate(() => document.getElementById('graph-note').textContent)).includes('mirror'); i++) await p.waitForTimeout(100);
-    const cap = await p.evaluate(() => document.getElementById('graph-note').textContent);
+    for (let i = 0; i < 20 && !(await p.evaluate(() => said(document.getElementById('graph-note')))).includes('mirror'); i++) await p.waitForTimeout(100);
+    const cap = await p.evaluate(() => said(document.getElementById('graph-note')));
     assert(cap.includes('g⁻¹') && cap.includes('mirror'), `the graph draws g⁻¹ as the mirror image: ${cap}`);
     await load('x^2 = 4');
     await key('f'); await key('n'); await type('k + 1'); await key('Enter');

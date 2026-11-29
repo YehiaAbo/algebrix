@@ -9,8 +9,6 @@ import { formsFor } from '../engine/forms';
 import { polyTarget } from '../engine/polytools';
 import { splitCases, quadraticFormula } from '../engine/isolate';
 import { eliminate, compareCoefficients } from '../engine/systems';
-import { layout } from '../render/layout';
-import { Stage } from '../render/stage';
 import { walk } from '../engine/ast';
 import { sound } from './sound';
 import { $, Tech, Hub, escapeHtml } from './shared';
@@ -20,7 +18,7 @@ import { appearsIn } from '../engine/general';
 import { CALC_GROUPS } from './calc';
 import { calcForms } from './calcforms';
 import type { App } from './app';
-import { mathLabel } from './mathlabel';
+import { mathLabel, cardMath } from './mathlabel';
 import { crossOut } from '../engine/series';
 import { mathField, field } from './mathfield';
 import { doNothing, subIn } from '../engine/general';
@@ -235,18 +233,7 @@ export function peekAt(this: App, form: Form) {
   this.renderHub();
 }
 
-/** math drawn small for a card, shrunk to fit its width */
-export function cardMath(n: Node, size = 15, maxW = 240, maxH = Infinity): HTMLElement {
-  let lay = layout(n, size);
-  const fit = Math.min(maxW / lay.w, maxH / (lay.asc + lay.desc));
-  if (fit < 1) lay = layout(n, Math.max(8, size * fit));
-  const mini = document.createElement('div');
-  mini.className = 'mini';
-  mini.style.width = lay.w + 'px';
-  mini.style.height = lay.asc + lay.desc + 'px';
-  new Stage(mini).show(lay, 0, 0, null);
-  return mini;
-}
+export { cardMath } from './mathlabel';
 
 /** C, browsing: the stage plays what the technique would do, as Tab does for forms */
 export function peekTech(this: App, card: Card | null) {

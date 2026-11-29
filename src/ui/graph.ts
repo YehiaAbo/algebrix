@@ -7,7 +7,7 @@
 import { Eq, Node, Int, Lim, evaluate, symbols, relOf, isIneq, holds, walk, num, key, defsSig, oneToOne } from '../engine/ast';
 import { toText } from '../engine/print';
 import { asPrime } from '../engine/leibniz';
-import { supHtml, escapeHtml } from './shared';
+import { mathMark, upgradeMath } from './mathlabel';
 import { substitute } from '../engine/calculus';
 
 /** what decides the colours: theme, look, and the system's dark mode */
@@ -388,7 +388,7 @@ export class Graph {
     const single = rel === 'expr' ? 'l' : rel === 'def' ? 'r' : null;
     const blank = single && (single === 'l' ? l : r).every(y => !Number.isFinite(y));
     let note = blank ? 'Nothing to draw yet: an indefinite integral is only known up to + C. Work it out (e) and its curve appears.'
-      : single ? `The graph of <b>y = ${rel === 'def' ? (eq.lhs.k === 'call' ? eq.lhs.name + '(' + v + ')' : 'it') : toText(eq.lhs).length <= 28 ? escapeText(eq.lhs) : 'it'}</b>. Rewriting never changes it. Grey dots: zeros, peaks and dips (hover one).`
+      : single ? `The graph of <b>${rel === 'def' ? (eq.lhs.k === 'call' ? mathMark(`y = ${eq.lhs.name}(${v})`) : 'y = it') : toText(eq.lhs).length <= 28 ? escapeText(eq.lhs, 'y = ') : 'y = it'}</b>. Rewriting never changes it. Grey dots: zeros, peaks and dips (hover one).`
       : isIneq(eq) ? `Shaded where it holds. The boundary is where the sides meet${roots.length ? `, <b>${v} ${roots.every(exact) ? '=' : '≈'} ${roots.slice(0, 3).map(fmt).join(', ')}</b>` : ''}.`
       : rel === '≟' ? 'The two sides are the same curve everywhere. That is what you are proving.'
       : same ? `The two sides are the same curve: it holds for every ${v} where both are defined.`
@@ -422,7 +422,7 @@ export class Graph {
       let pen = false;
       r.forEach((y, i) => { if (!Number.isFinite(y) || Math.abs(y) > 1e6) { pen = false; return; } if (pen) c.lineTo(X(y), Y(xs[i])); else c.moveTo(X(y), Y(xs[i])); pen = true; });
       c.stroke(); c.restore();
-      this.caption += ` Its inverse <b>${partner}</b> is the mirror image in y = x (dashed).`;
+      this.caption += ` Its inverse <b>${mathMark(partner)}</b> is the mirror image in ${mathMark('y = x')} (dashed).`;
     }
     if (single) roots.length = 0;
     const pts = roots.map(x0 => ({ x: x0, y: evaluate(eq.lhs, { [v]: x0 }) })).filter(p => Number.isFinite(p.y));
@@ -468,7 +468,7 @@ export class Graph {
         c.globalAlpha = this.fade;
       }
       this.curve(ys, N, Y, A);
-      this.caption = `The shaded area under <b>y = ${escapeText(p.arg)}</b> from ${fmt(a)} to ${fmt(b)}${Number.isFinite(value) ? `: <b>${exact(value) ? '=' : '≈'} ${fmt(value)}</b>` : ''}. Area below the axis counts as negative.`;
+      this.caption = `The shaded area under <b>${escapeText(p.arg, 'y = ')}</b> from ${fmt(a)} to ${fmt(b)}${Number.isFinite(value) ? `: <b>${exact(value) ? '=' : '≈'} ${fmt(value)}</b>` : ''}. Area below the axis counts as negative.`;
     } else {
       this.curve(ys, N, Y, A);
       const to = evaluate(p.to, {});
@@ -478,7 +478,7 @@ export class Graph {
         c.beginPath(); c.moveTo(0, Y(value)); c.lineTo(W, Y(value)); c.stroke(); c.setLineDash([]);
       }
       this.caption = Number.isFinite(value)
-        ? `As ${p.v} → ${Number.isFinite(to) ? fmt(to) : to > 0 ? '∞' : '−∞'}, <b>y = ${escapeText(p.arg)}</b> heads for <b>${fmt(value)}</b>${Number.isFinite(to) ? ' (the ring), whether or not it gets there' : ' (the dashed line)'}.`
+        ? `As ${p.v} → ${Number.isFinite(to) ? fmt(to) : to > 0 ? '∞' : '−∞'}, <b>${escapeText(p.arg, 'y = ')}</b> heads for <b>${fmt(value)}</b>${Number.isFinite(to) ? ' (the ring), whether or not it gets there' : ' (the dashed line)'}.`
         : `As ${p.v} → ${Number.isFinite(to) ? fmt(to) : '∞'}, the curve doesn't settle on one value.`;
     }
     const ms = this.mouse;
@@ -685,7 +685,7 @@ export class Graph {
   private box: { w: number; h: number; pw: number; ph: number } | null = null;
   /** the caption under the graph, written only when it changes (render runs every frame of a morph) */
   private html = '';
-  private set caption(v: string) { if (v !== this.html) { this.html = v; this.note.innerHTML = v; } }
+  private set caption(v: string) { if (v !== this.html) { this.html = v; this.note.innerHTML = v; upgradeMath(this.note, 14); } }
   private get caption(): string { return this.html; }
   private set captionText(v: string) { this.caption = v.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
   private grid(X: (x: number) => number, Y: (y: number) => number, ux: (p: number) => number, uy: (p: number) => number, xl: string, yl: string) {
@@ -987,8 +987,8 @@ function interesting(f: (x: number) => number, xs: number[], ys: number[]): { x:
   return out.slice(0, 12);
 }
 
-/** an expression as plain text for a note */
-function escapeText(n: Node) {
-  return supHtml(escapeHtml(toText(n)));
+/** an expression in a note, drawn as maths (see upgradeMath) */
+function escapeText(n: Node, before = '') {
+  return mathMark(before + toText(n));
 }
 

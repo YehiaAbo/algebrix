@@ -57,7 +57,7 @@ export const tests = {
     await add(h, 'y = x + 1');
     await h.key('1'); await h.until(s => s.cur === 0, 'equation 1');
     await h.wait(400);
-    const note = await h.p.evaluate(() => document.getElementById('graph-note').textContent);
+    const note = await h.p.evaluate(() => said(document.getElementById('graph-note')));
     h.assert(note.includes('(−4, −3)') && note.includes('(3, 4)'), `the crossings: ${note}`);
     const bar = await h.p.evaluate(() => document.getElementById('hints').textContent);
     h.assert(!bar.includes('Equation 2'), `no stale message: ${bar}`);
@@ -69,8 +69,8 @@ export const tests = {
     await h.key('1'); await h.until(s => s.cur === 0, 'equation 1');
     await h.hold('Tab', '2'); await h.until(s => !s.eq.includes('y'), 'y substituted away');
     await h.key('e'); await h.until(s => /^x = /.test(s.eq), 'solved', 12000);
-    await h.p.waitForFunction(() => document.getElementById('answer').textContent.includes('(x, y)'), null, { timeout: 5000 }).catch(() => {});
-    const ans = await h.p.evaluate(() => document.getElementById('answer').textContent);
+    await h.p.waitForFunction(() => said(document.getElementById('answer')).includes('(x, y)'), null, { timeout: 5000 }).catch(() => {});
+    const ans = await h.p.evaluate(() => said(document.getElementById('answer')));
     h.assert(ans.includes('(−4, −3)') && ans.includes('(3, 4)'), `points: ${ans}`);
   },
 };

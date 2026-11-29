@@ -6,10 +6,11 @@ import { layout } from '../render/layout';
 import { Stage } from '../render/stage';
 import { toText } from '../engine/print';
 import { solvedFor, Domain } from '../engine/moves';
-import { DOMAIN_TEXT, mathHtml as plain, escapeHtml } from './shared';
+import { DOMAIN_TEXT, escapeHtml } from './shared';
+import { mathMark, upgradeMath } from './mathlabel';
 
 /** math text with its single letters in italic, like the equation (sin, ln and tags stay upright) */
-const mathHtml = (t: string) => plain(t).replace(/(^|[^a-zA-Z&#;<\/])([a-zA-Z])(?![a-zA-Z;])/g, '$1<i>$2</i>');
+const mathHtml = mathMark;
 import type { App } from './app';
 
 type Host = App;
@@ -55,6 +56,7 @@ export function letterCard(app: Host, v: string): HTMLElement {
   const conds = (app.step?.conditions ?? []).filter(c => new RegExp(`(^|[^a-zα-ω])${v}([^a-zα-ω]|$)`).test(c));
   if (conds.length) rows.push(`<div class="ri-row"><span>Conditions</span><b>${conds.map(mathHtml).join(', ')}</b></div>`);
   card.innerHTML = rows.join('');
+  upgradeMath(card, 14);
   wire(app, card);
   card.querySelectorAll<HTMLButtonElement>('.ri-dom').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); app.setDomain(v, b.dataset.d as Domain); }));
   return card;
