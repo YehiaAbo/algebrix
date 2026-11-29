@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { docLatex, blockLatex, relAt, readDoc, tidyRuns, texText, newDoc, Doc } from '../src/doc/model';
+import { docLatex, blockLatex, relAt, readDoc, tidyRuns, texText, newDoc, Doc, bodyLatex } from '../src/doc/model';
 
 describe('the page as data', () => {
   it('lines a derivation up at its relation, with each move on the right', () => {
@@ -23,8 +23,22 @@ describe('the page as data', () => {
     const t = docLatex(d);
     expect(t).toContain('\\usepackage{amsmath, amssymb, amsthm}');
     expect(t).toContain('\\title{Notes}');
-    expect(t).toContain('\\section*{Intro}');
+    expect(t).toContain('\\section{Intro}');
+    expect(t.startsWith('\\documentclass{article}\n')).toBe(true);
+    expect(t).not.toContain('geometry');
     expect(t.trim().endsWith('\\end{document}')).toBe(true);
+  });
+  it('the class and size the page is set in, its author and date', () => {
+    const d: Doc = { v: 1, title: 'N', author: 'Ada', date: 'May 2026', paper: { cls: 'amsart', pt: 11 }, blocks: [{ id: 'p', k: 'p', runs: [] }] };
+    const t = docLatex(d);
+    expect(t.startsWith('\\documentclass[11pt]{amsart}\n')).toBe(true);
+    expect(t).toContain('\\author{Ada}\n\\date{May 2026}');
+    expect(t).not.toContain('hyperref');
+  });
+  it('a display and a list belong to the paragraph before; the text after a display goes on', () => {
+    const P = (id: string, s: string) => ({ id, k: 'p' as const, runs: [{ t: 'text' as const, s }] });
+    const t = bodyLatex([P('a', 'one'), { id: 'm', k: 'math', latex: 'x=1', lines: [] }, P('b', 'two'), P('c', 'three'), { ...P('i', 'it'), list: 'ul' }, P('d', 'four')]);
+    expect(t).toBe('one\n\\[\n  x=1\n\\]\ntwo\n\nthree\n\\begin{itemize}\n\\item it\n\\end{itemize}\n\nfour');
   });
   it('reads back what it wrote, and anything broken is a fresh page', () => {
     const d = newDoc();

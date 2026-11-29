@@ -40,7 +40,10 @@ export type BoxBlock = Common & { k: 'box'; kind: string; title: string; label?:
 export type ImgBlock = Common & { k: 'img'; src: string; file: string; w: number; caption: Run[]; label?: string };
 export type Block = PBlock | HBlock | MBlock | BoxBlock | ImgBlock;
 
-export interface Doc { v: 1; title: string; blocks: Block[]; preamble?: string }
+/** the class a paper is set in: LaTeX's article (Overleaf's default, 10pt) or the AMS's amsart, at 10, 11 or 12pt */
+export interface PaperClass { cls: 'article' | 'amsart'; pt: 10 | 11 | 12 }
+export const DEFAULT_CLASS: PaperClass = { cls: 'article', pt: 10 };
+export interface Doc { v: 1; title: string; blocks: Block[]; preamble?: string; author?: string; date?: string; paper?: PaperClass }
 
 let n = 0;
 export const blockId = () => `b${Date.now().toString(36)}${(n++).toString(36)}`;
@@ -184,7 +187,7 @@ export function runsLatex(runs: Run[], refs?: Map<string, Numbered>): string {
 }
 
 export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
-  if (b.k === 'h') return `\\${b.level === 2 ? 'subsection' : 'section'}*{${texText(b.text)}}`;
+  if (b.k === 'h') return `\\${b.level === 2 ? 'subsection' : 'section'}{${texText(b.text)}}`;
   if (b.k === 'p') return runsLatex(b.runs, refs);
   if (b.k === 'box') return '';
   if (b.k === 'img') {
@@ -229,16 +232,41 @@ export function bodyLatex(blocks: Block[]): string {
     if (body.trim()) out.push(body);
   }
   endBox();
-  return out.join('\n\n').replace(/\n\n(\\item|\\end\{(?:enumerate|itemize)\})/g, '\n$1').replace(/(\\begin\{(?:enumerate|itemize)\})\n\n/g, '$1\n');
+  // as the page sets them: a display or a list belongs to the paragraph before it (no blank line, so no
+  // \parskip or \partopsep), and the text after a display goes on in the same paragraph
+  let tex = '';
+  out.forEach((s, i) => {
+    if (i) {
+      const prev = out[i - 1], para = (t: string) => !/^\\(begin|end|section|subsection|item)\b/.test(t) && !isDisplay(t);
+      // (and nothing between a box's \begin and its first paragraph, or its last and \end: a blank line
+      // there would set the head, "Proof.", as a paragraph of its own)
+      const joined = (isDisplay(s) && (para(prev) || isDisplay(prev))) || (isDisplay(prev) && para(s)) || (/^\\begin\{(?:enumerate|itemize)\}/.test(s) && para(prev))
+        || (/^\\begin\{/.test(prev) && !isDisplay(prev) && !prev.includes('\n')) || /^\\end\{/.test(s);
+      tex += joined ? '\n' : '\n\n';
+    }
+    tex += s;
+  });
+  return tex.replace(/\n\n(\\item|\\end\{(?:enumerate|itemize)\})/g, '\n$1').replace(/(\\begin\{(?:enumerate|itemize)\})\n\n/g, '$1\n');
 }
+const isDisplay = (t: string) => /^\\\[|^\\begin\{(?:equation|align\*)\}/.test(t);
 
-/** a research paper as LaTeX sets one: amsart at 11pt on letter paper, 1in margins (what the page draws) */
-export const DEFAULT_PREAMBLE = `\\documentclass[11pt]{amsart}
-\\usepackage{amsmath, amssymb, amsthm}
-\\usepackage[letterpaper, margin=1in]{geometry}
-\\usepackage{graphicx}
-\\usepackage{hyperref}
-\\newtheorem{theorem}{Theorem}
+/** the preamble the page is drawn from: the paper's class and size, amsmath, amssymb and amsthm with the
+ *  page's theorem kinds; graphicx and hyperref only when there are pictures or links (as Overleaf's
+ *  new project, letter paper and the class's own margins) */
+export function defaultPreamble(d: Doc): string {
+  const p = d.paper ?? DEFAULT_CLASS;
+  const pkgs = ['\\usepackage{amsmath, amssymb, amsthm}'];
+  if (d.blocks.some(b => b.k === 'img')) pkgs.push('\\usepackage{graphicx}');
+  if (hasLinks(d)) pkgs.push('\\usepackage{hyperref}');
+  return `\\documentclass${p.pt === 10 ? '' : `[${p.pt}pt]`}{${p.cls}}
+${pkgs.join('\n')}
+${THEOREMS}
+\\title{${texText(d.title)}}
+\\author{${texText(d.author ?? '')}}
+\\date{${texText(d.date ?? '')}}`;
+}
+const hasLinks = (d: Doc) => d.blocks.some(b => (b.k === 'p' ? b.runs : b.k === 'img' ? b.caption : []).some(r => r.t === 'text' && r.href));
+const THEOREMS = `\\newtheorem{theorem}{Theorem}
 \\newtheorem{lemma}[theorem]{Lemma}
 \\newtheorem{corollary}[theorem]{Corollary}
 \\theoremstyle{definition}
@@ -251,13 +279,13 @@ export const DEFAULT_PREAMBLE = `\\documentclass[11pt]{amsart}
 /** the whole document as a .tex file that compiles as it is (Overleaf, pdflatex); a page opened from
  *  a .tex keeps that file's preamble, so its own commands and theorem styles still work */
 export function docLatex(d: Doc, body: (tex: string) => string = s => s): string {
-  let pre = d.preamble ?? `${DEFAULT_PREAMBLE}\n\\title{${texText(d.title)}}\n\\date{}`;
+  let pre = d.preamble ?? defaultPreamble(d);
   // an author's own preamble gets the packages this page uses that it doesn't load yet
   if (d.preamble) {
     const has = (pkg: string) => new RegExp(`\\\\usepackage(\\[[^\\]]*\\])?\\{[^}]*\\b${pkg}\\b`).test(pre);
     const needs: string[] = [];
     if (d.blocks.some(b => b.k === 'img') && !has('graphicx')) needs.push('graphicx');
-    if (d.blocks.some(b => (b.k === 'p' ? b.runs : b.k === 'img' ? b.caption : []).some(r => r.t === 'text' && r.href)) && !has('hyperref')) needs.push('hyperref');
+    if (hasLinks(d) && !has('hyperref')) needs.push('hyperref');
     if (needs.length) pre += '\n' + needs.map(n => `\\usepackage{${n}}`).join('\n');
   }
   return `${pre}

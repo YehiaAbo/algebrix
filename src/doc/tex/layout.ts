@@ -4,16 +4,15 @@
 // vertical list (interline glue from \baselineskip, \lineskip and the depth before, \addvspace,
 // penalties) and TeX's page builder (least cost c = b + p, ties to the later break).
 // Pure: maths is measured by whoever calls (the page measures it in the DOM). Lengths in TeX points.
-import { Doc, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, boxName, boxNumbered, shownLines, fullRow, bareRows, relAt } from '../model';
+import { Doc, PaperClass, DEFAULT_CLASS, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, boxName, boxNumbered, shownLines, fullRow, bareRows, relAt } from '../model';
 import { Face, measure, dimen, italicCorrection } from './metrics';
 import { breakLines, ARTICLE, Piece, glueWidth, Item, MathSeg } from './para';
 import { badness } from './para';
 
 export const PAPER = { w: 614.295, h: 794.96999 };
 
-/** the class a paper is set in: LaTeX's article or the AMS's amsart, at 10, 11 or 12pt */
-export interface PaperClass { cls: 'article' | 'amsart'; pt: 10 | 11 | 12 }
-export const DEFAULT_CLASS: PaperClass = { cls: 'article', pt: 10 };
+export type { PaperClass };
+export { DEFAULT_CLASS };
 
 interface G { w: number; st: number; sh: number }
 const g = (w: number, st = 0, sh = 0): G => ({ w, st, sh });
@@ -254,7 +253,7 @@ function paragraph(v: VList, id: string, runs: Run[], refs: Map<string, { text: 
 /* ---------- the document ---------- */
 
 /** the whole document as pdflatex would set it: the pages and what is drawn on each */
-export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = DEFAULT_CLASS): Page[] {
+export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = doc.paper ?? DEFAULT_CLASS): Page[] {
   C = cls.cls === 'amsart' ? amsart(cls.pt) : article(cls.pt); F = C.F;
   Object.assign(TEXT, C.text);
   HEAD.title = doc.title || ''; HEAD.author = (doc.author ?? '').trim(); HEAD.date = doc.date ?? '';
@@ -720,3 +719,7 @@ function drawPage(items: V[], topskip: number, no: number, r = 0): Page {
   }
   return { draws, blocks };
 }
+
+/** the size the page's maths must be measured at for a class (render.ts setPaperPt): the type size and
+ *  the class's \baselineskip there, which an array's rows follow */
+export const mathSize = (cls: PaperClass): [PaperClass['pt'], number] => [cls.pt, (cls.cls === 'amsart' ? AMS_SIZES : ARTICLE_SIZES)[cls.pt].bs];

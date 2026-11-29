@@ -39,12 +39,12 @@ describe('numbers, labels and references', () => {
     expect(tex).toContain('\\begin{theorem}\\label{thm1}');
     expect(tex).toContain('By \\eqref{eq1} and Theorem~\\ref{thm1}, see \\href{https://example.com/a\\_b}{here}');
   });
-  it('a figure: centred, its width a share of the line, caption and label; the preamble loads graphicx and hyperref', () => {
+  it('a figure: centred, its width a share of the line, caption and label; the preamble loads graphicx (hyperref only for links)', () => {
     const d: Doc = { v: 1, title: 'T', blocks: [{ id: 'f', k: 'img', src: 'data:image/png;base64,AAAA', file: 'plot.png', w: 0.6, caption: [{ t: 'text', s: 'The graph of ' }, { t: 'math', latex: 'x^2' }], label: 'fig1' }] };
     const tex = docLatex(d);
     expect(tex).toContain('\\begin{figure}[h]\n  \\centering\n  \\includegraphics[width=0.6\\textwidth]{plot.png}\n  \\caption{The graph of $x^2$}\\label{fig1}\n\\end{figure}');
     expect(tex).toContain('\\usepackage{graphicx}');
-    expect(tex).toContain('\\usepackage{hyperref}');
+    expect(tex).not.toContain('hyperref');
   });
   it("an author's own preamble gets the packages a page needs, and nothing it already has", () => {
     const d: Doc = { v: 1, title: 'T', preamble: '\\documentclass{amsart}\n\\usepackage{graphicx}', blocks: [{ id: 'p', k: 'p', runs: [{ t: 'text', s: 'x', href: 'https://a.b' }] }, { id: 'f', k: 'img', src: '', file: 'a.png', w: 1, caption: [] }] };

@@ -325,8 +325,14 @@ export function readLatex(src: string, name = 'Untitled'): Doc {
   const macros = readMacros(b >= 0 ? clean.slice(0, b) : clean);
   const t = /\\title\s*\{/.exec(b >= 0 ? clean.slice(0, b) : '');
   const title = t ? group(clean, t.index + t[0].length - 1)[0].replace(/\\\\/g, ' ').replace(/\s+/g, ' ').trim() : name;
+  // the author and date \maketitle sets, and the class and size the page is drawn in (article or amsart)
+  const field = (k: string) => { const m = new RegExp(`\\\\${k}\\s*\\{`).exec(b >= 0 ? clean.slice(0, b) : ''); return m ? group(clean, m.index + m[0].length - 1)[0].replace(/\\\\/g, ' ').replace(/\s+/g, ' ').trim() : undefined; };
+  const author = field('author'), date = field('date');
+  const dc = /\\documentclass\s*(?:\[([^\]]*)\])?\s*\{\s*(article|amsart)\s*\}/.exec(b >= 0 ? clean.slice(0, b) : '');
+  const size = dc?.[1]?.match(/\b(10|11|12)pt\b/)?.[1];
+  const paper = dc ? { cls: dc[2] as 'article' | 'amsart', pt: (size ? +size : 10) as 10 | 11 | 12 } : undefined;
   const out: Block[] = [];
   blocks(body, {}, macros, out);
   if (!out.length) out.push({ id: blockId(), k: 'p', runs: [] });
-  return { v: 1, title, blocks: out, ...(preamble ? { preamble } : {}) };
+  return { v: 1, title, blocks: out, ...(preamble ? { preamble } : {}), ...(author !== undefined ? { author } : {}), ...(date !== undefined ? { date } : {}), ...(paper ? { paper } : {}) };
 }

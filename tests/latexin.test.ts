@@ -99,3 +99,16 @@ describe("LaTeX out keeps the author's own macros", () => {
     expect(tex).not.toMatch(/\\begin\{document\}[\s\S]*\\mathbb\{R\}/);
   });
 });
+
+describe('the paper a .tex is set in', () => {
+  it('reads the class, its size, the author and the date', () => {
+    const d = readLatex(String.raw`\documentclass[12pt,letterpaper]{amsart}
+\title{A}\author{Ada \and Bob}\date{May 2026}
+\begin{document}\maketitle x\end{document}`);
+    expect(d.paper).toEqual({ cls: 'amsart', pt: 12 });
+    expect(d.author).toBe('Ada \\and Bob');
+    expect(d.date).toBe('May 2026');
+    expect(readLatex(String.raw`\documentclass{article}\begin{document}x\end{document}`).paper).toEqual({ cls: 'article', pt: 10 });
+    expect(readLatex(String.raw`\documentclass{revtex4}\begin{document}x\end{document}`).paper).toBeUndefined();
+  });
+});

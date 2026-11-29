@@ -32,7 +32,7 @@ export const tests = {
     const s = await until(s => true, 'state');
     assert(s.eq === '2x + 3 = 7', `the stage did not move: ${s.eq}`);
     const tex = await p.evaluate(() => window.algebrix.pagePort.page.latex());
-    assert(tex.includes('\\section*{Notes}') && tex.includes('mass is $x^{2}$ here') && tex.includes('\\[\n  y=3\n\\]'), `the LaTeX: ${tex}`);
+    assert(tex.includes('\\section{Notes}') && tex.includes('mass is $x^{2}$ here') && tex.includes('\\[\n  y=3\n\\]'), `the LaTeX: ${tex}`);
     // the toolbar above shows the maths choices while typing maths
     const bar = await p.evaluate(() => document.querySelector('.page-tools').textContent);
     assert(/Work on it/.test(bar), `a line of maths offers Work on it: ${bar}`);
@@ -114,7 +114,7 @@ export const tests = {
     const look = await p.evaluate(() => ({ head: document.querySelector('.pb.box-head').dataset.head, n: [...document.querySelectorAll('.pb.ol')].map(e => e.dataset.n) }));
     assert(look.head === 'Theorem 1' && look.n.join() === '1.,2.', `drawn as a book: ${JSON.stringify(look)}`);
     const tex = await p.evaluate(() => window.algebrix.pagePort.page.latex());
-    assert(tex.includes('\\begin{theorem}[Clairaut]\n\nMixed partials agree.\n\n\\end{theorem}') && tex.includes('\\begin{enumerate}\n\\item first\n\\item second\n\\end{enumerate}'), `the LaTeX: ${tex}`);
+    assert(tex.includes('\\begin{theorem}[Clairaut]\nMixed partials agree.\n\\end{theorem}') && tex.includes('\\begin{enumerate}\n\\item first\n\\item second\n\\end{enumerate}'), `the LaTeX: ${tex}`);
     // the toolbar follows the cursor: in text it offers styles and lists, the style shows where you are
     const tools = await p.evaluate(() => document.querySelector('.page-tools').textContent);
     assert(/Normal text/.test(tools), `the toolbar in text: ${tools}`);
