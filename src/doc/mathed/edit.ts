@@ -1,0 +1,290 @@
+// Typing into the maths tree (tree.ts): a caret in a slot, and what each key does to the tree.
+// Keys, from the spec's key table:
+//   ^ _      scripts on what is before the caret. In a subscript, ^ goes to the same atom's power
+//            (so \int_0^1 types as int _ 0 ^ 1), in a power ^ makes a power of what is there
+//            (so the upper bound x^2 is a power, never a subscript).
+//   /        a fraction with what is before the caret on top (2x/, (a+b)/, \alpha/)
+//   → ←      through every slot in reading order, out at the end; Tab goes to the next slot or out
+//   ↑ ↓      between a fraction's top and bottom, a power and a subscript
+//   ⌫        deletes what is before the caret; a structure is entered first, and an empty one goes;
+//            at the start of a slot the structure is taken apart (its slots stay, in a row)
+// Pure: no DOM. tests/mathed.test.ts types the weird-nesting bank through these keys.
+import { Row, Atom, latex, parse } from './tree';
+
+/** a slot of an atom: a field name, an argument index, or an environment cell "r:c" */
+export type Slot = 'a' | 'b' | 'n' | 'sub' | 'sup' | number | `${number}:${number}`;
+export interface Step { at: number; slot: Slot }
+export interface Caret { path: Step[]; i: number }
+
+/** the slots of an atom in reading order */
+export function slots(a: Atom): Slot[] {
+  switch (a.k) {
+    case 'frac': return ['a', 'b'];
+    case 'sqrt': return a.n ? ['n', 'a'] : ['a'];
+    case 'scr': return [...(a.sub ? ['sub' as const] : []), ...(a.sup ? ['sup' as const] : [])];
+    case 'cmd': return a.args.map((_, i) => i);
+    case 'delim': case 'grp': return ['a'];
+    case 'env': return a.rows.flatMap((cells, r) => cells.map((_, c) => `${r}:${c}` as Slot));
+    default: return [];
+  }
+}
+
+export function slotRow(a: Atom, s: Slot): Row {
+  if (typeof s === 'number') return (a as { args: Row[] }).args[s];
+  if (typeof s === 'string' && s.includes(':')) { const [r, c] = s.split(':').map(Number); return (a as { rows: Row[][] }).rows[r][c]; }
+  return (a as unknown as Record<string, Row>)[s as string];
+}
+
+/** signs that end an operand going left (what / takes for its top) */
+const STOPS = new Set(['+', '-', '=', '<', '>', ',', ';', ':', '|', '!', '\\cdot', '\\times', '\\div', '\\pm', '\\mp', '\\to',
+  '\\le', '\\ge', '\\leq', '\\geq', '\\ne', '\\neq', '\\in', '\\notin', '\\subset', '\\subseteq', '\\approx', '\\equiv',
+  '\\sim', '\\cup', '\\cap', '\\setminus', '\\mapsto', '\\Rightarrow', '\\iff', '\\implies', '\\int', '\\iint', '\\iiint',
+  '\\oint', '\\sum', '\\prod', '\\lim', '\\,', '\\;', '\\quad', '\\qquad', '\\colon', '\\wedge', '\\vee', '\\circ']);
+
+/** operators that carry limits */
+const BIG = new Set(['\\int', '\\iint', '\\iiint', '\\oint', '\\sum', '\\prod', '\\coprod', '\\lim', '\\limsup', '\\liminf',
+  '\\sup', '\\inf', '\\max', '\\min', '\\bigcup', '\\bigcap', '\\bigoplus']);
+
+export class MathEdit {
+  root: Row;
+  caret: Caret;
+  constructor(src: string | Row = []) {
+    this.root = typeof src === 'string' ? parse(src) : src;
+    this.caret = { path: [], i: this.root.length };
+  }
+
+  get latex() { return latex(this.root); }
+
+  /** the row the caret is in */
+  row(path = this.caret.path): Row {
+    let r = this.root;
+    for (const s of path) r = slotRow(r[s.at], s.slot);
+    return r;
+  }
+
+  /** the atom that holds the caret's slot, and its row */
+  private parent(): { row: Row; at: number; atom: Atom; slot: Slot } | null {
+    const p = this.caret.path;
+    if (!p.length) return null;
+    const row = this.row(p.slice(0, -1));
+    const { at, slot } = p[p.length - 1];
+    return { row, at, atom: row[at], slot };
+  }
+
+  private enter(at: number, slot: Slot, end: boolean) {
+    const path = [...this.caret.path, { at, slot }];
+    this.caret = { path, i: end ? this.row(path).length : 0 };
+  }
+
+  private out(after: boolean) {
+    const p = this.caret.path;
+    const { at } = p[p.length - 1];
+    this.caret = { path: p.slice(0, -1), i: after ? at + 1 : at };
+  }
+
+  insert(a: Atom) {
+    this.row().splice(this.caret.i, 0, a);
+    this.caret.i++;
+  }
+
+  /** one typed key (a character, or Backspace/Arrow…/Tab) */
+  key(k: string) {
+    switch (k) {
+      case '^': case '_': return this.script(k === '^' ? 'sup' : 'sub');
+      case '/': return this.fraction();
+      case 'ArrowRight': return this.right();
+      case 'ArrowLeft': return this.left();
+      case 'ArrowUp': return this.vertical('up');
+      case 'ArrowDown': return this.vertical('down');
+      case 'Tab': return this.tab();
+      case 'Backspace': return this.backspace();
+      default: if (k.length === 1 && k !== ' ') this.insert({ k: 'sym', t: k });
+    }
+  }
+
+  /** type a string of keys; {Name} is a named key: "x^2{ArrowRight}+1" */
+  type(s: string) {
+    for (const m of s.matchAll(/\{(\w+)\}|\\[a-zA-Z]+|./g)) {
+      if (m[1]) this.key(m[1]);
+      else if (m[0].length > 1) this.command(m[0].slice(1));
+      else this.key(m[0]);
+    }
+  }
+
+  /** a command by name, as the menu above or \name puts it: structures open with the caret in their first slot */
+  command(name: string) {
+    const empty: Record<string, string> = { frac: '{}{}', dfrac: '{}{}', binom: '{}{}', sqrt: '{}', text: '{}' };
+    const t = parse('\\' + name + (empty[name] ?? ''));
+    const ENVS: Record<string, [number, number]> = { pmatrix: [2, 2], bmatrix: [2, 2], vmatrix: [2, 2], matrix: [2, 2], cases: [2, 2], aligned: [2, 2] };
+    const a: Atom | undefined = ENVS[name]
+      ? { k: 'env', name, rows: Array.from({ length: ENVS[name][0] }, () => Array.from({ length: ENVS[name][1] }, (): Row => [])) }
+      : name === 'left' ? { k: 'delim', l: '(', r: ')', a: [] }
+      : name === 'root' ? { k: 'sqrt', n: [], a: [] } : t[0];
+    if (!a) return;
+    if (a.k === 'cmd') for (let i = a.args.length; i < 1; i++) a.args.push([]);
+    if (a.k === 'cmd' && !a.args.length) { this.insert({ k: 'sym', t: '\\' + name }); return; }
+    this.insert(a);
+    const s = slots(a);
+    if (s.length) this.enter(this.caret.i - 1, s[0], false);
+  }
+
+  private script(key: 'sup' | 'sub') {
+    const par = this.parent();
+    const before = this.row()[this.caret.i - 1];
+    // in a subscript, ^ goes to the same atom's power: \int_0^1 is typed int _ 0 ^ 1. Not after a
+    // big operator in the subscript (\sum_{\int^…}), and _ in a power stays there (e^{x_n}).
+    if (key === 'sup' && par && par.atom.k === 'scr' && par.slot === 'sub' && !(before?.k === 'sym' && BIG.has(before.t))) {
+      this.out(false);
+      const at = this.caret.i;
+      if (!par.atom[key]) par.atom[key] = [];
+      this.enter(at, key, true);
+      return;
+    }
+    const row = this.row();
+    const i = this.caret.i;
+    const prev = row[i - 1];
+    if (prev?.k === 'scr') {
+      if (!prev[key]) prev[key] = [];
+      this.enter(i - 1, key, true);
+      return;
+    }
+    const next = row[i];
+    if (next?.k === 'scr' && !next[key]) { next[key] = []; this.enter(i, key, false); return; }
+    this.insert({ k: 'scr', [key]: [] } as Atom);
+    this.enter(this.caret.i - 1, key, false);
+  }
+
+  private fraction() {
+    const row = this.row();
+    const i = this.caret.i;
+    let j = i;
+    while (j > 0) {
+      const a = row[j - 1];
+      if (a.k === 'sym' && STOPS.has(a.t)) break;
+      // scripts go with their base: \sum_{n=1}^\infty is not part of a top
+      if (a.k === 'scr') { const base = row[j - 2]; if (base?.k === 'sym' && (STOPS.has(base.t) || BIG.has(base.t))) break; }
+      if (a.k === 'sym' && a.t === ')') {
+        // take the whole bracket (a+b)
+        let depth = 0, k = j - 1;
+        for (; k >= 0; k--) { const b = row[k]; if (b.k === 'sym' && b.t === ')') depth++; if (b.k === 'sym' && b.t === '(' && --depth === 0) break; }
+        if (k < 0) break;
+        j = k;
+        continue;
+      }
+      if (a.k === 'sym' && a.t === '(') break;
+      j--;
+    }
+    const top = row.splice(j, i - j);
+    // (a+b)/ drops the brackets that only grouped the top
+    if (top.length > 2 && top[0].k === 'sym' && top[0].t === '(' && top[top.length - 1].k === 'sym' && (top[top.length - 1] as { t: string }).t === ')') {
+      let depth = 0, whole = true;
+      top.forEach((a, n) => { if (a.k === 'sym' && a.t === '(') depth++; if (a.k === 'sym' && a.t === ')') { depth--; if (!depth && n < top.length - 1) whole = false; } });
+      if (whole) { top.shift(); top.pop(); }
+    }
+    this.caret.i = j;
+    this.insert({ k: 'frac', cmd: 'frac', a: top, b: [] });
+    this.enter(j, top.length ? 'b' : 'a', false);
+  }
+
+  private right() {
+    const row = this.row();
+    const i = this.caret.i;
+    if (i < row.length) {
+      const s = slots(row[i]);
+      if (s.length) this.enter(i, s[0], false);
+      else this.caret.i++;
+      return;
+    }
+    this.nextSlot();
+  }
+
+  /** to the start of the next slot of the structure the caret is in, or out after it */
+  private nextSlot() {
+    const par = this.parent();
+    if (!par) return;
+    const s = slots(par.atom);
+    const n = s.indexOf(par.slot);
+    if (n < s.length - 1) { this.out(false); this.enter(par.at, s[n + 1], false); }
+    else this.out(true);
+  }
+
+  private left() {
+    const row = this.row();
+    const i = this.caret.i;
+    if (i > 0) {
+      const s = slots(row[i - 1]);
+      if (s.length) this.enter(i - 1, s[s.length - 1], true);
+      else this.caret.i--;
+      return;
+    }
+    const par = this.parent();
+    if (!par) return;
+    const s = slots(par.atom);
+    const n = s.indexOf(par.slot);
+    if (n > 0) { this.out(false); this.enter(par.at, s[n - 1], true); }
+    else this.out(false);
+  }
+
+  private tab() {
+    if (this.caret.path.length) this.nextSlot();
+  }
+
+  private vertical(dir: 'up' | 'down') {
+    // the innermost structure on the path where up/down means something
+    const p = this.caret.path;
+    for (let d = p.length - 1; d >= 0; d--) {
+      const row = this.row(p.slice(0, d));
+      const a = row[p[d].at];
+      const s = p[d].slot;
+      let to: Slot | null = null;
+      if (a.k === 'frac') to = dir === 'up' ? (s === 'b' ? 'a' : null) : (s === 'a' ? 'b' : null);
+      if (a.k === 'scr') {
+        to = dir === 'up' ? (s === 'sub' ? 'sup' : null) : (s === 'sup' ? 'sub' : null);
+        if (to && !a[to]) a[to] = [];
+      }
+      if (a.k === 'env' && typeof s === 'string') {
+        const [r, c] = s.split(':').map(Number);
+        const r2 = dir === 'up' ? r - 1 : r + 1;
+        if (a.rows[r2]?.[c]) to = `${r2}:${c}`;
+      }
+      if (to) {
+        const path = [...p.slice(0, d), { at: p[d].at, slot: to }];
+        this.caret = { path, i: Math.min(this.caret.i, this.row(path).length) };
+        return;
+      }
+    }
+    // beside scripts at this level: up goes into the power, down into the subscript
+    const row = this.row();
+    const prev = row[this.caret.i - 1];
+    const key = dir === 'up' ? 'sup' : 'sub';
+    if (prev?.k === 'scr' && prev[key]) this.enter(this.caret.i - 1, key, true);
+  }
+
+  private backspace() {
+    const row = this.row();
+    const i = this.caret.i;
+    if (i > 0) {
+      const a = row[i - 1];
+      const s = slots(a);
+      if (!s.length || s.every(x => !slotRow(a, x).length)) { row.splice(i - 1, 1); this.caret.i--; }
+      else this.enter(i - 1, s[s.length - 1], true);
+      return;
+    }
+    const par = this.parent();
+    if (!par) return;
+    const s = slots(par.atom);
+    // an empty script goes on its own: x^{} ⌫ leaves x, and keeps x's subscript
+    if (par.atom.k === 'scr' && !slotRow(par.atom, par.slot).length && s.length > 1) {
+      delete par.atom[par.slot as 'sub' | 'sup'];
+      const rest = slots(par.atom)[0];
+      this.out(false);
+      this.enter(par.at, rest, true);
+      return;
+    }
+    // take the structure apart: its slots, in reading order, stay in the row
+    const parts = s.map(x => slotRow(par.atom, x));
+    const before = parts.slice(0, s.indexOf(par.slot)).reduce((n, r) => n + r.length, 0);
+    par.row.splice(par.at, 1, ...parts.flat());
+    this.caret = { path: this.caret.path.slice(0, -1), i: par.at + before };
+  }
+}
