@@ -660,6 +660,53 @@ if $f:\RR^3\rightarrow\RR$.
     assert(!bad, 'everything is drawn');
   },
 
+  async 'the paper: the toolbar says Words or Maths; in maths a word shows its chips (R, int, inf), Tab or any key takes the first, a number picks, Esc keeps the letters; the maths buttons put in pieces; your \\newcommand words are offered'(h) {
+    const { load, p, key, assert, wait } = h;
+    await load('2x + 3 = 7');
+    await p.evaluate(() => { const pg = window.algebrix.pagePort.page; pg.doc.preamble = '\\documentclass{article}\n\\newcommand{\\RR}{\\mathbb{R}}\n'; });
+    const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
+    await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
+    await wait(300);
+    const flat = async () => (await doc(p)).blocks.at(-1).runs.map(r => (r.t === 'text' ? r.s : `$${r.latex}$`)).join('');
+    const mode = () => p.evaluate(() => document.querySelector('.page-tools .mode')?.textContent);
+    const chips = () => p.evaluate(() => [...document.querySelectorAll('.page-tools .chip')].map(c => c.title));
+    assert(await mode() === 'Words', `the toolbar says Words: ${await mode()}`);
+    await write(p, '`');
+    assert(await mode() === 'Maths' && await p.locator('.page-tools button[data-mk]').count() >= 8, 'Maths, with the maths buttons');
+    await write(p, 'f\\colon D\\to R');
+    assert((await chips()).length === 4 && (await chips())[1].startsWith('the reals'), `R offers the reals: ${await chips()}`);
+    await write(p, '2');
+    assert((await flat()).endsWith('$f\\colon D\\to\\mathbb{R}$'), `2 picks ℝ: ${await flat()}`);
+    await write(p, ',x\\in ');
+    await write(p, 'inf');
+    assert((await chips())[0].startsWith('infinity'), `inf offers ∞ first: ${await chips()}`);
+    await write(p, '+');
+    assert((await flat()).includes('\\infty+'), `any other key takes the first: ${await flat()}`);
+    await key('Backspace');
+    await write(p, 'int');
+    await key('Escape');
+    assert(!(await chips()).length && (await flat()).includes('int$'), `Esc keeps the letters: ${await flat()}`);
+    await write(p, '+');
+    assert((await flat()).includes('int+$'), `and they stay letters: ${await flat()}`);
+    await write(p, 'sum');
+    await key('Tab');
+    await write(p, 'n=1 N');
+    await key('ArrowRight');
+    assert((await flat()).includes('\\sum_{n=1}^N'), `Tab takes the sum with its limits: ${await flat()}`);
+    await write(p, 'RR');
+    assert((await chips())[0].includes('\\RR'), `your own \\RR is offered first: ${await chips()}`);
+    await key('Tab');
+    assert((await flat()).includes('\\sum_{n=1}^N\\mathbb{R}'), `and puts in what it stands for: ${await flat()}`);
+    await p.click('.page-tools button[data-mk="\\\\sqrt{}"]'); await wait(100);
+    await write(p, '2');
+    await key('ArrowRight');
+    assert((await flat()).includes('\\sqrt{2}'), `the √ button puts in a root to fill: ${await flat()}`);
+    await write(p, '`');
+    assert(await mode() === 'Words', 'back in words');
+    const tex = await p.evaluate(() => window.algebrix.pagePort.page.latex());
+    assert(tex.includes('\\RR'), 'the macro goes back out as \\RR');
+  },
+
   async 'the paper selects like a word processor: Shift+arrows, double-click a word, drag; Ctrl+B keeps the selection, Backspace takes it, Ctrl+Z puts it back, paste over it'(h) {
     const { load, p, key, assert, wait } = h;
     await load('2x + 3 = 7');

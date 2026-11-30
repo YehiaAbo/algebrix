@@ -10,6 +10,8 @@ import { stops, find, hit, vertical, lineEnd, Stop } from './tex/caret';
 import { Pos, insert, insertMath, insertRef, linkRange, erase, split, step, start, end, normal, writable, runsOf, HEAD_IDS, shortcut, compare, ordered, eraseRange, styleRange, wordAt, rangeText, toFlat, fromFlat } from './edit';
 import { MathEdit, marked } from './mathed/edit';
 import { parse } from './mathed/tree';
+import { suggest, Choice } from './mathed/words';
+import { ownWords } from './latexin';
 
 export interface PaperHost {
   doc(): Doc;
@@ -34,7 +36,13 @@ export interface PaperHost {
 
 /** a formula being written: the paragraph's run, or a whole line of maths (run -1); cmd: a \name
  *  being typed, not yet a command */
-interface Writing { id: string; run: number; e: MathEdit; cmd: string | null }
+interface Writing {
+  id: string; run: number; e: MathEdit; cmd: string | null;
+  /** what the letters before the caret can become (the toolbar's chips), the one any other key takes */
+  sug: { word: string; items: Choice[]; on: number } | null;
+  /** letters and caret where Esc kept the letters as typed: no chips there again */
+  kept: string | null;
+}
 
 /** what a drawing is, as a short string: two pages with the same strings look the same (a picture by its
  *  size and source length, not its whole data) */
@@ -607,7 +615,7 @@ export class Paper {
     this.close(false);
     const e = new MathEdit(latex);
     e.caret = { path: [], i: at === 'start' ? 0 : e.root.length };
-    this.writing = { id, run, e, cmd: null };
+    this.writing = { id, run, e, cmd: null, sug: null, kept: null };
     this.anchor = null;
     this.input.focus({ preventScroll: true });
     this.draw();
@@ -642,15 +650,62 @@ export class Paper {
     const doc = this.h.doc(), b = doc.blocks.find(x => x.id === w.id), latex = w.e.latex;
     if (b?.k === 'p' && b.runs[w.run]?.t === 'math') { const r = b.runs[w.run] as MathRun; r.latex = latex; delete r.src; }
     else if (b?.k === 'math') b.latex = latex;
+    this.suggest();
     this.h.changed(step);
     this.draw();
     this.caretEl.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** the document's own words (its \newcommand macros) */
+  private mine() { return ownWords(this.h.doc().preamble); }
+
+  /** the chips for the letters before the caret, if they are a word */
+  private suggest() {
+    const w = this.writing;
+    if (!w) return;
+    const L = w.cmd === null ? w.e.letters() : '';
+    const s = L ? suggest(L, this.mine()) : null;
+    const sig = L + JSON.stringify(w.e.caret);
+    w.sug = s && w.kept !== sig ? { ...s, on: w.sug?.word === s.word ? w.sug.on : 0 } : null;
+  }
+
+  /** chip i taken: its word becomes its maths */
+  private takeSug(i: number) {
+    const w = this.writing!, s = w.sug!;
+    w.e.take(s.word.length, s.items[i][0]);
+    w.sug = null;
+  }
+
+  /** what the toolbar shows while maths is written: null in words */
+  get maths(): { sug: { word: string; items: Choice[]; on: number } | null } | null {
+    return this.writing ? { sug: this.writing.sug } : null;
+  }
+  /** a chip clicked in the toolbar */
+  mathTake(i: number) {
+    if (!this.writing?.sug) return;
+    this.takeSug(i);
+    this.sync(true);
+  }
+  /** a maths button in the toolbar: a key (^ _ /) or a piece of LaTeX with slots to fill */
+  mathInsert(k: string) {
+    const w = this.writing;
+    if (!w) return;
+    if (k === '^' || k === '_' || k === '/') w.e.key(k); else w.e.take(0, k);
+    this.input.focus({ preventScroll: true });
+    this.sync(true);
   }
 
   /** characters typed in a formula: into its tree; \name becomes a command when the name ends */
   private mathType(s: string) {
     const w = this.writing!;
     for (const c of s) {
+      // chips showing: a letter goes on with the word, 1–9 pick one, any other key takes the first
+      if (w.cmd === null && w.sug && !/[a-zA-Z]/.test(c)) {
+        const n = Number(c);
+        if (n >= 1 && n <= w.sug.items.length) { this.takeSug(n - 1); this.suggest(); continue; }
+        this.takeSug(w.sug.on);
+        if (c === ' ') { this.suggest(); continue; }
+      }
       if (w.cmd !== null) {
         if (/[a-zA-Z]/.test(c)) { w.cmd += c; continue; }
         const name = w.cmd;
@@ -658,6 +713,7 @@ export class Paper {
         // \ and a sign: the control symbols LaTeX has (\{ \, \|); any other sign is just itself
         if (!name) { if ('{},;:!| #%&$_'.includes(c)) { if (c !== ' ') w.e.insert({ k: 'sym', t: '\\' + c }); continue; } }
         else if (name === 'left' && '([|.'.includes(c)) { w.e.openDelim(c); continue; }
+        else if (this.mine()[name] !== undefined) w.e.take(0, this.mine()[name]);
         else w.e.command(name);
         if (c === ' ') continue;
       }
@@ -677,6 +733,7 @@ export class Paper {
       if (c === '\\') { w.cmd = ''; continue; }
       if (c === '\n') continue;
       w.e.key(c);
+      this.suggest();
     }
     this.sync();
   }
@@ -689,6 +746,14 @@ export class Paper {
     // undo and redo are the page's: the formula closes first, so they act on the document
     if (mod && /^[zZyY]$/.test(e.key)) { this.close(true, 1); return; }
     if (mod || e.altKey) return;
+    const done0 = (fn: () => void) => { e.preventDefault(); fn(); };
+    if (w.sug) {
+      const s = w.sug;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') return done0(() => { s.on = (s.on + (e.key === 'ArrowDown' ? 1 : -1) + s.items.length) % s.items.length; this.h.moved?.(); });
+      if (e.key === 'Escape') return done0(() => { w.kept = w.e.letters() + JSON.stringify(w.e.caret); w.sug = null; this.h.moved?.(); });
+      if (e.key === 'Tab' || e.key === 'Enter') return done0(() => { this.takeSug(s.on); this.sync(true); });
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') this.takeSug(s.on);
+    }
     const pending = w.cmd !== null;
     const top = !ed.caret.path.length, atEnd = top && ed.caret.i === ed.root.length, atStart = top && ed.caret.i === 0;
     const doc = this.h.doc(), b = doc.blocks.find(x => x.id === w.id);

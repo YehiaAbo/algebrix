@@ -927,6 +927,20 @@ body[data-mode="write"] .input-keys { display: flex; }
 .page-tools .sug b { font: 400 15px var(--math-font); color: var(--ink); }
 .page-tools .sug span { font-size: 10.5px; }
 .page-tools .tip { font: 12px var(--ui-font); color: var(--faint); padding: 0 6px; }
+/* the paper's mode: words or maths, always in view; maths is the accent */
+.page-tools .mode { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 8px; margin: 0 2px; border-radius: 11px; font: 600 11.5px var(--ui-font); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.page-tools .mode i { width: 6px; height: 6px; margin: 0; border-radius: 50%; background: currentColor; }
+.page-tools .mode.maths { color: var(--sel); background: var(--sel-fill); box-shadow: inset 0 0 0 1.5px var(--sel); animation: mode-in .22s cubic-bezier(.3,.6,.2,1); }
+@keyframes mode-in { from { transform: scale(.86); } }
+.page-tools button[data-mk] .katex, .page-tools .chip .katex { font-size: 13px; color: var(--ink); }
+.page-tools button[data-mk] { padding: 0 4px; min-width: 24px; }
+.page-tools button[data-mk] svg, .page-tools .chip svg { fill: currentColor; stroke: none; width: 100%; height: inherit; }
+.page-tools .chip { height: 24px; padding: 0 6px 0 3px; gap: 4px; margin: 0 1px; border-radius: 6px; background: var(--bg); overflow: hidden; }
+.page-tools .chip.on { box-shadow: inset 0 0 0 1.5px var(--sel); background: var(--sel-fill); }
+.page-tools .chip kbd { min-width: 15px; height: 15px; font-size: 9.5px; }
+.page-tools .chip .katex .vlist-t2 { margin-right: 0; }
+.page-tools .sug-lab { font: 600 12px var(--ui-font); color: var(--muted); margin: 0 3px 0 2px; flex: none; }
+.page-tools .hint { margin-left: auto; padding: 0 8px; font: 12px var(--ui-font); color: var(--faint); flex: none; display: inline-flex; gap: 5px; align-items: center; }
 .page-tools kbd { font-size: 10px; }
 /* a narrow page keeps every tool on the bar: words give way to their icons */
 .page-bar { container-type: inline-size; }

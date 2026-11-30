@@ -14,6 +14,7 @@ import { readLatex, collapse } from './latexin';
 import { WorkPort, PageEvents, Suggestion } from './port';
 import { mathField, MathField } from '../ui/mathfield';
 import { Paper } from './paper';
+import katex from 'katex';
 
 /** what a paper writes upright besides sin, ln, lim…: \det A, \max, \ker T (inf is ∞ when typed, so not here) */
 const OPERATORS = 'det dim ker max min gcd lcm deg arg sup hom Pr lg arcsec arccsc arccot sech csch coth';
@@ -210,7 +211,8 @@ export class Page implements PageEvents {
   private toolsKey = '';
   private paperMoved() {
     const b = this.paperBlock(), m = this.paper.marks();
-    const key = b ? `${this.paper.picked ? 'P' : ''}${b.k === 'math' ? b.show + String(b.num) : ''}${b.id}${b.k}${b.k === 'h' ? b.level : ''}${b.list}${b.box}${m.b}${m.i}${m.href}${this.hi}` : '';
+    const pm = this.paper.maths;
+    const key = (pm ? `M${pm.sug ? pm.sug.word + pm.sug.on + pm.sug.items.length : ''}` : 'W') + (b ? `${this.paper.picked ? 'P' : ''}${b.k === 'math' ? b.show + String(b.num) : ''}${b.id}${b.k}${b.k === 'h' ? b.level : ''}${b.list}${b.box}${m.b}${m.i}${m.href}${this.hi}` : '');
     if (key !== this.toolsKey) { this.toolsKey = key; this.drawTools(); }
   }
   private paperBlock(): Block | undefined { return this.view === 'visual' ? this.doc.blocks.find(x => x.id === (this.paper.picked ?? this.paper.pos?.id)) : undefined; }
@@ -874,7 +876,22 @@ export class Page implements PageEvents {
     const sep = '<i></i>';
     let h = btn('undo', svg('undo'), 'Undo (Ctrl+Z)', false, this.hi <= 0) + btn('redo', svg('redo'), 'Redo (Ctrl+Y)', false, this.hi >= this.history.length - 1) + sep
       + `<button type="button" class="drop" data-k="zoom" title="Zoom">${this.zoom ? `${Math.round(this.zoom * 100)}%` : 'Fit'}<span class="caret">▾</span></button>` + sep;
-    if (this.view === 'code') {
+    const pm = this.view === 'visual' ? this.paper.maths : null;
+    if (pm) {
+      // writing maths on the paper: the mode, then the word's chips or the maths buttons
+      const k = (t: string) => katex.renderToString(t.replace(/\{\}/g, '{\\square}').replace(/\[\]/g, '[\\square]'), { throwOnError: false, output: 'html', strict: 'ignore' });
+      h += '<span class="mode maths" title="Writing maths: ` goes back to words"><i></i>Maths</span>' + sep;
+      if (pm.sug) {
+        h += `<span class="sug-lab">${esc(pm.sug.word)} →</span>` + pm.sug.items.map(([t, name], i) => `<button type="button" class="chip${i === pm.sug!.on ? ' on' : ''}" data-chip="${i}" title="${esc(name)} (${i + 1})"><kbd>${i + 1}</kbd>${k(t)}</button>`).join('')
+          + '<span class="hint">Tab takes · Esc keeps</span>';
+      } else {
+        const mb = (t: string, look: string, title: string) => `<button type="button" data-mk="${esc(t)}" title="${esc(title)}">${look}</button>`;
+        h += mb('/', k('\\frac{a}{b}'), 'Fraction: /') + mb('^', k('x^2'), 'Power: ^') + mb('_', k('x_1'), 'Subscript: _') + mb('\\sqrt{}', k('\\sqrt{x}'), 'Root: sqrt') + sep
+          + mb('\\int_{}^{}', k('\\int'), 'Integral: int') + mb('\\sum_{}^{}', k('\\sum'), 'Sum: sum') + mb('\\lim_{}', k('\\lim'), 'Limit: lim') + mb('\\left( \\right)', k('()'), 'Brackets that grow: \\left(') + sep
+          + mb('\\begin{pmatrix} & \\\\ & \\end{pmatrix}', k('\\begin{smallmatrix}a&b\\\\c&d\\end{smallmatrix}'), 'Matrix: matrix') + mb('\\begin{cases} & \\\\ & \\end{cases}', k('\\{'), 'Cases: cases') + mb('\\text{}', 'text', 'Words in the maths: text')
+          + '<span class="hint"><kbd>`</kbd> words</span>';
+      }
+    } else if (this.view === 'code') {
       h += '<span class="tip">The page as LaTeX. Edit it here; Visual reads it back.</span>';
     } else if (this.linking) {
       h += `<input class="link-in" placeholder="Paste or type a link, ↵" spellcheck="false">` + btn('link-ok', 'Apply', 'Make it a link (Enter)') + btn('link-off', 'Remove', 'No link');
@@ -909,6 +926,7 @@ export class Page implements PageEvents {
       const style = b?.k === 'h' ? (b.level === 2 ? 'Heading 2' : 'Heading 1') : b?.k === 'box' ? `${boxName(b.kind)} title` : 'Normal text';
       const m = onPaper ? this.paper.marks() : null;
       const bold = m ? m.b : w ? document.queryCommandState('bold') : false, ital = m ? m.i : w ? document.queryCommandState('italic') : false;
+      if (onPaper && !w) h += '<span class="mode" title="Writing words: ` switches to maths"><i></i>Words</span>' + sep;
       h += `<button type="button" class="drop" data-k="style" title="Text style">${esc(style)}<span class="caret">▾</span></button>` + sep
         + btn('b', '<b>B</b>', 'Bold (Ctrl+B)', bold, b?.k !== 'p') + btn('i', '<em class="it">I</em>', 'Italic (Ctrl+I)', ital, b?.k !== 'p') + sep
         + btn('$', '<em>x</em>', 'Maths in the line ($)', false, b?.k !== 'p') + btn('$$', '<em>x</em>=', 'A line of maths ($$)') + sep
@@ -924,6 +942,8 @@ export class Page implements PageEvents {
 
   private toolClick(x: HTMLButtonElement) {
     const w = this.where;
+    if (x.dataset.chip) return this.paper.mathTake(Number(x.dataset.chip));
+    if (x.dataset.mk) return this.paper.mathInsert(x.dataset.mk);
     if (x.dataset.s) return this.takeSuggestion(Number(x.dataset.s));
     const k = x.dataset.k!;
     if (k === 'undo') return this.undo(-1);

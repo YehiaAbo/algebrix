@@ -37,6 +37,13 @@ function optional(s: string, i: number): [string | undefined, number] {
 const uncomment = (s: string) => s.replace(/(^|[^\\])%.*$/gm, '$1');
 
 /** the macros a preamble defines itself */
+/** a preamble's macros with no arguments, as words to type in maths: \RR → { RR: '\mathbb{R}' } */
+export function ownWords(pre: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (pre) for (const [name, m] of userMacros(uncomment(pre))) if (!m.n) out[name] = m.body.trim();
+  return out;
+}
+
 function userMacros(pre: string): Macros {
   const m: Macros = new Map();
   const re = /\\(?:re)?newcommand\*?\s*\{?\\([a-zA-Z]+)\}?\s*(?:\[(\d)\])?\s*\{/g;

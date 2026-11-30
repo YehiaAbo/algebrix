@@ -193,3 +193,35 @@ describe('maths tree: any keys, in any order', () => {
     }), { numRuns: 3000 });
   });
 });
+
+import { suggest } from '../src/doc/mathed/words';
+
+describe('maths tree: words become maths', () => {
+  const take = (keys: string, pick = 0) => {
+    const e = new MathEdit(); e.type(keys);
+    const s = suggest(e.letters())!;
+    e.take(s.word.length, s.items[pick][0]);
+    return e;
+  };
+  it('the longest word wins, and a lone capital only on its own', () => {
+    expect(suggest('xint')?.word).toBe('int');
+    expect(suggest('beta')?.word).toBe('beta');
+    expect(suggest('xR')).toBe(null);
+    expect(suggest('R')?.items[1][0]).toBe('\\mathbb{R}');
+    expect(suggest('RR', { RR: '\\mathbb{R}' })?.items[0]).toEqual(['\\mathbb{R}', '\\RR']);
+  });
+  it('a choice goes in with the caret in its first empty slot', () => {
+    const e = take('int', 1);
+    expect(e.latex).toBe('\\int_{}^{}');
+    expect(e.caret.path.map(s => s.slot)).toEqual(['sub']);
+    e.type('0 1 x');
+    expect(e.latex).toBe('\\int_0^1x');
+    const f = take('2sqrt'); f.type('x');
+    expect(f.latex).toBe('2\\sqrt{x}');
+    const g = take('inf');
+    expect(g.latex).toBe('\\infty');
+    expect(g.caret).toEqual({ path: [], i: 1 });
+    const m = take('matrix'); m.type('1{Tab}2{Tab}3{Tab}4');
+    expect(m.latex).toBe('\\begin{pmatrix}1 & 2 \\\\ 3 & 4\\end{pmatrix}');
+  });
+});

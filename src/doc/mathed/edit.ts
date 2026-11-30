@@ -112,6 +112,41 @@ export class MathEdit {
     this.enter(this.caret.i - 1, 'a', false);
   }
 
+  /** the letters typed just before the caret (a run of single-letter atoms) */
+  letters(): string {
+    const row = this.row();
+    let s = '';
+    for (let i = this.caret.i - 1; i >= 0; i--) { const a = row[i]; if (a.k === 'sym' && /^[a-zA-Z]$/.test(a.t)) s = a.t + s; else break; }
+    return s;
+  }
+
+  /** the last n letters become this LaTeX; the caret goes into its first empty slot, or after it */
+  take(n: number, src: string) {
+    const row = this.row();
+    this.caret.i -= n;
+    row.splice(this.caret.i, n);
+    const atoms = parse(src);
+    const at = this.caret.i;
+    for (const a of atoms) this.insert(a);
+    const path = this.caret.path;
+    const hole = (r: Row, p: Step[]): Caret | null => {
+      for (let i = 0; i < r.length; i++) for (const s of slots(r[i])) {
+        const q = [...p, { at: i, slot: s }], row2 = slotRow(r[i], s);
+        if (!row2.length) return { path: q, i: 0 };
+        const deeper = hole(row2, q);
+        if (deeper) return deeper;
+      }
+      return null;
+    };
+    for (let i = at; i < at + atoms.length; i++) {
+      for (const s of slots(row[i])) {
+        const q = [...path, { at: i, slot: s }], r = slotRow(row[i], s);
+        const c = !r.length ? { path: q, i: 0 } : hole(r, q);
+        if (c) { this.caret = c; return; }
+      }
+    }
+  }
+
   insert(a: Atom) {
     this.row().splice(this.caret.i, 0, a);
     this.caret.i++;
