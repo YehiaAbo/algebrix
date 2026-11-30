@@ -12,6 +12,8 @@ import { MathEdit, marked } from './mathed/edit';
 import { parse } from './mathed/tree';
 import { suggest, Choice } from './mathed/words';
 import { ownWords } from './latexin';
+import katex from 'katex';
+const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
 export interface PaperHost {
   doc(): Doc;
@@ -19,6 +21,8 @@ export interface PaperHost {
   changed(step?: boolean): void;
   /** Esc: keys go back to the stage */
   release(): void;
+  /** the page's own undo (Ctrl+Z past the first key of a formula) */
+  undo?(): void;
   operators: string;
   /** the caret moved (the toolbar shows what is under it) */
   moved?(): void;
@@ -42,6 +46,9 @@ interface Writing {
   sug: { word: string; items: Choice[]; on: number } | null;
   /** letters and caret where Esc kept the letters as typed: no chips there again */
   kept: string | null;
+  /** the formula before each key (Ctrl+Z steps back one key at a time inside it), and the redos */
+  undo: { root: string; caret: string }[];
+  redo: { root: string; caret: string }[];
 }
 
 /** what a drawing is, as a short string: two pages with the same strings look the same (a picture by its
@@ -102,6 +109,9 @@ export class Paper {
   /** a derivation clicked: picked whole (outlined), the toolbar shows its steps and its work */
   picked: string | null = null;
   private pickEl: HTMLElement;
+  /** the menu right above a formula being written: what the word before the caret can become */
+  private sugEl: HTMLElement;
+  private sugKey = '';
   /** maths measured once per formula and size, for the life of the paper */
   private measure = measurer();
 
@@ -122,7 +132,16 @@ export class Paper {
     this.pickEl = document.createElement('div');
     this.pickEl.className = 'tx-pick';
     this.pickEl.hidden = true;
-    this.el.append(this.pagesEl, this.selEl, this.pickEl, this.caretEl, this.input);
+    this.sugEl = document.createElement('div');
+    this.sugEl.className = 'tx-sugs';
+    this.sugEl.hidden = true;
+    // a choice clicked: taken, and the keys stay on the paper
+    this.sugEl.addEventListener('mousedown', e => {
+      e.preventDefault();
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-i]');
+      if (b) this.mathTake(Number(b.dataset.i));
+    });
+    this.el.append(this.pagesEl, this.selEl, this.pickEl, this.caretEl, this.sugEl, this.input);
     host.append(this.el);
     this.input.addEventListener('keydown', e => this.key(e));
     this.input.addEventListener('input', () => { const s = this.input.value; this.input.value = ''; if (s && (this.pos || this.writing)) this.type(s); });
@@ -252,6 +271,7 @@ export class Paper {
   /** the caret where its place is drawn (and the hidden box keys go to, beside it) */
   private place() {
     this.el.classList.toggle('tx-maths', !!this.writing);
+    if (!this.writing) { this.sugEl.hidden = true; this.sugKey = ''; }
     if (this.writing) return this.placeMath();
     this.caretEl.classList.remove('tx-mcaret');
     this.drawSel();
@@ -603,6 +623,7 @@ export class Paper {
   private paste(t: string) {
     const w = this.writing;
     if (w) {
+      this.snap();
       const atoms = parse(t.trim().replace(/^\$+|\$+$/g, ''));
       for (const a of atoms) w.e.insert(a);
       return this.sync(true);
@@ -649,7 +670,7 @@ export class Paper {
     this.close(false);
     const e = new MathEdit(latex);
     e.caret = { path: [], i: at === 'start' ? 0 : e.root.length };
-    this.writing = { id, run, e, cmd: null, sug: null, kept: null };
+    this.writing = { id, run, e, cmd: null, sug: null, kept: null, undo: [], redo: [] };
     this.anchor = null;
     this.input.focus({ preventScroll: true });
     this.draw();
@@ -680,7 +701,55 @@ export class Paper {
     Object.assign(this.caretEl.style, { left: `${left}px`, top: `${top}px`, height: `${Math.max(4, r.height / z)}px` });
     Object.assign(this.input.style, { left: `${left}px`, top: `${top}px` });
     this.caretEl.classList.toggle('b2');
+    this.drawSugs(ms, left);
     this.h.moved?.();
+  }
+
+  /** the menu above the formula: one card a choice, the first (or the one the arrows are on) lit.
+   *  It sits above the line, starting at the word it replaces, and never covers the formula. */
+  private drawSugs(ms: HTMLElement[], caretX: number) {
+    const w = this.writing, s = w?.sug;
+    if (!w || !s || !ms.length) { this.sugEl.hidden = true; this.sugKey = ''; return; }
+    const key = s.word + '|' + s.items.map(i => i[0]).join('|');
+    if (key !== this.sugKey) {
+      const look = (t: string) => katex.renderToString(t.replace(/\{\}/g, '{\\square}').replace(/\[\]/g, '[\\square]'), { throwOnError: false, output: 'html', strict: 'ignore', displayMode: false });
+      this.sugEl.innerHTML = '<div class="sg-row">' + s.items.map(([t, name], i) => `<button type="button" data-i="${i}" title="${esc(name)} (${i + 1})"><kbd>${i + 1}</kbd><span class="sg-look">${look(t)}</span><span class="sg-name">${esc(name)}</span></button>`).join('') + '</div>'
+        + `<div class="tx-sugs-k">${s.word.length > 1 ? '←→ choose · ' : ''}Tab takes · Esc keeps</div>`;
+      const fresh = this.sugEl.hidden;
+      this.sugEl.hidden = false;
+      if (fresh) this.sugEl.animate([{ transform: 'translateY(6px) scale(.97)' }, { transform: 'none' }], { duration: 160, easing: 'cubic-bezier(.3,.6,.2,1)' });
+      this.sugKey = key;
+    }
+    this.sugEl.querySelectorAll<HTMLElement>('[data-i]').forEach((b, i) => b.classList.toggle('on', i === s.on));
+    // above the line the formula stands on, from where the word starts
+    const o = this.el.getBoundingClientRect(), z = o.width / (this.el.offsetWidth || 1);
+    const top = Math.min(...ms.map(m => m.getBoundingClientRect().top));
+    const h = this.sugEl.offsetHeight, wd = this.sugEl.offsetWidth;
+    const x = Math.max(4, Math.min(this.el.clientWidth - wd - 4, caretX - 14));
+    Object.assign(this.sugEl.style, { left: `${x}px`, top: `${(top - o.top) / z - h - 8}px` });
+  }
+
+  /** the formula as it is, kept before a key changes it */
+  private snap() {
+    const w = this.writing!;
+    const now = { root: JSON.stringify(w.e.root), caret: JSON.stringify(w.e.caret) };
+    const last = w.undo[w.undo.length - 1];
+    if (last && last.root === now.root && last.caret === now.caret) return;
+    w.undo.push(now);
+    if (w.undo.length > 300) w.undo.shift();
+    w.redo = [];
+  }
+  /** Ctrl+Z (back) or Ctrl+Y (forward) inside the formula; false when there is nothing to step to */
+  private step(back: boolean): boolean {
+    const w = this.writing!, from = back ? w.undo : w.redo, to = back ? w.redo : w.undo;
+    const s = from.pop();
+    if (!s) return false;
+    to.push({ root: JSON.stringify(w.e.root), caret: JSON.stringify(w.e.caret) });
+    w.e.root = JSON.parse(s.root);
+    w.e.caret = JSON.parse(s.caret);
+    w.cmd = null;
+    this.sync();
+    return true;
   }
 
   /** a key was just typed in the formula: it rises into place when drawn */
@@ -726,6 +795,7 @@ export class Paper {
   /** a chip clicked in the toolbar */
   mathTake(i: number) {
     if (!this.writing?.sug) return;
+    this.snap();
     this.takeSug(i);
     this.sync(true);
   }
@@ -733,6 +803,7 @@ export class Paper {
   mathInsert(k: string) {
     const w = this.writing;
     if (!w) return;
+    this.snap();
     if (k === '^' || k === '_' || k === '/') w.e.key(k); else w.e.take(0, k);
     this.input.focus({ preventScroll: true });
     this.sync(true);
@@ -741,6 +812,7 @@ export class Paper {
   /** characters typed in a formula: into its tree; \name becomes a command when the name ends */
   private mathType(s: string) {
     const w = this.writing!;
+    this.snap();
     for (const c of s) {
       // chips showing: a letter goes on with the word, 1–9 pick one, any other key (space too) takes
       // the first and then does what it does
@@ -787,16 +859,24 @@ export class Paper {
     const w = this.writing!, ed = w.e;
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); const { id, run } = w; this.close(true, 1); return this.h.work?.(id, run); }
-    // undo and redo are the page's: the formula closes first, so they act on the document
-    if (mod && /^[zZyY]$/.test(e.key)) { this.close(true, 1); return; }
+    // undo and redo step through the formula's keys; past its first key they are the page's
+    if (mod && /^[zZyY]$/.test(e.key)) {
+      const back = /^[zZ]$/.test(e.key) && !e.shiftKey;
+      e.preventDefault(); e.stopPropagation();
+      if (this.step(back)) return;
+      if (!back) return;
+      this.close(true, 1);
+      return this.h.undo?.();
+    }
     if (mod || e.altKey) return;
     const done0 = (fn: () => void) => { e.preventDefault(); fn(); };
     if (w.sug) {
       const s = w.sug;
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') return done0(() => { s.on = (s.on + (e.key === 'ArrowDown' ? 1 : -1) + s.items.length) % s.items.length; this.h.moved?.(); });
-      if (e.key === 'Escape') return done0(() => { w.kept = w.e.letters() + JSON.stringify(w.e.caret); w.sug = null; this.h.moved?.(); });
-      if (e.key === 'Tab' || e.key === 'Enter') return done0(() => { this.takeSug(s.on); this.sync(true); });
-      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') this.takeSug(s.on);
+      // the arrows move between the choices while the menu is open; a lone capital (R, N) is
+      // mostly a variable, so there they still move the caret (as R^2 then → must leave the power)
+      if (e.key.startsWith('Arrow') && s.word.length > 1) return done0(() => { s.on = (s.on + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) + s.items.length) % s.items.length; this.placeMath(); });
+      if (e.key === 'Escape') return done0(() => { w.kept = w.e.letters() + JSON.stringify(w.e.caret); w.sug = null; this.placeMath(); });
+      if (e.key === 'Tab' || e.key === 'Enter') return done0(() => { this.snap(); this.takeSug(s.on); this.sync(true); });
     }
     const pending = w.cmd !== null;
     const top = !ed.caret.path.length, atEnd = top && ed.caret.i === ed.root.length, atStart = top && ed.caret.i === 0;
@@ -804,6 +884,7 @@ export class Paper {
     const done = (fn: () => void) => { e.preventDefault(); fn(); };
     switch (e.key) {
       case 'Backspace':
+        this.snap();
         if (pending) return done(() => { w.cmd = w.cmd!.length ? w.cmd!.slice(0, -1) : null; if (w.cmd === '') w.cmd = ''; this.sync(); });
         if (!ed.root.length) return done(() => this.close(true, -1));
         return done(() => { ed.key('Backspace'); this.sync(); });

@@ -660,7 +660,7 @@ if $f:\RR^3\rightarrow\RR$.
     assert(!bad, 'everything is drawn');
   },
 
-  async 'the paper: the toolbar says Words or Maths; in maths a word shows its chips (R, int, inf), Tab or any key takes the first, a number picks, Esc keeps the letters; the maths buttons put in pieces; your \\newcommand words are offered'(h) {
+  async 'the paper: the toolbar says Words or Maths; in maths a word shows its menu just above the formula (R, int, inf), ←→ choose, Tab or any key takes the first, a number picks, Esc keeps the letters; Ctrl+Z undoes a key inside the formula; the maths buttons put in pieces; your \\newcommand words are offered'(h) {
     const { load, p, key, assert, wait } = h;
     await load('2x + 3 = 7');
     await p.evaluate(() => { const pg = window.algebrix.pagePort.page; pg.doc.preamble = '\\documentclass{article}\n\\newcommand{\\RR}{\\mathbb{R}}\n'; });
@@ -669,17 +669,30 @@ if $f:\RR^3\rightarrow\RR$.
     await wait(300);
     const flat = async () => (await doc(p)).blocks.at(-1).runs.map(r => (r.t === 'text' ? r.s : `$${r.latex}$`)).join('');
     const mode = () => p.evaluate(() => document.querySelector('.page-tools .mode')?.textContent);
-    const chips = () => p.evaluate(() => [...document.querySelectorAll('.page-tools .chip')].map(c => c.title));
+    const chips = () => p.evaluate(() => { const m = document.querySelector('.tx-sugs'); return m && !m.hidden ? [...m.querySelectorAll('button')].map(c => c.title) : []; });
     assert(await mode() === 'Words', `the toolbar says Words: ${await mode()}`);
     await write(p, '`');
     assert(await mode() === 'Maths' && await p.locator('.page-tools button[data-mk]').count() >= 8, 'Maths, with the maths buttons');
     await write(p, 'f\\colon D\\to R');
     assert((await chips()).length === 4 && (await chips())[1].startsWith('the reals'), `R offers the reals: ${await chips()}`);
+    const menu = await p.evaluate(() => { const m = document.querySelector('.tx-sugs').getBoundingClientRect(), f = [...document.querySelectorAll('.tx-writing')].map(e => e.getBoundingClientRect()); return { bottom: m.bottom, top: Math.min(...f.map(r => r.top)) }; });
+    assert(menu.bottom <= menu.top + 1, `the menu sits just above the formula, not on it: ${JSON.stringify(menu)}`);
     await write(p, '2');
     assert((await flat()).endsWith('$f\\colon D\\to\\mathbb{R}$'), `2 picks ℝ: ${await flat()}`);
+    await write(p, '+1');
+    await p.keyboard.press('Control+z');
+    assert((await flat()).endsWith('$f\\colon D\\to\\mathbb{R}+$') && await mode() === 'Maths', `Ctrl+Z takes back one key and stays in the formula: ${await flat()}`);
+    await p.keyboard.press('Control+y');
+    assert((await flat()).endsWith('$f\\colon D\\to\\mathbb{R}+1$'), `Ctrl+Y puts it back: ${await flat()}`);
+    await key('Backspace'); await key('Backspace');
     await write(p, ',x\\in ');
     await write(p, 'inf');
     assert((await chips())[0].startsWith('infinity'), `inf offers ∞ first: ${await chips()}`);
+    await key('ArrowRight');
+    const lit = () => p.evaluate(() => [...document.querySelectorAll('.tx-sugs button')].findIndex(b => b.classList.contains('on')));
+    assert(await lit() === 1, `→ moves to the next choice: ${await lit()}`);
+    await key('ArrowLeft');
+    assert(await lit() === 0, `← back: ${await lit()}`);
     await write(p, '+');
     assert((await flat()).includes('\\infty+'), `any other key takes the first: ${await flat()}`);
     await key('Backspace');

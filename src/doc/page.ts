@@ -14,6 +14,7 @@ import { readLatex, collapse } from './latexin';
 import { WorkPort, PageEvents, Suggestion } from './port';
 import { mathField, MathField } from '../ui/mathfield';
 import { Paper } from './paper';
+import { parse, latex } from './mathed/tree';
 import katex from 'katex';
 
 /** what a paper writes upright besides sin, ln, lim…: \det A, \max, \ker T (inf is ∞ when typed, so not here) */
@@ -95,7 +96,7 @@ export class Page implements PageEvents {
     const paperHost = host.querySelector<HTMLElement>('.page-paper')!;
     paperHost.classList.add('on-paper');
     this.sheet.hidden = true;
-    this.paper = new Paper(paperHost, { doc: () => this.doc, changed: step => this.paperChanged(step), moved: () => this.paperMoved(), work: (id, run) => this.workFromPaper(id, run), refer: () => this.openPicker(null), link: href => this.askLink(href), keyFirst: e => !!this.picker && this.pickerKey(e), live: id => this.liveLines.get(id) ?? null, release: () => this.release(), operators: OPERATORS });
+    this.paper = new Paper(paperHost, { doc: () => this.doc, changed: step => this.paperChanged(step), moved: () => this.paperMoved(), work: (id, run) => this.workFromPaper(id, run), refer: () => this.openPicker(null), link: href => this.askLink(href), keyFirst: e => !!this.picker && this.pickerKey(e), live: id => this.liveLines.get(id) ?? null, release: () => this.release(), undo: () => this.undo(-1), operators: OPERATORS });
     // keys typed on the page are the page's: the stage's single-letter moves must not see them
     host.addEventListener('keydown', e => { e.stopPropagation(); this.pageKey(e); });
     host.addEventListener('keyup', e => e.stopPropagation());
@@ -212,7 +213,7 @@ export class Page implements PageEvents {
   private paperMoved() {
     const b = this.paperBlock(), m = this.paper.marks();
     const pm = this.paper.maths;
-    const key = (pm ? `M${pm.sug ? pm.sug.word + pm.sug.on + pm.sug.items.length : ''}` : 'W') + (b ? `${this.paper.picked ? 'P' : ''}${b.k === 'math' ? b.show + String(b.num) : ''}${b.id}${b.k}${b.k === 'h' ? b.level : ''}${b.list}${b.box}${m.b}${m.i}${m.href}${this.hi}` : '');
+    const key = (pm ? 'M' : 'W') + (b ? `${this.paper.picked ? 'P' : ''}${b.k === 'math' ? b.show + String(b.num) : ''}${b.id}${b.k}${b.k === 'h' ? b.level : ''}${b.list}${b.box}${m.b}${m.i}${m.href}${this.hi}` : '');
     if (key !== this.toolsKey) { this.toolsKey = key; this.drawTools(); }
   }
   private paperBlock(): Block | undefined { return this.view === 'visual' ? this.doc.blocks.find(x => x.id === (this.paper.picked ?? this.paper.pos?.id)) : undefined; }
@@ -878,19 +879,14 @@ export class Page implements PageEvents {
       + `<button type="button" class="drop" data-k="zoom" title="Zoom">${this.zoom ? `${Math.round(this.zoom * 100)}%` : 'Fit'}<span class="caret">▾</span></button>` + sep;
     const pm = this.view === 'visual' ? this.paper.maths : null;
     if (pm) {
-      // writing maths on the paper: the mode, then the word's chips or the maths buttons
+      // writing maths on the paper: the mode, then the maths buttons (the word menu floats above the formula)
       const k = (t: string) => katex.renderToString(t.replace(/\{\}/g, '{\\square}').replace(/\[\]/g, '[\\square]'), { throwOnError: false, output: 'html', strict: 'ignore' });
       h += '<span class="mode maths" title="Writing maths: ` goes back to words"><i></i>Maths</span>' + sep;
-      if (pm.sug) {
-        h += `<span class="sug-lab">${esc(pm.sug.word)} →</span>` + pm.sug.items.map(([t, name], i) => `<button type="button" class="chip${i === pm.sug!.on ? ' on' : ''}" data-chip="${i}" title="${esc(name)} (${i + 1})"><kbd>${i + 1}</kbd>${k(t)}</button>`).join('')
-          + '<span class="hint">Tab takes · Esc keeps</span>';
-      } else {
-        const mb = (t: string, look: string, title: string) => `<button type="button" data-mk="${esc(t)}" title="${esc(title)}">${look}</button>`;
-        h += mb('/', k('\\frac{a}{b}'), 'Fraction: /') + mb('^', k('x^2'), 'Power: ^') + mb('_', k('x_1'), 'Subscript: _') + mb('\\sqrt{}', k('\\sqrt{x}'), 'Root: sqrt') + sep
-          + mb('\\int_{}^{}', k('\\int'), 'Integral: int') + mb('\\sum_{}^{}', k('\\sum'), 'Sum: sum') + mb('\\lim_{}', k('\\lim'), 'Limit: lim') + mb('\\left( \\right)', k('()'), 'Brackets that grow: \\left(') + sep
-          + mb('\\begin{pmatrix} & \\\\ & \\end{pmatrix}', k('\\begin{smallmatrix}a&b\\\\c&d\\end{smallmatrix}'), 'Matrix: matrix') + mb('\\begin{cases} & \\\\ & \\end{cases}', k('\\{'), 'Cases: cases') + mb('\\text{}', 'text', 'Words in the maths: text')
-          + '<span class="hint"><kbd>`</kbd> words</span>';
-      }
+      const mb = (t: string, look: string, title: string) => `<button type="button" data-mk="${esc(t)}" title="${esc(title)}">${look}</button>`;
+      h += mb('/', k('\\frac{a}{b}'), 'Fraction: /') + mb('^', k('x^2'), 'Power: ^') + mb('_', k('x_1'), 'Subscript: _') + mb('\\sqrt{}', k('\\sqrt{x}'), 'Root: sqrt') + sep
+        + mb('\\int_{}^{}', k('\\int'), 'Integral: int') + mb('\\sum_{}^{}', k('\\sum'), 'Sum: sum') + mb('\\lim_{}', k('\\lim'), 'Limit: lim') + mb('\\left( \\right)', k('()'), 'Brackets that grow: \\left(') + sep
+        + mb('\\begin{pmatrix} & \\\\ & \\end{pmatrix}', k('\\begin{smallmatrix}a&b\\\\c&d\\end{smallmatrix}'), 'Matrix: matrix') + mb('\\begin{cases} & \\\\ & \\end{cases}', k('\\{'), 'Cases: cases') + mb('\\text{}', 'text', 'Words in the maths: text')
+        + '<span class="hint"><kbd>`</kbd> words</span>';
     } else if (this.view === 'code') {
       h += '<span class="tip">The page as LaTeX. Edit it here; Visual reads it back.</span>';
     } else if (this.linking) {
@@ -1583,6 +1579,8 @@ export class Page implements PageEvents {
   /* ---------- out ---------- */
 
   latex() { return docLatex(this.doc, tex => collapse(tex, this.doc.preamble)); }
+  /** a formula through the maths tree, as typing or pasting it on the paper keeps it (scripts/fidelity.mjs) */
+  mathTree(s: string) { return latex(parse(s)); }
 
   private fileName() { return (this.doc.title || 'page').replace(/[^\w\- ]+/g, '').trim() || 'page'; }
   private downloadTex() { download(new Blob([this.latex()], { type: 'application/x-tex' }), `${this.fileName()}.tex`); }

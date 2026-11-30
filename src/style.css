@@ -1144,6 +1144,21 @@ h3.pb.h::after { content: '.'; }
 @keyframes tx-blink2 { 50% { opacity: 0; } }
 .tx-input { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; overflow: hidden; pointer-events: none; }
 /* a formula being written: a live box over its own place, at the paper's maths size */
+/* the menu right above a formula being written: compact outlined cards, the lit one in the accent */
+.tx-sugs { position: absolute; z-index: 4; display: flex; flex-direction: column; gap: 4px; width: max-content; padding: 5px; border-radius: 9px; background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgba(0,0,0,.25); }
+.tx-sugs[hidden] { display: none; }
+.tx-sugs .sg-row { display: flex; flex-wrap: wrap; gap: 4px; max-width: 520px; }
+.tx-sugs button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; min-width: 54px; padding: 18px 9px 6px; border: 0; border-radius: 7px; background: var(--bg); color: var(--ink); cursor: pointer; font: 10.5px var(--ui-font); }
+.tx-sugs button.on { box-shadow: inset 0 0 0 1.5px var(--sel); background: var(--sel-fill); }
+.tx-sugs button:hover:not(.on) { box-shadow: inset 0 0 0 1px var(--line); }
+.tx-sugs kbd { position: absolute; left: 3px; top: 3px; min-width: 14px; height: 14px; font-size: 9px; }
+.tx-sugs .sg-look { display: flex; align-items: center; min-height: 22px; }
+.tx-sugs .sg-look .katex { font-size: 16px; }
+.tx-sugs .sg-look svg { fill: currentColor; stroke: none; }
+.tx-sugs .sg-look, .tx-sugs .sg-name { flex: none; }
+.tx-sugs .sg-name { color: var(--muted); white-space: nowrap; line-height: 13px; }
+.tx-sugs-k { white-space: nowrap; font: 10.5px var(--ui-font); color: var(--faint); padding: 1px 3px 0; }
+body.printing-page .tx-sugs { display: none !important; }
 /* maths being written: the formula tinted in the accent, an accent caret inside it, empty slots faint boxes */
 .tx-writing { background: var(--sel-fill); box-shadow: 0 0 0 3px var(--sel-fill); border-radius: 2px; transition: background-color .18s cubic-bezier(.3,.6,.2,1); }
 .tx-caret.tx-mcaret { width: 2px; margin-left: -1px; background: var(--sel); }
