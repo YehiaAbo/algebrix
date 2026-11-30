@@ -18,8 +18,10 @@ export type Atom =
   | { k: 'cmd'; cmd: string; args: Row[] }
   /** words inside maths, kept raw: \text{ for all }, \mbox{...} */
   | { k: 'text'; cmd: string; s: string }
-  /** \left( … \right) */
-  | { k: 'delim'; l: string; r: string; a: Row }
+  /** brackets around a slot. \left( … \right) as written; plain: ( … ) or [ … ] as the source wrote
+   *  them (they go back out as plain characters); fit: typed with ( on the paper, they go out plain,
+   *  or with \left \right when they hold something tall; open: the right one is not typed yet */
+  | { k: 'delim'; l: string; r: string; a: Row; plain?: true; fit?: true; open?: true }
   /** a bare group {…} */
   | { k: 'grp'; a: Row }
   /** \begin{pmatrix} a & b \\ c & d \end{pmatrix}, cases, aligned, array */
@@ -116,8 +118,49 @@ function readRow(r: Reader, stop: Set<string>): Row {
   const row: Row = [];
   for (;;) {
     const t = r.peek();
-    if (t === undefined || stop.has(t) || t === '}' || t === '\\right' || t === '\\end') return row;
+    if (t === undefined || stop.has(t) || t === '}' || t === '\\right' || t === '\\end') return pair(row);
     readAtom(r, row, stop);
+  }
+}
+
+/** plain brackets that match in one row become one atom, so they are edited as a pair; a bracket
+ *  without its partner ([0, 1) or a lone ")") stays a token */
+function pair(row: Row): Row {
+  const close: Record<string, string> = { ')': '(', ']': '[' };
+  const opens: number[] = [];
+  for (let i = 0; i < row.length; i++) {
+    const a = row[i];
+    if (a.k !== 'sym') continue;
+    if (a.t === '(' || a.t === '[') { opens.push(i); continue; }
+    if (!close[a.t]) continue;
+    let k = opens.length - 1;
+    while (k >= 0 && (row[opens[k]] as { t: string }).t !== close[a.t]) k--;
+    if (k < 0) continue;
+    const at = opens[k];
+    opens.length = k;
+    const inner = row.splice(at, i - at + 1);
+    row.splice(at, 0, { k: 'delim', l: close[a.t], r: a.t, a: inner.slice(1, -1), plain: true });
+    i = at;
+  }
+  return row;
+}
+
+/** what makes typed brackets grow: a fraction, a big operator, a matrix (or brackets that grew) */
+function tall(row: Row): boolean {
+  return row.some(a => a.k === 'frac' || a.k === 'env' || (a.k === 'sym' && BIG_OPS.test(a.t))
+    || (a.k === 'delim' && (!a.plain && (!a.fit || tall(a.a))))
+    || (a.k !== 'sym' && a.k !== 'text' && a.k !== 'delim' && slotsOf(a).some(r => tall(r))));
+}
+const BIG_OPS = /^\\(sum|prod|coprod|int|iint|iiint|oint|bigcup|bigcap|bigoplus|bigotimes|bigsqcup|bigvee|bigwedge)$/;
+function slotsOf(a: Atom): Row[] {
+  switch (a.k) {
+    case 'scr': return [a.sub ?? [], a.sup ?? []];
+    case 'frac': return [a.a, a.b];
+    case 'sqrt': return [a.n ?? [], a.a];
+    case 'cmd': return a.args;
+    case 'grp': case 'delim': return [a.a];
+    case 'env': return a.rows.flat();
+    default: return [];
   }
 }
 
@@ -267,9 +310,10 @@ function atom(a: Atom, prev: Atom | undefined): string {
     }
     case 'cmd': return '\\' + a.cmd + a.args.map(x => '{' + latex(x) + '}').join('');
     case 'text': return '\\' + a.cmd + '{' + a.s + '}';
-    case 'delim': return '\\left' + a.l + ' ' + latex(a.a) + ' \\right' + a.r;
+    case 'delim': return a.plain || (a.fit && !tall(a.a)) ? a.l + latex(a.a) + a.r : '\\left' + a.l + ' ' + latex(a.a) + ' \\right' + a.r;
     case 'grp': return '{' + latex(a.a) + '}';
     case 'env': return '\\begin{' + a.name + '}' + (a.arg !== undefined ? '{' + a.arg + '}' : '')
-      + a.rows.map(cells => cells.map(latex).join(' & ')).join(' \\\\ ') + '\\end{' + a.name + '}';
+      // a row starting with [ would be read as \\[…]'s spacing: {} keeps it maths
+      + a.rows.map((cells, i) => { const t = cells.map(latex).join(' & '); return i && t.startsWith('[') ? '{}' + t : t; }).join(' \\\\ ') + '\\end{' + a.name + '}';
   }
 }

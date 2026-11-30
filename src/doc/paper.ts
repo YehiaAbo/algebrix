@@ -5,11 +5,11 @@
 // keys while the caret is in it. Nothing here decides a length: the layout does.
 import { Doc, MBlock, PBlock, MathRun, DEFAULT_CLASS, blockId } from './model';
 import { layout, mathSize, Page, PAPER, TEXT, Draw } from './tex/layout';
-import { measurer, drawPage, settle, setPaperPt, fontsReady } from './tex/render';
+import { measurer, drawPage, settle, setPaperPt, fontsReady, mathHtml } from './tex/render';
 import { stops, find, hit, vertical, lineEnd, Stop } from './tex/caret';
 import { Pos, insert, insertMath, insertRef, linkRange, erase, split, step, start, end, normal, writable, runsOf, HEAD_IDS, shortcut, compare, ordered, eraseRange, styleRange, wordAt, rangeText, toFlat, fromFlat } from './edit';
 import { MathEdit, marked } from './mathed/edit';
-import { parse } from './mathed/tree';
+import { parse, latex as latexOf } from './mathed/tree';
 import { suggest, Choice } from './mathed/words';
 import { ownWords } from './latexin';
 import katex from 'katex';
@@ -564,6 +564,12 @@ export class Paper {
   private click(e: MouseEvent) {
     if (e.button !== 0 || !(e.target as HTMLElement).closest('.tx-page')) return;
     e.preventDefault();
+    // in the formula being written: the caret goes where you clicked, and you keep writing
+    if (this.writing && (e.target as HTMLElement).closest('.tx-writing')) {
+      this.snap();
+      if (this.caretAt(e.clientX, e.clientY)) { this.input.focus({ preventScroll: true }); this.sync(); }
+      return;
+    }
     const doc = this.h.doc(), s = this.at(e);
     if (!s) return;
     const was = this.pos;
@@ -589,9 +595,9 @@ export class Paper {
       // a formula clicked: its box opens (a line of maths, or a formula in the words)
       const m = (e.target as HTMLElement).closest('.tx-m') as HTMLElement | null;
       const b = m?.dataset.id ? doc.blocks.find(x => x.id === m.dataset.id) : undefined;
-      if (b?.k === 'math' && !b.lines.length) return this.openBlock(b);
+      if (b?.k === 'math' && !b.lines.length) { this.openBlock(b); if (this.caretAt(e.clientX, e.clientY)) this.sync(); return; }
       if (b?.k === 'math') return this.pick(b.id);
-      if (b?.k === 'p' && m!.dataset.run !== undefined) { this.pos = { id: b.id, run: Number(m!.dataset.run), at: 0 }; this.openMath(Number(m!.dataset.run), 'end'); }
+      if (b?.k === 'p' && m!.dataset.run !== undefined) { this.pos = { id: b.id, run: Number(m!.dataset.run), at: 0 }; this.openMath(Number(m!.dataset.run), 'end'); if (this.caretAt(e.clientX, e.clientY)) this.sync(); }
     };
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
@@ -611,6 +617,16 @@ export class Paper {
   /* ---------- copy and paste ---------- */
 
   private copy(e: ClipboardEvent, cut: boolean) {
+    // in a formula: what is selected, as LaTeX
+    const w = this.writing;
+    if (w) {
+      e.preventDefault();
+      const sel = w.e.selected();
+      if (!sel.length) return;
+      e.clipboardData?.setData('text/plain', latexOf(sel));
+      if (cut) { this.snap(); w.e.cut(); this.sync(true); }
+      return;
+    }
     const doc = this.h.doc(), a = this.anchor, p = this.pos;
     if (!a || !p) return;
     e.preventDefault();
@@ -625,6 +641,7 @@ export class Paper {
     if (w) {
       this.snap();
       const atoms = parse(t.trim().replace(/^\$+|\$+$/g, ''));
+      w.e.cut();
       for (const a of atoms) w.e.insert(a);
       return this.sync(true);
     }
@@ -679,6 +696,40 @@ export class Paper {
     this.h.moved?.();
   }
 
+  /** a click in the formula being written: the caret goes to the place nearest it. Each place the
+   *  caret can stand is drawn off sight in the same size, all in one layout, and the nearest wins
+   *  (across first, then up and down, so a click by a power's foot goes after it, not into it). */
+  private caretAt(x: number, y: number) {
+    const w = this.writing;
+    const ms = [...this.pagesEl.querySelectorAll<HTMLElement>('.tx-writing')];
+    if (!w || ms.length !== 1) return false;
+    const m = ms[0], box = m.getBoundingClientRect();
+    const places = w.e.places(), keep = w.e.caret;
+    const probe = m.cloneNode(false) as HTMLElement;
+    probe.classList.remove('tx-writing');
+    probe.removeAttribute('data-id');
+    Object.assign(probe.style, { visibility: 'hidden', pointerEvents: 'none' });
+    probe.innerHTML = places.map(c => { w.e.caret = c; return `<span style="position:absolute;left:0;top:0">${mathHtml(marked(w.e), w.run < 0)}</span>`; }).join('');
+    w.e.caret = keep;
+    m.after(probe);
+    let best = -1, bestD = Infinity;
+    [...probe.children].forEach((ch, n) => {
+      const c = ch.querySelector('#tx-caret');
+      if (!c) return;
+      const r = c.getBoundingClientRect(), o = (ch.firstElementChild ?? ch).getBoundingClientRect(), k = m.querySelector('.katex')?.getBoundingClientRect() ?? box;
+      const cx = r.left - o.left + k.left, top = r.top - o.top + k.top;
+      const dy = y < top ? top - y : y > top + r.height ? y - top - r.height : 0;
+      const d = Math.abs(x - cx) + 2 * dy;
+      if (d < bestD - 0.01) { bestD = d; best = n; }
+    });
+    probe.remove();
+    if (best < 0) return false;
+    w.e.caret = places[best];
+    w.e.anchor = null;
+    w.cmd = null;
+    return true;
+  }
+
   /** the formula's caret where KaTeX drew it, and the formula tinted: you see you are in maths */
   private placeMath() {
     const w = this.writing!;
@@ -701,6 +752,14 @@ export class Paper {
     Object.assign(this.caretEl.style, { left: `${left}px`, top: `${top}px`, height: `${Math.max(4, r.height / z)}px` });
     Object.assign(this.input.style, { left: `${left}px`, top: `${top}px` });
     this.caretEl.classList.toggle('b2');
+    // a selection in the formula: one band from the caret to its other end, as tall as the taller
+    const se = this.pagesEl.querySelector('#tx-sel-end');
+    if (se) {
+      const q = se.getBoundingClientRect(), x0 = Math.min(r.left, q.left), x1 = Math.max(r.left, q.left);
+      const y0 = Math.min(r.top, q.top), y1 = Math.max(r.bottom, q.bottom), band = document.createElement('div');
+      band.style.cssText = `left:${(x0 - o.left) / z}px;top:${(y0 - o.top) / z}px;width:${(x1 - x0) / z}px;height:${(y1 - y0) / z}px`;
+      this.selEl.replaceChildren(band);
+    }
     this.drawSugs(ms, left);
     this.h.moved?.();
   }
@@ -747,6 +806,7 @@ export class Paper {
     to.push({ root: JSON.stringify(w.e.root), caret: JSON.stringify(w.e.caret) });
     w.e.root = JSON.parse(s.root);
     w.e.caret = JSON.parse(s.caret);
+    w.e.anchor = null;
     w.cmd = null;
     this.sync();
     return true;
@@ -775,7 +835,7 @@ export class Paper {
   private suggest() {
     const w = this.writing;
     if (!w) return;
-    const L = w.cmd === null ? w.e.letters() : '';
+    const L = w.cmd === null && !w.e.anchor ? w.e.letters() : '';
     const s = L ? suggest(L, this.mine()) : null;
     const sig = L + JSON.stringify(w.e.caret);
     w.sug = s && w.kept !== sig ? { ...s, on: w.sug?.word === s.word ? w.sug.on : 0 } : null;
@@ -868,8 +928,20 @@ export class Paper {
       this.close(true, 1);
       return this.h.undo?.();
     }
+    // a selection in the formula: Shift+arrows grow it, Ctrl+A takes the whole formula
+    if (mod && (e.key === 'a' || e.key === 'A')) { e.preventDefault(); e.stopPropagation(); w.cmd = null; ed.selectAll(); return this.sync(); }
+    if (e.shiftKey && !mod && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End')) {
+      e.preventDefault();
+      w.cmd = null; w.sug = null;
+      if (e.key === 'Home' || e.key === 'End') { const n = e.key === 'Home' ? 0 : ed.row().length; if (!ed.anchor) ed.anchor = { ...ed.caret }; ed.caret = { path: ed.caret.path, i: n }; if (ed.anchor.i === n) ed.anchor = null; }
+      else ed.select(e.key === 'ArrowLeft' ? -1 : 1);
+      return this.sync();
+    }
     if (mod || e.altKey) return;
     const done0 = (fn: () => void) => { e.preventDefault(); fn(); };
+    if (ed.anchor && (e.key.startsWith('Arrow') || e.key === 'Escape' || e.key === 'Home' || e.key === 'End')) {
+      return done0(() => { if (e.key.startsWith('Arrow')) ed.key(e.key); else ed.anchor = null; this.sync(); });
+    }
     if (w.sug) {
       const s = w.sug;
       // the arrows move between the choices while the menu is open; a lone capital (R, N) is
@@ -901,8 +973,8 @@ export class Paper {
       case 'ArrowRight': if (pending) return done(() => this.mathType(' ')); if (atEnd) return done(() => this.close(true, 1)); return done(() => { ed.key('ArrowRight'); this.sync(); });
       case 'ArrowLeft': if (atStart && !pending) return done(() => this.close(true, -1)); return done(() => { if (pending) w.cmd = null; ed.key('ArrowLeft'); this.sync(); });
       case 'ArrowUp': case 'ArrowDown': return done(() => { ed.key(e.key); this.sync(); });
-      case 'Home': return done(() => { ed.caret = { path: [], i: 0 }; this.sync(); });
-      case 'End': return done(() => { ed.caret = { path: [], i: ed.root.length }; this.sync(); });
+      case 'Home': return done(() => { ed.anchor = null; ed.caret = { path: [], i: 0 }; this.sync(); });
+      case 'End': return done(() => { ed.anchor = null; ed.caret = { path: [], i: ed.root.length }; this.sync(); });
     }
   }
 

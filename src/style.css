@@ -1163,6 +1163,7 @@ body.printing-page .tx-sugs { display: none !important; }
 .tx-writing { background: var(--sel-fill); box-shadow: 0 0 0 3px var(--sel-fill); border-radius: 2px; transition: background-color .18s cubic-bezier(.3,.6,.2,1); }
 .tx-caret.tx-mcaret { width: 2px; margin-left: -1px; background: var(--sel); }
 .tx-hole { color: var(--faint); }
+.tx-ghost { color: var(--faint); }
 .tx-page .tx-t { position: absolute; line-height: 0; white-space: pre; color: inherit; text-decoration: none; font-kerning: normal; font-feature-settings: "kern" 1, "liga" 1; }
 .tx-page .tx-m { position: absolute; line-height: 0; white-space: nowrap; }
 .tx-pick { position: absolute; border: 1.5px solid var(--sel); border-radius: 7px; pointer-events: none; z-index: 1; animation: spot-in .16s cubic-bezier(.3,.6,.2,1); }

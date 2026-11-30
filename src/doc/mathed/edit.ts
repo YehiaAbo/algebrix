@@ -10,8 +10,12 @@
 //            not in a big operator's bounds (\sum_{n=1}, \lim_{x\to 0^+}); a subscript keeps + and -
 //   space    leaves a power, a subscript or a fraction's bottom (1/2 x); in a lower bound of a big
 //            operator it goes to the upper bound; elsewhere it types nothing (spacing is the maths')
+//   ( [      brackets that grow with what they hold (as Desmos): what is right of the caret goes in,
+//            the right bracket waits faint until ) or ] is typed, which closes it there (so [0, 1)
+//            types as it reads) or, at a closed bracket's end, steps out of it
 //   ⌫        deletes what is before the caret; a structure is entered first, and an empty one goes;
-//            at the start of a slot the structure is taken apart (its slots stay, in a row)
+//            behind brackets it opens the right one again; at the start of a slot the structure is
+//            taken apart (its slots stay, in a row)
 // Pure: no DOM. tests/mathed.test.ts types the weird-nesting bank through these keys.
 import { Row, Atom, latex, parse } from './tree';
 
@@ -52,12 +56,63 @@ const BIG = new Set(['\\int', '\\iint', '\\iiint', '\\oint', '\\sum', '\\prod', 
 export class MathEdit {
   root: Row;
   caret: Caret;
+  /** the other end of a selection: in the caret's row, so a selection is whole atoms of one row */
+  anchor: Caret | null = null;
   constructor(src: string | Row = []) {
     this.root = typeof src === 'string' ? parse(src) : src;
     this.caret = { path: [], i: this.root.length };
   }
 
   get latex() { return latex(this.root); }
+
+  /** Shift+arrow: the selection grows by a whole atom; past the end of a slot it takes the
+   *  structure around it whole (as MathQuill), so a selection is always maths that makes sense */
+  select(dir: -1 | 1) {
+    if (!this.anchor || JSON.stringify(this.anchor.path) !== JSON.stringify(this.caret.path)) this.anchor = { path: this.caret.path, i: this.caret.i };
+    const n = this.caret.i + dir;
+    if (n >= 0 && n <= this.row().length) this.caret = { path: this.caret.path, i: n };
+    else {
+      const par = this.parent();
+      if (!par) return;
+      const path = this.caret.path.slice(0, -1);
+      this.anchor = { path, i: dir > 0 ? par.at : par.at + 1 };
+      this.caret = { path, i: dir > 0 ? par.at + 1 : par.at };
+    }
+    if (this.anchor.i === this.caret.i) this.anchor = null;
+  }
+
+  /** everything selected (Ctrl+A in a formula) */
+  selectAll() { this.anchor = { path: [], i: 0 }; this.caret = { path: [], i: this.root.length }; if (!this.root.length) this.anchor = null; }
+
+  /** the selected atoms, left in place */
+  selected(): Row {
+    if (!this.anchor) return [];
+    const a = Math.min(this.anchor.i, this.caret.i), b = Math.max(this.anchor.i, this.caret.i);
+    return this.row().slice(a, b);
+  }
+
+  /** the selected atoms taken out; the caret where they were */
+  cut(): Row {
+    if (!this.anchor) return [];
+    const a = Math.min(this.anchor.i, this.caret.i), b = Math.max(this.anchor.i, this.caret.i);
+    this.anchor = null;
+    this.caret = { path: this.caret.path, i: a };
+    return this.row().splice(a, b - a);
+  }
+
+  /** every place the caret can stand, in reading order (a click picks the nearest) */
+  places(): Caret[] {
+    const out: Caret[] = [];
+    const walk = (row: Row, path: Step[]) => {
+      for (let i = 0; i <= row.length; i++) {
+        out.push({ path, i });
+        const a = row[i];
+        if (a) for (const s of slots(a)) walk(slotRow(a, s), [...path, { at: i, slot: s }]);
+      }
+    };
+    walk(this.root, []);
+    return out;
+  }
 
   /** the row the caret is in */
   row(path = this.caret.path): Row {
@@ -92,6 +147,7 @@ export class MathEdit {
     const walk = (r: Row) => {
       for (let i = r.length - 1; i >= 0; i--) {
         const a = r[i];
+        if (a.k === 'delim') delete a.open;
         if (a.k === 'scr') {
           if (a.sub && !a.sub.length) { delete a.sub; gone = true; }
           if (a.sup && !a.sup.length) { delete a.sup; gone = true; }
@@ -153,7 +209,18 @@ export class MathEdit {
   }
 
   /** one typed key (a character, or Backspace/Arrow…/Tab) */
-  key(k: string) {
+  key(k: string): void {
+    if (this.anchor) {
+      // with a selection: ⌫ takes it, ( wraps it in brackets, / makes it a top, ← → go to its ends,
+      // anything else typed takes its place
+      const sel = this.selected(), lo = Math.min(this.anchor.i, this.caret.i), hi = lo + sel.length;
+      if (k === 'ArrowLeft' || k === 'ArrowRight') { this.anchor = null; this.caret = { path: this.caret.path, i: k === 'ArrowLeft' ? lo : hi }; return; }
+      if (k === 'ArrowUp' || k === 'ArrowDown' || k === 'Tab' || k === ' ') { this.anchor = null; this.key(k); return; }
+      const atoms = this.cut();
+      if (k === 'Backspace' || k === 'Delete') return;
+      if (k === '(' || k === '[') { this.insert({ k: 'delim', l: k, r: k === '(' ? ')' : ']', a: atoms, fit: true }); return; }
+      if (k === '/') { this.insert({ k: 'frac', cmd: 'frac', a: atoms, b: [] }); this.enter(this.caret.i - 1, 'b', false); return; }
+    }
     switch (k) {
       case '^': case '_': return this.script(k === '^' ? 'sup' : 'sub');
       case '/': return this.fraction();
@@ -164,6 +231,8 @@ export class MathEdit {
       case 'Tab': return this.tab();
       case 'Backspace': return this.backspace();
       case ' ': return this.space();
+      case '(': case '[': return this.bracket(k);
+      case ')': case ']': return this.closeBracket(k);
       default:
         if (k.length !== 1) return;
         if ('+-=<>'.includes(k)) this.breakOut(k);
@@ -191,10 +260,44 @@ export class MathEdit {
       : name === 'root' ? { k: 'sqrt', n: [], a: [] } : t[0];
     if (!a) return;
     if (a.k === 'cmd') for (let i = a.args.length; i < 1; i++) a.args.push([]);
+    const atoms = this.cut();
     if (a.k === 'cmd' && !a.args.length) { this.insert({ k: 'sym', t: '\\' + name }); return; }
     this.insert(a);
     const s = slots(a);
-    if (s.length) this.enter(this.caret.i - 1, s[0], false);
+    // a selection goes into the first slot (select x+1, type \sqrt: \sqrt{x+1})
+    if (s.length) { this.enter(this.caret.i - 1, s[0], false); for (const x of atoms) this.insert(x); }
+  }
+
+  /** ( typed: a pair that grows, holding what is right of the caret; the right one waits */
+  private bracket(l: string) {
+    const row = this.row();
+    const inside = row.splice(this.caret.i);
+    this.insert({ k: 'delim', l, r: l === '(' ? ')' : ']', a: inside, fit: true, open: true });
+    this.enter(this.caret.i - 1, 'a', false);
+  }
+
+  /** ) typed: the nearest waiting bracket closes here (what follows goes out after it); at the end of
+   *  a closed one, it steps out; with no bracket to close it is just the character */
+  private closeBracket(r: string) {
+    // at the end of a power, a bottom or a root inside the brackets: leave it first, (x^2) and (1/2) as they read
+    for (let p = this.parent(); p && p.atom.k !== 'delim' && this.caret.i === this.row().length && this.inDelim(); p = this.parent()) this.out(true);
+    const par = this.parent();
+    if (par?.atom.k === 'delim' && (par.atom.open || (par.atom.r === r && this.caret.i === this.row().length))) {
+      const d = par.atom;
+      const rest = d.a.splice(this.caret.i);
+      d.r = r;
+      delete d.open;
+      this.out(true);
+      par.row.splice(par.at + 1, 0, ...rest);
+      return;
+    }
+    this.insert({ k: 'sym', t: r });
+  }
+
+  private inDelim() {
+    let r = this.root;
+    for (const st of this.caret.path) { const a = r[st.at]; if (a.k === 'delim') return true; r = slotRow(a, st.slot); }
+    return false;
   }
 
   /** the script the caret ends, and whether its base is a big operator */
@@ -284,6 +387,7 @@ export class MathEdit {
       top.forEach((a, n) => { if (a.k === 'sym' && a.t === '(') depth++; if (a.k === 'sym' && a.t === ')') { depth--; if (!depth && n < top.length - 1) whole = false; } });
       if (whole) { top.shift(); top.pop(); }
     }
+    if (top.length === 1 && top[0].k === 'delim' && top[0].l === '(' && top[0].r === ')' && (top[0].plain || top[0].fit)) top.splice(0, 1, ...top[0].a);
     this.caret.i = j;
     this.insert({ k: 'frac', cmd: 'frac', a: top, b: [] });
     this.enter(j, top.length ? 'b' : 'a', false);
@@ -369,6 +473,7 @@ export class MathEdit {
     if (i > 0) {
       const a = row[i - 1];
       const s = slots(a);
+      if (a.k === 'delim' && (a.plain || a.fit) && a.a.length) { a.open = true; a.fit = true; delete a.plain; this.enter(i - 1, 'a', true); return; }
       if (!s.length || s.every(x => !slotRow(a, x).length)) { row.splice(i - 1, 1); this.caret.i--; }
       else this.enter(i - 1, s[s.length - 1], true);
       return;
@@ -394,6 +499,10 @@ export class MathEdit {
 
 /** the caret as the page draws it: no width, the height of a bracket in its slot's size */
 export const CARET = '\\htmlId{tx-caret}{\\vphantom{(}}';
+/** the other end of a selection, drawn like the caret (no width) */
+export const SEL_END = '\\htmlId{tx-sel-end}{\\vphantom{(}}';
+/** a right bracket that waits to be typed */
+const GHOST = (r: string) => `\\htmlClass{tx-ghost}{${r}}`;
 /** an empty slot, drawn so it can be seen and filled */
 export const HOLE = '\\htmlClass{tx-hole}{\\square}';
 
@@ -403,10 +512,17 @@ export function marked(e: MathEdit): string {
   const copy: Row = structuredClone(e.root);
   let row = copy;
   for (const s of e.caret.path) row = slotRow(row[s.at], s.slot);
-  row.splice(e.caret.i, 0, { k: 'sym', t: CARET });
+  // the selection's other end, so the page can draw it (nothing in the formula moves for it)
+  if (e.anchor) {
+    const [hi, lo] = e.anchor.i > e.caret.i ? [[e.anchor.i, SEL_END], [e.caret.i, CARET]] as const : [[e.caret.i, CARET], [e.anchor.i, SEL_END]] as const;
+    row.splice(hi[0], 0, { k: 'sym', t: hi[1] });
+    row.splice(lo[0], 0, { k: 'sym', t: lo[1] });
+  } else row.splice(e.caret.i, 0, { k: 'sym', t: CARET });
   const fill = (r: Row) => {
     if (!r.length || (r.length === 1 && r[0].k === 'sym' && r[0].t === CARET)) r.push({ k: 'sym', t: HOLE });
     for (const a of r) for (const s of slots(a)) fill(slotRow(a, s));
+    // a right bracket not typed yet is drawn faint (when it goes out plain; a grown one stays whole)
+    for (const a of r) if (a.k === 'delim' && a.open && latex([a]).startsWith(a.l)) a.r = GHOST(a.r);
   };
   fill(copy);
   return latex(copy);

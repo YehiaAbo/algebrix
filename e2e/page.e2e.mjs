@@ -552,7 +552,8 @@ if $f:\RR^3\rightarrow\RR$.
     await p.evaluate(() => { const pg = window.algebrix.pagePort.page; pg.doc.title = 'Notes'; pg.doc.blocks = [{ id: 'a', k: 'p', runs: [{ t: 'text', s: 'Take ' }, { t: 'math', latex: 'x^{2}' }, { t: 'text', s: ' here.' }] }]; pg.render(); });
     await wait(200);
     const m = await p.locator('.tx-pages .tx-m').first().boundingBox();
-    await p.mouse.click(m.x + m.width / 2, m.y + m.height / 2);
+    // clicked at its right end: the caret goes there (a click puts the caret where it lands)
+    await p.mouse.click(m.x + m.width - 1, m.y + m.height * 0.7);
     await wait(400);
     // written in place: the caret is inside the set formula, which is tinted; no box over it
     const c = await p.locator('.tx-pages #tx-caret').boundingBox(), at = await p.locator('.tx-pages .tx-m').first().boundingBox();
@@ -718,6 +719,39 @@ if $f:\RR^3\rightarrow\RR$.
     assert(await mode() === 'Words', 'back in words');
     const tex = await p.evaluate(() => window.algebrix.pagePort.page.latex());
     assert(tex.includes('\\RR'), 'the macro goes back out as \\RR');
+  },
+
+  async 'the paper writes maths as Desmos does: ( grows with what it holds and ) steps out; a click puts the caret there; Shift+arrows select, ( wraps and ⌫ takes the selection'(h) {
+    const { load, p, key, assert, wait } = h;
+    await load('2x + 3 = 7');
+    const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
+    await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
+    await wait(300);
+    const flat = async () => (await doc(p)).blocks.at(-1).runs.map(r => (r.t === 'text' ? r.s : `$${r.latex}$`)).join('');
+    await write(p, 'So `f(x)=2(x+1');
+    assert(await p.locator('.tx-writing .tx-ghost').count() === 1, 'the ) not typed yet waits, faint');
+    await write(p, ')+(1/2');
+    await key('ArrowRight');
+    await key('ArrowRight');
+    assert((await flat()).endsWith('$f(x)=2(x+1)+\\left( \\frac{1}{2} \\right)$'), `short brackets stay plain, a fraction makes them grow: ${await flat()}`);
+    // a click on the x inside the brackets: the caret goes right after it
+    const xs = await p.evaluate(() => [...document.querySelectorAll('.tx-writing .mord')].filter(e => e.textContent === 'x' && !e.children.length).map(e => { const g = document.createRange(); g.selectNodeContents(e); const r = g.getBoundingClientRect(); return [r.right - 1, r.top + r.height / 2]; }));
+    await p.mouse.click(xs[1][0], xs[1][1]); await wait(100);
+    await write(p, 'y');
+    assert((await flat()).includes('2(xy+1)'), `the click put the caret after the x: ${await flat()}`);
+    await key('Backspace');
+    await key('End');
+    for (let i = 0; i < 2; i++) await p.keyboard.press('Shift+ArrowLeft');
+    await wait(80);
+    assert(await p.locator('.tx-sel > div').count() === 1, 'the selection is drawn');
+    await key('Backspace');
+    assert((await flat()).endsWith('$f(x)=2(x+1)$'), `⌫ takes what is selected: ${await flat()}`);
+    for (let i = 0; i < 2; i++) await p.keyboard.press('Shift+ArrowLeft');
+    await write(p, '(');
+    assert((await flat()).endsWith('$f(x)=(2(x+1))$'), `( wraps the selection: ${await flat()}`);
+    await p.keyboard.press('Control+z');
+    assert((await flat()).endsWith('$f(x)=2(x+1)$'), `and Ctrl+Z unwraps it: ${await flat()}`);
+    await key('Escape');
   },
 
   async 'the paper moves: words after a formula being written slide to their new place, and what is typed in the formula rises into place (SMOOTH), with each key under 16 ms'(h) {

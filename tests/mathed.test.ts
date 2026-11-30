@@ -126,7 +126,61 @@ describe('maths tree: typing by keys', () => {
     ['\\mathbb R{ArrowRight}^3', '\\mathbb{R}^3'],
     ['e^\\int_0^x\\frac\\sin t{Tab}t{Tab}dt', 'e^{\\int_0^{x\\frac{\\sin t}{t}dt}}'],
     ['\\sum_n=1{ArrowUp}\\infty{ArrowRight}1/n^2', '\\sum_{n=1}^\\infty\\frac{1}{n^2}'],
+    // brackets that grow (as Desmos): plain when they hold something short, \left \right when tall
+    ['f(x)=2(x+1)', 'f(x)=2(x+1)'],
+    ['(x^2)', '(x^2)'],
+    ['(x^2+1)^3', '(x^2+1)^3'],
+    ['(1/2)', '\\left( \\frac{1}{2} \\right)'],
+    ['(\\sum_n{ArrowRight}a_n)^2', '\\left( \\sum_na_n \\right)^2'],
+    ['[0,1)', '[0,1)'],
+    ['(a,b]', '(a,b]'],
+    ['((x))', '((x))'],
+    ['(x', '(x)'],
+    ['x+1{ArrowLeft}{ArrowLeft}{ArrowLeft}(', '(x+1)'],
+    ['x+1{ArrowLeft}{ArrowLeft}{ArrowLeft}({ArrowRight}{ArrowRight})', '(x+)1'],
+    ['(x){ArrowLeft})', '(x)'],
+    ['(x))', '(x))'],
+    ['(\\sqrt x)', '(\\sqrt{x})'],
+    ['(x){Backspace}{Backspace}y)', '(y)'],
+    ['(a+b)/2', '\\frac{a+b}{2}'],
+    ['2(a+b)/2', '\\frac{2(a+b)}{2}'],
   ])('%s', (keys, out) => expect(typed(keys)).toBe(out));
+
+  it('a selection: Shift+arrows take whole atoms, then the structure around; typing replaces it, ( wraps it, / tops it, \\sqrt holds it', () => {
+    const sel = (src: string, at: number, n: number, then: string) => {
+      const e = new MathEdit(src);
+      e.caret = { path: [], i: at };
+      for (let k = 0; k < Math.abs(n); k++) e.select(n > 0 ? 1 : -1);
+      e.type(then);
+      return e.latex;
+    };
+    expect(sel('x+1=0', 0, 3, '(')).toBe('(x+1)=0');
+    expect(sel('x+1=0', 0, 3, '/2')).toBe('\\frac{x+1}{2}=0');
+    expect(sel('x+1=0', 3, -3, '\\sqrt')).toBe('\\sqrt{x+1}=0');
+    expect(sel('x+1=0', 0, 3, 'y')).toBe('y=0');
+    expect(sel('x+1=0', 0, 3, '{Backspace}')).toBe('=0');
+    expect(sel('a+b', 3, -2, '{ArrowLeft}c')).toBe('ac+b');
+    // past the end of a slot the whole structure is selected
+    const e = new MathEdit('\\frac{a}{b}+c');
+    e.caret = { path: [{ at: 0, slot: 'a' }], i: 0 };
+    e.select(1); e.select(1);
+    expect(e.latex).toBe('\\frac{a}{b}+c');
+    expect(latex(e.selected())).toBe('\\frac{a}{b}');
+    e.selectAll();
+    e.type('(');
+    expect(e.latex).toBe('\\left( \\frac{a}{b}+c \\right)');
+  });
+
+  it('brackets read from LaTeX are a pair: ⌫ behind them opens the right one again, and they go out as written', () => {
+    const e = new MathEdit('f(x)+[a,b)');
+    expect(e.latex).toBe('f(x)+[a,b)');
+    e.caret = { path: [], i: 2 };
+    e.type('{Backspace}');
+    expect(e.caret.path.length).toBe(1);
+    e.type('{Backspace}y)');
+    expect(e.latex).toBe('f(y)+[a,b)');
+    expect(new MathEdit('(\\frac12)').latex).toBe('(\\frac{1}{2})');
+  });
 
   it('/ with nothing before gives an empty top to fill', () => {
     const e = new MathEdit(); e.type('/');
@@ -177,12 +231,12 @@ import fc from 'fast-check';
 
 describe('maths tree: any keys, in any order', () => {
   const KEYS = ['x', '2', '+', '(', ')', '^', '_', '/', '=', '{ArrowLeft}', '{ArrowRight}', '{ArrowUp}', '{ArrowDown}', '{Tab}', '{Backspace}',
-    '\\int', '\\sum', '\\frac', '\\sqrt', '\\mathbb', '\\pmatrix', '\\cases', '\\left', '\\root', '\\alpha', '\\text'];
+    '\\int', '\\sum', '\\frac', '\\sqrt', '\\mathbb', '\\pmatrix', '\\cases', '\\left', '\\root', '\\alpha', '\\text', '[', ']', 'SL', 'SR'];
   it('never breaks: the caret is always in a real slot, the maths always draws, and it reads back the same', () => {
     fc.assert(fc.property(fc.array(fc.constantFrom(...KEYS), { maxLength: 60 }), keys => {
       const e = new MathEdit();
       for (const k of keys) {
-        e.type(k);
+        if (k === 'SL' || k === 'SR') e.select(k === 'SL' ? -1 : 1); else e.type(k);
         const row = e.row();
         expect(e.caret.i).toBeGreaterThanOrEqual(0);
         expect(e.caret.i).toBeLessThanOrEqual(row.length);
