@@ -54,6 +54,35 @@ function sigOf(d: Draw): string {
   return `${at}${d.w},${d.h}${'id' in d ? d.id : ''}${'part' in d ? d.part : ''}`;
 }
 
+/** where each word and formula of a page stands (from its own style: no layout read), by a key that
+ *  stays the same when the page is set again: the block, the word and which time it comes */
+function spots(page: HTMLElement): Map<string, [number, number]> {
+  const out = new Map<string, [number, number]>(), seen = new Map<string, number>();
+  for (const el of page.children as HTMLCollectionOf<HTMLElement>) {
+    const k = el.classList.contains('tx-m') ? `m${el.dataset.id}|${el.textContent}` : el.classList.contains('tx-t') ? `t${el.dataset.id}|${el.textContent}` : '';
+    if (!k) continue;
+    const n = seen.get(k) ?? 0;
+    seen.set(k, n + 1);
+    out.set(`${k}#${n}`, [parseFloat(el.style.left), parseFloat(el.style.top)]);
+  }
+  return out;
+}
+/** each word and formula that moved slides from its old place (SMOOTH); a page that changed wholesale
+ *  (more than 400 pieces moving) is set at once */
+function slide(page: HTMLElement, was: Map<string, [number, number]>) {
+  const now = spots(page), moves: [HTMLElement, number, number][] = [];
+  const els = [...page.children as HTMLCollectionOf<HTMLElement>].filter(e => e.classList.contains('tx-m') || e.classList.contains('tx-t'));
+  let i = 0;
+  for (const [k, [x, y]] of now) {
+    const el = els[i++], w = was.get(k);
+    if (!w || !el) continue;
+    const dx = w[0] - x, dy = w[1] - y;
+    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) moves.push([el, dx, dy]);
+  }
+  if (moves.length > 400) return;
+  for (const [el, dx, dy] of moves) el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.3,.6,.2,1)' });
+}
+
 export class Paper {
   readonly el: HTMLElement;
   private pagesEl: HTMLElement;
@@ -137,7 +166,8 @@ export class Paper {
     this.px = Math.max(col / PAPER.w, Math.min(1.36, col / (TEXT.width + 48)));
     this.left = Math.min(0, col / 2 - (TEXT.left + TEXT.width / 2) * this.px);
     this.pagesEl.style.marginLeft = `${this.left}px`;
-    if (this.px !== this.drawnPx) { this.drawn = []; this.drawnPx = this.px; }
+    const rescaled = this.px !== this.drawnPx;
+    if (rescaled) { this.drawn = []; this.drawnPx = this.px; }
     const fresh: HTMLElement[] = [];
     const next = this.pages.map((p, i) => {
       const sig = `${cls.cls}${cls.pt}|${p.draws.map(sigOf).join('\n')}`, had = this.drawn[i];
@@ -146,7 +176,11 @@ export class Paper {
       fresh.push(el);
       return { sig, el, stops: stops([p]).map(s => ({ ...s, page: i })) };
     });
+    // the living page: what was on a page set again slides from where it stood to where it stands now
+    const before = new Map<number, Map<string, [number, number]>>();
+    next.forEach((d, i) => { const at = this.pagesEl.children[i] as HTMLElement | undefined; if (at && at !== d.el && !rescaled) before.set(i, spots(at)); });
     next.forEach((d, i) => { const at = this.pagesEl.children[i]; if (at !== d.el) { if (at) at.replaceWith(d.el); else this.pagesEl.append(d.el); } });
+    before.forEach((was, i) => slide(next[i].el, was));
     while (this.pagesEl.children.length > next.length) this.pagesEl.lastElementChild!.remove();
     this.drawn = next;
     this.all = next.flatMap(d => d.stops);
@@ -635,6 +669,12 @@ export class Paper {
     this.caretEl.classList.add('tx-mcaret');
     this.caretEl.hidden = !c || document.activeElement !== this.input;
     if (!c) return;
+    // what was just typed rises into its place, as the stage's pieces travel (SMOOTH, not a fade)
+    if (this.rise) {
+      this.rise = false;
+      const typed = c.previousElementSibling as HTMLElement | null;
+      typed?.animate([{ transform: 'translateY(.22em) scale(.86)' }, { transform: 'none' }], { duration: 140, easing: 'cubic-bezier(.3,.6,.2,1)' });
+    }
     const r = c.getBoundingClientRect(), o = this.el.getBoundingClientRect(), z = o.width / (this.el.offsetWidth || 1);
     const left = (r.left - o.left) / z, top = (r.top - o.top) / z;
     Object.assign(this.caretEl.style, { left: `${left}px`, top: `${top}px`, height: `${Math.max(4, r.height / z)}px` });
@@ -642,6 +682,9 @@ export class Paper {
     this.caretEl.classList.toggle('b2');
     this.h.moved?.();
   }
+
+  /** a key was just typed in the formula: it rises into place when drawn */
+  private rise = false;
 
   /** the formula written back into the document, and set again */
   private sync(step = false) {
@@ -699,12 +742,12 @@ export class Paper {
   private mathType(s: string) {
     const w = this.writing!;
     for (const c of s) {
-      // chips showing: a letter goes on with the word, 1–9 pick one, any other key takes the first
+      // chips showing: a letter goes on with the word, 1–9 pick one, any other key (space too) takes
+      // the first and then does what it does
       if (w.cmd === null && w.sug && !/[a-zA-Z]/.test(c)) {
         const n = Number(c);
         if (n >= 1 && n <= w.sug.items.length) { this.takeSug(n - 1); this.suggest(); continue; }
         this.takeSug(w.sug.on);
-        if (c === ' ') { this.suggest(); continue; }
       }
       if (w.cmd !== null) {
         if (/[a-zA-Z]/.test(c)) { w.cmd += c; continue; }
@@ -733,6 +776,7 @@ export class Paper {
       if (c === '\\') { w.cmd = ''; continue; }
       if (c === '\n') continue;
       w.e.key(c);
+      this.rise = c !== ' ';
       this.suggest();
     }
     this.sync();

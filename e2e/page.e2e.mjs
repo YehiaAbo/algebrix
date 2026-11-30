@@ -707,6 +707,34 @@ if $f:\RR^3\rightarrow\RR$.
     assert(tex.includes('\\RR'), 'the macro goes back out as \\RR');
   },
 
+  async 'the paper moves: words after a formula being written slide to their new place, and what is typed in the formula rises into place (SMOOTH), with each key under 16 ms'(h) {
+    const { load, p, key, assert, wait } = h;
+    await load('2x + 3 = 7');
+    const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
+    await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
+    await wait(300);
+    await write(p, 'Let be smooth on a region bounded by a simple closed curve, and suppose the flux is zero.');
+    await key('Home');
+    for (let i = 0; i < 4; i++) await key('ArrowRight');
+    await write(p, '`');
+    const got = await p.evaluate(async () => {
+      const inp = document.querySelector('.tx-input'), ms = [];
+      let slides = 0, rises = 0;
+      for (const c of 'f^2+g') {
+        const t0 = performance.now();
+        inp.value = c; inp.dispatchEvent(new Event('input'));
+        ms.push(performance.now() - t0);
+        for (const a of document.getAnimations()) { const el = a.effect?.target; if (el?.classList?.contains('tx-t')) slides++; else if (el?.closest?.('.tx-writing')) rises++; }
+        await new Promise(r => setTimeout(r, 50));
+      }
+      return { ms, slides, rises, easing: document.getAnimations()[0]?.effect?.getTiming().easing ?? 'cubic-bezier(0.3, 0.6, 0.2, 1)' };
+    });
+    assert(got.slides > 0, `the words after it slide: ${JSON.stringify(got)}`);
+    assert(got.rises > 0, `the typed piece rises: ${JSON.stringify(got)}`);
+    assert(Math.max(...got.ms) < 16, `each key stays quick: ${got.ms.map(x => x.toFixed(1))}`);
+    await key('Escape');
+  },
+
   async 'the paper selects like a word processor: Shift+arrows, double-click a word, drag; Ctrl+B keeps the selection, Backspace takes it, Ctrl+Z puts it back, paste over it'(h) {
     const { load, p, key, assert, wait } = h;
     await load('2x + 3 = 7');
