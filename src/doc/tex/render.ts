@@ -238,7 +238,8 @@ function drawOne(d: Draw, px: number): HTMLElement {
     const s = document.createElement(d.href ? 'a' : 'span');
     s.className = d.live ? 'tx-t tx-live' : 'tx-t';
     if (d.href) (s as HTMLAnchorElement).href = d.href;
-    s.textContent = d.s;
+    // the ligatures TeX makes from what is typed (measure() already counts them): -- – , --- — , `` “ , '' ”
+    s.textContent = d.s.replace(/---/g, '—').replace(/--/g, '–').replace(/``/g, '“').replace(/''/g, '”');
     const fam = `Alx ${d.face.name}`;
     s.style.cssText = `left:${d.x * px}px;top:${(d.y - baselineDrop(fam) * d.face.size) * px}px;font:${d.face.size * px}px "${fam}"`;
     if (d.id) s.dataset.id = d.id;

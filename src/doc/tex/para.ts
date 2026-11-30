@@ -95,7 +95,12 @@ function word(out: Item[], s: string, face: Face, at: number, p: Params, hyphena
   const whole = measure(face, s);
   const cuts: { i: number; explicit: boolean }[] = [];
   // after an explicit hyphen TeX may always break (\exhyphenpenalty), and doesn't hyphenate further
-  for (let i = 0; i < s.length - 1; i++) if (s[i] === '-' && s[i + 1] !== '-' && (i === 0 || s[i - 1] !== '-')) cuts.push({ i: i + 1, explicit: true });
+  // (also after -- and ---, which end in a hyphen: TeX's dash ligatures)
+  // a run of hyphens sets as — — … then – or - ; TeX may break after each of them
+  for (let i = 0, run = 0; i < s.length - 1; i++) {
+    run = s[i] === '-' ? run + 1 : 0;
+    if (run && (s[i + 1] !== '-' || run % 3 === 0)) cuts.push({ i: i + 1, explicit: true });
+  }
   if (hyphenate && !cuts.length) {
     // the letters of the word, without punctuation around them
     const m = /^([^A-Za-z]*)([A-Za-z]+)([^A-Za-z]*)$/.exec(s);
