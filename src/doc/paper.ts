@@ -886,7 +886,11 @@ export class Paper {
         const name = w.cmd;
         w.cmd = null;
         // \ and a sign: the control symbols LaTeX has (\{ \, \|); any other sign is just itself
-        if (!name) { if ('{},;:!| #%&$_'.includes(c)) { if (c !== ' ') w.e.insert({ k: 'sym', t: '\\' + c }); continue; } }
+        if (!name) {
+          if (c === '{') { w.e.bracket('\\{'); continue; }
+          if (c === '}') { w.e.closeBracket('\\}'); continue; }
+          if ('{},;:!| #%&$_'.includes(c)) { if (c !== ' ') w.e.insert({ k: 'sym', t: '\\' + c }); continue; }
+        }
         else if (name === 'left' && '([|.'.includes(c)) { w.e.openDelim(c); continue; }
         else if (this.mine()[name] !== undefined) w.e.take(0, this.mine()[name]);
         else w.e.command(name);

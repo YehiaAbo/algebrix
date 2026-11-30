@@ -144,6 +144,22 @@ describe('maths tree: typing by keys', () => {
     ['(x){Backspace}{Backspace}y)', '(y)'],
     ['(a+b)/2', '\\frac{a+b}{2}'],
     ['2(a+b)/2', '\\frac{2(a+b)}{2}'],
+    ['|h|/h', '\\frac{|h|}{h}'],
+    ['a+|x|/2', 'a+\\frac{|x|}{2}'],
+    ['1//n', '1/n'],
+    ['|h|//h', '|h|/h'],
+    ['M^u{ArrowRight}_Q{ArrowRight}=1', 'M^u_Q=1'],
+    ['D_{\\sum_{i=1}^k{ArrowRight}a}f', 'D_{\\sum_{i=1}^ka}f'],
+    // { at the start of a script holds it open, as LaTeX's braces: + and space stay in, } leaves
+    ['e^{x+1}+2', 'e^{x+1}+2'],
+    ['e^{-t x}dt', 'e^{-tx}dt'],
+    ['x_{n+1}=x_n', 'x_{n+1}=x_n'],
+    ['e^{x^2}+1', 'e^{x^2}+1'],
+    ['e^{x^2{ArrowRight}}+1', 'e^{x^2}+1'],
+    // { elsewhere: set braces that grow, } closes them
+    ['A=}', 'A=\\}'],
+    ['a{', 'a\\{\\}'],
+    ['{1/n :n>0}', '\\left\\{ \\frac{1}{n}:n>0 \\right\\}'],
   ])('%s', (keys, out) => expect(typed(keys)).toBe(out));
 
   it('a selection: Shift+arrows take whole atoms, then the structure around; typing replaces it, ( wraps it, / tops it, \\sqrt holds it', () => {
@@ -231,7 +247,7 @@ import fc from 'fast-check';
 
 describe('maths tree: any keys, in any order', () => {
   const KEYS = ['x', '2', '+', '(', ')', '^', '_', '/', '=', '{ArrowLeft}', '{ArrowRight}', '{ArrowUp}', '{ArrowDown}', '{Tab}', '{Backspace}',
-    '\\int', '\\sum', '\\frac', '\\sqrt', '\\mathbb', '\\pmatrix', '\\cases', '\\left', '\\root', '\\alpha', '\\text', '[', ']', 'SL', 'SR'];
+    '\\int', '\\sum', '\\frac', '\\sqrt', '\\mathbb', '\\pmatrix', '\\cases', '\\left', '\\root', '\\alpha', '\\text', '[', ']', '{', '}', ' ', 'SL', 'SR'];
   it('never breaks: the caret is always in a real slot, the maths always draws, and it reads back the same', () => {
     fc.assert(fc.property(fc.array(fc.constantFrom(...KEYS), { maxLength: 60 }), keys => {
       const e = new MathEdit();

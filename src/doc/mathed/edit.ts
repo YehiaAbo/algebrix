@@ -3,7 +3,8 @@
 //   ^ _      scripts on what is before the caret. In a subscript, ^ goes to the same atom's power
 //            (so \int_0^1 types as int _ 0 ^ 1), in a power ^ makes a power of what is there
 //            (so the upper bound x^2 is a power, never a subscript).
-//   /        a fraction with what is before the caret on top (2x/, (a+b)/, \alpha/)
+//   /        a fraction with what is before the caret on top (2x/, (a+b)/, \alpha/); a second / at
+//            once makes it a written slash (1//n is 1/n)
 //   → ←      through every slot in reading order, out at the end; Tab goes to the next slot or out
 //   ↑ ↓      between a fraction's top and bottom, a power and a subscript
 //   + - = < > at the end of a power or subscript leave it first (x^2+1, as Desmos types), but
@@ -13,6 +14,10 @@
 //   ( [      brackets that grow with what they hold (as Desmos): what is right of the caret goes in,
 //            the right bracket waits faint until ) or ] is typed, which closes it there (so [0, 1)
 //            types as it reads) or, at a closed bracket's end, steps out of it
+//   {        at the start of a power or subscript: holds it open as LaTeX's braces do (e^{x+1}), and }
+//            leaves it; anywhere else set braces \{ \} that grow
+//   ⇧← ⇧→    select whole atoms (past a slot's end, the structure around it); typing replaces the
+//            selection, ( [ { wrap it, / makes it a top, a command (\sqrt) holds it
 //   ⌫        deletes what is before the caret; a structure is entered first, and an empty one goes;
 //            behind brackets it opens the right one again; at the start of a slot the structure is
 //            taken apart (its slots stay, in a row)
@@ -29,7 +34,8 @@ export function slots(a: Atom): Slot[] {
   switch (a.k) {
     case 'frac': return ['a', 'b'];
     case 'sqrt': return a.n ? ['n', 'a'] : ['a'];
-    case 'scr': return [...(a.sub ? ['sub' as const] : []), ...(a.sup ? ['sup' as const] : [])];
+    // in the order they were written: x^2_n is the power, then the subscript
+    case 'scr': return (a.src?.order === 'sup' ? ['sup', 'sub'] as const : ['sub', 'sup'] as const).filter(k => a[k]);
     case 'cmd': return a.args.map((_, i) => i);
     case 'delim': case 'grp': return ['a'];
     case 'env': return a.rows.flatMap((cells, r) => cells.map((_, c) => `${r}:${c}` as Slot));
@@ -218,7 +224,7 @@ export class MathEdit {
       if (k === 'ArrowUp' || k === 'ArrowDown' || k === 'Tab' || k === ' ') { this.anchor = null; this.key(k); return; }
       const atoms = this.cut();
       if (k === 'Backspace' || k === 'Delete') return;
-      if (k === '(' || k === '[') { this.insert({ k: 'delim', l: k, r: k === '(' ? ')' : ']', a: atoms, fit: true }); return; }
+      if (k === '(' || k === '[' || k === '{') { const l = k === '{' ? '\\{' : k; this.insert({ k: 'delim', l, r: ({ '(': ')', '[': ']', '\\{': '\\}' } as Record<string, string>)[l], a: atoms, fit: true }); return; }
       if (k === '/') { this.insert({ k: 'frac', cmd: 'frac', a: atoms, b: [] }); this.enter(this.caret.i - 1, 'b', false); return; }
     }
     switch (k) {
@@ -233,6 +239,8 @@ export class MathEdit {
       case ' ': return this.space();
       case '(': case '[': return this.bracket(k);
       case ')': case ']': return this.closeBracket(k);
+      case '{': return this.brace();
+      case '}': return this.unbrace();
       default:
         if (k.length !== 1) return;
         if ('+-=<>'.includes(k)) this.breakOut(k);
@@ -268,17 +276,38 @@ export class MathEdit {
     if (s.length) { this.enter(this.caret.i - 1, s[0], false); for (const x of atoms) this.insert(x); }
   }
 
+  /** { typed: at the start of a power or subscript it holds it open as LaTeX's braces do (e^{x+1}:
+   *  + and space no longer leave it, } does); anywhere else it opens set braces \{ \} */
+  private brace() {
+    const par = this.parent();
+    if (par?.atom.k === 'scr' && !this.row().length && (par.slot === 'sub' || par.slot === 'sup')) {
+      if (!par.atom.hold?.includes(par.slot)) (par.atom.hold ??= []).push(par.slot);
+      return;
+    }
+    this.bracket('\\{');
+  }
+
+  /** } typed: out of the held script it is in, or the end of set braces */
+  private unbrace() {
+    for (let n = this.caret.path.length - 1; n >= 0; n--) {
+      const up = this.row(this.caret.path.slice(0, n)), st = this.caret.path[n], a = up[st.at];
+      if (a.k === 'delim') break;
+      if (a.k === 'scr' && a.hold?.includes(st.slot as 'sub' | 'sup')) { this.caret = { path: this.caret.path.slice(0, n), i: st.at + 1 }; return; }
+    }
+    this.closeBracket('\\}');
+  }
+
   /** ( typed: a pair that grows, holding what is right of the caret; the right one waits */
-  private bracket(l: string) {
+  bracket(l: string) {
     const row = this.row();
     const inside = row.splice(this.caret.i);
-    this.insert({ k: 'delim', l, r: l === '(' ? ')' : ']', a: inside, fit: true, open: true });
+    this.insert({ k: 'delim', l, r: ({ '(': ')', '[': ']', '\\{': '\\}' } as Record<string, string>)[l] ?? l, a: inside, fit: true, open: true });
     this.enter(this.caret.i - 1, 'a', false);
   }
 
   /** ) typed: the nearest waiting bracket closes here (what follows goes out after it); at the end of
    *  a closed one, it steps out; with no bracket to close it is just the character */
-  private closeBracket(r: string) {
+  closeBracket(r: string) {
     // at the end of a power, a bottom or a root inside the brackets: leave it first, (x^2) and (1/2) as they read
     for (let p = this.parent(); p && p.atom.k !== 'delim' && this.caret.i === this.row().length && this.inDelim(); p = this.parent()) this.out(true);
     const par = this.parent();
@@ -308,9 +337,13 @@ export class MathEdit {
     return { par, big: par.atom.k === 'scr' && base?.k === 'sym' && BIG.has(base.t) };
   }
 
+  private held(par: NonNullable<ReturnType<MathEdit['parent']>>) {
+    return par.atom.k === 'scr' && !!par.atom.hold?.includes(par.slot as 'sub' | 'sup');
+  }
+
   private breakOut(k: string) {
     const e = this.ending();
-    if (!e || e.par.atom.k !== 'scr' || e.big) return;
+    if (!e || e.par.atom.k !== 'scr' || e.big || this.held(e.par)) return;
     if (e.par.slot === 'sub' && (k === '+' || k === '-')) return;
     this.out(true);
   }
@@ -319,6 +352,7 @@ export class MathEdit {
     const e = this.ending();
     if (!e) return;
     const { par, big } = e;
+    if (this.held(par)) return;
     const base = par.row[par.at - 1];
     const under = base?.k === 'sym' && /^\\(lim|liminf|limsup|max|min|sup|inf)$/.test(base.t);
     // bounds that come in pairs: a space in the lower one goes to the upper (\oint_C, \iint_D stay single)
@@ -339,7 +373,7 @@ export class MathEdit {
     // big operator in the subscript (\sum_{\int^…}), and _ in a power stays there (e^{x_n}).
     const base = par?.atom.k === 'scr' ? par.row[par.at - 1] : undefined;
     const under = base?.k === 'sym' && /^\\(lim|liminf|limsup|max|min|sup|inf)$/.test(base.t);
-    if (key === 'sup' && par && par.atom.k === 'scr' && par.slot === 'sub' && !under && !(before?.k === 'sym' && BIG.has(before.t))) {
+    if (key === 'sup' && par && par.atom.k === 'scr' && par.slot === 'sub' && !under && !this.held(par) && !(before?.k === 'sym' && BIG.has(before.t))) {
       this.out(false);
       const at = this.caret.i;
       if (!par.atom[key]) par.atom[key] = [];
@@ -356,16 +390,34 @@ export class MathEdit {
     }
     const next = row[i];
     if (next?.k === 'scr' && !next[key]) { next[key] = []; this.enter(i, key, false); return; }
-    this.insert({ k: 'scr', [key]: [] } as Atom);
+    this.insert({ k: 'scr', [key]: [], ...(key === 'sup' ? { src: { order: 'sup' } } : {}) } as Atom);
     this.enter(this.caret.i - 1, key, false);
   }
 
   private fraction() {
+    // // : a slash as it is written (1/n in a sentence's maths), not a fraction
+    const par = this.parent();
+    if (par?.atom.k === 'frac' && !this.row().length && (par.slot === 'b' || !par.atom.b.length)) {
+      const top = par.atom.a;
+      par.row.splice(par.at, 1, ...top, { k: 'sym', t: '/' });
+      this.caret = { path: this.caret.path.slice(0, -1), i: par.at + top.length + 1 };
+      return;
+    }
     const row = this.row();
     const i = this.caret.i;
     let j = i;
     while (j > 0) {
       const a = row[j - 1];
+      // a closing bar takes its whole |…| (|h|/h), as a bracket does; an opening one stops
+      if (a.k === 'sym' && a.t === '|') {
+        const bars = row.slice(0, j).filter(b => b.k === 'sym' && b.t === '|').length;
+        if (bars % 2) break;
+        let k = j - 2;
+        while (k >= 0 && !(row[k].k === 'sym' && (row[k] as { t: string }).t === '|')) k--;
+        if (k < 0) break;
+        j = k;
+        continue;
+      }
       if (a.k === 'sym' && STOPS.has(a.t)) break;
       // scripts go with their base: \sum_{n=1}^\infty is not part of a top
       if (a.k === 'scr') { const base = row[j - 2]; if (base?.k === 'sym' && (STOPS.has(base.t) || BIG.has(base.t))) break; }

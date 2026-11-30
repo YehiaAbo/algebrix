@@ -10,7 +10,7 @@ export type Atom =
   /** one token: a letter, digit, sign, or a command with no argument (\alpha, \int, \sin, \,) */
   | { k: 'sym'; t: string }
   /** scripts on the atom before it (or on nothing, as in {}^2) */
-  | { k: 'scr'; sub?: Row; sup?: Row; src?: { order?: 'sup'; bare?: ('sub' | 'sup')[] } }
+  | { k: 'scr'; sub?: Row; sup?: Row; src?: { order?: 'sup'; bare?: ('sub' | 'sup')[] }; hold?: ('sub' | 'sup')[] }
   /** \frac, \dfrac, \tfrac, \cfrac, \binom: two slots */
   | { k: 'frac'; cmd: string; a: Row; b: Row }
   | { k: 'sqrt'; n?: Row; a: Row }
@@ -126,12 +126,12 @@ function readRow(r: Reader, stop: Set<string>): Row {
 /** plain brackets that match in one row become one atom, so they are edited as a pair; a bracket
  *  without its partner ([0, 1) or a lone ")") stays a token */
 function pair(row: Row): Row {
-  const close: Record<string, string> = { ')': '(', ']': '[' };
+  const close: Record<string, string> = { ')': '(', ']': '[', '\\}': '\\{' };
   const opens: number[] = [];
   for (let i = 0; i < row.length; i++) {
     const a = row[i];
     if (a.k !== 'sym') continue;
-    if (a.t === '(' || a.t === '[') { opens.push(i); continue; }
+    if (a.t === '(' || a.t === '[' || a.t === '\\{') { opens.push(i); continue; }
     if (!close[a.t]) continue;
     let k = opens.length - 1;
     while (k >= 0 && (row[opens[k]] as { t: string }).t !== close[a.t]) k--;
@@ -149,7 +149,7 @@ function pair(row: Row): Row {
 function tall(row: Row): boolean {
   return row.some(a => a.k === 'frac' || a.k === 'env' || (a.k === 'sym' && BIG_OPS.test(a.t))
     || (a.k === 'delim' && (!a.plain && (!a.fit || tall(a.a))))
-    || (a.k !== 'sym' && a.k !== 'text' && a.k !== 'delim' && slotsOf(a).some(r => tall(r))));
+    || (a.k !== 'sym' && a.k !== 'text' && a.k !== 'delim' && a.k !== 'scr' && slotsOf(a).some(r => tall(r))));
 }
 const BIG_OPS = /^\\(sum|prod|coprod|int|iint|iiint|oint|bigcup|bigcap|bigoplus|bigotimes|bigsqcup|bigvee|bigwedge)$/;
 function slotsOf(a: Atom): Row[] {
@@ -280,7 +280,7 @@ export function latex(row: Row): string {
 }
 
 /** symbols a script can hold without braces (a function such as \\sum or \\sin can't) */
-const BARE = /^\\(alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|pi|varpi|rho|varrho|sigma|varsigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Upsilon|Phi|Psi|Omega|infty|circ|prime|ast|star|dagger|ddagger|bullet|top|bot|perp|pm|mp|cdot|times|ell|hbar|partial|nabla|emptyset)$/;
+const BARE = /^\\(alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|pi|varpi|rho|varrho|sigma|varsigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Upsilon|Phi|Psi|Omega|infty|circ|prime|ast|star|dagger|ddagger|bullet|top|bot|perp|pm|mp|cdot|times|ell|hbar|partial|nabla|emptyset|odot|oplus|otimes|ominus|wedge|vee|cap|cup)$/;
 
 /** an argument: braces unless it is one character */
 function arg(row: Row): string {
