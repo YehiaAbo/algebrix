@@ -10,7 +10,7 @@ export type Atom =
   /** one token: a letter, digit, sign, or a command with no argument (\alpha, \int, \sin, \,) */
   | { k: 'sym'; t: string }
   /** scripts on the atom before it (or on nothing, as in {}^2) */
-  | { k: 'scr'; sub?: Row; sup?: Row }
+  | { k: 'scr'; sub?: Row; sup?: Row; src?: { order?: 'sup'; bare?: ('sub' | 'sup')[] } }
   /** \frac, \dfrac, \tfrac, \cfrac, \binom: two slots */
   | { k: 'frac'; cmd: string; a: Row; b: Row }
   | { k: 'sqrt'; n?: Row; a: Row }
@@ -145,9 +145,13 @@ function readAtom(r: Reader, row: Row, stop: Set<string>) {
   if (t === '^' || t === '_') {
     const key = t === '^' ? 'sup' : 'sub';
     const prev = row[row.length - 1];
+    const braced = r.peek() === '{';
     const arg = readArg(r, stop);
-    if (prev?.k === 'scr' && !prev[key]) prev[key] = arg;
-    else row.push({ k: 'scr', [key]: arg } as Atom);
+    let a: Extract<Atom, { k: 'scr' }>;
+    if (prev?.k === 'scr' && !prev[key]) { a = prev; a[key] = arg; }
+    else { a = { k: 'scr', [key]: arg }; row.push(a); if (key === 'sup') a.src = { order: 'sup' }; }
+    // how the source wrote it (x^-_\odot), so it goes back out drawn the same
+    if (!braced && arg.length === 1 && arg[0].k === 'sym') (a.src ??= {}).bare = [...(a.src.bare ?? []), key];
     return;
   }
   if (t === "'" ) {
@@ -232,10 +236,15 @@ export function latex(row: Row): string {
   return s;
 }
 
+/** symbols a script can hold without braces (a function such as \\sum or \\sin can't) */
+const BARE = /^\\(alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|pi|varpi|rho|varrho|sigma|varsigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Upsilon|Phi|Psi|Omega|infty|circ|prime|ast|star|dagger|ddagger|bullet|top|bot|perp|pm|mp|cdot|times|ell|hbar|partial|nabla|emptyset)$/;
+
 /** an argument: braces unless it is one character */
 function arg(row: Row): string {
   const s = latex(row);
   if (row.length === 1 && row[0].k === 'sym' && /^[a-zA-Z0-9+\-*]$/.test(s)) return s;
+  // one command as a script, as books write it: ^\circ, _\infty (KaTeX draws ^\circ as a degree sign)
+  if (row.length === 1 && row[0].k === 'sym' && BARE.test(s)) return s;
   return '{' + s + '}';
 }
 
@@ -245,7 +254,9 @@ function atom(a: Atom, prev: Atom | undefined): string {
     case 'scr': {
       // scripts after scripts need something to sit on
       const base = prev?.k === 'scr' ? '{}' : '';
-      return base + (a.sub ? '_' + arg(a.sub) : '') + (a.sup ? '^' + arg(a.sup) : '');
+      const bare = (k: 'sub' | 'sup') => a.src?.bare?.includes(k) && a[k]!.length === 1 && a[k]![0].k === 'sym';
+      const one = (k: 'sub' | 'sup') => a[k] ? (k === 'sub' ? '_' : '^') + (bare(k) ? (a[k]![0] as { t: string }).t : arg(a[k]!)) : '';
+      return base + (a.src?.order === 'sup' ? one('sup') + one('sub') : one('sub') + one('sup'));
     }
     case 'frac': return '\\' + a.cmd + '{' + latex(a.a) + '}{' + latex(a.b) + '}';
     case 'sqrt': {

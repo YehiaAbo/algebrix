@@ -68,7 +68,7 @@ describe('maths tree: LaTeX in and out', () => {
 
   it('keeps scripts on the integral together: upper limit with its own power', () => {
     const r = parse('\\int_0^{x^2} t\\,dt');
-    expect(r[1]).toEqual({ k: 'scr', sub: [{ k: 'sym', t: '0' }], sup: [{ k: 'sym', t: 'x' }, { k: 'scr', sup: [{ k: 'sym', t: '2' }] }] });
+    expect(r[1]).toMatchObject({ k: 'scr', sub: [{ k: 'sym', t: '0' }], sup: [{ k: 'sym', t: 'x' }, { k: 'scr', sup: [{ k: 'sym', t: '2' }] }] });
   });
 
   it('keeps what it does not know', () => {
@@ -100,7 +100,7 @@ describe('maths tree: typing by keys', () => {
     ['x_n=1', 'x_n=1'],
     ['e^x y', 'e^xy'],
     ['1/2 x', '\\frac{1}{2}x'],
-    ['\\sum_n=1 \\infty 1/n', '\\sum_{n=1}^{\\infty}\\frac{1}{n}'],
+    ['\\sum_n=1 \\infty 1/n', '\\sum_{n=1}^\\infty\\frac{1}{n}'],
     ['\\lim_x\\to0^+  f', '\\lim_{x\\to0^+}f'],
     ['\\int_0 1 x', '\\int_0^1x'],
     // weird nesting: structures inside structures inside scripts
@@ -125,7 +125,7 @@ describe('maths tree: typing by keys', () => {
     ['\\mathbb R^3', '\\mathbb{R^3}'],
     ['\\mathbb R{ArrowRight}^3', '\\mathbb{R}^3'],
     ['e^\\int_0^x\\frac\\sin t{Tab}t{Tab}dt', 'e^{\\int_0^{x\\frac{\\sin t}{t}dt}}'],
-    ['\\sum_n=1{ArrowUp}\\infty{ArrowRight}1/n^2', '\\sum_{n=1}^{\\infty}\\frac{1}{n^2}'],
+    ['\\sum_n=1{ArrowUp}\\infty{ArrowRight}1/n^2', '\\sum_{n=1}^\\infty\\frac{1}{n^2}'],
   ])('%s', (keys, out) => expect(typed(keys)).toBe(out));
 
   it('/ with nothing before gives an empty top to fill', () => {
