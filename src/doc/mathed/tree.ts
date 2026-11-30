@@ -235,7 +235,7 @@ export function latex(row: Row): string {
 /** an argument: braces unless it is one character */
 function arg(row: Row): string {
   const s = latex(row);
-  if (row.length === 1 && row[0].k === 'sym' && /^[a-zA-Z0-9]$/.test(s)) return s;
+  if (row.length === 1 && row[0].k === 'sym' && /^[a-zA-Z0-9+\-*]$/.test(s)) return s;
   return '{' + s + '}';
 }
 

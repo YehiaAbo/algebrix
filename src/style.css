@@ -1080,7 +1080,8 @@ h3.pb.h::after { content: '.'; }
   body.printing-page .page-sheet { color: #000; }
   body.printing-page .tx-pages { gap: 0; }
   body.printing-page .page .tx-page { background: #fff; color: #000; box-shadow: none; break-after: page; }
-  body.printing-page .tx-caret, body.printing-page .tx-field, body.printing-page .tx-ph { display: none !important; }
+  body.printing-page .tx-caret, body.printing-page .tx-ph { display: none !important; }
+  body.printing-page .tx-writing { background: none !important; box-shadow: none !important; }
   body.printing-page .pl-rule { color: #555; }
 }
 
@@ -1129,8 +1130,10 @@ h3.pb.h::after { content: '.'; }
 @keyframes tx-blink2 { 50% { opacity: 0; } }
 .tx-input { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; overflow: hidden; pointer-events: none; }
 /* a formula being written: a live box over its own place, at the paper's maths size */
-.tx-field { position: absolute; z-index: 3; background: var(--paper); box-shadow: 0 0 0 1.5px var(--sel); border-radius: 2px; color: var(--ink); white-space: nowrap; line-height: normal; }
-.tx-field .mf { font-size: 1em; }
+/* maths being written: the formula tinted in the accent, an accent caret inside it, empty slots faint boxes */
+.tx-writing { background: var(--sel-fill); box-shadow: 0 0 0 3px var(--sel-fill); border-radius: 2px; transition: background-color .18s cubic-bezier(.3,.6,.2,1); }
+.tx-caret.tx-mcaret { width: 2px; margin-left: -1px; background: var(--sel); }
+.tx-hole { color: var(--faint); }
 .tx-page .tx-t { position: absolute; line-height: 0; white-space: pre; color: inherit; text-decoration: none; font-kerning: normal; font-feature-settings: "kern" 1, "liga" 1; }
 .tx-page .tx-m { position: absolute; line-height: 0; white-space: nowrap; }
 .tx-pick { position: absolute; border: 1.5px solid var(--sel); border-radius: 7px; pointer-events: none; z-index: 1; animation: spot-in .16s cubic-bezier(.3,.6,.2,1); }

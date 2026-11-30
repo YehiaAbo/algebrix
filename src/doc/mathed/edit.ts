@@ -6,6 +6,10 @@
 //   /        a fraction with what is before the caret on top (2x/, (a+b)/, \alpha/)
 //   → ←      through every slot in reading order, out at the end; Tab goes to the next slot or out
 //   ↑ ↓      between a fraction's top and bottom, a power and a subscript
+//   + - = < > at the end of a power or subscript leave it first (x^2+1, as Desmos types), but
+//            not in a big operator's bounds (\sum_{n=1}, \lim_{x\to 0^+}); a subscript keeps + and -
+//   space    leaves a power, a subscript or a fraction's bottom (1/2 x); in a lower bound of a big
+//            operator it goes to the upper bound; elsewhere it types nothing (spacing is the maths')
 //   ⌫        deletes what is before the caret; a structure is entered first, and an empty one goes;
 //            at the start of a slot the structure is taken apart (its slots stay, in a row)
 // Pure: no DOM. tests/mathed.test.ts types the weird-nesting bank through these keys.
@@ -82,6 +86,32 @@ export class MathEdit {
     this.caret = { path: p.slice(0, -1), i: after ? at + 1 : at };
   }
 
+  /** empty scripts out, everywhere (true if any went); the caret goes to the end */
+  tidy(): boolean {
+    let gone = false;
+    const walk = (r: Row) => {
+      for (let i = r.length - 1; i >= 0; i--) {
+        const a = r[i];
+        if (a.k === 'scr') {
+          if (a.sub && !a.sub.length) { delete a.sub; gone = true; }
+          if (a.sup && !a.sup.length) { delete a.sup; gone = true; }
+          if (!a.sub && !a.sup) { r.splice(i, 1); continue; }
+        }
+        for (const s of slots(a)) walk(slotRow(a, s));
+      }
+    };
+    walk(this.root);
+    if (gone) this.caret = { path: [], i: this.root.length };
+    return gone;
+  }
+
+  /** \left( typed: brackets that grow with what they hold, the caret inside */
+  openDelim(l: string) {
+    const r = ({ '(': ')', '[': ']', '|': '|', '.': '.', '\\{': '\\}', '\\langle': '\\rangle', '\\|': '\\|' } as Record<string, string>)[l] ?? l;
+    this.insert({ k: 'delim', l, r, a: [] });
+    this.enter(this.caret.i - 1, 'a', false);
+  }
+
   insert(a: Atom) {
     this.row().splice(this.caret.i, 0, a);
     this.caret.i++;
@@ -98,7 +128,11 @@ export class MathEdit {
       case 'ArrowDown': return this.vertical('down');
       case 'Tab': return this.tab();
       case 'Backspace': return this.backspace();
-      default: if (k.length === 1 && k !== ' ') this.insert({ k: 'sym', t: k });
+      case ' ': return this.space();
+      default:
+        if (k.length !== 1) return;
+        if ('+-=<>'.includes(k)) this.breakOut(k);
+        this.insert({ k: 'sym', t: k });
     }
   }
 
@@ -128,12 +162,46 @@ export class MathEdit {
     if (s.length) this.enter(this.caret.i - 1, s[0], false);
   }
 
+  /** the script the caret ends, and whether its base is a big operator */
+  private ending(): { par: NonNullable<ReturnType<MathEdit['parent']>>; big: boolean } | null {
+    const par = this.parent();
+    if (!par || this.caret.i !== this.row().length || !this.row().length) return null;
+    const base = par.row[par.at - 1];
+    return { par, big: par.atom.k === 'scr' && base?.k === 'sym' && BIG.has(base.t) };
+  }
+
+  private breakOut(k: string) {
+    const e = this.ending();
+    if (!e || e.par.atom.k !== 'scr' || e.big) return;
+    if (e.par.slot === 'sub' && (k === '+' || k === '-')) return;
+    this.out(true);
+  }
+
+  private space() {
+    const e = this.ending();
+    if (!e) return;
+    const { par, big } = e;
+    const base = par.row[par.at - 1];
+    const under = base?.k === 'sym' && /^\\(lim|liminf|limsup|max|min|sup|inf)$/.test(base.t);
+    // bounds that come in pairs: a space in the lower one goes to the upper (\oint_C, \iint_D stay single)
+    const pair = base?.k === 'sym' && /^\\(int|sum|prod|coprod|bigcup|bigcap)$/.test(base.t);
+    if (par.atom.k === 'scr' && big && !under && pair && par.slot === 'sub') {
+      if (!par.atom.sup) par.atom.sup = [];
+      this.out(false);
+      this.enter(par.at, 'sup', true);
+      return;
+    }
+    if (par.atom.k === 'scr' || (par.atom.k === 'frac' && par.slot === 'b')) this.out(true);
+  }
+
   private script(key: 'sup' | 'sub') {
     const par = this.parent();
     const before = this.row()[this.caret.i - 1];
     // in a subscript, ^ goes to the same atom's power: \int_0^1 is typed int _ 0 ^ 1. Not after a
     // big operator in the subscript (\sum_{\int^…}), and _ in a power stays there (e^{x_n}).
-    if (key === 'sup' && par && par.atom.k === 'scr' && par.slot === 'sub' && !(before?.k === 'sym' && BIG.has(before.t))) {
+    const base = par?.atom.k === 'scr' ? par.row[par.at - 1] : undefined;
+    const under = base?.k === 'sym' && /^\\(lim|liminf|limsup|max|min|sup|inf)$/.test(base.t);
+    if (key === 'sup' && par && par.atom.k === 'scr' && par.slot === 'sub' && !under && !(before?.k === 'sym' && BIG.has(before.t))) {
       this.out(false);
       const at = this.caret.i;
       if (!par.atom[key]) par.atom[key] = [];
@@ -287,4 +355,24 @@ export class MathEdit {
     par.row.splice(par.at, 1, ...parts.flat());
     this.caret = { path: this.caret.path.slice(0, -1), i: par.at + before };
   }
+}
+
+/** the caret as the page draws it: no width, the height of a bracket in its slot's size */
+export const CARET = '\\htmlId{tx-caret}{\\vphantom{(}}';
+/** an empty slot, drawn so it can be seen and filled */
+export const HOLE = '\\htmlClass{tx-hole}{\\square}';
+
+/** the formula as it is drawn while it is written: the caret where it stands, and every empty slot a
+ *  faint box (what is saved has neither: MathEdit.latex) */
+export function marked(e: MathEdit): string {
+  const copy: Row = structuredClone(e.root);
+  let row = copy;
+  for (const s of e.caret.path) row = slotRow(row[s.at], s.slot);
+  row.splice(e.caret.i, 0, { k: 'sym', t: CARET });
+  const fill = (r: Row) => {
+    if (!r.length || (r.length === 1 && r[0].k === 'sym' && r[0].t === CARET)) r.push({ k: 'sym', t: HOLE });
+    for (const a of r) for (const s of slots(a)) fill(slotRow(a, s));
+  };
+  fill(copy);
+  return latex(copy);
 }

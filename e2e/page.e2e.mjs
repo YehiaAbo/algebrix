@@ -554,16 +554,17 @@ if $f:\RR^3\rightarrow\RR$.
     const m = await p.locator('.tx-pages .tx-m').first().boundingBox();
     await p.mouse.click(m.x + m.width / 2, m.y + m.height / 2);
     await wait(400);
-    // (the page widens while you write in it: the formula is where the paper set it now)
-    const f = await p.locator('.tx-field').boundingBox(), at = await p.locator('.tx-pages .tx-m').first().boundingBox();
-    assert(f && Math.abs(f.x - at.x) < 3 && Math.abs(f.y + f.height / 2 - (at.y + at.height / 2)) < 6, `the box opens on the formula: ${JSON.stringify({ f, at })}`);
+    // written in place: the caret is inside the set formula, which is tinted; no box over it
+    const c = await p.locator('.tx-pages #tx-caret').boundingBox(), at = await p.locator('.tx-pages .tx-m').first().boundingBox();
+    assert(c && c.x >= at.x - 1 && c.x <= at.x + at.width + 1 && !(await p.locator('.tx-field').count()), `the caret opens inside the formula: ${JSON.stringify({ c, at })}`);
+    assert(await p.locator('.tx-pages .tx-m.tx-writing').count() === 1, 'the formula is tinted while it is written');
     await write(p, '+1');
     let d = await doc(p);
-    assert(d.blocks[0].runs[1].latex === 'x^{2}+1', `writes into it live: ${JSON.stringify(d.blocks[0].runs)}`);
+    assert(d.blocks[0].runs[1].latex === 'x^2+1', `writes into it live: ${JSON.stringify(d.blocks[0].runs)}`);
     await key('Escape');
-    assert(await p.evaluate(() => !document.querySelector('.tx-field') && document.activeElement?.classList.contains('tx-input')), 'Esc closes the box, the caret stays on the paper');
+    assert(await p.evaluate(() => !document.querySelector('.tx-paper.tx-maths') && document.activeElement?.classList.contains('tx-input')), 'Esc leaves the formula, the caret stays on the paper');
     await key('ArrowRight', 'ArrowLeft', 'ArrowLeft');
-    assert(await p.evaluate(() => !!document.querySelector('.tx-field')), '← walks into the formula beside the caret');
+    assert(await p.evaluate(() => !!document.querySelector('.tx-paper.tx-maths')), '← walks into the formula beside the caret');
     await key('Escape');
     // a second Esc gives the keys back to the stage
     await key('Escape');
@@ -607,30 +608,56 @@ if $f:\RR^3\rightarrow\RR$.
     const d = await doc(p);
     const shape = d.blocks.map(b => `${b.k}${b.list ? ':' + b.list : ''}`).join(' ');
     assert(shape === 'h p:ul p:ul math p', `a section, a list, a line of maths and words: ${shape}`);
-    assert(d.blocks[0].text === 'Intro' && d.blocks[3].latex === 'a^{2}+b^{2}=c^{2}' && d.blocks[4].runs[0].s === 'so.', JSON.stringify(d.blocks));
+    assert(d.blocks[0].text === 'Intro' && d.blocks[3].latex === 'a^2+b^2=c^2' && d.blocks[4].runs[0].s === 'so.', JSON.stringify(d.blocks));
     const set = await p.evaluate(() => [...document.querySelectorAll('.tx-pages .tx-t')].map(e => e.textContent));
     assert(set.includes('Intro') && set.includes('•'), `the paper sets the section and the bullets: ${set}`);
   },
 
-  async 'the paper finds maths as you type: a letter, x^2 + 1 = y as one formula; Backspace after a guess gives the words back; Ctrl+Space flips the last piece'(h) {
+  async 'the paper: ` switches to maths and back; the formula is written in its own drawing (tinted, accent caret); ^ in an integral\'s upper bound is a power; \\frac and / make fractions; pasted LaTeX goes in whole'(h) {
     const { load, p, key, assert, wait } = h;
     await load('2x + 3 = 7');
     const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
     await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
     await wait(300);
     const flat = async () => (await doc(p)).blocks.at(-1).runs.map(r => (r.t === 'text' ? r.s : `$${r.latex}$`)).join('');
-    await write(p, 'Let f be smooth and x^2 + 1 = y hold. ');
-    const t = await flat();
-    assert(t === 'Let $f$ be smooth and $x^{2} + 1 = y$ hold. ', `maths found in the sentence: ${t}`);
-    await write(p, 'Take x');
-    await key('Space');
-    assert((await flat()).endsWith('Take $x$ '), `a lone letter is maths: ${await flat()}`);
-    await key('Backspace');
-    assert((await flat()).endsWith('Take x '), `Backspace straight after takes the guess back: ${await flat()}`);
-    await key('Control+Space');
-    assert((await flat()).endsWith('Take $x$ '), `Ctrl+Space flips it back to maths: ${await flat()}`);
-    const n = await p.locator('.tx-pages .tx-m').count();
-    assert(n >= 3, `the formulas are set on the paper: ${n}`);
+    const maths = () => p.evaluate(() => document.querySelector('.tx-paper').classList.contains('tx-maths'));
+    await write(p, 'Let f be ');
+    assert(await flat() === 'Let f be ', `words stay words, whatever they look like: ${await flat()}`);
+    await write(p, '`');
+    assert(await maths(), 'the backtick switches to maths');
+    assert(await p.locator('.tx-pages .tx-writing').count() >= 1 && await p.locator('.tx-pages #tx-caret').count() === 1, 'the formula is tinted and its caret is inside the set maths (no box over it)');
+    assert(!(await p.locator('.tx-field').count()), 'no MathQuill box on the paper');
+    await write(p, '\\int_0^x^2');
+    await key('ArrowRight', 'ArrowRight');
+    await write(p, 't\\,dt=1/2');
+    await key('ArrowRight');
+    await write(p, '`');
+    assert(!(await maths()), 'the backtick switches back to words');
+    await write(p, ' for all ');
+    assert(await flat() === 'Let f be $\\int_0^{x^2}t\\,dt=\\frac{1}{2}$ for all ', `the upper bound has a power, the fraction is set: ${await flat()}`);
+    // the caret walks into the formula and Backspace edits it inside
+    for (let i = 0; i < ' for all '.length; i++) await key('ArrowLeft');
+    await key('ArrowLeft');
+    assert(await maths(), '← from the words walks into the formula');
+    await key('Backspace', 'Backspace');
+    assert((await flat()).includes('=\\frac{1}{}$'), `Backspace works inside the fraction: ${await flat()}`);
+    await write(p, '3');
+    await key('Escape');
+    assert(!(await maths()) && (await flat()).includes('\\frac{1}{3}'), `Esc leaves the formula: ${await flat()}`);
+    // \frac by name, and a pasted formula from a book goes in as its tree
+    await key('End');
+    await write(p, '`\\frac a');
+    await key('Tab');
+    await write(p, 'b');
+    await key('Tab', 'ArrowRight');
+    assert((await flat()).includes('$\\frac{a}{b}$'), `\\frac opens with the caret on top: ${await flat()}`);
+    await key('End');
+    await write(p, ' and `');
+    await p.evaluate(() => { const dt = new DataTransfer(); dt.setData('text/plain', '\\iint_D \\left(\\frac{\\partial Q}{\\partial x}-\\frac{\\partial P}{\\partial y}\\right)dA'); document.querySelector('.tx-input').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); });
+    await wait(150);
+    assert((await flat()).includes('$\\iint_D\\left( \\frac{\\partial Q}{\\partial x}-\\frac{\\partial P}{\\partial y} \\right)dA$'), `pasted LaTeX goes in whole: ${await flat()}`);
+    const bad = await p.locator('.tx-pages .katex-error, .tx-pages .tx-bad').count();
+    assert(!bad, 'everything is drawn');
   },
 
   async 'the paper selects like a word processor: Shift+arrows, double-click a word, drag; Ctrl+B keeps the selection, Backspace takes it, Ctrl+Z puts it back, paste over it'(h) {
@@ -687,22 +714,23 @@ if $f:\RR^3\rightarrow\RR$.
     await key('Escape');
     const d = await doc(p);
     assert(d.blocks.map(b => b.k).join(' ') === 'p math p', `a line of maths, then words: ${d.blocks.map(b => b.k)}`);
-    assert(d.blocks[1].latex === 'x^{2}' && d.blocks[2].runs.some(r => r.t === 'math' && r.latex === 'y'), JSON.stringify(d.blocks));
+    assert(d.blocks[1].latex === 'x^2' && d.blocks[2].runs.some(r => r.t === 'math' && r.latex === 'y'), JSON.stringify(d.blocks));
   },
 
-  async 'the paper: Ctrl+Enter on a formula in a sentence works on it on the stage; the paper shows the line you are on; y keeps it; a full stop after maths stays punctuation'(h) {
+  async 'the paper: Ctrl+Enter on a formula in a sentence works on it on the stage; the paper shows the line you are on; y keeps it'(h) {
     const { load, p, key, assert, wait, until } = h;
     await load('2x + 3 = 7');
     const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
     await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
     await wait(300);
-    await write(p, 'We solve 2x + 3 = 7 for x.');
-    for (let i = 0; i < 7; i++) await key('ArrowLeft');
+    await write(p, 'We solve `2x+3=7` for `x`.');
+    await key('Home');
+    for (let i = 0; i < 'We solve '.length; i++) await key('ArrowRight');
     await key('Control+Enter');
     await until(s => s.eq === '2x + 3 = 7', 'on the stage');
     let d = await doc(p);
     const para = d.blocks[0].runs.map(r => (r.t === 'text' ? r.s : `$${r.latex}$`)).join('');
-    assert(para === 'We solve $2x + 3 = 7$ for $x$.', `the full stop is the sentence's: ${para}`);
+    assert(para === 'We solve $2x+3=7$ for $x$.', `the sentence and its formulas: ${para}`);
     assert(d.blocks[1]?.k === 'math' && d.blocks[1].work, `worked out on a line of its own under it: ${JSON.stringify(d.blocks[1])}`);
     await p.evaluate(() => { const a = window.algebrix; let id = null; const v = n => { if (!n || typeof n !== 'object') return; if (!id && n.k === 'num' && n.v === 3) id = n.id; for (const x of Object.values(n)) if (Array.isArray(x)) x.forEach(v); else if (x && typeof x === 'object' && x.k) v(x); }; v(a.eq); a.select(id); });
     await key('m');
@@ -758,7 +786,7 @@ if $f:\RR^3\rightarrow\RR$.
     const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
     await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
     await wait(300);
-    await write(p, 'We solve 2x + 3 = 7 now.');
+    await write(p, 'We solve `2x+3=7` now.');
     for (let i = 0; i < 5; i++) await key('ArrowLeft');
     await key('Control+Enter');
     await until(s => s.eq === '2x + 3 = 7', 'on the stage');

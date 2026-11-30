@@ -1,14 +1,15 @@
 // The page as the paper itself: the document set by the TeX layout (tex/layout.ts) exactly as pdflatex
 // sets it, and written on in place. A caret stands between letters of the typeset lines; keys change
-// the document (edit.ts) and the pages are set again. Maths opens a live MathQuill box over the
-// formula it writes. Nothing here decides a length: the layout does.
+// the document (edit.ts) and the pages are set again. Maths is written in place, in the same drawing
+// as the set page: ` switches between words and maths, and the formula's tree (mathed/) takes the
+// keys while the caret is in it. Nothing here decides a length: the layout does.
 import { Doc, MBlock, PBlock, MathRun, DEFAULT_CLASS, blockId } from './model';
 import { layout, mathSize, Page, PAPER, TEXT, Draw } from './tex/layout';
-import { measurer, drawPage, settle, setPaperPt, fontsReady, mathPt } from './tex/render';
+import { measurer, drawPage, settle, setPaperPt, fontsReady } from './tex/render';
 import { stops, find, hit, vertical, lineEnd, Stop } from './tex/caret';
-import { Pos, insert, insertMath, insertRef, linkRange, erase, split, step, start, end, normal, writable, runsOf, HEAD_IDS, plainBrackets, shortcut, compare, ordered, eraseRange, styleRange, wordAt, rangeText, toFlat, fromFlat } from './edit';
-import { mathField, MathField } from '../ui/mathfield';
-import { typeAuto, flip, toTex, settle as settleMarks } from './auto';
+import { Pos, insert, insertMath, insertRef, linkRange, erase, split, step, start, end, normal, writable, runsOf, HEAD_IDS, shortcut, compare, ordered, eraseRange, styleRange, wordAt, rangeText, toFlat, fromFlat } from './edit';
+import { MathEdit, marked } from './mathed/edit';
+import { parse } from './mathed/tree';
 
 export interface PaperHost {
   doc(): Doc;
@@ -31,8 +32,9 @@ export interface PaperHost {
   work?(id: string, run: number): void;
 }
 
-/** a formula being written: the paragraph's run, or a whole line of maths (run -1) */
-interface Writing { id: string; run: number; f: MathField; box: HTMLElement }
+/** a formula being written: the paragraph's run, or a whole line of maths (run -1); cmd: a \name
+ *  being typed, not yet a command */
+interface Writing { id: string; run: number; e: MathEdit; cmd: string | null }
 
 /** what a drawing is, as a short string: two pages with the same strings look the same (a picture by its
  *  size and source length, not its whole data) */
@@ -86,8 +88,8 @@ export class Paper {
     this.el.append(this.pagesEl, this.selEl, this.pickEl, this.caretEl, this.input);
     host.append(this.el);
     this.input.addEventListener('keydown', e => this.key(e));
-    this.input.addEventListener('input', () => { const s = this.input.value; this.input.value = ''; if (s && this.pos) this.type(s); });
-    this.input.addEventListener('blur', () => { if (!this.writing) { this.caretEl.hidden = true; if (this.settle(true)) { this.h.changed(); this.draw(); } } });
+    this.input.addEventListener('input', () => { const s = this.input.value; this.input.value = ''; if (s && (this.pos || this.writing)) this.type(s); });
+    this.input.addEventListener('blur', () => { this.caretEl.hidden = true; });
     this.input.addEventListener('focus', () => this.place());
     this.pagesEl.addEventListener('mousedown', e => this.click(e));
     this.pagesEl.addEventListener('dblclick', e => this.word(e));
@@ -120,7 +122,7 @@ export class Paper {
     if (!this.ready) return;
     const doc = this.h.doc(), cls = doc.paper ?? DEFAULT_CLASS;
     setPaperPt(...mathSize(cls));
-    this.pages = layout(this.withLive(doc), this.measure, cls);
+    this.pages = layout(this.withLive(this.withWriting(doc)), this.measure, cls);
     // the whole page across the column; on a narrower one the type stays readable (13.6px at 10pt) and
     // the margins give way, the column centred on the lines, never cutting them
     const col = this.el.clientWidth || PAPER.w;
@@ -147,8 +149,29 @@ export class Paper {
     if (this.pos && !writable(doc).includes(this.pos.id)) this.pos = null;
     if (this.pos) this.pos = normal(doc, this.pos);
     this.place();
-    if (this.writing) this.cover(this.writing);
     if (this.picked) this.drawPick();
+  }
+
+  /** the document as drawn while a formula is written: its caret and empty slots in it */
+  private withWriting(doc: Doc): Doc {
+    const w = this.writing;
+    if (!w) return doc;
+    const e = w.e;
+    let m: string;
+    if (w.cmd !== null) {
+      // a \name being typed shows as typewriter words at the caret until it is a command
+      const row = e.row(), i = e.caret.i;
+      row.splice(i, 0, { k: 'text', cmd: 'texttt', s: '\\textbackslash{}' + w.cmd });
+      e.caret.i++;
+      m = marked(e);
+      row.splice(i, 1);
+      e.caret.i--;
+    } else m = marked(e);
+    return {
+      ...doc, blocks: doc.blocks.map(b => b.id !== w.id ? b
+        : b.k === 'math' && w.run < 0 ? { ...b, latex: m }
+        : b.k === 'p' ? { ...b, runs: b.runs.map((r, i) => i === w.run && r.t === 'math' ? { ...r, latex: m } : r) } : b),
+    };
   }
 
   /** the document as set, with the stage's live line under each line of maths worked on there */
@@ -185,20 +208,10 @@ export class Paper {
   }
 
   /** the caret where its place is drawn (and the hidden box keys go to, beside it) */
-  /** the block the caret was last placed in: a mark held in its formulas settles when the caret leaves */
-  private placedIn: string | null = null;
-  /** marks held at the end of formulas the caret has left go out as punctuation (true if any did) */
-  private settle(leaving = false): boolean {
-    const doc = this.h.doc(), p = this.pos;
-    let changed = false;
-    if (this.placedIn && this.placedIn !== p?.id) changed = settleMarks(doc, this.placedIn, null).changed;
-    if (p) { const r = settleMarks(doc, p.id, leaving ? null : p); if (r.changed) { this.pos = r.pos; changed = true; } }
-    this.placedIn = p?.id ?? null;
-    return changed;
-  }
-
   private place() {
-    if (this.settle()) { this.h.changed(); return this.draw(); }
+    this.el.classList.toggle('tx-maths', !!this.writing);
+    if (this.writing) return this.placeMath();
+    this.caretEl.classList.remove('tx-mcaret');
     this.drawSel();
     const s = this.pos && this.stopOf(this.pos);
     const show = !!s && document.activeElement === this.input;
@@ -256,6 +269,9 @@ export class Paper {
     // a space at the end of a paragraph isn't set (TeX drops it): the caret stands a space past the last letter
     let best: Stop | undefined;
     for (const s of this.all) if (s.id === q.id && s.run === q.run && s.at <= q.at && (!best || s.at > best.at)) best = s;
+    // a space straight after a formula isn't a stop of its own either: the caret stands where the formula ends
+    if (!best && q.at === 0) for (const s of this.all) if (s.id === q.id && s.run === q.run - 1 && (!best || s.at > best.at)) best = s;
+    if (best && best.run !== q.run) return best;
     return best && { ...best, at: q.at, x: best.x + (q.at - best.at) * 0.333 * (best.h / 0.75) };
   }
 
@@ -343,7 +359,7 @@ export class Paper {
   /** the page's Insert and Format menus, at the caret: the same as their keys */
   command(c: 'inline' | 'line' | 'b' | 'i' | 'p' | 'h1' | 'h2' | 'ul' | 'ol' | `grid:${string}`) {
     const doc = this.h.doc();
-    if (this.writing && c.startsWith('grid:')) { const env = c.slice(5), f = this.writing.f, at = f.before().length; f.splice(at, at, `\\begin{${env}}$\\end{${env}}`); return f.focus(); }
+    if (this.writing && c.startsWith('grid:')) { this.writing.e.command(c.slice(5)); return this.sync(); }
     if (!this.writing) this.focus();
     const p = this.pos;
     if (!p) return;
@@ -386,23 +402,17 @@ export class Paper {
   }
 
   private type(s: string) {
+    if (this.writing) return this.mathType(s);
     if (!this.pos) return;
     const had = this.takeSel();
-    if (s === '$') { if (had) this.edit(this.pos); return this.openMath(); }
+    // ` (or $) switches to maths: a formula opens at the caret
+    if (s === '`' || s === '$') { if (had) this.edit(this.pos); return this.openMath(); }
     if (s === '@' && this.h.refer) { if (had) this.edit(this.pos); return this.h.refer(); }
     const doc = this.h.doc();
     const short = shortcut(doc, this.pos, s);
     if (short) return this.edit(short);
-    // maths is found as you type (doc/auto.ts); Backspace straight after takes the guess back
-    const before = JSON.stringify(doc.blocks), plain = this.pos;
-    let p = this.pos, found = false;
-    for (const c of s.replace(/\n/g, ' ')) { const r = typeAuto(doc, p, c); p = r.pos; found ||= r.found; }
-    this.edit(p, /[\s.,;:!?]$/.test(s));
-    // (a guess made when a word ended; an operator typed is just a key, and Backspace takes the key)
-    this.guess = found && /^[\s.,;:!?]$/.test(s) ? { blocks: before, pos: plain, typed: s } : null;
+    this.edit(insert(doc, this.pos, s.replace(/\n/g, ' ')), /[\s.,;:!?]$/.test(s));
   }
-  /** the document before maths was last found, and what was typed then: Backspace puts that back as words */
-  private guess: { blocks: string; pos: Pos; typed: string } | null = null;
 
   private key(e: KeyboardEvent) {
     if (this.h.keyFirst?.(e)) return;
@@ -414,10 +424,9 @@ export class Paper {
       this.pick(null);
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return; }
     }
+    if (this.writing) return this.mathKey(e);
     const doc = this.h.doc(), p = this.pos;
     if (!p) return;
-    // Ctrl+Space: the piece before the caret, words to maths or maths to words
-    if (e.ctrlKey && e.key === ' ') { e.preventDefault(); this.guess = null; return this.edit(flip(doc, p), true); }
     const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
     if (mod && k === 'k' && this.h.link) { e.preventDefault(); e.stopPropagation(); return this.askLink(); }
     if (mod && k === 'a') {
@@ -434,7 +443,6 @@ export class Paper {
     // Ctrl+Enter beside a formula: work on it on the stage, as from inside it
     if (mod && e.key === 'Enter') {
       e.preventDefault(); e.stopPropagation();
-      if (this.settle(true)) { this.h.changed(); this.draw(); }
       const q = normal(doc, this.pos!), runs = runsOf(doc, q.id);
       const m = runs[q.run]?.t === 'math' ? q.run : q.at === 0 && runs[q.run - 1]?.t === 'math' ? q.run - 1 : -1;
       const near = m >= 0 ? m : runs.findIndex(r => r.t === 'math');
@@ -442,28 +450,6 @@ export class Paper {
       return;
     }
     if (mod || e.altKey) return; // undo, copy, menus: the page's and the browser's
-    const guess = this.guess;
-    this.guess = null;
-    if (e.key === 'Backspace' && guess && !this.anchor) {
-      // the guess taken back: what was typed, as words
-      e.preventDefault();
-      doc.blocks = JSON.parse(guess.blocks);
-      return this.edit(insert(doc, guess.pos, guess.typed));
-    }
-    if (e.key === 'Backspace' && !this.anchor) {
-      // after a formula typed here: its last key goes, as it came
-      const q = normal(doc, p), b = doc.blocks.find(x => x.id === p.id);
-      const runs = b?.k === 'p' ? b.runs : [], r = runs[q.run];
-      const mi = r?.t === 'math' && q.at === 1 ? q.run : r?.t === 'text' && q.at === 0 && runs[q.run - 1]?.t === 'math' ? q.run - 1 : -1;
-      const f = mi >= 0 ? runs[mi] as MathRun : null;
-      if (f?.src) {
-        e.preventDefault();
-        f.src = f.src.slice(0, -1).replace(/\s+$/, '');
-        if (f.src) { f.latex = toTex(f.src); return this.edit({ id: p.id, run: mi, at: 1 }); }
-        runs.splice(mi, 1);
-        return this.edit(normal(doc, { id: p.id, run: Math.max(0, mi - 1), at: mi ? Infinity : 0 }));
-      }
-    }
     const go = (q: Pos | Stop | undefined, keepGoal = false) => {
       e.preventDefault();
       if (!q) return;
@@ -570,9 +556,15 @@ export class Paper {
     if (cut && this.takeSel()) this.edit(this.pos!, true);
   }
 
-  /** text pasted at the caret: $…$ is maths as it says, the rest is typed (maths found as it goes); a
-   *  line break starts a paragraph */
+  /** text pasted at the caret: $…$ is maths as it says, the rest is words; a line break starts a
+   *  paragraph. In a formula, the text is LaTeX and goes in at the caret as its tree. */
   private paste(t: string) {
+    const w = this.writing;
+    if (w) {
+      const atoms = parse(t.trim().replace(/^\$+|\$+$/g, ''));
+      for (const a of atoms) w.e.insert(a);
+      return this.sync(true);
+    }
     if (!this.pos) return;
     this.takeSel();
     const doc = this.h.doc();
@@ -583,7 +575,7 @@ export class Paper {
         if (k % 2) {
           const m = insertMath(doc, p, piece.slice(1, -1));
           p = doc.blocks.find(b => b.id === m.id)?.k === 'p' ? { ...m, at: 1 } : insert(doc, p, piece);
-        } else for (const c of piece) p = typeAuto(doc, p, c).pos;
+        } else if (piece) p = insert(doc, p, piece);
       }
     });
     this.edit(p, true);
@@ -613,92 +605,145 @@ export class Paper {
 
   private write(id: string, run: number, latex: string, at: 'start' | 'end') {
     this.close(false);
-    const box = document.createElement('div');
-    box.className = 'tx-field';
-    const host = document.createElement('span');
-    box.append(host);
-    this.el.append(box);
-    const f = mathField(host, { onKey: e => this.mathKey(e), operators: this.h.operators });
-    f.setLatex(latex);
-    this.writing = { id, run, f, box };
-    host.addEventListener('input', () => {
-      const w = this.writing;
-      if (!w) return;
-      const doc = this.h.doc(), b = doc.blocks.find(x => x.id === w.id);
-      if (b?.k === 'p' && b.runs[w.run]?.t === 'math') { const r = b.runs[w.run] as MathRun; r.latex = plainBrackets(w.f.latex()); delete r.src; }
-      else if (b?.k === 'math') b.latex = plainBrackets(w.f.latex());
-      this.h.changed();
-      this.draw();
-    });
-    this.cover(this.writing);
-    this.caretEl.hidden = true;
-    f.focus();
-    f.caretAt(at === 'start' ? 0 : f.latex().length);
+    const e = new MathEdit(latex);
+    e.caret = { path: [], i: at === 'start' ? 0 : e.root.length };
+    this.writing = { id, run, e, cmd: null };
+    this.anchor = null;
+    this.input.focus({ preventScroll: true });
+    this.draw();
+    // the switch is seen: the formula's tint grows in from the caret (SMOOTH, never a plain fade)
+    this.pagesEl.querySelectorAll('.tx-writing').forEach(el => el.animate([{ boxShadow: '0 0 0 0 var(--sel)', backgroundColor: 'transparent' }, {}], { duration: 180, easing: 'cubic-bezier(.3,.6,.2,1)' }));
+    this.h.moved?.();
   }
 
-  /** the box over its formula: the formula's own place on the paper, at its size */
-  private cover(w: Writing) {
-    const el = [...this.pagesEl.querySelectorAll<HTMLElement>('.tx-m')].find(m => m.dataset.id === w.id && (w.run < 0 || m.dataset.run === String(w.run)));
-    const fs = mathPt() * this.px;
-    w.box.style.fontSize = `${fs}px`;
-    // a formula with nothing in it yet isn't set: its box opens where the caret stood
-    if (!el) { Object.assign(w.box.style, { left: this.caretEl.style.left, top: this.caretEl.style.top, minHeight: this.caretEl.style.height }); return; }
-    const r = el.getBoundingClientRect(), o = this.el.getBoundingClientRect(), z = o.width / (this.el.offsetWidth || 1);
-    Object.assign(w.box.style, { left: `${(r.left - o.left) / z}px`, top: `${(r.top - o.top) / z}px`, minHeight: `${r.height / z}px` });
+  /** the formula's caret where KaTeX drew it, and the formula tinted: you see you are in maths */
+  private placeMath() {
+    const w = this.writing!;
+    this.selEl.replaceChildren();
+    const ms = [...this.pagesEl.querySelectorAll<HTMLElement>('.tx-m')].filter(m => m.dataset.id === w.id && (w.run < 0 || m.dataset.run === String(w.run)));
+    this.pagesEl.querySelectorAll('.tx-writing').forEach(m => { if (!ms.includes(m as HTMLElement)) m.classList.remove('tx-writing'); });
+    ms.forEach(m => m.classList.add('tx-writing'));
+    const c = this.pagesEl.querySelector('#tx-caret');
+    this.caretEl.classList.add('tx-mcaret');
+    this.caretEl.hidden = !c || document.activeElement !== this.input;
+    if (!c) return;
+    const r = c.getBoundingClientRect(), o = this.el.getBoundingClientRect(), z = o.width / (this.el.offsetWidth || 1);
+    const left = (r.left - o.left) / z, top = (r.top - o.top) / z;
+    Object.assign(this.caretEl.style, { left: `${left}px`, top: `${top}px`, height: `${Math.max(4, r.height / z)}px` });
+    Object.assign(this.input.style, { left: `${left}px`, top: `${top}px` });
+    this.caretEl.classList.toggle('b2');
+    this.h.moved?.();
   }
 
-  private mathKey(e: KeyboardEvent): boolean {
+  /** the formula written back into the document, and set again */
+  private sync(step = false) {
     const w = this.writing;
-    if (!w) return false;
-    if ((e.ctrlKey || e.metaKey) && /^[zZyY]$/.test(e.key)) return false;
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { const { id, run } = w; this.close(true, 1); this.h.work?.(id, run); return true; }
-    const latex = w.f.latex(), before = w.f.before();
-    const atEnd = before.length >= latex.length, atStart = before.length === 0;
-    const doc = this.h.doc(), b = doc.blocks.find(x => x.id === w.id);
-    // $$ on an empty line: a line of maths of its own
-    if (e.key === '$' && !latex && b?.k === 'p' && b.runs.length === 1) {
-      this.writing = null; w.box.remove();
-      const m: MBlock = { id: b.id, k: 'math', latex: '', lines: [], ...(b.box ? { box: b.box } : {}) };
-      doc.blocks[doc.blocks.indexOf(b)] = m;
-      this.h.changed(); this.draw(); this.openBlock(m);
-      return true;
-    }
-    // Enter after a line of maths writes on under it (a new paragraph when words don't follow)
-    if (e.key === 'Enter' && b?.k === 'math' && latex.trim()) {
-      const i = doc.blocks.indexOf(b), next = doc.blocks[i + 1];
-      if (next?.k !== 'p' || next.list) doc.blocks.splice(i + 1, 0, { id: blockId(), k: 'p', runs: [], ...(b.box ? { box: b.box } : {}) });
-    }
-    if (e.key === 'Escape' || e.key === 'Enter' || e.key === '$' || (e.key === 'ArrowRight' && atEnd) || e.key === 'Tab') { this.close(true, 1); return true; }
-    if (e.key === 'ArrowLeft' && atStart) { this.close(true, -1); return true; }
-    if (e.key === 'Backspace' && !latex) { this.close(true, -1); return true; }
-    return false;
+    if (!w) return;
+    const doc = this.h.doc(), b = doc.blocks.find(x => x.id === w.id), latex = w.e.latex;
+    if (b?.k === 'p' && b.runs[w.run]?.t === 'math') { const r = b.runs[w.run] as MathRun; r.latex = latex; delete r.src; }
+    else if (b?.k === 'math') b.latex = latex;
+    this.h.changed(step);
+    this.draw();
+    this.caretEl.scrollIntoView({ block: 'nearest' });
   }
 
-  /** the box closes: an empty formula goes; the caret stands after it (dir 1) or before it (-1) */
+  /** characters typed in a formula: into its tree; \name becomes a command when the name ends */
+  private mathType(s: string) {
+    const w = this.writing!;
+    for (const c of s) {
+      if (w.cmd !== null) {
+        if (/[a-zA-Z]/.test(c)) { w.cmd += c; continue; }
+        const name = w.cmd;
+        w.cmd = null;
+        // \ and a sign: the control symbols LaTeX has (\{ \, \|); any other sign is just itself
+        if (!name) { if ('{},;:!| #%&$_'.includes(c)) { if (c !== ' ') w.e.insert({ k: 'sym', t: '\\' + c }); continue; } }
+        else if (name === 'left' && '([|.'.includes(c)) { w.e.openDelim(c); continue; }
+        else w.e.command(name);
+        if (c === ' ') continue;
+      }
+      if (c === '`' || c === '$') {
+        // `` (or $$) on an empty line: a line of maths of its own
+        const doc = this.h.doc(), b = doc.blocks.find(x => x.id === w.id);
+        if (!w.e.root.length && b?.k === 'p' && b.runs.length === 1) {
+          this.writing = null;
+          const m: MBlock = { id: b.id, k: 'math', latex: '', lines: [], ...(b.box ? { box: b.box } : {}) };
+          doc.blocks[doc.blocks.indexOf(b)] = m;
+          this.h.changed();
+          return this.openBlock(m);
+        }
+        this.close(true, 1);
+        return;
+      }
+      if (c === '\\') { w.cmd = ''; continue; }
+      if (c === '\n') continue;
+      w.e.key(c);
+    }
+    this.sync();
+  }
+
+  /** keys on a formula being written (characters come as typed text: mathType) */
+  private mathKey(e: KeyboardEvent) {
+    const w = this.writing!, ed = w.e;
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); const { id, run } = w; this.close(true, 1); return this.h.work?.(id, run); }
+    // undo and redo are the page's: the formula closes first, so they act on the document
+    if (mod && /^[zZyY]$/.test(e.key)) { this.close(true, 1); return; }
+    if (mod || e.altKey) return;
+    const pending = w.cmd !== null;
+    const top = !ed.caret.path.length, atEnd = top && ed.caret.i === ed.root.length, atStart = top && ed.caret.i === 0;
+    const doc = this.h.doc(), b = doc.blocks.find(x => x.id === w.id);
+    const done = (fn: () => void) => { e.preventDefault(); fn(); };
+    switch (e.key) {
+      case 'Backspace':
+        if (pending) return done(() => { w.cmd = w.cmd!.length ? w.cmd!.slice(0, -1) : null; if (w.cmd === '') w.cmd = ''; this.sync(); });
+        if (!ed.root.length) return done(() => this.close(true, -1));
+        return done(() => { ed.key('Backspace'); this.sync(); });
+      case 'Escape': return done(() => { if (pending) { w.cmd = null; return this.sync(); } this.close(true, 1); });
+      case 'Enter': case 'Tab':
+        if (pending) return done(() => this.mathType(' '));
+        if (e.key === 'Tab' && !top) return done(() => { ed.key('Tab'); this.sync(); });
+        // Enter after a line of maths writes on under it (a new paragraph when words don't follow)
+        if (e.key === 'Enter' && b?.k === 'math' && ed.root.length) {
+          const i = doc.blocks.indexOf(b), next = doc.blocks[i + 1];
+          if (next?.k !== 'p' || next.list) doc.blocks.splice(i + 1, 0, { id: blockId(), k: 'p', runs: [], ...(b.box ? { box: b.box } : {}) });
+        }
+        return done(() => this.close(true, 1));
+      case 'ArrowRight': if (pending) return done(() => this.mathType(' ')); if (atEnd) return done(() => this.close(true, 1)); return done(() => { ed.key('ArrowRight'); this.sync(); });
+      case 'ArrowLeft': if (atStart && !pending) return done(() => this.close(true, -1)); return done(() => { if (pending) w.cmd = null; ed.key('ArrowLeft'); this.sync(); });
+      case 'ArrowUp': case 'ArrowDown': return done(() => { ed.key(e.key); this.sync(); });
+      case 'Home': return done(() => { ed.caret = { path: [], i: 0 }; this.sync(); });
+      case 'End': return done(() => { ed.caret = { path: [], i: ed.root.length }; this.sync(); });
+    }
+  }
+
+  /** the formula closes: an empty one goes; the caret stands after it (dir 1) or before it (-1) */
   private close(back: boolean, dir: -1 | 1 = 1) {
     const w = this.writing;
     if (!w) return;
+    // scripts left empty go (x^{} is x): what is kept is what was written
+    if (w.e.tidy()) this.sync();
     this.writing = null;
-    w.box.remove();
+    this.pagesEl.querySelectorAll('.tx-writing').forEach(m => m.classList.remove('tx-writing'));
     const doc = this.h.doc(), b = doc.blocks.find(x => x.id === w.id);
+    const empty = !w.e.root.length;
     let p: Pos | null = null;
     if (b?.k === 'p' && w.run >= 0) {
-      const empty = !w.f.latex().trim();
-      if (empty) { b.runs.splice(w.run, 1); this.h.changed(); }
+      if (empty) { b.runs.splice(w.run, 1); }
       p = empty ? normal(doc, { id: b.id, run: Math.max(0, w.run - 1), at: Infinity }) : normal(doc, { id: b.id, run: w.run, at: dir > 0 ? 1 : 0 });
       if (empty && w.run === 0) p = start(doc, b.id);
-    } else if (b?.k === 'math' && !w.f.latex().trim() && !b.lines.length) {
+    } else if (b?.k === 'math' && empty && !b.lines.length) {
       // an empty line of maths goes back to being an empty line
       doc.blocks[doc.blocks.indexOf(b)] = { id: b.id, k: 'p', runs: [], ...(b.box ? { box: b.box } : {}) };
-      this.h.changed();
       p = start(doc, b.id);
     } else if (b?.k === 'math') {
       const ids = writable(doc), i = doc.blocks.indexOf(b);
       const next = doc.blocks.slice(i + 1).find(x => ids.includes(x.id)), prev = doc.blocks.slice(0, i).reverse().find(x => ids.includes(x.id));
       p = dir > 0 && next ? start(doc, next.id) : prev ? end(doc, prev.id) : null;
     }
+    this.h.changed(true);
     this.draw();
     if (back && p) this.focus(p);
+    else if (back) this.place();
   }
 }
 

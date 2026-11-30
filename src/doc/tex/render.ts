@@ -105,7 +105,7 @@ export function mathHtml(latex: string, display: boolean): string {
   const key = sizeKey + (display ? 'D' : 'T') + latex;
   let s = html.get(key) ?? '';
   if (!html.has(key)) {
-    try { s = kern(katex.renderToString(display ? `\\displaystyle ${latex}` : latex, { throwOnError: false, output: 'html', strict: 'ignore', macros: MACROS })); }
+    try { s = kern(katex.renderToString(display ? `\\displaystyle ${latex}` : latex, { throwOnError: false, output: 'html', strict: 'ignore', macros: MACROS, trust: (c: { command: string }) => c.command === '\\htmlId' || c.command === '\\htmlClass' })); }
     catch { s = `<span class="tx-bad">${latex.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!))}</span>`; }
     html.set(key, s);
   }

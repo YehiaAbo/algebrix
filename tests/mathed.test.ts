@@ -94,6 +94,15 @@ describe('maths tree: typing by keys', () => {
     ['\\int_0^x^2{ArrowRight}{ArrowRight}t', '\\int_0^{x^2}t'],
     ['\\int_0^1{ArrowRight}f', '\\int_0^1f'],
     ['x^n_k', 'x^{n_k}'],
+    // operators and space leave a power, as the old box did
+    ['a^2+b^2=c^2', 'a^2+b^2=c^2'],
+    ['x_n+1', 'x_{n+1}'],
+    ['x_n=1', 'x_n=1'],
+    ['e^x y', 'e^xy'],
+    ['1/2 x', '\\frac{1}{2}x'],
+    ['\\sum_n=1 \\infty 1/n', '\\sum_{n=1}^{\\infty}\\frac{1}{n}'],
+    ['\\lim_x\\to0^+  f', '\\lim_{x\\to0^+}f'],
+    ['\\int_0 1 x', '\\int_0^1x'],
     // weird nesting: structures inside structures inside scripts
     ['\\sqrt\\frac\\pmatrix 1{Tab}x^2{ArrowRight}{Tab}0{Tab}1{Tab}{Tab}2', '\\sqrt{\\frac{\\begin{pmatrix}1 & x^2 \\\\ 0 & 1\\end{pmatrix}}{2}}'],
     ['f(x)=\\cases x^2{ArrowRight}{Tab}x>0{Tab}0{Tab}\\text', 'f(x)=\\begin{cases}x^2 & x>0 \\\\ 0 & \\text{}\\end{cases}'],
