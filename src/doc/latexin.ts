@@ -198,6 +198,12 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}): 
           i = e; continue;
         }
       }
+      if (name === 'footnote') {
+        // \footnote[3]{…}: its words as runs of their own, set at the foot of the page
+        const [, j2] = optional(s, j); j = j2;
+        while (s[j] === ' ') j++;
+        if (s[j] === '{') { const [inside, e] = group(s, j); push(); out.push({ t: 'note', runs: tidyRuns(inline(inside, macros, {})) }); i = e; continue; }
+      }
       if (name === 'href' || name === 'url') {
         while (s[j] === ' ') j++;
         if (s[j] === '{') {

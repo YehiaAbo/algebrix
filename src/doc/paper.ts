@@ -61,7 +61,7 @@ interface Writing {
  *  size and source length, not its whole data) */
 function sigOf(d: Draw): string {
   const at = `${d.k}${d.x.toFixed(2)},${d.y.toFixed(2)}`;
-  if (d.k === 'text') return `${at}${d.face.name}${d.face.size}${d.id}${d.from}.${d.at}${d.href ?? ''}${d.live ? 'L' : ''}|${d.s}`;
+  if (d.k === 'text') return `${at}${d.rise ?? ''}${d.face.name}${d.face.size}${d.id}${d.from}.${d.at}${d.href ?? ''}${d.live ? 'L' : ''}|${d.s}`;
   if (d.k === 'math') return `${at}${d.w.toFixed(2)}${d.id}${d.from}${d.display ? 'D' : ''}${d.live ? 'L' : ''}${d.part ? JSON.stringify(d.part) : ''}|${d.latex}`;
   if (d.k === 'img') return `${at}${d.w},${d.h}${d.id}${d.src.length}${d.src.slice(-32)}`;
   return `${at}${d.w},${d.h}${'id' in d ? d.id : ''}${'part' in d ? d.part : ''}`;

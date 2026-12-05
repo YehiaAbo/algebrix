@@ -220,7 +220,7 @@ export function drawPage(p: Page, px: number): HTMLElement {
 
 /** what a drawn thing shows, not where: two with the same key are the same element at another place */
 const showKey = (d: Draw): string | null =>
-  d.k === 'text' ? `t${d.face.name}${d.face.size}${d.id}${d.href ?? ''}${d.live ? 'L' : ''}|${d.s}`
+  d.k === 'text' ? `t${d.rise ?? ''}${d.face.name}${d.face.size}${d.id}${d.href ?? ''}${d.live ? 'L' : ''}|${d.s}`
   : d.k === 'math' ? `m${d.h.toFixed(3)}${d.d.toFixed(3)}${d.id}${d.display ? 'D' : ''}${d.live ? 'L' : ''}${d.part ? JSON.stringify(d.part) : ''}|${d.latex}` : null;
 const DRAWN = new WeakMap<HTMLElement, { key: string; x: number; y: number }>();
 
@@ -290,7 +290,7 @@ function makeOne(d: Draw, px: number): HTMLElement {
     // the ligatures TeX makes from what is typed (measure() already counts them): -- – , --- — , `` “ , '' ”
     s.textContent = d.s.replace(/---/g, '—').replace(/--/g, '–').replace(/``/g, '“').replace(/''/g, '”');
     const fam = `Alx ${d.face.name}`;
-    s.style.cssText = `left:${d.x * px}px;top:${(d.y - baselineDrop(fam) * d.face.size) * px}px;font:${d.face.size * px}px "${fam}"`;
+    s.style.cssText = `left:${d.x * px}px;top:${(d.y - (d.rise ?? 0) - baselineDrop(fam) * d.face.size) * px}px;font:${d.face.size * px}px "${fam}"`;
     if (d.id) s.dataset.id = d.id;
     return s;
   }

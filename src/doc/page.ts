@@ -319,7 +319,10 @@ export class Page implements PageEvents {
 
   /** words, links, maths and references, as the editor shows them */
   private fillRuns(el: HTMLElement, runs: Run[]) {
-    for (const r of runs) el.append(r.t === 'math' ? this.inlineMath(r.latex) : r.t === 'ref' ? this.refEl(r.to) : marked(r));
+    for (const r of runs) el.append(this.runEl(r));
+  }
+  private runEl(r: Run): Node {
+    return r.t === 'math' ? this.inlineMath(r.latex) : r.t === 'ref' ? this.refEl(r.to) : r.t === 'note' ? noteEl(r) : marked(r);
   }
 
   /** Click on a reference: the page goes to what it names, which lights up for a moment */
@@ -361,7 +364,7 @@ export class Page implements PageEvents {
         if (/^https?:\/\/\S+$/.test(t.trim()) && sel && !sel.isCollapsed) { document.execCommand('createLink', false, t.trim()); return this.readBlock(el); }
         if (/\\(?:begin|section|\[)|\$\$/.test(t) && b.k === 'p') return this.pasteLatex(el, t);
         if (/\$[^$]+\$/.test(t) && b.k === 'p') {
-          for (const r of readLatex(t).blocks.flatMap(x => (x.k === 'p' ? x.runs : []))) insertAtCaret(r.t === 'math' ? this.inlineMath(r.latex) : r.t === 'ref' ? this.refEl(r.to) : marked(r));
+          for (const r of readLatex(t).blocks.flatMap(x => (x.k === 'p' ? x.runs : []))) insertAtCaret(this.runEl(r));
           return this.readBlock(el);
         }
         document.execCommand('insertText', false, t.replace(/\n+/g, ' '));
@@ -592,6 +595,7 @@ export class Page implements PageEvents {
       if (n.nodeType === Node.TEXT_NODE) runs.push({ t: 'text', s: (n.textContent ?? '').replace(/\u00a0/g, ' '), ...marks });
       else if (n instanceof HTMLElement && n.classList.contains('pm')) runs.push({ t: 'math', latex: this.fields.get(n)?.latex() ?? '' });
       else if (n instanceof HTMLElement && n.classList.contains('pref')) runs.push({ t: 'ref', to: n.dataset.to ?? '' });
+      else if (n instanceof HTMLElement && n.classList.contains('pnote')) runs.push(JSON.parse(n.dataset.note ?? '{"t":"note","runs":[]}'));
       else if (n instanceof HTMLElement && n.tagName !== 'BR') {
         const bold = /^(B|STRONG)$/.test(n.tagName) || /bold|[6-9]00/.test(n.style.fontWeight);
         const ital = /^(I|EM)$/.test(n.tagName) || n.style.fontStyle === 'italic';
@@ -1739,4 +1743,15 @@ export function zip(files: { name: string; data: Uint8Array }[]): Uint8Array {
   let at = 0;
   for (const x of all) { out.set(x, at); at += x.length; }
   return out;
+}
+
+/** a footnote in the editor: its mark, its words on hover; kept whole (its runs ride along as data) */
+function noteEl(r: Extract<Run, { t: 'note' }>): HTMLElement {
+  const el = document.createElement('sup');
+  el.className = 'pnote';
+  el.contentEditable = 'false';
+  el.dataset.note = JSON.stringify(r);
+  el.textContent = '*';
+  el.title = r.runs.map(x => (x.t === 'text' ? x.s : x.t === 'math' ? `$${x.latex}$` : '')).join('');
+  return el;
 }

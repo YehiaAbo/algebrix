@@ -41,6 +41,9 @@ const AMS_SIZES = {
     fn: ['cmr10', 10, 12], fnit: ['cmti10', 10], fnsep: 8.14003, script: ['cmr9', 9], lm: 37.88867 },
 } as const;
 
+/** how a class sets its footnotes */
+interface Note { face: Face; bs: number; sep: number; skip: G; mark: Face; raise: number; after: number; indent: number; box: number; rule: { w: number; above: number; below: number } }
+
 /** the page's text block (set for the paper's class by layout()) */
 export const TEXT = { left: 0, top: 0, width: 345, height: 550, footskip: 30, headsep: 25 };
 /** the class's lengths, as layout() uses them */
@@ -58,7 +61,17 @@ function article(pt: 10 | 11 | 12) {
     sc: face(z.rm), fn: face(z.rm), fnit: face(z.it), script: face(z.rm),
   };
   const ex = dimen(F.rm, 'XHEIGHT'), em = dimen(F.rm, 'QUAD');
+  // \footnotesize (size1x.clo), \footnotesep and \skip\footins; the mark is \textsuperscript in \sf@size
+  const fnz = ({ 10: [['cmr8', 8], 9.5, 6.65, 9, ['cmr7', 7]], 11: [['cmr9', 9], 11, 7.7, 10, ['cmr8', 8]], 12: [['cmr10', 10], 12, 8.4, 10.8, ['cmr8', 8]] } as const)[pt];
+  const note: Note = {
+    face: face(fnz[0]), bs: fnz[1], sep: fnz[2], skip: g(fnz[3], 4, 2), mark: face(fnz[4]),
+    // \@makefnmark: a superscript (TeX's sup1, \scriptspace after it); \@makefntext: \hbox to 1.8em{\hss mark}
+    raise: 0.412892 * z.rm[1], after: 0.5, indent: 0, box: 1.8,
+    // \footnoterule: \kern-3pt \hrule .4\columnwidth \kern2.6pt
+    rule: { w: 0.4 * z.tw, above: 3, below: 2.6 },
+  };
   return {
+    note,
     ams: false, flush: false, pt, F, ex, em, bs: +z.bs, parindent: +z.pi, topskip: +z.topskip, titleTopskip: +z.topskip, maxdepth: +z.topskip / 2,
     text: { left: 72.27 + z.odd, top: 72.27 + z.top + 12 + 25, width: +z.tw, height: +z.th, footskip: 30, headsep: 25 },
     titleBs: +z.LARGE[2], largeBs: +z.large[2], secBs: +z.sec[2], subsecBs: +z.subsec[2], fnBs: +z.bs, fnsep: 0,
@@ -81,7 +94,15 @@ function amsart(pt: 10 | 11 | 12) {
   };
   const ex = dimen(F.rm, 'XHEIGHT'), em = dimen(F.rm, 'QUAD');
   const small = g(0.175 * bs, 0.175 * bs), med = g(0.35 * bs, 0.35 * bs);
+  // amsart.cls: \@makefnmark raised .9ex in \sf@size, \@makefntext \indent\@makefnmark, \skip\footins
+  // 7pt plus 11pt, \footnoterule \kern-.4pt \hrule 5pc \kern11pt \kern-\footnotesep
+  const note: Note = {
+    face: face(z.fn), bs: +z.fn[2], sep: +z.fnsep, skip: g(7, 11, 0), mark: face(z.script),
+    raise: 0.9 * ex, after: 0, indent: 12, box: 0,
+    rule: { w: 60, above: 0.4, below: 11 - z.fnsep },
+  };
   return {
+    note,
     // amsart leaves LaTeX's \flushbottom on (article's oneside sets \raggedbottom)
     ams: true, flush: true, pt, F, ex, em, bs, parindent: 12, topskip: 10, titleTopskip: 42, maxdepth: 4,
     // \textwidth 30pc, \textheight 584pt, centred on letter paper; \headheight 8pt, \headsep 14pt, \footskip 12pt
@@ -102,7 +123,7 @@ const parskip = (v: VList) => { v.glue(0, C.parskipSt); v.glue(0); };
 
 /** something drawn on a page; y is the baseline (a rule's or picture's y is its top) */
 export type Draw =
-  | { k: 'text'; x: number; y: number; s: string; face: Face; id?: string; from?: number; to?: number; href?: string; at?: number; live?: true }
+  | { k: 'text'; x: number; y: number; s: string; face: Face; id?: string; from?: number; to?: number; href?: string; at?: number; live?: true; atom?: true; rise?: number }
   | { k: 'math'; x: number; y: number; latex: string; display: boolean; w: number; h: number; d: number; id?: string; from?: number; part?: MathPart; live?: true }
   | { k: 'rule'; x: number; y: number; w: number; h: number }
   | { k: 'img'; x: number; y: number; w: number; h: number; src: string; id: string }
@@ -119,7 +140,7 @@ export interface Head { title: string; author: string; date: string }
 /* ---------- the vertical list ---------- */
 
 type V =
-  | { t: 'box'; h: number; d: number; draws: Draw[]; id?: string; x?: number }
+  | { t: 'box'; h: number; d: number; draws: Draw[]; id?: string; x?: number; notes?: V[][] }
   | { t: 'glue'; w: number; st: number; sh: number }
   | { t: 'pen'; p: number }
   /** a \mark: nothing on the page, but \addvspace doesn't reach past it */
@@ -171,11 +192,18 @@ function paragraph(v: VList, id: string, runs: Run[], refs: Map<string, { text: 
   const pieces: Piece[] = [...(o.lead ?? [])];
   const src: ({ run: number; at: number } | null)[] = [];
   const marks: (Run | null)[] = [];
+  /** the footnotes' marks among the pieces: their numbers */
+  const noteAt = new Map<number, number>();
   const lead = pieces.length;
   for (let i = 0; i < lead; i++) { src.push(null); marks.push(null); }
   runs.forEach((r, ri) => {
     if (r.t === 'text') { pieces.push({ t: 'text', s: r.s.replace(/\n/g, ' '), face: faceOf(r, base) }); src.push({ run: ri, at: 0 }); marks.push(r); }
     else if (r.t === 'math') { const x = m(r.latex, false); pieces.push({ t: 'atom', ...x }); src.push({ run: ri, at: 0 }); marks.push(r); }
+    else if (r.t === 'note') {
+      const n = ++noteNo, mk = measure(C.note.mark, String(n));
+      pieces.push({ t: 'atom', w: mk.w + C.note.after, h: mk.h + C.note.raise, d: 0, keepSf: true }); src.push({ run: ri, at: 0 }); marks.push(r);
+      noteAt.set(pieces.length - 1, n);
+    }
     else { const n = refs.get(r.to); pieces.push({ t: 'text', s: (n?.text ?? '??').replace(/ /g, ' '), face: base }); src.push({ run: ri, at: 0 }); marks.push(r); }
   });
   const width = o.width ?? TEXT.width, left = o.left ?? 0;
@@ -191,7 +219,7 @@ function paragraph(v: VList, id: string, runs: Run[], refs: Map<string, { text: 
   const pieceAt = (at: number) => { let k = 0; while (k + 1 < starts.length && starts[k + 1] <= at) k++; return k; };
   let lastW = 0;
   lines.forEach((ln, li) => {
-    const draws: Draw[] = [];
+    const draws: Draw[] = [], lineNotes: V[][] = [];
     let x = left, h = 0, d = 0;
     if (li === 0 && o.leadDraw) draws.push(...o.leadDraw(left));
     // the formula being drawn on this line, piece by piece
@@ -224,7 +252,12 @@ function paragraph(v: VList, id: string, runs: Run[], refs: Map<string, { text: 
         if (pc.t === 'text') draws.push({ k: 'text', x, y: 0, s: pc.s.slice(it.from - starts[pk], it.to - starts[pk]), face: pc.face, id: o.leadId ?? id, ...(pk === o.leadText ? { from: 0, at: it.from - starts[pk] } : {}) });
         x += it.w; h = Math.max(h, it.h); d = Math.max(d, it.d); continue;
       }
-      if (pc.t === 'atom') {
+      const nn = noteAt.get(pk);
+      if (nn !== undefined) {
+        // a footnote's mark, raised; its words go to the foot of the page this line is on
+        draws.push({ k: 'text', x, y: 0, rise: C.note.raise, s: String(nn), face: C.note.mark, id, from: src[pk]!.run, at: 0, atom: true });
+        lineNotes.push(footnote(nn, (runs[src[pk]!.run] as Extract<Run, { t: 'note' }>).runs, refs, m));
+      } else if (pc.t === 'atom') {
         const r = runs[src[pk]!.run] as Extract<Run, { t: 'math' }>;
         draws.push({ k: 'math', x, y: 0, latex: r.latex, display: false, w: it.w, h: it.h, d: it.d, id, from: src[pk]!.run });
       } else if (pc.t === 'text') {
@@ -253,9 +286,31 @@ function paragraph(v: VList, id: string, runs: Run[], refs: Map<string, { text: 
     // an empty paragraph still has a place to write: where its first word would start
     if (!runs.length && li === 0 && id !== o.leadId) draws.push({ k: 'text', x, y: 0, s: '', face: base, id, from: 0, at: 0 });
     v.box(h, d, draws, id);
+    if (lineNotes.length) (v.items[v.items.length - 1] as Extract<V, { t: 'box' }>).notes = lineNotes;
     lastW = x - left;
   });
   return lastW;
+}
+
+/** the footnotes so far (layout() starts them again at 1) */
+let noteNo = 0;
+
+/** a footnote as LaTeX's \@footnotetext sets it: \footnotesize, its mark first, the first line at least
+ *  \footnotesep tall and the last a \strut deep. Its words are not places to write on the paper */
+function footnote(n: number, runs: Run[], refs: Map<string, { text: string }>, m: Measure): V[] {
+  const N = C.note, nv = new VList();
+  nv.bs = N.bs; nv.lsl = C.lsl;
+  const mk = measure(N.mark, String(n)), at = N.box ? N.box * dimen(N.face, 'QUAD') - mk.w - N.after : N.indent;
+  const markDraw: Draw = { k: 'text', x: at, y: 0, rise: N.raise, s: String(n), face: N.mark };
+  paragraph(nv, '', runs.filter(r => r.t !== 'note'), refs, m, {
+    indent: false, base: N.face,
+    lead: [{ t: 'glue', w: at + mk.w + N.after, st: 0, sh: 0 }],
+    leadDraw: () => [markDraw],
+  });
+  const boxes = nv.items.filter((x): x is Extract<V, { t: 'box' }> => x.t === 'box');
+  if (boxes.length) { boxes[0].h = Math.max(boxes[0].h, N.sep); const z = boxes[boxes.length - 1]; z.h = Math.max(z.h, 0.7 * N.bs); z.d = Math.max(z.d, 0.3 * N.bs); }
+  for (const b of boxes) for (const d of b.draws) { delete (d as { id?: string }).id; delete (d as { from?: number }).from; }
+  return nv.items;
 }
 
 /* ---------- the document ---------- */
@@ -268,6 +323,7 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
   const v = new VList();
   v.bs = C.bs; v.lsl = C.lsl;
   const refs = numbering(doc.blocks);
+  noteNo = 0;
   if (C.ams) amsTitle(v, doc);
   else {
   // \maketitle (article, no titlepage): \null \vskip 2em, \LARGE title, \vskip 1.5em, \large author in a
@@ -284,11 +340,22 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
   // the author's tabular: a strut row (.7 and .3 of \large's \baselineskip) with the name centred
   { const w = measure(F.large, doc.author ?? '').w; v.box(0.7 * C.largeBs, 0.3 * C.largeBs, [{ k: 'text', x: (TEXT.width - w) / 2, y: 0, s: doc.author ?? '', face: F.large, id: 'author', from: 0, at: 0 }], 'author'); }
   v.glue(C.em);
-  parskip(v);
-  v.bs = C.bs;
-  centred(v, doc.date ?? '', F.large, 'date');
-  v.pen(-51);
-  v.glue(C.topsep.w + C.partopsep.w, C.topsep.st + C.partopsep.st, C.topsep.sh + C.partopsep.sh);
+  if ((doc.date ?? '').trim()) {
+    parskip(v);
+    v.bs = C.bs;
+    centred(v, doc.date ?? '', F.large, 'date');
+    v.pen(-51);
+    v.glue(C.topsep.w + C.partopsep.w, C.topsep.st + C.partopsep.st, C.topsep.sh + C.partopsep.sh);
+  } else {
+    // {\large \@date} with no date sets nothing: \end{center}'s \addvspace{\topsep+\partopsep} then
+    // meets the \vskip 1em and keeps the larger. The place to write the date stands where its line would
+    // be, on the author's line, taking no room
+    const a = [...v.items].reverse().find(x => x.t === 'box');
+    if (a?.t === 'box') a.draws.push({ k: 'text', x: TEXT.width / 2, y: C.em + C.largeBs, s: '', face: F.large, id: 'date', from: 0, at: 0 });
+    v.bs = C.bs;
+    v.addpen(-51);
+    v.addv(C.topsep.w + C.partopsep.w, C.topsep.st + C.partopsep.st, C.topsep.sh + C.partopsep.sh);
+  }
   v.glue(1.5 * C.em);
   }
   let sec = 0, sub = 0;
@@ -658,6 +725,10 @@ function pages(v: VList): Page[] {
     const first = items[0] as Extract<V, { t: 'box' }>;
     const topskip = Math.max(0, (out.length ? C.topskip : C.titleTopskip) - first.h);
     total = topskip;
+    // footnotes on this page (TeX §1008-1009): the first takes \skip\footins and the rule's net kerns off
+    // the goal, each its height and depth; they are counted when the line with their mark comes
+    let ins = 0;
+    const N = C.note, insGoal = () => (ins ? N.skip.w + N.rule.below - N.rule.above + 0.4 + ins : 0);
     for (; k <= items.length; k++) {
       const it = items[k];
       let pi: number | null = null;
@@ -667,10 +738,11 @@ function pages(v: VList): Page[] {
       else if (it.t === 'glue' && k > 0 && (items[k - 1].t === 'box' || items[k - 1].t === 'mark')) pi = 0;
       if (pi !== null && pi < 10000) {
         // the page's total leaves out the last box's depth, except what is beyond \maxdepth (half the \topskip)
-        const t = total + Math.max(0, lastD - C.maxdepth);
+        const t = total + Math.max(0, lastD - C.maxdepth) + insGoal();
+        const st2 = st + (ins ? N.skip.st : 0), sh2 = sh + (ins ? N.skip.sh : 0);
         let b: number;
-        if (t <= goal) b = badness(goal - t, st);
-        else if (t - goal <= sh) b = badness(t - goal, sh);
+        if (t <= goal) b = badness(goal - t, st2);
+        else if (t - goal <= sh2) b = badness(t - goal, sh2);
         else b = Infinity;
         let c: number;
         if (b === Infinity) c = Infinity;
@@ -683,12 +755,12 @@ function pages(v: VList): Page[] {
           // the total and the footnote. Shrunk when that is over \textheight; stretched to it under
           // amsart's \flushbottom, but not at the end, where \clearpage's \vfil takes up the rest
           const nat = t + (fn ? 7 + (11 - C.fnsep) + 0.7 * C.fnBs : 0);
-          glueSet = nat > TEXT.height ? -(nat - TEXT.height) / sh : C.flush && pi > -10000 && st > 0 ? (TEXT.height - nat) / st : 0;
+          glueSet = nat > TEXT.height ? -(nat - TEXT.height) / sh2 : C.flush && pi > -10000 && st2 > 0 ? (TEXT.height - nat) / st2 : 0;
         }
         if (c === Infinity || pi <= -10000) break;
       }
       if (!it) break;
-      if (it.t === 'box') { total += lastD + it.h; lastD = it.d; }
+      if (it.t === 'box') { total += lastD + it.h; lastD = it.d; for (const n of it.notes ?? []) ins += vHeight(n); }
       else if (it.t === 'glue') { total += it.w; st += it.st; sh += it.sh; }
     }
     const cut = best < 1 ? Math.max(1, Math.min(k, items.length)) : best;
@@ -698,6 +770,9 @@ function pages(v: VList): Page[] {
   if (!out.length) out.push(drawPage([], 0, 1));
   return out;
 }
+
+/** a vertical list's height and depth together */
+const vHeight = (l: V[]) => l.reduce((a, x) => a + (x.t === 'box' ? x.h + x.d : x.t === 'glue' ? x.w : 0), 0);
 
 /** a page's box: its glue set by `r`, of its stretch when positive, of its shrink when negative */
 function drawPage(items: V[], topskip: number, no: number, r = 0): Page {
@@ -714,6 +789,30 @@ function drawPage(items: V[], topskip: number, no: number, r = 0): Page {
       if (b) b.bottom = y + it.d; else blocks.push({ id: it.id, top: y - it.h, bottom: y + it.d });
     }
     lastD = it.d;
+  }
+  // the footnotes of the lines on this page, at its foot: box 255 is the page goal tall (\vsize less the
+  // insertions), then \skip\footins, \footnoterule and each note straight after the one before (its
+  // \footnotesep strut keeps them apart): together \textheight
+  const notes = items.flatMap(it => (it.t === 'box' ? it.notes ?? [] : []));
+  if (notes.length) {
+    const N = C.note, net = -N.rule.above + 0.4 + N.rule.below;
+    // (the last note's depth hangs below \textheight, as a box's last depth does)
+    const lastNote = notes[notes.length - 1].filter(x => x.t === 'box').pop() as Extract<V, { t: 'box' }> | undefined;
+    let ny = TEXT.top + TEXT.height + (lastNote?.d ?? 0) - notes.reduce((a, n) => a + vHeight(n), 0) - net;
+    draws.push({ k: 'rule', x: TEXT.left, y: ny - N.rule.above, w: N.rule.w, h: 0.4 });
+    ny += -N.rule.above + 0.4 + N.rule.below;
+    for (const n of notes) {
+      let first = true, nd = 0;
+      for (const x of n) {
+        if (x.t === 'glue') { ny += x.w; continue; }
+        if (x.t !== 'box') continue;
+        ny += (first ? 0 : nd) + x.h;
+        first = false;
+        for (const d of x.draws) draws.push({ ...d, x: d.x + TEXT.left, y: d.y + ny } as Draw);
+        nd = x.d;
+      }
+      ny += nd;
+    }
   }
   const s = String(no), foot = TEXT.top + TEXT.height + TEXT.footskip;
   if (!C.ams) {

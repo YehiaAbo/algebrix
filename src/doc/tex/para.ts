@@ -23,7 +23,8 @@ export type MathSeg =
 /** what a paragraph is made of: text in a face, or something already set (maths, a reference) */
 export type Piece =
   | { t: 'text'; s: string; face: Face }
-  | { t: 'atom'; w: number; h: number; d: number; segs?: MathSeg[] }
+  /** keepSf: the space after it counts as after what came before (LaTeX's \footnote keeps \spacefactor) */
+  | { t: 'atom'; w: number; h: number; d: number; segs?: MathSeg[]; keepSf?: true }
   | { t: 'glue'; w: number; st: number; sh: number };
 
 export interface Params {
@@ -57,7 +58,7 @@ export function items(pieces: Piece[], p: Params, opts: { indent: boolean; hyphe
     }
     if (pc.t === 'atom') {
       out.push({ t: 'box', w: pc.w, h: pc.h, d: pc.d, from: pos, to: pos + 1 });
-      pos += 1; sf = 1000;
+      pos += 1; if (!pc.keepSf) sf = 1000;
       continue;
     }
     const face = pc.face;

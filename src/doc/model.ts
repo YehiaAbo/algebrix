@@ -14,7 +14,9 @@ export interface TextRun { t: 'text'; s: string; b?: true; i?: true; href?: stri
 export interface MathRun { t: 'math'; latex: string; src?: string }
 /** a reference to a numbered thing by its label: drawn as its number, (3) or Theorem 2 */
 export interface RefRun { t: 'ref'; to: string }
-export type Run = TextRun | MathRun | RefRun;
+/** a footnote: its mark where it stands, its words (and maths) at the foot of the page */
+export interface NoteRun { t: 'note'; runs: Run[] }
+export type Run = TextRun | MathRun | RefRun | NoteRun;
 
 /** a kept line of a derivation: the maths and the move that made it (or the note beside it) */
 /** hide: left out of the paper by hand; minor: a tidying step (simplify, arrange), left out in Key */
@@ -176,6 +178,7 @@ function alignLine(latex: string, rule?: string, bare = false): string {
 export function runsLatex(runs: Run[], refs?: Map<string, Numbered>): string {
   return runs.map(r => {
     if (r.t === 'math') return `$${r.latex}$`;
+    if (r.t === 'note') return `\\footnote{${runsLatex(r.runs, refs)}}`;
     if (r.t === 'ref') {
       const n = refs?.get(r.to);
       if (n?.kind === 'eq') return `\\eqref{${r.to}}`;
