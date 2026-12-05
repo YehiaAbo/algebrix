@@ -1179,4 +1179,6 @@ body.printing-page .tx-sugs { display: none !important; }
 .tx-page .tx-m .katex .rlap, .tx-page .tx-m .katex .llap, .tx-page .tx-m .katex .clap { line-height: 1.2; } /* KaTeX places what it overlaps (\not, \rlap) on a normal line */
 .tx-page .tx-img { position: absolute; object-fit: contain; }
 .tx-page .tx-rule { position: absolute; background: currentColor; }
+.tx-page .tx-path { position: absolute; overflow: visible; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.tx-page .tx-gap { stroke: var(--paper, #fff); }
 .tx-page .tx-open { position: absolute; box-sizing: border-box; border: calc(.4 * var(--px)) solid currentColor; }

@@ -5,7 +5,6 @@
 // LaTeX; simple \newcommand macros are expanded in the maths so the page can draw them.
 // Pure: no DOM (tests/latexin.test.ts).
 import { Doc, Block, Run, TextRun, blockId, tidyRuns } from './model';
-import { diagrams } from './diagram';
 
 /** a file's macros: how many arguments, the first one's default when it is optional ([2][x]) */
 type Macros = Map<string, { n: number; body: string; opt?: string }>;
@@ -108,8 +107,9 @@ export function expand(latex: string, macros: Macros): string {
     }
     if (!changed) break;
   }
-  // commutative diagrams (\xymatrix, tikz-cd) as arrays the paper can draw
-  return /\\xymatrix|\{tikzcd\}/.test(s) ? diagrams(s) : s;
+  // commutative diagrams (\xymatrix, tikz-cd) stay as written: the paper sets them (tex/cd.ts) and
+  // writes them back as they came
+  return s;
 }
 
 /** LaTeX written out with the preamble's own short macros back in place of what they stand for

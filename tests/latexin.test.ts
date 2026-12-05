@@ -1,3 +1,4 @@
+import { readCD } from '../src/doc/diagram';
 import { describe, it, expect } from 'vitest';
 import { readLatex, collapse } from '../src/doc/latexin';
 import { docLatex, bodyLatex, MBlock, PBlock, BoxBlock } from '../src/doc/model';
@@ -143,12 +144,13 @@ $$\xymatrix{X \ar[r]^g & Y}$$
     expect(maths).toContain('\\langle a,b\\rangle');
     expect(maths.some(m => m.includes('\\mathbb{Z}'))).toBe(true);
   });
-  it('tikz-cd and xymatrix diagrams become arrays KaTeX draws', () => {
-    const ds = maths.filter(m => m.includes('\\begin{array}'));
+  it('tikz-cd and xymatrix diagrams stay as written (the paper sets them; export writes them back) and read as diagrams', () => {
+    const ds = maths.filter(m => /\\begin\{tikzcd\}|\\xymatrix/.test(m));
     expect(ds).toHaveLength(2);
-    expect(ds[0]).toContain('\\xrightarrow{\\quad f\\quad}');
-    expect(ds[0]).toContain('\\Big\\downarrow');
-    expect(ds[1]).toContain('\\xrightarrow{\\quad g\\quad}');
+    const a = readCD(ds[0])!, b = readCD(ds[1])!;
+    expect(a.rows[0][0].arrows.some(x => x.dx === 1 && x.above === 'f')).toBe(true);
+    expect(a.rows[0][0].arrows.some(x => x.dy === 1)).toBe(true);
+    expect(JSON.stringify(b.rows)).toContain('"g"');
   });
   it('the bibliography is a References section', () => {
     expect(JSON.stringify(d.blocks)).toContain('References');

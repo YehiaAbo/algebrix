@@ -4,6 +4,8 @@
 // vertical list (interline glue from \baselineskip, \lineskip and the depth before, \addvspace,
 // penalties) and TeX's page builder (least cost c = b + p, ties to the later break).
 // Pure: maths is measured by whoever calls (the page measures it in the DOM). Lengths in TeX points.
+import { readCD } from '../diagram';
+import { setCD } from './cd';
 import { Doc, PaperClass, DEFAULT_CLASS, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, boxName, boxNumbered, shownLines, fullRow, bareRows, relAt } from '../model';
 import { Face, measure, dimen, italicCorrection } from './metrics';
 import { breakLines, ARTICLE, Piece, glueWidth, Item, MathSeg } from './para';
@@ -135,8 +137,10 @@ const parskip = (v: VList) => { v.glue(0, C.parskipSt); v.glue(0); };
 /** something drawn on a page; y is the baseline (a rule's or picture's y is its top) */
 export type Draw =
   | { k: 'text'; x: number; y: number; s: string; face: Face; id?: string; from?: number; to?: number; href?: string; at?: number; live?: true; atom?: true; rise?: number }
-  | { k: 'math'; x: number; y: number; latex: string; display: boolean; w: number; h: number; d: number; id?: string; from?: number; part?: MathPart; live?: true }
+  | { k: 'math'; x: number; y: number; latex: string; display: boolean; w: number; h: number; d: number; id?: string; from?: number; part?: MathPart; live?: true; cell?: number; arrow?: number }
   | { k: 'rule'; x: number; y: number; w: number; h: number }
+  /** a line or curve (an SVG path in pt from x, y): a diagram's arrows; under: the paper's colour (a gap) */
+  | { k: 'path'; x: number; y: number; d: string; lw: number; dash?: string; under?: number; id?: string; arrow?: number }
   | { k: 'img'; x: number; y: number; w: number; h: number; src: string; id: string }
   | { k: 'box'; x: number; y: number; w: number; h: number; id: string; part: string };
 
@@ -642,6 +646,23 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
   }
   const num = b.num ? refs.get('#' + b.id)?.text : undefined;
   const numW = num ? measure(F.rm, num).w : 0;
+  const cd = !b.lines.length ? readCD(b.latex) : null;
+  if (cd) {
+    // a commutative diagram: set as tikz-cd sets it (cd.ts), centred, as a display
+    const x = setCD(cd, l => m(l, false), C.em, C.ex);
+    const shift = (TEXT.width - x.w) / 2;
+    const D = C.disp;
+    v.pen(10000);
+    v.glue(D.w, D.st, D.sh);
+    const draws: Draw[] = x.draws.map(d => d.k === 'math'
+      ? { k: 'math', x: shift + d.x, y: d.y, latex: d.latex, display: false, w: d.w, h: d.h, d: d.d, id: b.id, ...(d.cell !== undefined ? { cell: d.cell } : {}), ...(d.arrow !== undefined ? { arrow: d.arrow } : {}) }
+      : { ...d, x: shift + d.x, id: b.id });
+    if (num) draws.push({ k: 'text', x: C.leqno ? 0 : TEXT.width - numW, y: 0, s: num, face: F.rm, id: b.id });
+    v.box(x.h, x.d, draws, b.id);
+    v.pen(0);
+    v.glue(D.w, D.st, D.sh);
+    return 0;
+  }
   if (!b.lines.length) {
     const x = m(b.latex, true);
     const shift = (TEXT.width - x.w) / 2;

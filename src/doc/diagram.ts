@@ -4,7 +4,20 @@
 // slanting arrow in the corner between. Hooks, two heads, dashes and = keep their look.
 // Pure: no DOM (tests/diagram.test.ts).
 
-interface Arrow { dx: number; dy: number; above: string; below: string; kind: 'to' | 'eq' | 'hook' | 'onto' | 'dash' | 'maps' }
+/** an arrow's look: its heads and tails as tikz-cd names them */
+export type Kind = 'to' | 'line' | 'eq' | 'imp' | 'hook' | 'hook2' | 'onto' | 'tail' | 'maps' | 'both';
+/** an arrow out of a cell: how far it goes (cells right and down), its labels (above: left of the way
+ *  it goes, tikz-cd's "f"; below: the other side, "f"'), its look, and the options kept as they came */
+export interface Arrow {
+  dx: number; dy: number; above: string; below: string; kind: Kind;
+  dash?: 'dashed' | 'dotted'; bend?: number; shift?: number; phantom?: true; cross?: true;
+  /** a label set across the arrow (description) or at a place along it (near start: .25) */
+  mid?: string; pos?: number;
+  rest: string[];
+}
+export interface Cell { obj: string; arrows: Arrow[] }
+/** a commutative diagram: its rows of cells and the {tikzcd}'s own options (column sep=large) */
+export interface CD { rows: Cell[][]; opts: string }
 
 /** the group {…} that starts at i: its inside and the index after it */
 function group(s: string, i: number): [string, number] {
@@ -51,14 +64,15 @@ function xyCell(cell: string): { obj: string; arrows: Arrow[] } {
     const m = /^\\ar(?![a-zA-Z])/.exec(cell.slice(i));
     if (!m) { obj += cell[i]; i++; continue; }
     i += 3;
-    const a: Arrow = { dx: 0, dy: 0, above: '', below: '', kind: 'to' };
+    const a: Arrow = { dx: 0, dy: 0, above: '', below: '', kind: 'to', rest: [] };
     for (;;) {
       while (cell[i] === ' ') i++;
       if (cell[i] === '@') {
         i++;
         let style = '';
         if (cell[i] === '{') { [style, i] = group(cell, i); } else { const w = /^[^\s[\]^_|{\\]*/.exec(cell.slice(i))![0]; style = w; i += w.length; }
-        if (/=/.test(style)) a.kind = 'eq'; else if (/\^\{?\(|\(/.test(style)) a.kind = 'hook'; else if (/>>/.test(style)) a.kind = 'onto'; else if (/--|\.>/.test(style)) a.kind = 'dash'; else if (/\|->/.test(style)) a.kind = 'maps';
+        if (/=/.test(style)) a.kind = 'eq'; else if (/\^\{?\(|\(/.test(style)) a.kind = /_\{?\(/.test(style) ? 'hook2' : 'hook'; else if (/>>/.test(style)) a.kind = 'onto'; else if (/\|->/.test(style)) a.kind = 'maps'; else if (/^-$|^\{-\}$/.test(style)) a.kind = 'line';
+        if (/--|\.>/.test(style)) a.dash = 'dashed'; else if (/\.\./.test(style)) a.dash = 'dotted';
         continue;
       }
       if (cell[i] === '[') { const e = cell.indexOf(']', i); Object.assign(a, dir(cell.slice(i + 1, e))); i = e + 1; continue; }
@@ -80,40 +94,109 @@ function tikzCell(cell: string): { obj: string; arrows: Arrow[] } {
     const start = i + m[0].length - 1;
     let depth = 0, e = start;
     for (; e < cell.length; e++) { if (cell[e] === '{') depth++; else if (cell[e] === '}') depth--; else if (cell[e] === ']' && depth === 0) break; }
-    const opts = split(cell.slice(start + 1, e), ',').map(o => o.trim());
-    const a: Arrow = { dx: 0, dy: 0, above: '', below: '', kind: 'to' };
-    for (const o of opts) {
-      const q = /^"((?:[^"\\]|\\.|\{[^}]*\})*)"\s*('?)/.exec(o);
-      if (q) { if (q[2]) a.below = q[1]; else a.above = q[1]; continue; }
-      if (/^[udlr]+$/.test(o)) Object.assign(a, dir(o));
-      else if (/^(equal|equals|no head)/.test(o) || o === '-') a.kind = 'eq';
-      else if (/hook/.test(o)) a.kind = 'hook';
-      else if (/two heads/.test(o)) a.kind = 'onto';
-      else if (/dashed/.test(o)) a.kind = 'dash';
-      else if (/mapsto/.test(o)) a.kind = 'maps';
-    }
-    arrows.push(a);
+    arrows.push(tikzArrow(split(cell.slice(start + 1, e), ',').map(o => o.trim()).filter(Boolean)));
     i = e + 1;
   }
   return { obj: obj.trim(), arrows };
 }
 
+const KINDS: [RegExp, Kind][] = [[/^(equal|equals)$/, 'eq'], [/^(no head|dash|-)$/, 'line'], [/^(Rightarrow|Leftarrow|Leftrightarrow|implies)$/, 'imp'],
+  [/^(hook|hookrightarrow|hookleftarrow)$/, 'hook'], [/^hook'$/, 'hook2'], [/^(two heads|twoheadrightarrow|twoheadleftarrow)$/, 'onto'],
+  [/^(tail|rightarrowtail|leftarrowtail)$/, 'tail'], [/^(maps to|mapsto|mapsfrom)$/, 'maps'], [/^leftrightarrow$/, 'both']];
+const POS: Record<string, number> = { 'very near start': 0.125, 'near start': 0.25, 'midway': 0.5, 'near end': 0.75, 'very near end': 0.875, 'at start': 0, 'at end': 1 };
+
+/** \arrow[…]'s options read: what this page draws and edits, the rest kept to write back as it came */
+export function tikzArrow(opts: string[]): Arrow {
+  const a: Arrow = { dx: 0, dy: 0, above: '', below: '', kind: 'to', rest: [] };
+  for (const o of opts) {
+    const q = /^"((?:[^"\\{]|\\.|\{(?:[^{}]|\{[^{}]*\})*\})*)"\s*('?)\s*(.*)$/.exec(o);
+    if (q) {
+      const t = q[1].replace(/^\{(.*)\}$/, '$1'), more = q[3].trim();
+      if (/^description$/.test(more) || (more in POS)) { a.mid = t; if (more in POS) a.pos = POS[more]; else a.pos = 0.5; if (more !== 'description') a.rest.push(o); continue; }
+      if (more) { a.rest.push(o); continue; }
+      if (q[2]) a.below = t; else a.above = t;
+      continue;
+    }
+    if (/^[udlr]+$/.test(o)) { Object.assign(a, dir(o)); continue; }
+    const k = KINDS.find(([re]) => re.test(o));
+    if (k) { a.kind = k[1]; continue; }
+    if (o === 'dashed' || o === 'dotted') { a.dash = o; continue; }
+    const b = /^bend (left|right)(?:\s*=\s*([\d.]+))?$/.exec(o);
+    if (b) { a.bend = (b[1] === 'left' ? 1 : -1) * Number(b[2] ?? 30); continue; }
+    const sh = /^shift (left|right)(?:\s*=\s*([\d.]+))?$/.exec(o);
+    if (sh) { a.shift = (sh[1] === 'left' ? 1 : -1) * Number(sh[2] ?? 1); continue; }
+    if (o === 'phantom') { a.phantom = true; continue; }
+    if (o === 'crossing over') { a.cross = true; continue; }
+    // very near start, pos=.3: where the arrow's labels stand along it (kept to write back as it came)
+    if (o in POS) { a.pos = POS[o]; a.rest.push(o); continue; }
+    const ps = /^pos\s*=\s*([\d.]+)$/.exec(o);
+    if (ps) { a.pos = Number(ps[1]); a.rest.push(o); continue; }
+    a.rest.push(o);
+  }
+  if (a.phantom && !a.mid) { a.mid = a.above || a.below; a.above = a.below = ''; a.pos ??= 0.5; }
+  return a;
+}
+
+const DIRS = (a: Arrow) => (a.dy > 0 ? 'd' : 'u').repeat(Math.abs(a.dy)) + (a.dx > 0 ? 'r' : 'l').repeat(Math.abs(a.dx));
+const WORD: Record<Kind, string> = { to: '', line: 'dash', eq: 'equal', imp: 'Rightarrow', hook: 'hook', hook2: "hook'", onto: 'two heads', tail: 'tail', maps: 'maps to', both: 'leftrightarrow' };
+const quote = (t: string) => `"${/[",\]=]/.test(t) && !/^\{.*\}$/.test(t) ? `{${t}}` : t}"`;
+
+/** an arrow as tikz-cd writes it: \arrow[r, "f", hook] */
+export function arrowLatex(a: Arrow): string {
+  const pos = a.pos !== undefined && a.pos !== 0.5 ? Object.keys(POS).find(k => POS[k] === a.pos) : undefined;
+  const o = [DIRS(a),
+    ...(a.above ? [quote(a.above)] : []), ...(a.below ? [quote(a.below) + "'"] : []),
+    ...(a.mid !== undefined && !a.rest.some(r => r.startsWith('"')) ? [quote(a.mid) + (a.rest.some(r => r in POS || r.startsWith('pos')) ? (a.phantom ? '' : ' description') : a.phantom ? (pos ? ' ' + pos : '') : pos ? ' ' + pos : ' description')] : []),
+    ...(WORD[a.kind] ? [WORD[a.kind]] : []), ...(a.dash ? [a.dash] : []),
+    ...(a.bend ? [`bend ${a.bend > 0 ? 'left' : 'right'}${Math.abs(a.bend) !== 30 ? '=' + Math.abs(a.bend) : ''}`] : []),
+    ...(a.shift ? [`shift ${a.shift > 0 ? 'left' : 'right'}${Math.abs(a.shift) !== 1 ? '=' + Math.abs(a.shift) : ''}`] : []),
+    ...(a.phantom ? ['phantom'] : []), ...(a.cross ? ['crossing over'] : []), ...a.rest];
+  return `\\arrow[${o.filter(Boolean).join(', ')}]`;
+}
+
+/** the diagram as a {tikzcd} (what the page keeps and writes out) */
+export function cdLatex(cd: CD): string {
+  const rows = cd.rows.map(r => r.map(c => [c.obj, ...c.arrows.map(arrowLatex)].filter(Boolean).join(' ')).join(' & '));
+  return `\\begin{tikzcd}${cd.opts ? `[${cd.opts}]` : ''}\n${rows.map(r => '  ' + r).join(' \\\\\n')}\n\\end{tikzcd}`;
+}
+
+/** a piece of maths that is one diagram and nothing else, read; null for anything else */
+export function readCD(latex: string): CD | null {
+  const s = latex.trim();
+  let m = /^\\begin\{tikzcd\}\s*(\[[^\]]*\])?([\s\S]*)\\end\{tikzcd\}$/.exec(s);
+  if (m) {
+    if (m[2].includes('\\end{tikzcd}')) return null;
+    return { rows: cells(m[2], tikzCell), opts: m[1] ? m[1].slice(1, -1) : '' };
+  }
+  m = /^\\xymatrix((?:@[^{]*)?)\{/.exec(s);
+  if (m) {
+    const [body, e] = group(s, m[0].length - 1);
+    if (s.slice(e).trim()) return null;
+    const C = /@C=?([\d.]+\s*(?:pc|pt|em|ex|cm|mm))/.exec(m[1])?.[1], R = /@R=?([\d.]+\s*(?:pc|pt|em|ex|cm|mm))/.exec(m[1])?.[1];
+    return { rows: cells(body, xyCell), opts: [C ? `column sep=${C}` : '', R ? `row sep=${R}` : ''].filter(Boolean).join(', ') };
+  }
+  return null;
+}
+
 const across = (a: Arrow, left: boolean) => {
   // as long as tikz-cd draws it: the label padded, an unlabelled arrow still a column wide
   const lab = (x: string) => `{\\quad ${x}\\quad}`;
+  if (a.phantom) return a.mid ?? '';
   if (a.kind === 'eq') return '=';
-  const cmd = a.kind === 'hook' ? (left ? '\\xhookleftarrow' : '\\xhookrightarrow') : a.kind === 'maps' ? (left ? '\\xleftarrow' : '\\xmapsto') : left ? '\\xleftarrow' : '\\xrightarrow';
-  const head = a.kind === 'onto' ? (left ? '\\twoheadleftarrow' : '\\twoheadrightarrow') : a.kind === 'dash' ? (left ? '\\dashleftarrow' : '\\dashrightarrow') : '';
+  const cmd = a.kind === 'hook' || a.kind === 'hook2' ? (left ? '\\xhookleftarrow' : '\\xhookrightarrow') : a.kind === 'maps' ? (left ? '\\xleftarrow' : '\\xmapsto') : left ? '\\xleftarrow' : '\\xrightarrow';
+  const head = a.kind === 'onto' ? (left ? '\\twoheadleftarrow' : '\\twoheadrightarrow') : a.dash ? (left ? '\\dashleftarrow' : '\\dashrightarrow') : a.kind === 'imp' ? (left ? '\\Leftarrow' : '\\Rightarrow') : a.kind === 'line' ? '\\relbar\\joinrel\\relbar' : '';
   if (head) return `\\overset{${a.above}}{\\underset{${a.below}}{${head}}}`;
   return `${cmd}${a.below ? `[\\quad ${a.below}\\quad]` : ''}${lab(a.above)}`;
 };
 const down = (a: Arrow, up: boolean) => {
   // xy-pic's ^ is left of the way the arrow goes: right of a down arrow, left of an up one
   const [l, r] = up ? [a.above, a.below] : [a.below, a.above];
+  if (a.phantom) return a.mid ?? '';
   const sym = a.kind === 'eq' ? '\\Big\\Vert' : a.kind === 'onto' && !up ? '\\Big\\downarrow\\!\\!\\!\\!\\!\\downarrow' : up ? '\\Big\\uparrow' : '\\Big\\downarrow';
   return `${l ? `\\mathllap{\\scriptstyle ${l}\\,}` : ''}${sym}${r ? `\\mathrlap{\\scriptstyle \\,${r}}` : ''}`;
 };
 const slant = (a: Arrow) => {
+  if (a.phantom) return a.mid ?? '';
   const sym = a.dy > 0 ? (a.dx > 0 ? '\\searrow' : '\\swarrow') : (a.dx > 0 ? '\\nearrow' : '\\nwarrow');
   const lab = a.above || a.below;
   return lab ? `${sym}\\mathrlap{\\scriptstyle ${lab}}` : sym;
@@ -137,7 +220,7 @@ function grid(rows: { obj: string; arrows: Arrow[] }[][]): string {
   return `\\begin{array}{${'c'.repeat(2 * C - 1)}}${out.map(r => r.join(' & ')).join(' \\\\ ')}\\end{array}`;
 }
 
-const cells = (body: string, cell: (c: string) => { obj: string; arrows: Arrow[] }) =>
+const cells = (body: string, cell: (c: string) => Cell): Cell[][] =>
   split(body, '\\\\').filter((r, i, all) => r.trim() || i < all.length - 1).map(r => split(r, '&').map(cell));
 
 /** \xymatrix{…} and \begin{tikzcd}…\end{tikzcd} in a piece of maths, set as arrays KaTeX draws */

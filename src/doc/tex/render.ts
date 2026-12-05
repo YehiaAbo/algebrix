@@ -3,6 +3,7 @@
 // span with line-height 0 has its baseline at its top); maths is KaTeX, measured by its struts (TeX's
 // own heights and depths).
 import katex from 'katex';
+import { diagrams } from '../diagram';
 import '../../vendor/katex/katex.css';
 import './fonts.css';
 import { Page, Draw, Measure, PAPER } from './layout';
@@ -109,7 +110,9 @@ export function mathHtml(latex: string, display: boolean): string {
   const key = sizeKey + (display ? 'D' : 'T') + latex;
   let s = html.get(key) ?? '';
   if (!html.has(key)) {
-    try { s = kern(katex.renderToString(display ? `\\displaystyle ${latex}` : latex, { throwOnError: false, output: 'html', strict: 'ignore', macros: MACROS, trust: (c: { command: string }) => c.command === '\\htmlId' || c.command === '\\htmlClass' })); }
+    // a diagram inside other maths (or inline) drawn as an array of arrows (diagram.ts)
+    const src = /\\xymatrix|\{tikzcd\}/.test(latex) ? diagrams(latex) : latex;
+    try { s = kern(katex.renderToString(display ? `\\displaystyle ${src}` : src, { throwOnError: false, output: 'html', strict: 'ignore', macros: MACROS, trust: (c: { command: string }) => c.command === '\\htmlId' || c.command === '\\htmlClass' })); }
     catch { s = `<span class="tx-bad">${latex.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!))}</span>`; }
     html.set(key, s);
   }
@@ -221,7 +224,7 @@ export function drawPage(p: Page, px: number): HTMLElement {
 /** what a drawn thing shows, not where: two with the same key are the same element at another place */
 const showKey = (d: Draw): string | null =>
   d.k === 'text' ? `t${d.rise ?? ''}${d.face.name}${d.face.size}${d.id}${d.href ?? ''}${d.live ? 'L' : ''}|${d.s}`
-  : d.k === 'math' ? `m${d.h.toFixed(3)}${d.d.toFixed(3)}${d.id}${d.display ? 'D' : ''}${d.live ? 'L' : ''}${d.part ? JSON.stringify(d.part) : ''}|${d.latex}` : null;
+  : d.k === 'math' ? `m${d.h.toFixed(3)}${d.d.toFixed(3)}${d.id}${d.cell ?? ''}.${d.arrow ?? ''}${d.display ? 'D' : ''}${d.live ? 'L' : ''}${d.part ? JSON.stringify(d.part) : ''}|${d.latex}` : null;
 const DRAWN = new WeakMap<HTMLElement, { key: string; x: number; y: number }>();
 
 /** a page drawn again in place: every word and formula that is still on it keeps its element (only
@@ -316,6 +319,8 @@ function makeOne(d: Draw, px: number): HTMLElement {
     if (sh === undefined) s.dataset.shift = key;
     if (d.id) s.dataset.id = d.id;
     if (d.from !== undefined) s.dataset.run = String(d.from);
+    if (d.cell !== undefined) s.dataset.cell = String(d.cell);
+    if (d.arrow !== undefined) s.dataset.arrow = String(d.arrow);
     return s;
   }
   if (d.k === 'img') {
@@ -324,6 +329,22 @@ function makeOne(d: Draw, px: number): HTMLElement {
     if (d.src) s.src = d.src;
     s.style.cssText = `left:${d.x * px}px;top:${d.y * px}px;width:${d.w * px}px;height:${d.h * px}px`;
     return s;
+  }
+  if (d.k === 'path') {
+    // an SVG in pt, scaled: overflow shows the whole path from its origin
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('class', d.under ? 'tx-path tx-gap' : 'tx-path');
+    s.setAttribute('width', '1'); s.setAttribute('height', '1');
+    s.style.cssText = `left:${d.x * px}px;top:${d.y * px}px`;
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d.d);
+    p.setAttribute('transform', `scale(${px})`);
+    p.setAttribute('stroke-width', String(d.lw));
+    if (d.dash) p.setAttribute('stroke-dasharray', d.dash);
+    s.appendChild(p);
+    if (d.id) s.dataset.id = d.id;
+    if (d.arrow !== undefined) s.dataset.arrow = String(d.arrow);
+    return s as unknown as HTMLElement;
   }
   const s = document.createElement('span');
   s.className = d.k === 'box' ? 'tx-open' : 'tx-rule';
