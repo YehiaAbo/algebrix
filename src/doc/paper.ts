@@ -88,7 +88,9 @@ function said(c: Claim, v: Checked): { text: string; title: string } {
   const tex = Object.entries(v.at ?? {}).slice(0, 3).map(([k, n]) => `${k} = ${Number.isInteger(n) ? n : +n.toPrecision(3)}`).join(',\\ ');
   const at = katex.renderToString(tex, { throwOnError: false });
   if (v.k === 'same') return { text: '✓', title: c.rel ? 'Algebrix checked this: the two sides agree at every value it tried.' : 'Algebrix checked this: it has the same solutions as the line above.' };
-  if (c.rel) return { text: `${c.rel === '=' ? 'not equal' : 'fails'} <i>at ${at}</i>`, title: `At ${values(v.at)} the two sides ${c.rel === '=' ? 'have different values' : `don't satisfy ${c.rel}`}.` };
+  const some = Object.keys(v.at ?? {}).length > 0;
+  if (c.rel === '⇒') return { text: `doesn't follow: <i>${at}</i> solves the line above`, title: `${values(v.at)} solves the line above but not this one, so this line doesn't follow from it.` };
+  if (c.rel) return { text: `${c.rel === '=' ? 'not equal' : 'false'}${some ? ` <i>at ${at}</i>` : ''}`, title: some ? `At ${values(v.at)} the two sides ${c.rel === '=' ? 'have different values' : `don't satisfy ${c.rel}`}.` : `The two sides ${c.rel === '=' ? 'are not equal' : `don't satisfy ${c.rel}`}.` };
   if (v.k === 'loses') return { text: `loses <i>${at}</i>`, title: `${values(v.at)} solves the line above but not this one: a solution was lost (divided by something that can be 0?).` };
   if (v.k === 'gains') return { text: `gains <i>${at}</i>`, title: `${values(v.at)} solves this line but not the one above: a solution came in (squared both sides, or multiplied by something that can be 0?).` };
   return { text: `doesn't follow: <i>${at}</i> solves the line above`, title: `${values(v.at)} solves the line above but not this one, and this one has solutions the line above doesn't.` };
@@ -399,21 +401,37 @@ export class Paper {
     const had = new Map<string, HTMLElement>();
     this.pagesEl.querySelectorAll<HTMLElement>('.tx-chk').forEach(e => had.set(e.dataset.k!, e));
     const keep = new Set<HTMLElement>(), asks: Claim[] = [];
+    // the functions the page defines: f(x) = … as a line of maths or in a sentence
+    const defined = new Set<string>();
+    for (const b of doc.blocks) for (const l of b.k === 'math' ? [b.latex, ...b.lines.map(x => x.latex)] : b.k === 'p' ? b.runs.flatMap(r => (r.t === 'math' ? [r.latex] : [])) : []) {
+      const m = /^\s*([a-zA-Z])\s*\([^()=]*\)\s*(?:&\s*)?(?:=|:=|\\coloneqq)/.exec(l);
+      if (m) defined.add(m[1]);
+    }
     if (this.h.check) for (const b of doc.blocks) {
       if (b.k !== 'math' || !handRows(b) || /^\s*\\begin\{tabular/.test(b.latex)) continue;
       const rows = new Map<number, { c: Claim; v: Checked }[] | null>();
-      for (const c of claims([b.latex, ...b.lines.map(l => l.latex)])) {
+      // a function the page defines (f(x) = x^2 above) is that function, which the engine doesn't
+      // know here: what uses it is not judged (one it doesn't define is any function, and is)
+      const mine = (c: Claim) => [...defined].some(f => new RegExp(`(?<![\\\\a-zA-Z])${f}\\s*(?:\\^\\{?-1\\}?)?\\s*(?:\\(|\\\\left)`).test(c.a + ' ' + c.b));
+      for (const c of claims([b.latex, ...b.lines.map(l => l.latex)]).filter(c => !mine(c))) {
         const v = this.verdicts.get(claimKey(c));
         if (!v) { asks.push(c); rows.set(c.row, null); continue; }
         if (rows.get(c.row) !== null) (rows.get(c.row) ?? rows.set(c.row, []).get(c.row)!).push({ c, v });
       }
+      // the marks of a block stand in one column, after its widest row (on each page it is on)
+      const spots = new Map([...rows.keys()].map(r => [r, this.rowSpot(b.id, r)]));
+      const col = new Map<number, number>();
+      for (const sp of spots.values()) if (sp) col.set(sp.page, Math.max(col.get(sp.page) ?? 0, sp.x));
       for (const [row, vs] of rows) {
-        // a row's word is its worst claim's; a soft step (rows that may be a system) only when it keeps some solutions
+        // a row's word is its worst claim's; a soft step (rows that may be a system) only when it keeps
+        // some solutions; a tick only when every claim in the row was checked
         const seen = vs?.filter(x => x.v.k !== 'unknown' && !(x.c.soft && x.v.k === 'wrong'));
         if (!seen?.length) continue;
         const worst = seen.reduce((a, x) => (RANK[x.v.k] > RANK[a.v.k] ? x : a));
-        const spot = this.rowSpot(b.id, row);
-        if (!spot) continue;
+        if (worst.v.k === 'same' && seen.length < vs!.length) continue;
+        const sp = spots.get(row);
+        if (!sp) continue;
+        const spot = { ...sp, x: col.get(sp.page) ?? sp.x };
         const { text, title } = said(worst.c, worst.v), key = `${b.id}|${row}|${worst.v.k}|${text}`;
         let el = had.get(key);
         if (!el) {
@@ -426,7 +444,8 @@ export class Paper {
         } else had.delete(key);
         el.title = title;
         const pg = this.pagesEl.children[spot.page];
-        Object.assign(el.style, { left: `${(spot.x + 9) * this.px}px`, top: `${(spot.y - 6.4) * this.px}px`, fontSize: `${7.6 * this.px}px` });
+        // (a long note wraps inside the page's edge rather than running off it)
+        Object.assign(el.style, { left: `${(spot.x + 9) * this.px}px`, top: `${(spot.y - 7.1) * this.px}px`, fontSize: `${7.6 * this.px}px`, maxWidth: `${Math.max(60, PAPER.w - spot.x - 18) * this.px}px` });
         if (el.parentElement !== pg) pg?.append(el);
         keep.add(el);
       }
@@ -1017,6 +1036,20 @@ export class Paper {
     this.goRow(Math.max(0, k - 1), k ? 'end' : 'start', false);
   }
 
+  /** ⌫ at the start of a row: the row goes on the end of the row above */
+  private joinRow() {
+    const w = this.writing!, b = this.h.doc().blocks.find(x => x.id === w.id);
+    if (b?.k !== 'math') return;
+    const k = w.row ?? 0, rest = w.e.root;
+    b.lines.splice(k - 1, 1);
+    this.h.changed(true);
+    this.goRow(k - 1, 'end', false);
+    const at = w.e.root.length;
+    w.e.root.push(...rest);
+    w.e.caret = { path: [], i: at };
+    this.sync();
+  }
+
   /** to the row above (-1) or below (1) of the derivation being written: at x (where the caret was), or its start or end */
   private toRow(dir: -1 | 1, at: 'start' | 'end' | number): boolean {
     const w = this.writing!, b = this.h.doc().blocks.find(x => x.id === w.id);
@@ -1605,6 +1638,8 @@ export class Paper {
         if (pending) return done(() => { w.cmd = w.cmd!.length ? w.cmd!.slice(0, -1) : null; if (w.cmd === '') w.cmd = ''; this.sync(); });
         // an empty row of a derivation goes, and you are at the end of the row above
         if (!ed.root.length && w.run < 0 && !w.cd && b?.k === 'math' && b.lines.length && handRows(b)) return done(() => this.dropRow());
+        // at the start of a row: it joins the row above (the caret where they meet), as lines of text do
+        if (atStart && !ed.anchor && (w.row ?? 0) > 0 && !w.cd && b?.k === 'math' && handRows(b)) return done(() => this.joinRow());
         if (!ed.root.length) return done(() => this.close(true, -1));
         return done(() => { ed.key('Backspace'); this.sync(); });
       case 'Escape': return done(() => { if (pending) { w.cmd = null; w.env = undefined; return this.sync(); } this.close(true, 1); });

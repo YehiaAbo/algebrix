@@ -54,3 +54,16 @@ it('the values that show a slip are the ones a reader would try: small whole num
   const w = judge('(a+b)^2', 'a^2+b^2');
   expect(w.k === 'wrong' && w.at).toEqual({ a: 1, b: 2 });
 });
+it('what the reader does not understand is not judged; ± is both; \\implies is one way; far roots are found', () => {
+  expect(k('x^2=4', 'x=\\pm 2')).toBe('same');
+  expect(k('x^2=4', 'x=\\pm 3')).toBe('wrong');
+  expect(k('x^2-2x-3=0', 'x=1\\pm 2')).toBe('same');
+  expect(k('\\lfloor x\\rfloor+1=3', '\\lfloor x+1\\rfloor=3')).toBe('unknown');
+  expect(follows('A\\cap B', '=', 'B\\cap A').k).toBe('unknown');
+  expect(k('x+1=3', 'x=25')).toBe('wrong');
+  expect(k('2\\theta+1=5', '\\theta=3')).toBe('wrong');
+  expect(follows('e^{5x}', '=', 'e^{6x}').k).toBe('wrong');
+  expect(judge('\\sqrt{x+2}=x', 'x+2=x^2', true).k).toBe('same');
+  expect(judge('x=2', 'x^2=4', true).k).toBe('same');
+  expect(judge('x^2=x', 'x=1', true).k).toBe('loses');
+});

@@ -25,13 +25,39 @@ const any = (n: unknown, f: (x: Record<string, unknown>) => boolean): boolean =>
 /** what a line claims: its words (\text{by (2)}), spacing and the full stop at its end left out */
 function read(latex: string): Eq | null {
   const s = latex.replace(/\\(?:text|mbox|textrm|textit)\s*\{[^{}]*\}/g, ' ').replace(/\\q?quad\b|\\[,;:!]|&/g, ' ').replace(/[.,;]\s*$/, '').trim();
-  if (!s) return null;
-  try { return fromLatex(s, true); } catch { return null; }
+  if (!s || /\\begin\b/.test(s)) return null;
+  let e: Eq;
+  try { e = fromLatex(s, true); } catch { return null; }
+  // a command the reader doesn't know comes out as letters (\pm as p·m, \lfloor as l·f·o·o·r): a letter
+  // the line never wrote means it was not understood, and what is not understood is not judged
+  const wrote = new Set(s.replace(/\\[a-zA-Z]+/g, ' ').match(/[a-zA-Z]/g) ?? []);
+  if (symbols(e as never).some(n => /^[a-zA-Z](?:_|$)/.test(n) && !wrote.has(n[0]))) return null;
+  return e;
+}
+
+/** x = \pm 2 says x = 2 or x = −2: one equation with both as its solutions, (x − 2)(x + 2) = 0 */
+function either(latex: string): string {
+  const m = latex.match(/\\(?:pm|mp)\b/g);
+  if (m?.length !== 1) return latex;
+  let depth = 0, at = -1;
+  for (let i = 0; i < latex.length && at < 0; i++) { const c = latex[i]; if (c === '{') depth++; else if (c === '}') depth--; else if (c === '=' && !depth) at = i; }
+  if (at < 0) return latex;
+  const l = latex.slice(0, at), r = latex.slice(at + 1).replace(/[.,;]\s*$/, '');
+  const one = (sign: string) => r.replace(/\\(?:pm|mp)\b/, sign);
+  return `(${l}-(${one('+')}))(${l}-(${one('-')}))=0`;
 }
 
 /** the next line judged against the line above it (both as LaTeX) */
-export function judge(prev: string, next: string): Verdict {
-  const a = read(prev), b = read(next);
+export function judge(prev: string, next: string, oneWay = false): Verdict {
+  const v = judged(prev, next);
+  // \implies: every solution above solves this line; picking up more is allowed
+  if (oneWay && v.k === 'gains') return { k: 'same' };
+  if (oneWay && v.k === 'wrong') return { k: 'loses', at: v.at };
+  return v;
+}
+
+function judged(prev: string, next: string): Verdict {
+  const a = read(either(prev)), b = read(either(next));
   if (!a || !b) return { k: 'unknown', why: 'could not read it' };
   const was = EVAL.anyFn;
   EVAL.anyFn = true;
@@ -68,7 +94,8 @@ export function follows(a: string, rel: string, b: string): Verdict {
     let seen = 0, bad = 0, first: Env | null = null;
     for (let i = 0; i < 60 && seen < 24; i++) {
       const env = sample(vars, i), f = fails(env);
-      if (f === null) continue;
+      // (both sides about 0, e^{5x} and e^{6x} far to the left: that place tells them apart from nothing)
+      if (f === null || (f === false && Math.max(Math.abs(val(p.lhs, env)), Math.abs(val(q.lhs, env))) < 1e-6 && vars.length)) continue;
       seen++;
       if (f) { bad++; first ??= env; }
       if (!vars.length) break;
@@ -124,7 +151,8 @@ const scale = (e: Eq) => (env: Env) => Math.abs(val(e.lhs, env)) + Math.abs(val(
 function roots(f: (env: Env) => number, size: (env: Env) => number, u: string, env: Env): number[] {
   const out: number[] = [];
   const at = (x: number) => f({ ...env, [u]: x });
-  const N = 480, lo = -12.07, hi = 12.13;
+  // (from −60 to 60, a tenth apart: x = 25 is found as well as x = 2)
+  const N = 1200, lo = -60.07, hi = 60.13;
   let x0 = lo, f0 = at(x0);
   for (let k = 1; k <= N; k++) {
     const x1 = lo + ((hi - lo) * k) / N, f1 = at(x1);

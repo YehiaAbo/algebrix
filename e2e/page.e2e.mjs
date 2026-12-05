@@ -1072,14 +1072,19 @@ The square commutes:
     await key('Enter');
     await wait(100);
     // a row clicked opens that row
-    const row2 = p.locator('.tx-m[data-run="2"]').first();
+    const row2 = p.locator('.tx-m[data-run="2"]').last();
     await row2.click();
     await wait(150);
     const on = await p.evaluate(() => document.querySelector('.tx-writing')?.dataset.run);
     assert(on === '2', `a click on a row writes that row: ${on}`);
+    // ⌫ at a row's start joins it to the row above
+    await key('Home');
+    await key('Backspace');
+    r = await rows();
+    assert(JSON.stringify(r) === JSON.stringify(['(a+b)^2', '=a^2+2ab+b^2=a^2+b^2']), `joined: ${JSON.stringify(r)}`);
     await key('Enter');
     const tex = await p.evaluate(() => window.algebrix.pagePort.page.latex());
-    assert(tex.includes('2x+3 &=7 \\\\\n  2x &=4+0 \\\\\n  x &=2') && tex.includes('(a+b)^2 & \\\\\n  &=a^2+2ab+b^2'), `rows go out as they were written: ${tex}`);
+    assert(tex.includes('2x+3 &=7 \\\\\n  2x &=4+0 \\\\\n  x &=2') && tex.includes('(a+b)^2 & \\\\\n  &=a^2+2ab+b^2=a^2+b^2'), `rows go out as they were written: ${tex}`);
     assert(!tex.includes('✓') && !tex.includes('not equal'), 'the marks are not the paper');
   },
   async 'the paper writes commutative diagrams: \\begin{tikzcd}, Alt+arrows draw an arrow, its label next, ↑↓ its look, Tab the label’s side, arrows move between objects, a click opens an object; tikz-cd comes out'(h) {

@@ -274,8 +274,10 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}): 
 const labelIn = (s: string) => /\\label\s*\{([^}]*)\}/.exec(s)?.[1].trim();
 
 /** rows of an aligned environment: & gone, the note after && (or a final \text{…}) as the line's note */
-function rows(inner: string, macros: Macros): { latex: string; rule: string }[] {
+function rows(inner: string, macros: Macros, pairs = true): { latex: string; rule: string }[] {
   inner = inner.replace(/\\(?:begin|end)\{(?:aligned|split|gathered)\}/g, '');
+  // \intertext{so}: its words on a row of their own between the rows
+  inner = inner.replace(/\\(?:intertext|shortintertext)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g, (_, t: string) => `\\\\ \\text{${t}} \\\\`);
   // a matrix or cases inside a row keeps its own \\ and &: set aside while the rows are cut
   const kept: string[] = [];
   for (let at; (at = inner.search(/\\begin\{/)) >= 0;) {
@@ -289,6 +291,9 @@ function rows(inner: string, macros: Macros): { latex: string; rule: string }[] 
     let rule = '';
     const note = /&&\s*\\text\{([^{}]*)\}\s*$/.exec(r);
     if (note) { rule = note[1]; r = r.slice(0, note.index); }
+    // two equations side by side on a row (x &= 1 & y &= 2): the & between them is a space between them
+    let n = 0;
+    if (pairs) r = r.replace(/(\\.)|&/g, (m, esc) => (esc ? m : ++n % 2 === 0 ? ' \\qquad ' : m));
     return { latex: back(expand(outerAmps(r).replace(/\s+/g, ' ').trim(), macros)), rule };
   });
 }
@@ -387,7 +392,9 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol'; depth?: numb
         const rowsN = inner.split(/\\\\/).filter(r => r.trim()).length;
         const off = inner.match(/\\(?:nonumber|notag)\b/g)?.length ?? 0;
         const starred = env.endsWith('*') || env === 'displaymath' || off >= rowsN;
-        math(rows(inner, macros), starred ? undefined : { label: labelIn(inner) });
+        // (multline is one long equation broken over lines: one formula)
+        const list = rows(inner, macros, !/^eqnarray/.test(env));
+        math(/^multline/.test(env) && list.length > 1 ? [{ latex: list.map(r => r.latex).join(' '), rule: '' }] : list, starred ? undefined : { label: labelIn(inner) });
         i = after; continue;
       }
       if (/^figure\*?$/.test(env)) {

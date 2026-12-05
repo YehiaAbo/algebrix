@@ -1137,7 +1137,7 @@ h3.pb.h::after { content: '.'; }
 .tx-paper[hidden] { display: none; }
 /* the engine's word beside a row of a derivation: a faint tick, or the values that show a step doesn't
    follow (amber: a note in the margin, never a wall). Not the paper's: it never prints */
-.tx-chk { position: absolute; line-height: 1.15; white-space: nowrap; font-family: var(--ui-font); font-weight: 500; color: var(--faint); cursor: default; transform-origin: 0 50%; animation: tx-chk-in .24s cubic-bezier(.3,.6,.2,1); }
+.tx-chk { position: absolute; line-height: 1.15; white-space: normal; width: max-content; font-family: var(--ui-font); font-weight: 500; color: var(--faint); cursor: default; transform-origin: 0 50%; animation: tx-chk-in .24s cubic-bezier(.3,.6,.2,1); }
 .tx-chk.same { opacity: .75; font-weight: 600; }
 .tx-chk.off { color: var(--amber); }
 .tx-chk.off i { font-style: normal; }

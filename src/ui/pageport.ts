@@ -185,7 +185,7 @@ export class PagePort implements WorkPort {
   }
 
   check(a: string, b: string, rel?: string): Checked {
-    const v = rel ? follows(a, rel, b) : judge(a, b);
+    const v = rel === '⇒' ? judge(a, b, true) : rel ? follows(a, rel, b) : judge(a, b);
     return v.k === 'unknown' || v.k === 'same' ? { k: v.k } : { k: v.k, at: v.at };
   }
 
