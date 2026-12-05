@@ -1116,6 +1116,7 @@ export class Page implements PageEvents {
         { label: 'Line of maths', keys: '$$', run: () => this.insertMathLine() },
         { label: 'Matrix', keys: '& cell, Enter row', run: () => this.insertGrid('bmatrix') },
         { label: 'Cases', run: () => this.insertGrid('cases') },
+        { label: 'Diagram (arrows between objects)', keys: 'Alt+arrows draw', run: () => this.insertGrid('tikzcd') },
         'sep',
         { label: 'Picture…', keys: 'paste or drop', run: () => this.el.querySelector<HTMLInputElement>('.page-pics')!.click() },
         { label: 'Reference to…', keys: '@', run: () => { if (this.view === 'visual') { this.paper.focus(); return this.openPicker(null); } if (this.where?.kind === 'text') { this.where.el.focus(); this.openPicker(this.where.el); } } },

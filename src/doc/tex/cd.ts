@@ -6,8 +6,8 @@
 // Pure: the measure is given (tests/cd.test.ts).
 import type { CD, Arrow } from '../diagram';
 
-export interface CdDraw { k: 'math'; x: number; y: number; latex: string; w: number; h: number; d: number; cell?: number; arrow?: number }
-export interface CdPath { k: 'path'; x: number; y: number; d: string; lw: number; dash?: string; under?: number; arrow?: number }
+export interface CdDraw { k: 'math'; x: number; y: number; latex: string; w: number; h: number; d: number; cell?: number; arrow?: number; side?: 'above' | 'below' | 'mid' }
+export interface CdPath { k: 'path'; x: number; y: number; d: string; lw: number; dash?: string; under?: number; arrow?: number; cell?: number }
 export interface CdBox { w: number; h: number; d: number; draws: (CdDraw | CdPath)[]; cells: { x: number; y: number; w: number; h: number; d: number }[] }
 type M = (latex: string) => { w: number; h: number; d: number };
 
@@ -56,6 +56,8 @@ export function setCD(cd: CD, m: M, em: number, ex: number): CdBox {
     const b = boxes[i][j], k = n++;
     cells.push({ x: X[j] - b.w / 2, y: Y[i], w: b.w, h: b.h, d: b.d });
     if (c.obj.trim()) draws.push({ k: 'math', x: X[j] - b.w / 2, y: Y[i], latex: c.obj, w: b.w, h: b.h, d: b.d, cell: k });
+    // an empty place: a small + shown only while the diagram is written (a place to click or go to)
+    else { const cx = X[j], cy = Y[i] - axis, r = 0.5 * ex; draws.push({ k: 'path', x: 0, y: 0, d: `M${f(cx - r)} ${f(cy)}L${f(cx + r)} ${f(cy)}M${f(cx)} ${f(cy - r)}L${f(cx)} ${f(cy + r)}`, lw: rule, cell: k }); }
   }));
   // arrows after the objects (a crossing over arrow's gap is drawn under it, over what came before)
   let ai = 0;
@@ -135,14 +137,14 @@ export function setCD(cd: CD, m: M, em: number, ex: number): CdBox {
       const anchorX = Math.abs(nx) < 0.38 ? 0 : nx > 0 ? -hw : hw, anchorY = Math.abs(ny) < 0.38 ? midY : ny > 0 ? -hu : hd;
       // the label's baseline centre placed so that anchor sits on the line's middle
       const cx = mx - anchorX, cy = my - anchorY;
-      draws.push({ k: 'math', x: cx - b.w / 2, y: cy, latex: lab, w: b.w, h: b.h, d: b.d, arrow: id });
+      draws.push({ k: 'math', x: cx - b.w / 2, y: cy, latex: lab, w: b.w, h: b.h, d: b.d, arrow: id, side: side > 0 ? 'above' : 'below' });
     }
     if (a.mid !== undefined && a.mid !== '') {
       const [px, py] = at(a.pos ?? 0.5);
       const lab = a.phantom ? a.mid : `\\scriptstyle ${a.mid}`, b = m(lab);
       // a description sits on the line, which stops for it; a phantom's label stands where the arrow would be
       if (!a.phantom) draws.push({ k: 'path', x: 0, y: 0, d: `M${f(px - b.w / 2 - 0.5 * ex)} ${f(py)}L${f(px + b.w / 2 + 0.5 * ex)} ${f(py)}`, lw: b.h + b.d + ex, under: 1, arrow: id });
-      draws.push({ k: 'math', x: px - b.w / 2, y: py + (b.h - b.d) / 2, latex: lab, w: b.w, h: b.h, d: b.d, arrow: id });
+      draws.push({ k: 'math', x: px - b.w / 2, y: py + (b.h - b.d) / 2, latex: lab, w: b.w, h: b.h, d: b.d, arrow: id, side: 'mid' });
     }
   }
 
@@ -152,7 +154,7 @@ export function setCD(cd: CD, m: M, em: number, ex: number): CdBox {
   let x0 = 0, x1 = X[C - 1] + half[C - 1], y0 = top0, y1 = bot0;
   for (const d of draws) {
     if (d.k === 'math') { x0 = Math.min(x0, d.x); x1 = Math.max(x1, d.x + d.w); y0 = Math.min(y0, d.y - d.h); y1 = Math.max(y1, d.y + d.d); }
-    else if (!d.under) for (const [, a, b] of d.d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)) { x0 = Math.min(x0, +a); x1 = Math.max(x1, +a); y0 = Math.min(y0, +b); y1 = Math.max(y1, +b); }
+    else if (!d.under && d.cell === undefined) for (const [, a, b] of d.d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)) { x0 = Math.min(x0, +a); x1 = Math.max(x1, +a); y0 = Math.min(y0, +b); y1 = Math.max(y1, +b); }
   }
   for (const d of draws) { d.x -= x0; d.y -= base; }
   for (const c of cells) { c.x -= x0; c.y -= base; }

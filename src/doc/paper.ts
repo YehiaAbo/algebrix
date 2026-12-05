@@ -13,6 +13,7 @@ import { parse, latex as latexOf } from './mathed/tree';
 import { suggest, now, ends, Choice } from './mathed/words';
 import { ownWords, readLatex } from './latexin';
 import katex from 'katex';
+import { readCD, cdLatex, CD, Cell, Arrow, Kind } from './diagram';
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
 export interface PaperHost {
@@ -57,6 +58,63 @@ interface Writing {
   noAuto?: boolean;
   /** where the caret stood after a typed space (a d after it, behind an integral, is \,d) */
   gap?: string | null;
+  /** a commutative diagram being written: the formula is one of its objects or labels */
+  cd?: CdEdit;
+}
+
+/** a diagram's object (row r, column c), or a label of the k-th arrow out of it */
+interface CdAt { r: number; c: number; k?: number; side?: 'above' | 'below' }
+/** grab: the arrow Alt+arrows are drawing (its tip moves with each press, Alt let go puts it down) */
+interface CdEdit { cd: CD; at: CdAt; grab?: { k: number } | null }
+
+/** the looks an arrow can have, in the order ↑↓ goes through them (the menu above its label) */
+const ARROWS: { kind: Kind; dash?: 'dashed'; look: string; name: string }[] = [
+  { kind: 'to', look: '\\longrightarrow', name: 'map' }, { kind: 'hook', look: '\\hookrightarrow', name: 'into' },
+  { kind: 'onto', look: '\\twoheadrightarrow', name: 'onto' }, { kind: 'tail', look: '\\rightarrowtail', name: 'mono' },
+  { kind: 'maps', look: '\\longmapsto', name: 'maps to' }, { kind: 'to', dash: 'dashed', look: '\\dashrightarrow', name: 'dashed' },
+  { kind: 'eq', look: '=\\!=', name: 'equal' }, { kind: 'imp', look: '\\Longrightarrow', name: '2-cell' },
+  { kind: 'line', look: '\\rule[0.25em]{1.6em}{0.04em}', name: 'line' }, { kind: 'both', look: '\\longleftrightarrow', name: 'both' },
+];
+const arrowLook = (a: Arrow) => Math.max(0, ARROWS.findIndex(x => x.kind === a.kind && (x.dash ?? null) === (a.dash === 'dashed' ? 'dashed' : null)));
+const emptyCell = (): Cell => ({ obj: '', arrows: [] });
+/** the cell at r, c (rows and cells made up to it) */
+function cellAt(cd: CD, r: number, c: number): Cell {
+  while (cd.rows.length <= r) cd.rows.push([]);
+  const row = cd.rows[r];
+  while (row.length <= c) row.push(emptyCell());
+  return row[c];
+}
+const partOf = (cd: CD, at: CdAt) => { const cell = cellAt(cd, at.r, at.c); return at.k === undefined ? cell.obj : cell.arrows[at.k]?.[at.side ?? 'above'] ?? ''; };
+function setPart(cd: CD, at: CdAt, latex: string) {
+  const cell = cellAt(cd, at.r, at.c);
+  if (at.k === undefined) cell.obj = latex; else if (cell.arrows[at.k]) cell.arrows[at.k][at.side ?? 'above'] = latex;
+}
+/** the cell's number as the page draws them (row after row), and the arrow's */
+const cellNo = (cd: CD, at: CdAt) => cd.rows.slice(0, at.r).reduce((n, r) => n + r.length, 0) + at.c;
+const arrowNo = (cd: CD, at: CdAt) => cd.rows.flatMap((row, i) => row.map((cell, j) => (i < at.r || (i === at.r && j < at.c) ? cell.arrows.length : 0))).reduce((a, b) => a + b, 0) + (at.k ?? 0);
+/** rows and columns put in front (the arrows go from where they are: their ends move with them) */
+function growTo(d: CdEdit, r: number, c: number) {
+  const cd = d.cd;
+  if (r < 0) { cd.rows.unshift(...Array.from({ length: -r }, (): Cell[] => [])); d.at.r -= r; }
+  if (c < 0) { for (const row of cd.rows) row.unshift(...Array.from({ length: -c }, emptyCell)); d.at.c -= c; }
+  cellAt(cd, Math.max(0, r), Math.max(0, c));
+  // every row as long as the longest (an arrow may end anywhere in it)
+  const C = Math.max(...cd.rows.map(x => x.length));
+  for (let i = 0; i < cd.rows.length; i++) cellAt(cd, i, C - 1);
+}
+/** empty rows and columns at the edges that no arrow reaches go (what is kept is what was drawn) */
+function trimCD(cd: CD) {
+  const used = (r: number, c: number) => !!cd.rows[r]?.[c]?.obj.trim() || !!cd.rows[r]?.[c]?.arrows.length
+    || cd.rows.some((row, i) => row.some((cell, j) => cell.arrows.some(a => i + a.dy === r && j + a.dx === c)));
+  const C = () => Math.max(0, ...cd.rows.map(x => x.length));
+  const rowUsed = (r: number) => Array.from({ length: C() }, (_, c) => used(r, c)).some(Boolean);
+  const colUsed = (c: number) => cd.rows.some((_, r) => used(r, c));
+  while (cd.rows.length > 1 && !rowUsed(cd.rows.length - 1)) cd.rows.pop();
+  while (cd.rows.length > 1 && !rowUsed(0)) cd.rows.shift();
+  while (C() > 1 && !colUsed(C() - 1)) for (const row of cd.rows) row.length = Math.min(row.length, C() - 1);
+  while (C() > 1 && !colUsed(0)) for (const row of cd.rows) row.shift();
+  // a row's empty cells at its end are not written
+  for (let r = 0; r < cd.rows.length; r++) while (cd.rows[r].length > 1 && !used(r, cd.rows[r].length - 1)) cd.rows[r].pop();
 }
 
 /** what a drawing is, as a short string: two pages with the same strings look the same (a picture by its
@@ -150,12 +208,15 @@ export class Paper {
       e.preventDefault();
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-i]');
       if (b) this.mathTake(Number(b.dataset.i));
+      const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]');
+      if (k) this.arrowTake(Number(k.dataset.k));
     });
     this.el.append(this.pagesEl, this.selEl, this.pickEl, this.caretEl, this.sugEl, this.input);
     host.append(this.el);
     this.input.addEventListener('keydown', e => this.key(e));
     this.input.addEventListener('input', () => { const s = this.input.value; this.input.value = ''; if (s && (this.pos || this.writing)) this.type(s); });
-    this.input.addEventListener('blur', () => { this.caretEl.hidden = true; });
+    this.input.addEventListener('blur', () => { this.caretEl.hidden = true; this.cdDrop(); });
+    this.input.addEventListener('keyup', e => { if (e.key === 'Alt' && this.writing?.cd?.grab) { e.preventDefault(); this.cdDrop(); } });
     this.input.addEventListener('focus', () => this.place());
     this.pagesEl.addEventListener('mousedown', e => this.click(e));
     this.pagesEl.addEventListener('dblclick', e => this.word(e));
@@ -242,7 +303,7 @@ export class Paper {
     } else m = marked(e);
     return {
       ...doc, blocks: doc.blocks.map(b => b.id !== w.id ? b
-        : b.k === 'math' && w.run < 0 ? { ...b, latex: m }
+        : b.k === 'math' && w.run < 0 ? { ...b, latex: w.cd ? this.cdWith(w.cd, m) : m }
         : b.k === 'p' ? { ...b, runs: b.runs.map((r, i) => i === w.run && r.t === 'math' ? { ...r, latex: m } : r) } : b),
     };
   }
@@ -447,6 +508,20 @@ export class Paper {
   /** the page's Insert and Format menus, at the caret: the same as their keys */
   command(c: 'inline' | 'line' | 'b' | 'i' | 'u' | 'p' | 'h1' | 'h2' | 'ul' | 'ol' | `grid:${string}`) {
     const doc = this.h.doc();
+    // a commutative diagram: the line of maths being written (if empty) becomes one, else a new line
+    if (c === 'grid:tikzcd') {
+      const w = this.writing, b0 = w ? doc.blocks.find(x => x.id === w.id) : undefined;
+      if (w && b0?.k === 'math' && w.run < 0 && !w.e.root.length && !w.cd) {
+        this.writing = null;
+        b0.latex = '\\begin{tikzcd}\n\\end{tikzcd}';
+        this.h.changed(true); this.draw();
+        return this.openBlock(b0);
+      }
+      if (w) this.close(true, 1);
+      this.command('line');
+      if (this.writing?.run === -1 && !this.writing.e.root.length) this.command('grid:tikzcd');
+      return;
+    }
     if (this.writing && c.startsWith('grid:')) { this.writing.e.command(c.slice(5)); return this.sync(); }
     if (!this.writing) this.focus();
     const p = this.pos;
@@ -617,6 +692,18 @@ export class Paper {
       if (this.caretAt(e.clientX, e.clientY)) { this.input.focus({ preventScroll: true }); this.sync(); }
       return;
     }
+    // another place in the diagram being written: written there (the diagram stays open)
+    const w = this.writing;
+    if (w?.cd) {
+      const el = ((e.target as HTMLElement).closest('.tx-m') as HTMLElement | null) ?? this.nearCell(e);
+      const b = el?.dataset.id === w.id ? this.h.doc().blocks.find(x => x.id === w.id) : undefined;
+      if (b?.k === 'math' && el && (el.dataset.cell !== undefined || el.dataset.arrow !== undefined)) {
+        this.openBlock(b, el);
+        if (this.caretAt(e.clientX, e.clientY)) this.sync();
+        this.input.focus({ preventScroll: true });
+        return;
+      }
+    }
     const doc = this.h.doc(), s = this.at(e);
     if (!s) return;
     const was = this.pos;
@@ -640,9 +727,9 @@ export class Paper {
       if (this.anchor && compare(doc, this.anchor, this.pos!) === 0) { this.anchor = null; this.place(); }
       if (dragged || e.shiftKey) return;
       // a formula clicked: its box opens (a line of maths, or a formula in the words)
-      const m = (e.target as HTMLElement).closest('.tx-m') as HTMLElement | null;
+      const m = ((e.target as HTMLElement).closest('.tx-m') as HTMLElement | null) ?? this.nearCell(e);
       const b = m?.dataset.id ? doc.blocks.find(x => x.id === m.dataset.id) : undefined;
-      if (b?.k === 'math' && !b.lines.length) { this.openBlock(b); if (this.caretAt(e.clientX, e.clientY)) this.sync(); return; }
+      if (b?.k === 'math' && !b.lines.length) { this.openBlock(b, m); if (this.caretAt(e.clientX, e.clientY)) this.sync(); return; }
       if (b?.k === 'math') return this.pick(b.id);
       if (b?.k === 'p' && m!.dataset.run !== undefined) { this.pos = { id: b.id, run: Number(m!.dataset.run), at: 0 }; this.openMath(Number(m!.dataset.run), 'end'); if (this.caretAt(e.clientX, e.clientY)) this.sync(); }
     };
@@ -761,13 +848,161 @@ export class Paper {
   }
 
   /** a line of maths opens for writing over itself */
-  openBlock(b: MBlock) { this.pos = null; this.write(b.id, -1, b.latex, 'end'); }
+  openBlock(b: MBlock, el?: HTMLElement | null) {
+    this.pos = null;
+    const w = this.writing;
+    // the diagram being written: the place clicked in it, as it stands now
+    const cd = w?.cd && w.id === b.id ? w.cd.cd : readCD(b.latex);
+    if (!cd) return this.write(b.id, -1, b.latex, 'end');
+    // a diagram: the object (or label) clicked, else the first object
+    let at: CdAt = { r: 0, c: 0 };
+    const n = el?.dataset.cell !== undefined ? Number(el.dataset.cell) : -1, an = el?.dataset.arrow !== undefined ? Number(el.dataset.arrow) : -1;
+    let i = 0, ai = 0;
+    cd.rows.forEach((row, r) => row.forEach((cell, c) => {
+      if (i++ === n) at = { r, c };
+      cell.arrows.forEach((a, k) => { if (ai++ === an) at = { r, c, k, side: el!.dataset.side === 'below' ? 'below' : 'above' }; });
+    }));
+    if (w?.cd && w.id === b.id) return this.cdGo(at, 'end');
+    this.write(b.id, -1, partOf(cd, at), 'end', { cd, at });
+  }
 
-  private write(id: string, run: number, latex: string, at: 'start' | 'end') {
+  /** a click by an empty place of the diagram being written (its +), or close by an object */
+  private nearCell(e: MouseEvent): HTMLElement | null {
+    let best: HTMLElement | null = null, bd = 14;
+    this.pagesEl.querySelectorAll<HTMLElement>('.tx-ghost.tx-cdon, .tx-m[data-cell]').forEach(el => {
+      const r = ((el.querySelector('path') as Element | null) ?? el).getBoundingClientRect();
+      const dx = Math.max(r.left - e.clientX, 0, e.clientX - r.right), dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom);
+      const d = Math.hypot(dx, dy);
+      if (d < bd) { bd = d; best = el; }
+    });
+    return best;
+  }
+
+  /** the diagram as written with the part being written put in (its marked formula while drawn) */
+  private cdWith(d: CdEdit, latex: string): string {
+    const cd = structuredClone(d.cd);
+    setPart(cd, d.at, latex);
+    return cdLatex(cd);
+  }
+
+  /** the diagram written on: another object or label becomes the formula (the caret at its start or end) */
+  private cdGo(at: CdAt, caret: 'start' | 'end') {
+    const w = this.writing!, d = w.cd!;
+    setPart(d.cd, d.at, w.e.latex);
+    d.at = at;
+    const e = new MathEdit(partOf(d.cd, at));
+    e.caret = { path: [], i: caret === 'start' ? 0 : e.root.length };
+    w.e = e; w.cmd = null; w.sug = null; w.auto = null; w.undo = []; w.redo = [];
+    this.cdSave();
+  }
+
+  /** the diagram's change kept (one undo step for the page) and drawn */
+  private cdSave() {
+    const w = this.writing!, d = w.cd!, doc = this.h.doc(), b = doc.blocks.find(x => x.id === w.id);
+    if (b?.k === 'math') b.latex = cdLatex(d.cd);
+    this.h.changed(true);
+    this.draw();
+    this.reveal();
+  }
+
+  /** an arrow drawn by Alt+arrows: the first press takes the arrow that leaves that way (or a new one),
+   *  each press after moves its tip a cell; letting Alt go puts it down and its label is written next */
+  private cdGrab(dr: number, dc: number) {
+    const w = this.writing!, d = w.cd!;
+    setPart(d.cd, d.at, w.e.latex);
+    const cell = cellAt(d.cd, d.at.r, d.at.c);
+    if (!d.grab) {
+      if (d.at.k !== undefined) d.grab = { k: d.at.k };
+      else {
+        let k = cell.arrows.findIndex(a => Math.sign(a.dy) === dr && Math.sign(a.dx) === dc);
+        if (k < 0) { cell.arrows.push({ dx: dc, dy: dr, above: '', below: '', kind: 'to', rest: [] }); k = cell.arrows.length - 1; }
+        d.grab = { k };
+        growTo(d, d.at.r + cell.arrows[k].dy, d.at.c + cell.arrows[k].dx);
+        return this.cdSave();
+      }
+    }
+    const a = cell.arrows[d.grab.k];
+    if (!a) { d.grab = null; return; }
+    a.dx += dc; a.dy += dr;
+    growTo(d, d.at.r + a.dy, d.at.c + a.dx);
+    this.cdSave();
+  }
+
+  /** Alt let go: the arrow drawn is put down (back on its own cell it goes) and its label is next */
+  private cdDrop() {
+    const w = this.writing, d = w?.cd;
+    if (!d?.grab) return;
+    const cell = cellAt(d.cd, d.at.r, d.at.c), k = d.grab.k, a = cell.arrows[k];
+    d.grab = null;
+    if (!a) return;
+    if (!a.dx && !a.dy) {
+      cell.arrows.splice(k, 1);
+      if (d.at.k !== undefined) { d.at = { r: d.at.r, c: d.at.c }; w!.e = new MathEdit(cell.obj); w!.e.caret = { path: [], i: w!.e.root.length }; }
+      trimCD(d.cd);
+      return this.cdSave();
+    }
+    if (d.at.k === k) return this.cdSave();
+    this.cdGo({ r: d.at.r, c: d.at.c, k, side: a.below && !a.above ? 'below' : 'above' }, 'end');
+  }
+
+  /** keys that move about a diagram; false: the key is the formula's own */
+  private cdKey(e: KeyboardEvent): boolean {
+    const w = this.writing!, d = w.cd!, ed = w.e, at = d.at;
+    const top = !ed.caret.path.length, atEnd = top && ed.caret.i === ed.root.length, atStart = top && ed.caret.i === 0;
+    const go = (fn: () => void) => { e.preventDefault(); fn(); return true; };
+    const v = ({ ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] } as Record<string, [number, number]>)[e.key];
+    if (e.altKey && v && !e.ctrlKey && !e.metaKey) return go(() => this.cdGrab(v[0], v[1]));
+    if (e.ctrlKey || e.metaKey || e.altKey || w.cmd !== null || w.sug || w.auto || ed.anchor) return false;
+    const cell = cellAt(d.cd, at.r, at.c);
+    if (at.k !== undefined) {
+      const a = cell.arrows[at.k];
+      if (!a) return false;
+      // a label: ↑↓ the arrow's look, Tab its other side, Esc (or out at its ends) back to the object
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') return go(() => {
+        const n = (arrowLook(a) + (e.key === 'ArrowDown' ? 1 : -1) + ARROWS.length) % ARROWS.length;
+        a.kind = ARROWS[n].kind; if (ARROWS[n].dash) a.dash = 'dashed'; else delete a.dash;
+        this.cdSave();
+      });
+      if (e.key === 'Tab') return go(() => {
+        const side = at.side === 'below' ? 'below' : 'above', other = side === 'above' ? 'below' : 'above';
+        setPart(d.cd, at, ed.latex);
+        [a[side], a[other]] = [a[other], a[side]];
+        d.at = { ...at, side: other };
+        this.cdSave();
+      });
+      if (e.key === 'Escape' || e.key === 'Enter' || (e.key === 'ArrowLeft' && atStart) || (e.key === 'ArrowRight' && atEnd) || (e.key === 'Backspace' && !ed.root.length))
+        return go(() => this.cdGo({ r: at.r, c: at.c }, 'end'));
+      return false;
+    }
+    // an object: the arrows at its ends go to the next object that way (a new row or column past the
+    // edge when this one has something in it; out of the diagram when it is empty)
+    const move = (dr: number, dc: number, caret: 'start' | 'end') => go(() => {
+      const r = at.r + dr, c = at.c + dc, C = Math.max(...d.cd.rows.map(x => x.length));
+      if (r < 0 || c < 0 || r >= d.cd.rows.length || c >= C) {
+        if (!ed.root.length && !cell.arrows.length) return this.close(true, dr + dc > 0 ? 1 : -1);
+        setPart(d.cd, at, ed.latex);
+        growTo(d, r, c);
+      }
+      this.cdGo({ r: d.at.r + (r < 0 ? 0 : dr), c: d.at.c + (c < 0 ? 0 : dc) }, caret);
+    });
+    if (e.key === 'ArrowRight' && atEnd) return move(0, 1, 'start');
+    if (e.key === 'ArrowLeft' && atStart) return move(0, -1, 'end');
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && top) return move(e.key === 'ArrowUp' ? -1 : 1, 0, 'end');
+    if (e.key === 'Tab') return go(() => {
+      // Tab: the next object in reading order (a new one at the end of the row), Shift+Tab the one before
+      const flat = d.cd.rows.flatMap((row, r) => row.map((_, c) => ({ r, c })));
+      const i = flat.findIndex(p => p.r === at.r && p.c === at.c) + (e.shiftKey ? -1 : 1);
+      if (i >= 0 && i < flat.length) return this.cdGo(flat[i], 'end');
+      if (!e.shiftKey) { setPart(d.cd, at, ed.latex); cellAt(d.cd, at.r, at.c + 1); this.cdGo({ r: at.r, c: at.c + 1 }, 'end'); }
+    });
+    return false;
+  }
+
+  private write(id: string, run: number, latex: string, at: 'start' | 'end', cd?: CdEdit) {
     this.close(false);
     const e = new MathEdit(latex);
     e.caret = { path: [], i: at === 'start' ? 0 : e.root.length };
-    this.writing = { id, run, e, cmd: null, sug: null, kept: null, undo: [], redo: [] };
+    this.writing = { id, run, e, cmd: null, sug: null, kept: null, undo: [], redo: [], ...(cd ? { cd } : {}) };
     this.anchor = null;
     this.input.focus({ preventScroll: true });
     this.draw();
@@ -792,7 +1027,8 @@ export class Paper {
     probe.classList.remove('tx-writing');
     probe.removeAttribute('data-id');
     Object.assign(probe.style, { visibility: 'hidden', pointerEvents: 'none' });
-    probe.innerHTML = places.map(c => { w.e.caret = c; return `<span style="position:absolute;left:0;top:0">${mathHtml(marked(w.e), w.run < 0)}</span>`; }).join('');
+    const look = (l: string) => (w.cd ? mathHtml(w.cd.at.k !== undefined ? `\\scriptstyle ${l}` : l, false) : mathHtml(l, w.run < 0));
+    probe.innerHTML = places.map(c => { w.e.caret = c; return `<span style="position:absolute;left:0;top:0">${look(marked(w.e))}</span>`; }).join('');
     w.e.caret = keep;
     m.after(probe);
     let best = -1, bestD = Infinity;
@@ -817,7 +1053,13 @@ export class Paper {
   private placeMath() {
     const w = this.writing!;
     this.selEl.replaceChildren();
-    const ms = [...this.pagesEl.querySelectorAll<HTMLElement>('.tx-m')].filter(m => m.dataset.id === w.id && (w.run < 0 || m.dataset.run === String(w.run)));
+    const cd = w.cd, cn = cd ? String(cellNo(cd.cd, cd.at)) : '', an = cd ? String(arrowNo(cd.cd, cd.at)) : '';
+    const ms = [...this.pagesEl.querySelectorAll<HTMLElement>('.tx-m')].filter(m => m.dataset.id === w.id && (w.run < 0 || m.dataset.run === String(w.run))
+      && (!cd || (cd.at.k === undefined ? m.dataset.cell === cn : m.dataset.arrow === an && m.dataset.side === (cd.at.side ?? 'above'))));
+    // in a diagram: the arrow being drawn, or the one whose label is written, in the accent
+    const grab = cd?.grab ? String(arrowNo(cd.cd, { ...cd.at, k: cd.grab.k })) : cd && cd.at.k !== undefined ? an : null;
+    this.pagesEl.querySelectorAll<SVGElement>('.tx-path').forEach(p => p.classList.toggle('tx-grab', grab !== null && p.dataset.id === w.id && p.dataset.arrow === grab));
+    this.pagesEl.querySelectorAll<SVGElement>('.tx-ghost').forEach(p => p.classList.toggle('tx-cdon', !!cd && p.dataset.id === w.id));
     this.pagesEl.querySelectorAll('.tx-writing').forEach(m => { if (!ms.includes(m as HTMLElement)) m.classList.remove('tx-writing'); });
     ms.forEach(m => m.classList.add('tx-writing'));
     const r = markAt(this.pagesEl, 'tx-caret');
@@ -851,6 +1093,7 @@ export class Paper {
    *  It sits above the line, starting at the word it replaces, and never covers the formula. */
   private drawSugs(ms: HTMLElement[], caretX: number) {
     const w = this.writing, s = w?.sug;
+    if (w?.cd && w.cd.at.k !== undefined && !s && ms.length) return this.drawArrows(ms);
     if (!w || !s || !ms.length) { this.sugEl.hidden = true; this.sugKey = ''; clearTimeout(this.sugTimer); return; }
     const auto = !!w.auto, key = (auto ? 'auto|' : '') + s.word + '|' + s.items.map(i => i[0]).join('|');
     if (key !== this.sugKey) {
@@ -880,6 +1123,40 @@ export class Paper {
     const h = this.sugEl.offsetHeight, wd = this.sugEl.offsetWidth;
     const x = Math.max(4, Math.min(this.el.clientWidth - wd - 4, caretX - 14));
     Object.assign(this.sugEl.style, { left: `${x}px`, top: `${(top - o.top) / z - h - 8}px` });
+  }
+
+  /** over an arrow whose label is written: its looks, the one it has lit (↑↓ or a click changes it) */
+  private drawArrows(ms: HTMLElement[]) {
+    const d = this.writing!.cd!, a = cellAt(d.cd, d.at.r, d.at.c).arrows[d.at.k!];
+    if (!a) return;
+    const key = 'arrows';
+    if (this.sugKey !== key) {
+      const look = (t: string) => katex.renderToString(t, { throwOnError: false, output: 'html', strict: 'ignore' });
+      this.sugEl.innerHTML = '<div class="sg-row tx-arrows">' + ARROWS.map((x, i) => `<button type="button" data-k="${i}" title="${esc(x.name)}"><span class="sg-look">${look(x.look)}</span></button>`).join('') + '</div>'
+        + '<div class="tx-sugs-k"><b class="tx-arrow-name"></b> · ↑↓ another arrow · Tab label to the other side · Alt+arrows move its end · Esc back</div>';
+      const fresh = this.sugEl.hidden;
+      this.sugKey = key;
+      this.sugEl.hidden = false;
+      if (fresh) this.sugEl.animate([{ transform: 'translateY(6px) scale(.97)' }, { transform: 'none' }], { duration: 160, easing: 'cubic-bezier(.3,.6,.2,1)' });
+    }
+    const on = arrowLook(a);
+    this.sugEl.querySelectorAll<HTMLElement>('[data-k]').forEach((b, i) => b.classList.toggle('on', i === on));
+    this.sugEl.querySelector('.tx-arrow-name')!.textContent = ARROWS[on].name;
+    const o = this.el.getBoundingClientRect(), z = o.width / (this.el.offsetWidth || 1);
+    const paths = [...this.pagesEl.querySelectorAll<SVGElement>('.tx-path.tx-grab')];
+    const rs = [...ms, ...paths].map(m => m.getBoundingClientRect());
+    const top = Math.min(...rs.map(r => r.top)), mid = (Math.min(...rs.map(r => r.left)) + Math.max(...rs.map(r => r.right))) / 2;
+    const h = this.sugEl.offsetHeight, wd = this.sugEl.offsetWidth;
+    const x = Math.max(4, Math.min(this.el.clientWidth - wd - 4, (mid - o.left) / z - wd / 2));
+    Object.assign(this.sugEl.style, { left: `${x}px`, top: `${(top - o.top) / z - h - 8}px` });
+  }
+
+  /** an arrow's look picked in its menu */
+  private arrowTake(i: number) {
+    const d = this.writing?.cd, a = d && d.at.k !== undefined ? cellAt(d.cd, d.at.r, d.at.c).arrows[d.at.k] : undefined;
+    if (!a) return;
+    a.kind = ARROWS[i].kind; if (ARROWS[i].dash) a.dash = 'dashed'; else delete a.dash;
+    this.cdSave();
   }
 
   /** the formula as it is, kept before a key changes it */
@@ -915,6 +1192,7 @@ export class Paper {
     if (!w) return;
     const doc = this.h.doc(), b = doc.blocks.find(x => x.id === w.id), latex = w.e.latex;
     if (b?.k === 'p' && b.runs[w.run]?.t === 'math') { const r = b.runs[w.run] as MathRun; r.latex = latex; delete r.src; }
+    else if (b?.k === 'math' && w.cd) { setPart(w.cd.cd, w.cd.at, latex); b.latex = cdLatex(w.cd.cd); }
     else if (b?.k === 'math') b.latex = latex;
     this.suggest();
     this.h.changed(step);
@@ -996,6 +1274,7 @@ export class Paper {
         if ((name === 'begin' || name === 'end') && c === '{') { w.cmd = ''; w.env = name; continue; }
         if (w.env) {
           const env = w.env; w.env = undefined;
+          if (env === 'begin' && name === 'tikzcd') { this.command('grid:tikzcd'); return; }
           if (env === 'begin') w.e.command(name, true);
           else w.e.leave(name);
           if (c === '}') continue;
@@ -1063,6 +1342,7 @@ export class Paper {
       this.close(true, 1);
       return this.h.undo?.();
     }
+    if (w.cd && this.cdKey(e)) return;
     // a selection in the formula: Shift+arrows grow it, Ctrl+A takes the whole formula
     if (mod && (e.key === 'a' || e.key === 'A')) { e.preventDefault(); e.stopPropagation(); w.cmd = null; ed.selectAll(); return this.sync(); }
     if (e.shiftKey && !mod && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End')) {
@@ -1146,11 +1426,13 @@ export class Paper {
     // scripts left empty go (x^{} is x): what is kept is what was written (and a \command the
     // closing key ended, \rangle$, is in it)
     w.e.tidy();
-    this.sync();
+    if (w.cd) { setPart(w.cd.cd, w.cd.at, w.e.latex); w.cd.grab = null; trimCD(w.cd.cd); const b = this.h.doc().blocks.find(x => x.id === w.id); if (b?.k === 'math') b.latex = cdLatex(w.cd.cd); this.h.changed(); }
+    else this.sync();
     this.writing = null;
-    this.pagesEl.querySelectorAll('.tx-writing').forEach(m => m.classList.remove('tx-writing'));
+    this.pagesEl.querySelectorAll('.tx-writing, .tx-cdon, .tx-grab').forEach(m => m.classList.remove('tx-writing', 'tx-cdon', 'tx-grab'));
     const doc = this.h.doc(), b = doc.blocks.find(x => x.id === w.id);
-    const empty = !w.e.root.length;
+    const empty = w.cd ? !w.cd.cd.rows.some(r => r.some(c => c.obj.trim() || c.arrows.length)) : !w.e.root.length;
+    if (empty && w.cd) { const b0 = this.h.doc().blocks.find(x => x.id === w.id); if (b0?.k === 'math') b0.latex = ''; }
     let p: Pos | null = null;
     if (b?.k === 'p' && w.run >= 0) {
       if (empty) { b.runs.splice(w.run, 1); }

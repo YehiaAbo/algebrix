@@ -1159,6 +1159,10 @@ h3.pb.h::after { content: '.'; }
 .tx-sugs .sg-look, .tx-sugs .sg-name { flex: none; }
 .tx-sugs .sg-name { color: var(--muted); white-space: nowrap; line-height: 13px; }
 .tx-sugs-k { white-space: nowrap; font: 10.5px var(--ui-font); color: var(--faint); padding: 1px 3px 0; }
+.tx-sugs .tx-arrows { flex-wrap: nowrap; max-width: none; }
+.tx-sugs .tx-arrows button { min-width: 0; padding: 5px 7px; }
+.tx-sugs .tx-arrows .katex { font-size: 14px; }
+.tx-sugs-k b { color: var(--ink); font-weight: 500; }
 body.printing-page .tx-sugs { display: none !important; }
 /* maths being written: the formula tinted in the accent, an accent caret inside it, empty slots faint boxes */
 /* the maths looks exactly as it will be set: no tint over it; two accent corner ticks under its ends
@@ -1181,4 +1185,7 @@ body.printing-page .tx-sugs { display: none !important; }
 .tx-page .tx-rule { position: absolute; background: currentColor; }
 .tx-page .tx-path { position: absolute; overflow: visible; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .tx-page .tx-gap { stroke: var(--paper, #fff); }
+.tx-page .tx-path.tx-grab:not(.tx-gap) { stroke: var(--sel); }
+.tx-page .tx-ghost { opacity: 0; stroke: var(--sel); transition: opacity .2s cubic-bezier(.3,.6,.2,1); }
+.tx-page .tx-ghost.tx-cdon { opacity: .7; }
 .tx-page .tx-open { position: absolute; box-sizing: border-box; border: calc(.4 * var(--px)) solid currentColor; }

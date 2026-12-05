@@ -137,10 +137,10 @@ const parskip = (v: VList) => { v.glue(0, C.parskipSt); v.glue(0); };
 /** something drawn on a page; y is the baseline (a rule's or picture's y is its top) */
 export type Draw =
   | { k: 'text'; x: number; y: number; s: string; face: Face; id?: string; from?: number; to?: number; href?: string; at?: number; live?: true; atom?: true; rise?: number }
-  | { k: 'math'; x: number; y: number; latex: string; display: boolean; w: number; h: number; d: number; id?: string; from?: number; part?: MathPart; live?: true; cell?: number; arrow?: number }
+  | { k: 'math'; x: number; y: number; latex: string; display: boolean; w: number; h: number; d: number; id?: string; from?: number; part?: MathPart; live?: true; cell?: number; arrow?: number; side?: 'above' | 'below' | 'mid' }
   | { k: 'rule'; x: number; y: number; w: number; h: number }
   /** a line or curve (an SVG path in pt from x, y): a diagram's arrows; under: the paper's colour (a gap) */
-  | { k: 'path'; x: number; y: number; d: string; lw: number; dash?: string; under?: number; id?: string; arrow?: number }
+  | { k: 'path'; x: number; y: number; d: string; lw: number; dash?: string; under?: number; id?: string; arrow?: number; cell?: number }
   | { k: 'img'; x: number; y: number; w: number; h: number; src: string; id: string }
   | { k: 'box'; x: number; y: number; w: number; h: number; id: string; part: string };
 
@@ -655,7 +655,7 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
     v.pen(10000);
     v.glue(D.w, D.st, D.sh);
     const draws: Draw[] = x.draws.map(d => d.k === 'math'
-      ? { k: 'math', x: shift + d.x, y: d.y, latex: d.latex, display: false, w: d.w, h: d.h, d: d.d, id: b.id, ...(d.cell !== undefined ? { cell: d.cell } : {}), ...(d.arrow !== undefined ? { arrow: d.arrow } : {}) }
+      ? { k: 'math', x: shift + d.x, y: d.y, latex: d.latex, display: false, w: d.w, h: d.h, d: d.d, id: b.id, ...(d.cell !== undefined ? { cell: d.cell } : {}), ...(d.arrow !== undefined ? { arrow: d.arrow } : {}), ...(d.side ? { side: d.side } : {}) }
       : { ...d, x: shift + d.x, id: b.id });
     if (num) draws.push({ k: 'text', x: C.leqno ? 0 : TEXT.width - numW, y: 0, s: num, face: F.rm, id: b.id });
     v.box(x.h, x.d, draws, b.id);

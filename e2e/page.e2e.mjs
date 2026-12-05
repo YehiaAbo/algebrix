@@ -1005,7 +1005,7 @@ The square commutes:
     assert(d.blocks.some(b => b.k === 'box' && b.kind === 'theorem' && b.title === 'Key'), `the theorem is a box with its title: ${ks}`);
     const all = JSON.stringify(d.blocks);
     assert(all.includes('\\\\operatorname{Hom}') && !all.includes('\\\\Hom'), 'the macro is drawn as what it means');
-    assert(all.includes('\\\\xrightarrow{\\\\quad f') && all.includes('\\\\Big\\\\downarrow'), 'the tikz-cd square is a grid of arrows');
+    assert(all.includes('\\\\begin{tikzcd}') && await p.locator('.tx-pages .tx-path').count() >= 4, 'the tikz-cd square stays tikz-cd and is drawn with its arrows');
     assert(!all.includes('newcommand') && !all.includes('\\\\section'), 'no LaTeX left as words');
     assert(d.blocks.some(b => b.k === 'math' && b.lines?.length === 1), `the align is one display with its second line: ${ks}`);
     await wait(200);
@@ -1033,6 +1033,43 @@ The square commutes:
     await wait(200);
     const arrow = await p.evaluate(() => { const s = [...document.querySelectorAll('.tx-pages .katex svg')].at(-1); const r = s?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, fixed: getComputedStyle(s.parentElement).position } : null; });
     assert(arrow && arrow.x > 100 && arrow.fixed !== 'fixed', `the arrow of \\vec sits over its letter: ${JSON.stringify(arrow)}`);
+  },
+  async 'the paper writes commutative diagrams: \\begin{tikzcd}, Alt+arrows draw an arrow, its label next, ↑↓ its look, Tab the label’s side, arrows move between objects, a click opens an object; tikz-cd comes out'(h) {
+    const { load, p, key, assert, wait } = h;
+    await load('2x + 3 = 7');
+    const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
+    await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
+    await wait(300);
+    const alt = async (...ks) => { await p.keyboard.down('Alt'); for (const k of ks) { await p.keyboard.press(k); await wait(40); } await p.keyboard.up('Alt'); await wait(60); };
+    const cd = async () => (await doc(p)).blocks.filter(b => b.k === 'math').map(b => b.latex).at(-1) ?? '';
+    await write(p, '``\\begin{tikzcd}');
+    await wait(100);
+    assert((await cd()).startsWith('\\begin{tikzcd}'), `the line of maths is a diagram: ${await cd()}`);
+    await write(p, 'A'); await alt('ArrowRight'); await write(p, 'f');
+    assert(!(await p.locator('.tx-sugs').isHidden()) && (await p.locator('.tx-sugs').innerText()).includes('another arrow'), 'the arrow’s looks show above it');
+    await key('Escape', 'ArrowRight'); await write(p, 'B');
+    await alt('ArrowDown'); await write(p, 'h'); await key('ArrowDown');
+    await key('Escape', 'ArrowLeft', 'ArrowLeft');
+    await alt('ArrowDown'); await write(p, 'g'); await key('Tab', 'Escape');
+    await key('ArrowDown'); await write(p, 'C'); await alt('ArrowRight'); await write(p, 'k'); await key('Escape', 'ArrowRight'); await write(p, 'D');
+    // an arrow drawn and taken back (its tip back on its own cell): gone
+    await alt('ArrowUp', 'ArrowDown');
+    await key('Escape');
+    await wait(200);
+    const got = (await cd()).replace(/\s+/g, ' ');
+    assert(got === '\\begin{tikzcd} A \\arrow[r, "f"] \\arrow[d, "g"\'] & B \\arrow[d, "h", hook] \\\\ C \\arrow[r, "k"] & D \\end{tikzcd}', `the square as tikz-cd: ${got}`);
+    assert(await p.locator('.tx-pages .tx-path').count() >= 5, 'its arrows are drawn');
+    // a click on B: written there; typing changes it
+    const B = p.locator('.tx-pages .tx-m[data-cell="1"]');
+    const bb = await B.boundingBox();
+    await p.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2);
+    await wait(150);
+    await key('End'); await write(p, "'");
+    await key('Escape');
+    await wait(150);
+    assert((await cd()).includes("& B' \\arrow[d"), `the object clicked is written: ${await cd()}`);
+    const tex = await p.evaluate(() => window.algebrix.pagePort.page.latex());
+    assert(tex.includes('\\usepackage{tikz-cd}') && tex.includes('\\begin{tikzcd}'), 'the export loads tikz-cd and writes the diagram');
   },
   async 'the paper: Ctrl+U underlines what is typed next (and a selection); a pasted \footnote is a mark in the line and its words at the foot of the page'(h) {
     const { load, p, key, assert, wait } = h;

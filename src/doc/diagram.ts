@@ -105,13 +105,28 @@ const KINDS: [RegExp, Kind][] = [[/^(equal|equals)$/, 'eq'], [/^(no head|dash|-)
   [/^(tail|rightarrowtail|leftarrowtail)$/, 'tail'], [/^(maps to|mapsto|mapsfrom)$/, 'maps'], [/^leftrightarrow$/, 'both']];
 const POS: Record<string, number> = { 'very near start': 0.125, 'near start': 0.25, 'midway': 0.5, 'near end': 0.75, 'very near end': 0.875, 'at start': 0, 'at end': 1 };
 
+/** a group's braces match: {a}{b} is not one group */
+const balanced = (x: string) => { let d = 0; for (let i = 0; i < x.length; i++) { if (x[i] === '\\') { i++; continue; } if (x[i] === '{') d++; else if (x[i] === '}' && --d < 0) return false; } return d === 0; };
+/** "label"' rest: the label read to its closing quote outside every {…} */
+function quoted(o: string): [string, string, string, string] | null {
+  if (o[0] !== '"') return null;
+  let d = 0;
+  for (let i = 1; i < o.length; i++) {
+    const c = o[i];
+    if (c === '\\') { i++; continue; }
+    if (c === '{') d++; else if (c === '}') d--;
+    else if (c === '"' && d <= 0) { const m = /^\s*('?)\s*([\s\S]*)$/.exec(o.slice(i + 1))!; return [o, o.slice(1, i), m[1], m[2]]; }
+  }
+  return null;
+}
+
 /** \arrow[…]'s options read: what this page draws and edits, the rest kept to write back as it came */
 export function tikzArrow(opts: string[]): Arrow {
   const a: Arrow = { dx: 0, dy: 0, above: '', below: '', kind: 'to', rest: [] };
   for (const o of opts) {
-    const q = /^"((?:[^"\\{]|\\.|\{(?:[^{}]|\{[^{}]*\})*\})*)"\s*('?)\s*(.*)$/.exec(o);
+    const q = quoted(o);
     if (q) {
-      const t = q[1].replace(/^\{(.*)\}$/, '$1'), more = q[3].trim();
+      const t = q[1].replace(/^\{([\s\S]*)\}$/, (all, x) => (balanced(x) ? x : all)), more = q[3].trim();
       if (/^description$/.test(more) || (more in POS)) { a.mid = t; if (more in POS) a.pos = POS[more]; else a.pos = 0.5; if (more !== 'description') a.rest.push(o); continue; }
       if (more) { a.rest.push(o); continue; }
       if (q[2]) a.below = t; else a.above = t;
@@ -139,7 +154,7 @@ export function tikzArrow(opts: string[]): Arrow {
 
 const DIRS = (a: Arrow) => (a.dy > 0 ? 'd' : 'u').repeat(Math.abs(a.dy)) + (a.dx > 0 ? 'r' : 'l').repeat(Math.abs(a.dx));
 const WORD: Record<Kind, string> = { to: '', line: 'dash', eq: 'equal', imp: 'Rightarrow', hook: 'hook', hook2: "hook'", onto: 'two heads', tail: 'tail', maps: 'maps to', both: 'leftrightarrow' };
-const quote = (t: string) => `"${/[",\]=]/.test(t) && !/^\{.*\}$/.test(t) ? `{${t}}` : t}"`;
+const quote = (t: string) => `"${/[",\]=]/.test(t) && !(/^\{[\s\S]*\}$/.test(t) && balanced(t.slice(1, -1))) ? `{${t}}` : t}"`;
 
 /** an arrow as tikz-cd writes it: \arrow[r, "f", hook] */
 export function arrowLatex(a: Arrow): string {
@@ -166,7 +181,8 @@ export function readCD(latex: string): CD | null {
   let m = /^\\begin\{tikzcd\}\s*(\[[^\]]*\])?([\s\S]*)\\end\{tikzcd\}$/.exec(s);
   if (m) {
     if (m[2].includes('\\end{tikzcd}')) return null;
-    return { rows: cells(m[2], tikzCell), opts: m[1] ? m[1].slice(1, -1) : '' };
+    const rows = cells(m[2], tikzCell);
+    return { rows: rows.length ? rows : [[{ obj: '', arrows: [] }]], opts: m[1] ? m[1].slice(1, -1) : '' };
   }
   m = /^\\xymatrix((?:@[^{]*)?)\{/.exec(s);
   if (m) {
@@ -184,7 +200,7 @@ const across = (a: Arrow, left: boolean) => {
   if (a.phantom) return a.mid ?? '';
   if (a.kind === 'eq') return '=';
   const cmd = a.kind === 'hook' || a.kind === 'hook2' ? (left ? '\\xhookleftarrow' : '\\xhookrightarrow') : a.kind === 'maps' ? (left ? '\\xleftarrow' : '\\xmapsto') : left ? '\\xleftarrow' : '\\xrightarrow';
-  const head = a.kind === 'onto' ? (left ? '\\twoheadleftarrow' : '\\twoheadrightarrow') : a.dash ? (left ? '\\dashleftarrow' : '\\dashrightarrow') : a.kind === 'imp' ? (left ? '\\Leftarrow' : '\\Rightarrow') : a.kind === 'line' ? '\\relbar\\joinrel\\relbar' : '';
+  const head = a.kind === 'onto' ? (left ? '\\twoheadleftarrow' : '\\twoheadrightarrow') : a.dash ? (left ? '\\dashleftarrow' : '\\dashrightarrow') : a.kind === 'imp' ? (left ? '\\Leftarrow' : '\\Rightarrow') : a.kind === 'line' ? '\\rule[0.25em]{2em}{0.04em}' : '';
   if (head) return `\\overset{${a.above}}{\\underset{${a.below}}{${head}}}`;
   return `${cmd}${a.below ? `[\\quad ${a.below}\\quad]` : ''}${lab(a.above)}`;
 };

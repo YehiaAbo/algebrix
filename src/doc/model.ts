@@ -295,7 +295,10 @@ export function docLatex(d: Doc, body: (tex: string) => string = s => s): string
   if (d.preamble && d.blocks.some(b => b.k === 'img') && !has('graphicx')) needs.push('graphicx');
   if (d.preamble && hasLinks(d) && !has('hyperref')) needs.push('hyperref');
   if (/\\(?:mathllap|mathrlap|xhook(?:left|right)arrow|xmapsto)\b/.test(tex) && !has('mathtools')) needs.push('mathtools');
-  if (needs.length) pre += '\n' + needs.map(n => `\\usepackage{${n}}`).join('\n');
+  // diagrams go out as written: tikz-cd's, and xy-pic's \xymatrix from a paper that had one
+  if (tex.includes('\\begin{tikzcd}') && !has('tikz-cd')) needs.push('tikz-cd');
+  if (/\\xymatrix\b/.test(tex) && !/\\usepackage(\[[^\]]*\])?\{xy\}/.test(pre)) needs.push('[all]{xy');
+  if (needs.length) pre += '\n' + needs.map(n => (n.startsWith('[') ? `\\usepackage${n}}` : `\\usepackage{${n}}`)).join('\n');
   return `${pre}
 
 \\begin{document}

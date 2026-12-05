@@ -224,7 +224,7 @@ export function drawPage(p: Page, px: number): HTMLElement {
 /** what a drawn thing shows, not where: two with the same key are the same element at another place */
 const showKey = (d: Draw): string | null =>
   d.k === 'text' ? `t${d.rise ?? ''}${d.face.name}${d.face.size}${d.id}${d.href ?? ''}${d.live ? 'L' : ''}|${d.s}`
-  : d.k === 'math' ? `m${d.h.toFixed(3)}${d.d.toFixed(3)}${d.id}${d.cell ?? ''}.${d.arrow ?? ''}${d.display ? 'D' : ''}${d.live ? 'L' : ''}${d.part ? JSON.stringify(d.part) : ''}|${d.latex}` : null;
+  : d.k === 'math' ? `m${d.h.toFixed(3)}${d.d.toFixed(3)}${d.id}${d.cell ?? ''}.${d.arrow ?? ''}${d.side ?? ''}${d.display ? 'D' : ''}${d.live ? 'L' : ''}${d.part ? JSON.stringify(d.part) : ''}|${d.latex}` : null;
 const DRAWN = new WeakMap<HTMLElement, { key: string; x: number; y: number }>();
 
 /** a page drawn again in place: every word and formula that is still on it keeps its element (only
@@ -321,6 +321,7 @@ function makeOne(d: Draw, px: number): HTMLElement {
     if (d.from !== undefined) s.dataset.run = String(d.from);
     if (d.cell !== undefined) s.dataset.cell = String(d.cell);
     if (d.arrow !== undefined) s.dataset.arrow = String(d.arrow);
+    if (d.side) s.dataset.side = d.side;
     return s;
   }
   if (d.k === 'img') {
@@ -333,7 +334,7 @@ function makeOne(d: Draw, px: number): HTMLElement {
   if (d.k === 'path') {
     // an SVG in pt, scaled: overflow shows the whole path from its origin
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    s.setAttribute('class', d.under ? 'tx-path tx-gap' : 'tx-path');
+    s.setAttribute('class', d.under ? 'tx-path tx-gap' : d.cell !== undefined ? 'tx-path tx-ghost' : 'tx-path');
     s.setAttribute('width', '1'); s.setAttribute('height', '1');
     s.style.cssText = `left:${d.x * px}px;top:${d.y * px}px`;
     const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -344,6 +345,7 @@ function makeOne(d: Draw, px: number): HTMLElement {
     s.appendChild(p);
     if (d.id) s.dataset.id = d.id;
     if (d.arrow !== undefined) s.dataset.arrow = String(d.arrow);
+    if (d.cell !== undefined) s.dataset.cell = String(d.cell);
     return s as unknown as HTMLElement;
   }
   const s = document.createElement('span');
