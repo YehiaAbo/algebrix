@@ -549,8 +549,11 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
       const L = lists[depth - 1];
       L.n++;
       v.glue(ps.w, ps.st, ps.sh); v.glue(0);
-      const lf = F.rm, bullet = ['•', '–', '*', '·'][depth - 1];
-      const label = b.list === 'ul' ? (has(lf, bullet) || depth === 1 ? bullet : '•') : b.label ?? C.olLabel(L.n, depth);
+      // (labels go by how deep the lists of this kind are: an enumerate inside an itemize is 1., 2.;
+      // \item[x] in an itemize says x in place of the bullet)
+      const kd = lists.slice(0, depth).filter(l => l.kind === b.list).length || 1;
+      const lf = F.rm, bullet = ['•', '–', '*', '·'][kd - 1];
+      const label = b.label ?? (b.list === 'ul' ? (has(lf, bullet) || kd === 1 ? bullet : '•') : C.olLabel(L.n, kd));
       // the label right-aligned \labelsep before the item's text, \leftmargin in (a bullet is .5em wide)
       const lw = b.list === 'ul' && label === '•' ? 0.5 * F.rm.size : measure(lf, label).w;
       const left = [1, 0.88, 0.75, 0.68].slice(0, depth).reduce((a, k) => a + k * C.lm, 0);

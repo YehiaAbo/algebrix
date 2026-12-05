@@ -311,3 +311,20 @@ See \ref{x} and \ref{y}.
     expect(again.blocks.map(b => b.k + ((b as { level?: number }).level ?? ''))).toEqual(readLatex(paper).blocks.map(b => b.k + ((b as { level?: number }).level ?? '')));
   });
 });
+
+describe('tags and an unnamed page (round 4)', () => {
+  it('\\tag{…} is what the display carries in place of a number, and goes out again', async () => {
+    const { numbering, newDoc } = await import('../src/doc/model');
+    const d = readLatex(String.raw`\begin{document}
+\begin{equation}x=1\end{equation}
+\begin{equation*}y=2\tag{$*$}\label{s}\end{equation*}
+\begin{equation}z=3\end{equation}
+\end{document}`);
+    const n = numbering(d.blocks);
+    expect(d.blocks.map(b => n.get('#' + b.id)?.text)).toEqual(['(1)', '(*)', '(2)']);
+    expect(bodyLatex(d.blocks)).toContain('\\begin{equation}\\label{s}\\tag{$*$}\n  y=2\n\\end{equation}');
+    expect((d.blocks[1] as MBlock).latex).toBe('y=2');
+    // a page never named has no title on the paper, and none in its LaTeX
+    expect(docLatex(newDoc())).toContain('\\title{}');
+  });
+});

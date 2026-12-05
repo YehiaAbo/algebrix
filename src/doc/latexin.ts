@@ -289,7 +289,7 @@ function rows(inner: string, macros: Macros, pairs = true): { latex: string; rul
     inner = inner.slice(0, at) + `\u0000${kept.length - 1}\u0000` + inner.slice(end);
   }
   const back = (r: string) => r.replace(/\u0000(\d+)\u0000/g, (_, k) => expand(kept[+k], macros));
-  return top(inner).map(r => r.replace(/\\(?:label|tag)\{[^}]*\}|\\nonumber|\\notag/g, '').trim()).filter(r => r.length).map(r => {
+  return top(inner).map(r => r.replace(/\\(?:label|tag\*?)\s*\{(?:[^{}]|\{[^{}]*\})*\}|\\nonumber|\\notag/g, '').trim()).filter(r => r.length).map(r => {
     let rule = '';
     const note = /&&\s*\\text\{([^{}]*)\}\s*$/.exec(r);
     if (note) { rule = note[1]; r = r.slice(0, note.index); }
@@ -355,9 +355,9 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl'; depth
     out.push({ id: blockId(), k: 'p', runs, ...(ctx.box ? { box: ctx.box } : {}), ...(ctx.list && item ? { list: ctx.list, ...(label ? { label } : {}), ...((ctx.depth ?? 1) > 1 ? { depth: Math.min(4, ctx.depth!) as 2 | 3 | 4 } : {}) } : {}) });
     item = false; label = undefined;
   };
-  const math = (list: { latex: string; rule: string }[], num?: { label?: string }) => {
+  const math = (list: { latex: string; rule: string }[], num?: { label?: string; tag?: string }) => {
     if (!list.length) return;
-    out.push({ id: blockId(), k: 'math', latex: list[0].latex, lines: list.slice(1), ...(ctx.box ? { box: ctx.box } : {}), ...(num ? { num: true as const, ...(num.label ? { label: num.label } : {}) } : {}) });
+    out.push({ id: blockId(), k: 'math', latex: list[0].latex, lines: list.slice(1), ...(ctx.box ? { box: ctx.box } : {}), ...(num ? { num: true as const, ...(num.label ? { label: num.label } : {}), ...(num.tag ? { tag: num.tag } : {}) } : {}) });
   };
   let i = 0;
   BLOCK_START.lastIndex = 0;
@@ -393,10 +393,12 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl'; depth
         const inner = s.slice(inner0, end);
         const rowsN = inner.split(/\\\\/).filter(r => r.trim()).length;
         const off = inner.match(/\\(?:nonumber|notag)\b/g)?.length ?? 0;
-        const starred = env.endsWith('*') || env === 'displaymath' || off >= rowsN;
+        // (\tag{…}: the display carries that in place of a number, starred or not)
+        const tag = /\\tag\*?\s*\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(inner)?.[1].trim();
+        const starred = !tag && (env.endsWith('*') || env === 'displaymath' || off >= rowsN);
         // (multline is one long equation broken over lines: one formula)
         const list = rows(inner, macros, !/^eqnarray/.test(env));
-        math(/^multline/.test(env) && list.length > 1 ? [{ latex: list.map(r => r.latex).join(' '), rule: '' }] : list, starred ? undefined : { label: labelIn(inner) });
+        math(/^multline/.test(env) && list.length > 1 ? [{ latex: list.map(r => r.latex).join(' '), rule: '' }] : list, starred ? undefined : { label: labelIn(inner), tag });
         i = after; continue;
       }
       if (/^figure\*?$/.test(env)) {

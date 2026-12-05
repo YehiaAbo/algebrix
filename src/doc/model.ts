@@ -43,7 +43,7 @@ export type HBlock = Common & { k: 'h'; text: string; level?: 1 | 2 | 3; star?: 
 /** num: it carries a number, (1), and label is how references name it */
 /** show: which kept lines the paper shows: every one (by default), the key moves, or only the final line */
 /** edit: (only while drawn, never saved) the row being written, set whole so the caret can stand anywhere in it */
-export type MBlock = Common & { k: 'math'; latex: string; lines: Line[]; work?: string; from?: string; num?: true; label?: string; show?: 'key' | 'final'; edit?: number; cap?: Run[]; capBelow?: true };
+export type MBlock = Common & { k: 'math'; latex: string; lines: Line[]; work?: string; from?: string; num?: true; label?: string; show?: 'key' | 'final'; edit?: number; cap?: Run[]; capBelow?: true; tag?: string };
 /** the head of a box: Theorem (its title), Definition, Example, Exercise, Proof… */
 export type BoxBlock = Common & { k: 'box'; kind: string; title: string; label?: string };
 /** a figure: the picture (a data URL; empty when a .tex named a file the page doesn't have), the file
@@ -100,6 +100,7 @@ export function numbering(blocks: Block[], pre = ''): Map<string, Numbered> {
       const s = app ? String.fromCharCode(64 + sec) : `${sec}`;
       n = { text: b.level === 2 ? `${s}.${sub}` : s, kind: 'sec', id: b.id };
     } else if (b.k === 'math' && b.cap) n = { text: `Table ${++tab}`, kind: 'tab', id: b.id };
+    else if (b.k === 'math' && b.num && b.tag) n = { text: `(${b.tag.replace(/\$/g, '')})`, kind: 'eq', id: b.id };
     else if (b.k === 'math' && b.num) n = { text: `(${eqWithin && sec ? `${sec}.` : ''}${next('eq')})`, kind: 'eq', id: b.id };
     else if (b.k === 'box' && boxNumbered(b.kind)) {
       const c = share.get(b.kind) ?? (share.size ? b.kind : 'box');
@@ -236,7 +237,7 @@ export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
     const cap = b.caption.length ? `\n  \\caption{${runsLatex(b.caption, refs)}}${label}` : label ? `\n  ${label}` : '';
     return `\\begin{figure}[h]\n  \\centering\n  \\includegraphics[width=${+b.w.toFixed(2)}\\textwidth]{${b.file}}${cap}\n\\end{figure}`;
   }
-  const label = b.num && b.label ? `\\label{${b.label}}` : '';
+  const label = (b.num && b.label ? `\\label{${b.label}}` : '') + (b.num && b.tag ? `\\tag{${b.tag}}` : '');
   // a table goes out as it came in, centred
   if (/^\\begin\{tabular\*?\}/.test(b.latex.trim())) {
     // a table with a caption is a float, numbered Table 1, its caption where it was written
@@ -319,7 +320,7 @@ export function defaultPreamble(d: Doc): string {
   return `\\documentclass${p.pt === 10 ? '' : `[${p.pt}pt]`}{${p.cls}}
 ${pkgs.join('\n')}
 ${THEOREMS}
-\\title{${texText(d.title)}}
+\\title{${texText(d.title === 'Untitled' ? '' : d.title)}}
 \\author{${texText(d.author ?? '')}}
 \\date{${texText(d.date ?? '')}}`;
 }
