@@ -1068,6 +1068,15 @@ The square commutes:
     await key('Escape');
     await wait(150);
     assert((await cd()).includes("& B' \\arrow[d"), `the object clicked is written: ${await cd()}`);
+    // dragged from A to D while it is written: an arrow between them, its label typed next
+    const A = await p.locator('.tx-pages .tx-m[data-cell="0"]').boundingBox();
+    await p.mouse.click(A.x + A.width / 2, A.y + A.height / 2); await wait(150);
+    const A2 = await p.locator('.tx-pages .tx-m[data-cell="0"]').boundingBox(), D = await p.locator('.tx-pages .tx-m[data-cell="3"]').boundingBox();
+    await p.mouse.move(A2.x + A2.width / 2, A2.y + A2.height / 2); await p.mouse.down();
+    await p.mouse.move(D.x + D.width / 2, D.y + D.height / 2, { steps: 10 }); await p.mouse.up();
+    await write(p, 'u'); await key('Escape', 'Escape');
+    await wait(150);
+    assert((await cd()).includes('\\arrow[dr, "u"]'), `a drag draws the arrow: ${await cd()}`);
     const tex = await p.evaluate(() => window.algebrix.pagePort.page.latex());
     assert(tex.includes('\\usepackage{tikz-cd}') && tex.includes('\\begin{tikzcd}'), 'the export loads tikz-cd and writes the diagram');
   },

@@ -84,6 +84,17 @@ function cellAt(cd: CD, r: number, c: number): Cell {
   while (row.length <= c) row.push(emptyCell());
   return row[c];
 }
+/** the object or label a drawn element of the diagram is */
+function partAt(cd: CD, el?: HTMLElement | SVGElement | null): CdAt | null {
+  if (!el) return null;
+  const n = el.dataset.cell !== undefined ? Number(el.dataset.cell) : -1, an = el.dataset.arrow !== undefined ? Number(el.dataset.arrow) : -1;
+  let i = 0, ai = 0, at: CdAt | null = null;
+  cd.rows.forEach((row, r) => row.forEach((cell, c) => {
+    if (i++ === n) at = { r, c };
+    cell.arrows.forEach((_, k) => { if (ai++ === an) at = { r, c, k, side: el.dataset.side === 'below' ? 'below' : 'above' }; });
+  }));
+  return at;
+}
 const partOf = (cd: CD, at: CdAt) => { const cell = cellAt(cd, at.r, at.c); return at.k === undefined ? cell.obj : cell.arrows[at.k]?.[at.side ?? 'above'] ?? ''; };
 function setPart(cd: CD, at: CdAt, latex: string) {
   const cell = cellAt(cd, at.r, at.c);
@@ -686,23 +697,45 @@ export class Paper {
   private click(e: MouseEvent) {
     if (e.button !== 0 || !(e.target as HTMLElement).closest('.tx-page')) return;
     e.preventDefault();
-    // in the formula being written: the caret goes where you clicked, and you keep writing
-    if (this.writing && (e.target as HTMLElement).closest('.tx-writing')) {
-      this.snap();
-      if (this.caretAt(e.clientX, e.clientY)) { this.input.focus({ preventScroll: true }); this.sync(); }
-      return;
-    }
     // another place in the diagram being written: written there (the diagram stays open)
     const w = this.writing;
     if (w?.cd) {
       const el = ((e.target as HTMLElement).closest('.tx-m') as HTMLElement | null) ?? this.nearCell(e);
       const b = el?.dataset.id === w.id ? this.h.doc().blocks.find(x => x.id === w.id) : undefined;
       if (b?.k === 'math' && el && (el.dataset.cell !== undefined || el.dataset.arrow !== undefined)) {
-        this.openBlock(b, el);
+        if (el.classList.contains('tx-writing')) this.snap(); else this.openBlock(b, el);
         if (this.caretAt(e.clientX, e.clientY)) this.sync();
         this.input.focus({ preventScroll: true });
+        // dragged from an object to another place: an arrow between them, its label next
+        const d = this.writing?.cd, from = d && d.at.k === undefined ? { ...d.at } : null;
+        if (!d || !from) return;
+        let k = -1;
+        const move = (m: MouseEvent) => {
+          const t = partAt(d.cd, this.nearCell(m));
+          if (!t || t.k !== undefined) return;
+          const cell = cellAt(d.cd, from.r, from.c), dx = t.c - from.c, dy = t.r - from.r;
+          if (k < 0 && !dx && !dy) return;
+          if (k < 0) { cell.arrows.push({ dx, dy, above: '', below: '', kind: 'to', rest: [] }); k = cell.arrows.length - 1; d.grab = { k }; }
+          const a = cell.arrows[k];
+          if (a.dx === dx && a.dy === dy) return;
+          a.dx = dx; a.dy = dy;
+          this.cdSave();
+        };
+        const up = () => {
+          window.removeEventListener('mousemove', move);
+          window.removeEventListener('mouseup', up);
+          if (k >= 0) this.cdDrop();
+        };
+        window.addEventListener('mousemove', move);
+        window.addEventListener('mouseup', up);
         return;
       }
+    }
+    // in the formula being written: the caret goes where you clicked, and you keep writing
+    if (this.writing && (e.target as HTMLElement).closest('.tx-writing')) {
+      this.snap();
+      if (this.caretAt(e.clientX, e.clientY)) { this.input.focus({ preventScroll: true }); this.sync(); }
+      return;
     }
     const doc = this.h.doc(), s = this.at(e);
     if (!s) return;
@@ -855,13 +888,7 @@ export class Paper {
     const cd = w?.cd && w.id === b.id ? w.cd.cd : readCD(b.latex);
     if (!cd) return this.write(b.id, -1, b.latex, 'end');
     // a diagram: the object (or label) clicked, else the first object
-    let at: CdAt = was && cd && cd.rows[was.r]?.[was.c] && (was.k === undefined || cd.rows[was.r][was.c].arrows[was.k]) ? was : { r: 0, c: 0 };
-    const n = el?.dataset.cell !== undefined ? Number(el.dataset.cell) : -1, an = el?.dataset.arrow !== undefined ? Number(el.dataset.arrow) : -1;
-    let i = 0, ai = 0;
-    cd.rows.forEach((row, r) => row.forEach((cell, c) => {
-      if (i++ === n) at = { r, c };
-      cell.arrows.forEach((a, k) => { if (ai++ === an) at = { r, c, k, side: el!.dataset.side === 'below' ? 'below' : 'above' }; });
-    }));
+    const at: CdAt = partAt(cd, el) ?? (was && cd.rows[was.r]?.[was.c] && (was.k === undefined || cd.rows[was.r][was.c].arrows[was.k]) ? was : { r: 0, c: 0 });
     if (w?.cd && w.id === b.id) return this.cdGo(at, 'end');
     this.write(b.id, -1, partOf(cd, at), 'end', { cd, at });
   }
