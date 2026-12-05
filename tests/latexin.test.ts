@@ -218,3 +218,96 @@ See Section~\\ref{sec:intro} and Lemma~\\ref{lem:a}.
     expect(out).toContain('See Section~\\ref{sec:intro}');
   });
 });
+
+describe('references and tables as LaTeX sets them (round 4)', () => {
+  const paper = String.raw`\documentclass{article}
+\newtheorem{theorem}{Theorem}
+\begin{document}
+\begin{theorem}\label{a}One.\end{theorem}
+\begin{theorem}\label{b}Two.\end{theorem}
+\begin{equation}\label{e}x=1\end{equation}
+By Theorems \ref{a} and \ref{b}, and Theorem~\ref{a}, and (\ref{e}) and \eqref{e}; see Table~\ref{t} and Table \ref{u}.
+\begin{table}[h]
+\centering
+\caption{Squares}\label{t}
+\begin{tabular}{cc} $n$ & $n^2$ \\ 2 & 4 \end{tabular}
+\end{table}
+\begin{table}[h]
+\begin{tabular}{c} 1 \end{tabular}
+\caption{Below}\label{u}
+\end{table}
+\end{document}`;
+  it('a \\ref with no word before it is the number alone; a plural word stays', async () => {
+    const { numbering, refText } = await import('../src/doc/model');
+    const d = readLatex(paper);
+    const n = numbering(d.blocks, d.preamble);
+    const p = d.blocks.find(b => b.k === 'p' && b.runs.some(r => r.t === 'ref')) as PBlock;
+    const shown = p.runs.map(r => (r.t === 'ref' ? refText(n.get(r.to)!.text, r.bare) : r.t === 'text' ? r.s : '')).join('');
+    expect(shown.replace(/\u00a0/g, ' ')).toBe('By Theorems 1 and 2, and Theorem 1, and (1) and (1); see Table 1 and Table 2.');
+    const tex = bodyLatex(d.blocks, d.preamble);
+    expect(tex).toContain('Theorems \\ref{a} and \\ref{b}');
+    expect(tex).toContain('Theorem~\\ref{a}');
+    expect(tex).toContain('(\\ref{e}) and \\eqref{e}');
+  });
+  it('a table float keeps its caption, label and number, above or below as written', async () => {
+    const { numbering } = await import('../src/doc/model');
+    const d = readLatex(paper);
+    const t = d.blocks.filter(b => b.k === 'math' && (b as MBlock).cap) as MBlock[];
+    expect(t.length).toBe(2);
+    expect(t[0].capBelow).toBeUndefined();
+    expect(t[1].capBelow).toBe(true);
+    const n = numbering(d.blocks, d.preamble);
+    expect(n.get('t')?.text).toBe('Table 1');
+    expect(n.get('u')?.text).toBe('Table 2');
+    const tex = bodyLatex(d.blocks, d.preamble);
+    expect(tex).toMatch(/\\begin\{table\}\[htbp\]\n  \\centering\n  \\caption\{Squares\}\\label\{t\}\n\\begin\{tabular\}/);
+    expect(tex).toMatch(/\\end\{tabular\}\n  \\caption\{Below\}\\label\{u\}\n\\end\{table\}/);
+    // and back in, the same
+    const again = readLatex(docLatex({ ...d, blocks: d.blocks }));
+    expect(again.blocks.filter(b => b.k === 'math' && (b as MBlock).cap).length).toBe(2);
+  });
+});
+
+describe('the rest of a paper as LaTeX sets it (round 4)', () => {
+  const paper = String.raw`\documentclass{amsart}
+\title{T}\author{Ann Bee \and Cy Dee}
+\begin{document}
+\begin{abstract}Abs.\end{abstract}
+\maketitle
+\section{One}
+\paragraph{Run in.} Words after.
+\begin{description}
+\item[Alpha] first
+\item[Beta] second
+\end{description}
+\appendix
+\section{Extra}\label{x}
+\subsection{More}\label{y}
+See \ref{x} and \ref{y}.
+\begin{thebibliography}{9}
+\bibitem{k} K. Author, Book.
+\end{thebibliography}
+\end{document}`;
+  it('\\appendix letters the sections after it; \\paragraph is a head of its own kind; description keeps its labels; References has no number', async () => {
+    const { numbering } = await import('../src/doc/model');
+    const d = readLatex(paper);
+    const n = numbering(d.blocks, d.preamble);
+    expect(n.get('x')?.text).toBe('A');
+    expect(n.get('y')?.text).toBe('A.1');
+    const hs = d.blocks.filter(b => b.k === 'h');
+    expect(hs.map(h => [h.text, h.level ?? 1, !!h.star])).toEqual([['One', 1, false], ['Run in.', 3, false], ['Extra', 1, false], ['More', 2, false], ['References', 1, true]]);
+    const items = d.blocks.filter(b => b.k === 'p' && b.list) as PBlock[];
+    expect(items.map(i => [i.list, i.label])).toEqual([['dl', 'Alpha'], ['dl', 'Beta']]);
+    expect(d.blocks.some(b => b.k === 'p' && b.runs.some(r => r.t === 'text' && r.s.includes('appendix')))).toBe(false);
+  });
+  it('goes out as it came in: the abstract before \\maketitle in amsart, \\appendix, \\paragraph, description', () => {
+    const tex = docLatex(readLatex(paper));
+    expect(tex.indexOf('\\begin{abstract}')).toBeLessThan(tex.indexOf('\\maketitle'));
+    expect(tex).toContain('\\appendix\n\\section{Extra}\\label{x}');
+    expect(tex).toContain('\\paragraph{Run in.}');
+    expect(tex).toContain('\\begin{description}\n\\item[Alpha] first\n\\item[Beta] second\n\\end{description}');
+    expect(tex).toContain('\\section*{References}');
+    const again = readLatex(tex);
+    expect(again.blocks.map(b => b.k + ((b as { level?: number }).level ?? ''))).toEqual(readLatex(paper).blocks.map(b => b.k + ((b as { level?: number }).level ?? '')));
+  });
+});

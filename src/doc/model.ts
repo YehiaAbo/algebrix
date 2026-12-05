@@ -13,7 +13,10 @@ export interface TextRun { t: 'text'; s: string; b?: true; i?: true; u?: true; h
 /** a formula; src: what was typed for it on the paper (plain keys, read as maths by doc/auto.ts), so typing on after it goes on writing it */
 export interface MathRun { t: 'math'; latex: string; src?: string }
 /** a reference to a numbered thing by its label: drawn as its number, (3) or Theorem 2 */
-export interface RefRun { t: 'ref'; to: string }
+/** bare: \ref written with no word before it (Theorems \ref{a} and \ref{b}): the page shows the number alone */
+export interface RefRun { t: 'ref'; to: string; bare?: true }
+/** what a reference shows: Theorem 2, (3), or the number alone for a bare \ref (2, 3) */
+export const refText = (text: string, bare?: boolean) => (bare ? text.replace(/^[^\d(]*\(?|\)$/g, '') || text : text);
 /** a footnote: its mark where it stands, its words (and maths) at the foot of the page */
 export interface NoteRun { t: 'note'; runs: Run[] }
 export type Run = TextRun | MathRun | RefRun | NoteRun;
@@ -28,18 +31,19 @@ interface Common {
   /** the box (its head's id) this block is inside */
   box?: string;
   /** a bulleted or numbered list item; label is a fixed label like (a); depth: a list inside a list (2, 3, 4) */
-  list?: 'ul' | 'ol';
+  list?: 'ul' | 'ol' | 'dl';
   label?: string;
   depth?: 2 | 3 | 4;
 }
 export type PBlock = Common & { k: 'p'; runs: Run[] };
 /** star: \section* (no number); label: what \ref{…} to it says */
-export type HBlock = Common & { k: 'h'; text: string; level?: 1 | 2; star?: true };
+/** level 3: \paragraph, a bold head run into its paragraph; app: the first section after \appendix (A, B, …) */
+export type HBlock = Common & { k: 'h'; text: string; level?: 1 | 2 | 3; star?: true; app?: true };
 /** work: the equation on the stage these lines are tied to; from: the line it started from, as Algebrix wrote it */
 /** num: it carries a number, (1), and label is how references name it */
 /** show: which kept lines the paper shows: every one (by default), the key moves, or only the final line */
 /** edit: (only while drawn, never saved) the row being written, set whole so the caret can stand anywhere in it */
-export type MBlock = Common & { k: 'math'; latex: string; lines: Line[]; work?: string; from?: string; num?: true; label?: string; show?: 'key' | 'final'; edit?: number };
+export type MBlock = Common & { k: 'math'; latex: string; lines: Line[]; work?: string; from?: string; num?: true; label?: string; show?: 'key' | 'final'; edit?: number; cap?: Run[]; capBelow?: true };
 /** the head of a box: Theorem (its title), Definition, Example, Exercise, Proof… */
 export type BoxBlock = Common & { k: 'box'; kind: string; title: string; label?: string };
 /** a figure: the picture (a data URL; empty when a .tex named a file the page doesn't have), the file
@@ -73,7 +77,7 @@ export const boxName = (kind: string) => BOXES.find(b => b.kind === kind)?.name 
 export const boxNumbered = (kind: string) => !/^(proof|remark|abstract|verbatim|quote|quotation)$/.test(kind);
 
 /** what a label (or '#'+id, for one with no label yet) is called on the page: (3), Theorem 2, Figure 1 */
-export interface Numbered { text: string; kind: 'eq' | 'box' | 'fig' | 'sec'; id: string }
+export interface Numbered { text: string; kind: 'eq' | 'box' | 'fig' | 'sec' | 'tab'; id: string }
 export function numbering(blocks: Block[], pre = ''): Map<string, Numbered> {
   const m = new Map<string, Numbered>();
   // the counters the preamble sets up: \newtheorem{lemma}[theorem]{Lemma} counts with theorem;
@@ -87,13 +91,16 @@ export function numbering(blocks: Block[], pre = ''): Map<string, Numbered> {
   const eqWithin = /\\numberwithin\s*\{equation\}\s*\{section\}/.test(pre);
   const count = new Map<string, number>();
   const next = (c: string) => { const n = (count.get(c) ?? 0) + 1; count.set(c, n); return n; };
-  let sec = 0, sub = 0, fig = 0;
+  let sec = 0, sub = 0, fig = 0, tab = 0, app = false;
   for (const b of blocks) {
     let n: Numbered | null = null;
-    if (b.k === 'h' && !b.star) {
+    if (b.k === 'h' && b.app) { app = true; sec = 0; }
+    if (b.k === 'h' && !b.star && b.level !== 3) {
       if (b.level === 2) sub++; else { sec++; sub = 0; for (const c of [...count.keys()]) if (within.has(c) || (c === 'eq' && eqWithin)) count.delete(c); }
-      n = { text: b.level === 2 ? `${sec}.${sub}` : `${sec}`, kind: 'sec', id: b.id };
-    } else if (b.k === 'math' && b.num) n = { text: `(${eqWithin && sec ? `${sec}.` : ''}${next('eq')})`, kind: 'eq', id: b.id };
+      const s = app ? String.fromCharCode(64 + sec) : `${sec}`;
+      n = { text: b.level === 2 ? `${s}.${sub}` : s, kind: 'sec', id: b.id };
+    } else if (b.k === 'math' && b.cap) n = { text: `Table ${++tab}`, kind: 'tab', id: b.id };
+    else if (b.k === 'math' && b.num) n = { text: `(${eqWithin && sec ? `${sec}.` : ''}${next('eq')})`, kind: 'eq', id: b.id };
     else if (b.k === 'box' && boxNumbered(b.kind)) {
       const c = share.get(b.kind) ?? (share.size ? b.kind : 'box');
       n = { text: `${boxName(b.kind)} ${within.has(c) && sec ? `${sec}.` : ''}${next(c)}`, kind: 'box', id: b.id };
@@ -207,6 +214,7 @@ export function runsLatex(runs: Run[], refs?: Map<string, Numbered>): string {
     if (r.t === 'note') return `\\footnote{${runsLatex(r.runs, refs)}}`;
     if (r.t === 'ref') {
       const n = refs?.get(r.to);
+      if (r.bare) return `\\ref{${r.to}}`;
       if (n?.kind === 'eq') return `\\eqref{${r.to}}`;
       return n && n.kind !== 'sec' ? `${n.text.replace(/ [\d.]+$/, '')}~\\ref{${r.to}}` : `\\ref{${r.to}}`;
     }
@@ -220,7 +228,7 @@ export function runsLatex(runs: Run[], refs?: Map<string, Numbered>): string {
 }
 
 export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
-  if (b.k === 'h') return `\\${b.level === 2 ? 'subsection' : 'section'}${b.star ? '*' : ''}{${texText(b.text)}}${b.label ? `\\label{${b.label}}` : ''}`;
+  if (b.k === 'h') return `${b.app ? '\\appendix\n' : ''}\\${b.level === 3 ? 'paragraph' : b.level === 2 ? 'subsection' : 'section'}${b.star ? '*' : ''}{${texText(b.text)}}${b.label ? `\\label{${b.label}}` : ''}`;
   if (b.k === 'p') return runsLatex(b.runs, refs);
   if (b.k === 'box') return '';
   if (b.k === 'img') {
@@ -230,7 +238,12 @@ export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
   }
   const label = b.num && b.label ? `\\label{${b.label}}` : '';
   // a table goes out as it came in, centred
-  if (/^\\begin\{tabular\*?\}/.test(b.latex.trim())) return `\\begin{center}\n${b.latex.trim()}\n\\end{center}`;
+  if (/^\\begin\{tabular\*?\}/.test(b.latex.trim())) {
+    // a table with a caption is a float, numbered Table 1, its caption where it was written
+    if (!b.cap) return `\\begin{center}\n${b.latex.trim()}\n\\end{center}`;
+    const cap = `  \\caption{${runsLatex(b.cap, refs)}}${b.label ? `\\label{${b.label}}` : ''}`;
+    return `\\begin{table}[htbp]\n  \\centering\n${b.capBelow ? '' : cap + '\n'}${b.latex.trim()}\n${b.capBelow ? cap + '\n' : ''}\\end{table}`;
+  }
   if (!b.lines.length) return b.num ? `\\begin{equation}${label}\n  ${b.latex}\n\\end{equation}` : `\\[\n  ${b.latex}\n\\]`;
   // the lines the paper shows, each in full, then set as a book sets them (= the rest under the same left
   // side); rows written by hand (or read from a file) go out as they were written
@@ -251,8 +264,8 @@ export function bodyLatex(blocks: Block[], pre = ''): string {
   const out: string[] = [];
   let box: { id: string; kind: string } | null = null;
   // the lists open, outermost first (an item one deeper opens a list inside the item above)
-  const lists: ('ul' | 'ol')[] = [];
-  const env = (l: 'ul' | 'ol') => (l === 'ol' ? 'enumerate' : 'itemize');
+  const lists: ('ul' | 'ol' | 'dl')[] = [];
+  const env = (l: 'ul' | 'ol' | 'dl') => (l === 'ol' ? 'enumerate' : l === 'dl' ? 'description' : 'itemize');
   const endList = (to = 0) => { while (lists.length > to) out.push(`\\end{${env(lists.pop()!)}}`); };
   const endBox = () => { endList(); if (box) out.push(`\\end{${box.kind}}`); box = null; };
   for (const b of blocks) {
@@ -284,14 +297,14 @@ export function bodyLatex(blocks: Block[], pre = ''): string {
       const prev = out[i - 1], para = (t: string) => !/^\\(begin|end|section|subsection|item)\b/.test(t) && !isDisplay(t);
       // (and nothing between a box's \begin and its first paragraph, or its last and \end: a blank line
       // there would set the head, "Proof.", as a paragraph of its own)
-      const joined = (isDisplay(s) && (para(prev) || isDisplay(prev))) || (isDisplay(prev) && para(s)) || (/^\\begin\{(?:enumerate|itemize)\}/.test(s) && (para(prev) || /^\\item\b/.test(prev)))
+      const joined = (isDisplay(s) && (para(prev) || isDisplay(prev))) || (isDisplay(prev) && para(s)) || (/^\\begin\{(?:enumerate|itemize|description)\}/.test(s) && (para(prev) || /^\\item\b/.test(prev)))
         || s.startsWith('\u0002') || (prev.startsWith('\u0002') && /^\\end\{/.test(s))
         || (/^\\begin\{/.test(prev) && !isDisplay(prev) && !prev.includes('\n')) || /^\\end\{/.test(s);
       tex += joined ? '\n' : '\n\n';
     }
     tex += s;
   });
-  return tex.replace(/\n\n(\\item|\\end\{(?:enumerate|itemize)\})/g, '\n$1').replace(/(\\begin\{(?:enumerate|itemize)\})\n\n/g, '$1\n').replace(/\u0002/g, '');
+  return tex.replace(/\n\n(\\item|\\end\{(?:enumerate|itemize|description)\})/g, '\n$1').replace(/(\\begin\{(?:enumerate|itemize|description)\})\n\n/g, '$1\n').replace(/\u0002/g, '');
 }
 const isDisplay = (t: string) => /^\\\[|^\\begin\{(?:equation|align\*)\}/.test(t);
 
@@ -337,11 +350,14 @@ export function docLatex(d: Doc, body: (tex: string) => string = s => s): string
   if (tex.includes('\\begin{tikzcd}') && !has('tikz-cd')) needs.push('tikz-cd');
   if (/\\xymatrix\b/.test(tex) && !/\\usepackage(\[[^\]]*\])?\{xy\}/.test(pre)) needs.push('[all]{xy');
   if (needs.length) pre += '\n' + needs.map(n => (n.startsWith('[') ? `\\usepackage${n}}` : `\\usepackage{${n}}`)).join('\n');
+  // amsart sets its abstract with \maketitle: it is written before it
+  const abs = /\\documentclass\s*(?:\[[^\]]*\])?\s*\{amsart\}/.test(pre) ? /\\begin\{abstract\}[\s\S]*?\\end\{abstract\}\n?/.exec(tex) : null;
+  const rest = abs ? tex.slice(0, abs.index) + tex.slice(abs.index + abs[0].length) : tex;
   return `${pre}
 
 \\begin{document}
-${!d.preamble || /\\title\s*\{/.test(d.preamble) ? '\\maketitle\n' : ''}
-${body(tex)}
+${abs ? body(abs[0].trimEnd()) + '\n' : ''}${!d.preamble || /\\title\s*\{/.test(d.preamble) ? '\\maketitle\n' : ''}
+${body(rest)}
 
 \\end{document}
 `;

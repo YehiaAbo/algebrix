@@ -6,7 +6,7 @@
 // Pure: maths is measured by whoever calls (the page measures it in the DOM). Lengths in TeX points.
 import { readCD } from '../diagram';
 import { setCD } from './cd';
-import { Doc, PaperClass, DEFAULT_CLASS, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, boxName, boxNumbered, shownLines, fullRow, bareRows, relAt, kept } from '../model';
+import { Doc, PaperClass, DEFAULT_CLASS, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, boxName, boxNumbered, shownLines, fullRow, bareRows, relAt, kept, refText } from '../model';
 import { Face, measure, dimen, italicCorrection, has } from './metrics';
 import { breakLines, ARTICLE, Piece, glueWidth, Item, MathSeg } from './para';
 import { badness } from './para';
@@ -222,7 +222,7 @@ function paragraph(v: VList, id: string, runs: Run[], refs: Map<string, { text: 
       pieces.push({ t: 'atom', w: mk.w + C.note.after, h: mk.h + C.note.raise, d: 0, keepSf: true }); src.push({ run: ri, at: 0 }); marks.push(r);
       noteAt.set(pieces.length - 1, n);
     }
-    else { const n = refs.get(r.to); pieces.push({ t: 'text', s: (n?.text ?? '??').replace(/ /g, ' '), face: base }); src.push({ run: ri, at: 0 }); marks.push(r); }
+    else { const n = refs.get(r.to); pieces.push({ t: 'text', s: (n ? refText(n.text, r.bare) : '??').replace(/ /g, ' '), face: base }); src.push({ run: ri, at: 0 }); marks.push(r); }
   });
   const width = o.width ?? TEXT.width, left = o.left ?? 0;
   // the same words at the same width break the same way: a key in one paragraph re-breaks only that one
@@ -366,7 +366,8 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
   parskip(v);
   v.bs = C.largeBs;
   // the author's tabular: a strut row (.7 and .3 of \large's \baselineskip) with the name centred
-  { const w = measure(F.large, doc.author ?? '').w; v.box(0.7 * C.largeBs, 0.3 * C.largeBs, [{ k: 'text', x: (TEXT.width - w) / 2, y: 0, s: doc.author ?? '', face: F.large, id: 'author', from: 0, at: 0 }], 'author'); }
+  // (\and: the next author a little way on, as its tabulars stand side by side; as long as it is written, so the caret keeps its place)
+  { const s = (doc.author ?? '').replace(/\\and\b/g, '    '), w = measure(F.large, s).w; v.box(0.7 * C.largeBs, 0.3 * C.largeBs, [{ k: 'text', x: (TEXT.width - w) / 2, y: 0, s, face: F.large, id: 'author', from: 0, at: 0 }], 'author'); }
   v.glue(C.em);
   if ((doc.date ?? '').trim()) {
     parskip(v);
@@ -386,7 +387,8 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
   }
   v.glue(1.5 * C.em);
   }
-  let sec = 0, sub = 0;
+  /** past \appendix: amsart says Appendix A. */
+  let inApp = false;
   /** an amsart subsection's head, waiting for the paragraph it runs into */
   let runIn: { id: string; lead: Piece[] } | null = null;
   const flushRunIn = () => {
@@ -399,7 +401,7 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
   /** where a box (theorem) is: its kind, and whether its first paragraph is still to come */
   let box: { b: BoxBlock; first: boolean } | null = null;
   /** the lists open here, outermost first (a list inside an item is one deeper) */
-  const lists: { kind: 'ul' | 'ol'; n: number }[] = [];
+  const lists: { kind: 'ul' | 'ol' | 'dl'; n: number }[] = [];
   const blocks = doc.blocks;
   const endBox = () => {
     if (!box) return;
@@ -442,10 +444,19 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
     }
     if (b.k === 'h') {
       endBox(); endList(); flushRunIn();
-      const level = b.level === 2 ? 2 : 1;
-      // \section* has no number (and leaves the count where it was)
-      if (!b.star) { if (level === 1) { sec++; sub = 0; } else sub++; }
-      const num = b.star ? '' : level === 1 ? `${sec}` : `${sec}.${sub}`;
+      const level = b.level ?? 1;
+      // \section* has no number (and leaves the count where it was); after \appendix they are A, B
+      const num = refs.get('#' + b.id)?.text ?? '';
+      if (b.app) inApp = true;
+      if (level === 3) {
+        // \paragraph runs into its paragraph: article's in bold after 3.25ex plus 1ex minus .2ex, then 1em;
+        // amsart's in the text's own face with no skip, then an interword space
+        if (!afterHead) { v.addpen(-300); if (!C.ams) v.addv(3.25 * C.ex, C.ex, 0.2 * C.ex); }
+        parskip(v);
+        runIn = { id: b.id, lead: [{ t: 'text', s: b.text, face: C.ams ? F.rm : F.bf }, { t: 'glue', w: C.ams ? measure(F.rm, ' ').w : C.em, st: 0, sh: 0 }] };
+        afterHead = true; inPar = false;
+        continue;
+      }
       if (C.ams) {
         // amsart's \@startsection: \addpenalty{-300}, \addvspace{.7\linespacing plus \linespacing} (subsection
         // .5 plus .7); a section centred in small caps, "1." and an \enspace before its title, then .5\linespacing;
@@ -457,7 +468,7 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
         if (level === 1) {
           parskip(v);
           // (the number is \textup: upright roman, and so is its \enspace)
-          const f = F.sec, ns = num ? `${num}.` : '', nw = num ? measure(F.rm, ns).w + 0.5 * C.em : 0;
+          const f = F.sec, ns = num ? `${inApp ? 'Appendix ' : ''}${num}.` : '', nw = num ? measure(F.rm, ns).w + 0.5 * C.em : 0;
           const tm = measure(f, b.text), nm = measure(F.rm, ns), x = (TEXT.width - nw - tm.w) / 2;
           v.box(Math.max(tm.h, nm.h), Math.max(tm.d, nm.d), [
             { k: 'text', x, y: 0, s: ns, face: F.rm, id: b.id },
@@ -501,6 +512,17 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
       continue;
     }
     if (b.k !== 'p' || b.list || box) flushRunIn();
+    if (b.k === 'math' && b.cap) {
+      // a table float, set where it was written: its caption, Table 1: …, above or below it
+      const cap = () => caption(v, b.id, [{ t: 'text', s: `${refs.get('#' + b.id)?.text ?? 'Table'}: ` }, ...b.cap!], refs, m);
+      v.addv(C.intext.w, C.intext.st, C.intext.sh);
+      if (!b.capBelow) { cap(); v.glue(10); }
+      display(v, b, refs, m, null);
+      if (b.capBelow) { v.glue(10); cap(); }
+      v.addv(C.intext.w, C.intext.st, C.intext.sh);
+      inPar = false;
+      continue;
+    }
     if (b.k === 'math') {
       lastW = display(v, b, refs, m, inPar ? lastW : null);
       // the text after a display goes on in the same paragraph (no indent)
@@ -532,6 +554,17 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
       // the label right-aligned \labelsep before the item's text, \leftmargin in (a bullet is .5em wide)
       const lw = b.list === 'ul' && label === '•' ? 0.5 * F.rm.size : measure(lf, label).w;
       const left = [1, 0.88, 0.75, 0.68].slice(0, depth).reduce((a, k) => a + k * C.lm, 0);
+      // description: the label in bold from the list's own left edge (\itemindent -\leftmargin), then
+      // \labelsep, and the item's text runs on after it
+      if (b.list === 'dl') {
+        const lm = [1, 0.88, 0.75, 0.68][depth - 1] * C.lm;
+        paragraph(v, b.id, (b as Extract<Block, { k: 'p' }>).runs, refs, m, {
+          indent: false, width: TEXT.width - left, left,
+          lead: [{ t: 'glue', w: -lm, st: 0, sh: 0 }, ...(b.label ? [{ t: 'text', s: b.label, face: F.bf }] as Piece[] : []), { t: 'glue', w: C.ls, st: 0, sh: 0 }],
+        });
+        inPar = false;
+        continue;
+      }
       paragraph(v, b.id, (b as Extract<Block, { k: 'p' }>).runs, refs, m, {
         indent: false, width: TEXT.width - left, left,
         leadDraw: () => [{ k: 'text', x: left - C.ls - lw, y: 0, s: label, face: lf }],
@@ -625,8 +658,9 @@ function amsTitle(v: VList, doc: Doc & Partial<Head>) {
   if (author) {
     v.glue(30 - C.fnBs);
     v.bs = C.fnBs;
-    const mm = measure(F.fn, author.toUpperCase());
-    v.box(mm.h, mm.d, [{ k: 'text', x: (TEXT.width - mm.w) / 2, y: 0, s: author.toUpperCase(), face: F.fn, id: 'author', from: 0, at: (doc.author ?? '').indexOf(author) }], 'author');
+    // (\and is the word AND between two authors)
+    const shown = author.replace(/\\and\b/g, 'and ').toUpperCase(), mm = measure(F.fn, shown);
+    v.box(mm.h, mm.d, [{ k: 'text', x: (TEXT.width - mm.w) / 2, y: 0, s: shown, face: F.fn, id: 'author', from: 0, at: (doc.author ?? '').indexOf(author) }], 'author');
     v.pen(-51);
   }
   v.glue(C.topsep.w, C.topsep.st);
@@ -785,6 +819,13 @@ function splitRow(r: string): { left: string; right: string } {
 }
 
 /** a figure placed here ([h]): \intextsep above and below, the picture centred, its caption under it */
+/** \@makecaption: "Table 1: words", centred when it fits on one line, else a paragraph the width of the text */
+function caption(v: VList, id: string, runs: Run[], refs: Map<string, { text: string }>, m: Measure) {
+  const trial = new VList(), w = paragraph(trial, id, runs, refs, m, { indent: false });
+  const one = trial.items.filter(x => x.t === 'box').length === 1;
+  paragraph(v, id, runs, refs, m, one ? { indent: false, left: (TEXT.width - w) / 2, width: w + 0.01 } : { indent: false });
+}
+
 function figure(v: VList, b: ImgBlock, refs: Map<string, { text: string }>, m: Measure) {
   const w = b.w * TEXT.width, h = w * 0.62;
   v.addv(C.intext.w, C.intext.st, C.intext.sh);
@@ -794,7 +835,7 @@ function figure(v: VList, b: ImgBlock, refs: Map<string, { text: string }>, m: M
   if (b.caption.length) {
     v.glue(10);
     const n = refs.get('#' + b.id)?.text ?? 'Figure';
-    paragraph(v, b.id, [{ t: 'text', s: `${n}: ` }, ...b.caption], refs, m, { indent: false });
+    caption(v, b.id, [{ t: 'text', s: `${n}: ` }, ...b.caption], refs, m);
   }
   v.addv(C.intext.w, C.intext.st, C.intext.sh);
 }

@@ -133,7 +133,7 @@ export function collapse(tex: string, preamble?: string): string {
 let CITES = new Map<string, number>();
 
 const MATH_ENVS = /^(equation|align|eqnarray|gather|multline|displaymath|flalign|alignat)\*?$/;
-const LIST_ENVS: Record<string, 'ul' | 'ol'> = { itemize: 'ul', enumerate: 'ol', description: 'ul' };
+const LIST_ENVS: Record<string, 'ul' | 'ol' | 'dl'> = { itemize: 'ul', enumerate: 'ol', description: 'dl' };
 const PLAIN_ENVS = /^(center|flushleft|flushright|minipage|quote|quotation|small|footnotesize|document)$/;
 const DROP = new Set(['label', 'noindent', 'em', 'it', 'bf', 'medskip', 'bigskip', 'smallskip', 'newline', 'par', 'maketitle', 'centering', 'vspace', 'hspace', 'index', 'newpage', 'clearpage', 'tableofcontents', 'nonumber', 'notag', 'indent', 'hfill', 'vfill', 'linebreak', 'pagebreak', 'qed', 'qedhere']);
 const TEXT_CHARS: Record<string, string> = { '%': '%', '&': '&', '$': '$', '#': '#', '_': '_', '{': '{', '}': '}', ',': ' ', ' ': ' ', '\\': ' ' };
@@ -192,9 +192,11 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}): 
         if (s[j] === '{') {
           const [inside, e] = group(s, j);
           // the page draws a reference to a theorem as "Theorem 2": the word written before \ref goes
-          text = text.replace(REF_WORD, '');
+          // (a plural word stays: Theorems \ref{a} and \ref{b} are two bare numbers after it)
+          const word = name === 'ref' && REF_WORD.test(text) && !/(?:s|ies)[ ~]*$/.test(text);
+          if (word) text = text.replace(REF_WORD, '');
           push();
-          out.push({ t: 'ref', to: inside.trim() });
+          out.push({ t: 'ref', to: inside.trim(), ...(name === 'ref' && !word ? { bare: true as const } : {}) });
           i = e; continue;
         }
       }
@@ -345,7 +347,7 @@ function closing(s: string, env: string, i: number): number {
 
 const BLOCK_START = /\\begin\{|\\\[|\$\$|\\(?:sub)*section\*?\s*\{|\\chapter\*?\s*\{|\\paragraph\*?\s*\{|\\item\b|\n[ \t]*\n/g;
 
-function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol'; depth?: number }, macros: Macros, out: Block[]) {
+function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl'; depth?: number }, macros: Macros, out: Block[]) {
   let label: string | undefined, item = false;
   const para = (raw: string) => {
     const runs = inline(raw, macros);
@@ -411,7 +413,7 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol'; depth?: numb
       }
       if (env === 'thebibliography') {
         // References, each entry [n] and its words, as LaTeX sets the list
-        out.push({ id: blockId(), k: 'h', text: 'References', ...(ctx.box ? { box: ctx.box } : {}) });
+        out.push({ id: blockId(), k: 'h', text: 'References', star: true, ...(ctx.box ? { box: ctx.box } : {}) });
         const items = s.slice(inner0, end).replace(/^\s*\{[^}]*\}/, '').split(/\\bibitem\b/).slice(1);
         items.forEach((it, n) => {
           const [, e0] = optional(it, 0);
@@ -437,6 +439,19 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol'; depth?: numb
         for (const line of raw.replace(/^[ \t]*\n|\n[ \t]*$/g, '').split('\n')) out.push({ id: blockId(), k: 'p', runs: line ? [{ t: 'text', s: line }] : [], box: id });
         i = after; continue;
       }
+      // a table float: its tabular, numbered Table 1 by its caption (above or below, as written)
+      if (/^table\*?$/.test(env)) {
+        const inner = s.slice(inner0, end), t = /\\begin\{tabular\*?\}/.exec(inner);
+        const c = /\\caption\s*(?:\[[^\]]*\])?\s*\{/.exec(inner);
+        if (t) {
+          const te = inner.indexOf('\\end{tabular', t.index), close = inner.indexOf('}', te) + 1;
+          const label = labelIn(inner);
+          const cap = c ? inline(group(inner, c.index + c[0].length - 1)[0], macros) : null;
+          out.push({ id: blockId(), k: 'math', latex: expand(inner.slice(t.index, close), macros), lines: [],
+            ...(cap ? { cap, ...(c!.index > t.index ? { capBelow: true as const } : {}), ...(label ? { label } : {}) } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
+        }
+        i = after; continue;
+      }
       if (PLAIN_ENVS.test(env) || /^(figure|table|tikzpicture)\*?$/.test(env)) { if (!/^(figure|table|tikzpicture)/.test(env)) blocks(s.slice(inner0, end), ctx, macros, out); i = after; continue; }
       // a theorem-like environment: a box
       const [title, e2] = optional(s, inner0);
@@ -447,11 +462,11 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol'; depth?: numb
       i = after; continue;
     }
     // \section{…} and friends
-    const level: 1 | 2 = /^\\(?:section|chapter)/.test(tok) ? 1 : 2;
+    const level: 1 | 2 | 3 = /^\\(?:section|chapter)/.test(tok) ? 1 : /^\\paragraph/.test(tok) ? 3 : 2;
     const [title, e] = group(s, at + tok.length - 1);
     // \section*{…} has no number; a \label right after it is what \ref{…} to it says
     const star = /\*\s*\{$/.test(tok), lab = /^\s*\\label\s*\{([^}]*)\}/.exec(s.slice(e));
-    out.push({ id: blockId(), k: 'h', text: inline(title, macros).map(r => (r.t === 'text' ? r.s : r.t === 'math' ? r.latex : '')).join(''), ...(level === 2 ? { level } : {}), ...(star ? { star: true as const } : {}), ...(lab ? { label: lab[1].trim() } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
+    out.push({ id: blockId(), k: 'h', text: inline(title, macros).map(r => (r.t === 'text' ? r.s : r.t === 'math' ? r.latex : '')).join(''), ...(level > 1 ? { level } : {}), ...(star ? { star: true as const } : {}), ...(lab ? { label: lab[1].trim() } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
     i = lab ? e + lab[0].length : e;
   }
 }
@@ -480,7 +495,15 @@ export function readLatex(src: string, name = 'Untitled'): Doc {
   const paper = dc ? { cls: dc[2] as 'article' | 'amsart', pt: (size ? +size : 10) as 10 | 11 | 12 } : undefined;
   CITES = new Map([...body.matchAll(/\\bibitem\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}/g)].map((m, n) => [m[1].trim(), n + 1]));
   const out: Block[] = [];
-  blocks(body, {}, macros, out);
+  // \appendix: the sections after it are lettered A, B, …
+  const ax = /\\appendix\b/.exec(body);
+  blocks(ax ? body.slice(0, ax.index) : body, {}, macros, out);
+  if (ax) {
+    const n = out.length;
+    blocks(body.slice(ax.index + ax[0].length), {}, macros, out);
+    const h = out.slice(n).find(b => b.k === 'h' && (b.level ?? 1) === 1);
+    if (h && h.k === 'h') h.app = true;
+  }
   if (!out.length) out.push({ id: blockId(), k: 'p', runs: [] });
   return { v: 1, title, blocks: out, ...(preamble ? { preamble } : {}), ...(author !== undefined ? { author } : {}), ...(date !== undefined ? { date } : {}), ...(paper ? { paper } : {}) };
 }

@@ -9,7 +9,7 @@
 // it); $$ on an empty line makes a line of maths of its own; Enter in a line of maths adds the next
 // line, lined up at its =. Ctrl+Enter works on the line in Algebrix; there, y keeps the line you are
 // on, here. Ctrl+B, Ctrl+I, Ctrl+Z, Ctrl+Y as in any editor. Esc gives the keyboard back.
-import { Doc, Block, Run, PBlock, MBlock, BoxBlock, ImgBlock, BOXES, blockId, readDoc, tidyRuns, docLatex, bodyLatex, boxName, relAt, lhsOf, numbering, newLabel, Numbered, shownLines, PaperClass, DEFAULT_CLASS } from './model';
+import { Doc, Block, Run, PBlock, MBlock, BoxBlock, ImgBlock, BOXES, blockId, readDoc, tidyRuns, docLatex, bodyLatex, boxName, relAt, lhsOf, numbering, newLabel, Numbered, shownLines, PaperClass, DEFAULT_CLASS, refText } from './model';
 import { readLatex, collapse } from './latexin';
 import { WorkPort, PageEvents, Suggestion } from './port';
 import { mathField, MathField } from '../ui/mathfield';
@@ -302,13 +302,14 @@ export class Page implements PageEvents {
   /** a reference shows the number of what it names, or ?? (as LaTeX does) when that is gone */
   private drawRef(r: HTMLElement) {
     const n = this.nums.get(r.dataset.to ?? '');
-    r.textContent = n?.text ?? '(??)';
+    r.textContent = n ? refText(n.text, r.dataset.bare === '1') : '(??)';
     r.classList.toggle('missing', !n);
     r.title = n ? 'Click to go there' : `Nothing is labelled ${r.dataset.to} any more`;
   }
 
-  private refEl(to: string): HTMLElement {
+  private refEl(to: string, bare?: boolean): HTMLElement {
     const r = document.createElement('span');
+    if (bare) r.dataset.bare = '1';
     r.className = 'pref';
     r.contentEditable = 'false';
     r.dataset.to = to;
@@ -322,7 +323,7 @@ export class Page implements PageEvents {
     for (const r of runs) el.append(this.runEl(r));
   }
   private runEl(r: Run): Node {
-    return r.t === 'math' ? this.inlineMath(r.latex) : r.t === 'ref' ? this.refEl(r.to) : r.t === 'note' ? noteEl(r) : marked(r);
+    return r.t === 'math' ? this.inlineMath(r.latex) : r.t === 'ref' ? this.refEl(r.to, r.bare) : r.t === 'note' ? noteEl(r) : marked(r);
   }
 
   /** Click on a reference: the page goes to what it names, which lights up for a moment */
@@ -337,7 +338,7 @@ export class Page implements PageEvents {
   private blockEl(b: Block): HTMLElement {
     if (b.k === 'math') return this.mathBlockEl(b);
     if (b.k === 'img') return this.figureEl(b);
-    const el = document.createElement(b.k === 'h' ? (b.level === 2 ? 'h3' : 'h2') : 'div');
+    const el = document.createElement(b.k === 'h' ? ((b.level ?? 1) > 1 ? 'h3' : 'h2') : 'div');
     el.className = `pb ${b.k === 'box' ? 'box-head' : b.k}`;
     el.dataset.id = b.id;
     if (b.k === 'h') el.textContent = b.text;
@@ -594,7 +595,7 @@ export class Page implements PageEvents {
       // the editor writes a space at the end of a line as a no-break space: it is a space
       if (n.nodeType === Node.TEXT_NODE) runs.push({ t: 'text', s: (n.textContent ?? '').replace(/\u00a0/g, ' '), ...marks });
       else if (n instanceof HTMLElement && n.classList.contains('pm')) runs.push({ t: 'math', latex: this.fields.get(n)?.latex() ?? '' });
-      else if (n instanceof HTMLElement && n.classList.contains('pref')) runs.push({ t: 'ref', to: n.dataset.to ?? '' });
+      else if (n instanceof HTMLElement && n.classList.contains('pref')) runs.push({ t: 'ref', to: n.dataset.to ?? '', ...(n.dataset.bare ? { bare: true as const } : {}) });
       else if (n instanceof HTMLElement && n.classList.contains('pnote')) runs.push(JSON.parse(n.dataset.note ?? '{"t":"note","runs":[]}'));
       else if (n instanceof HTMLElement && n.tagName !== 'BR') {
         const bold = /^(B|STRONG)$/.test(n.tagName) || /bold|[6-9]00/.test(n.style.fontWeight);
