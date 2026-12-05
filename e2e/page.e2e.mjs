@@ -181,6 +181,47 @@ if $f:\RR^3\rightarrow\RR$.
     assert(out.includes('\\newcommand{\\RR}{\\mathbb{R}}') && out.includes('$f:\\RR^3\\rightarrow\\RR$'), `his macros on the way out: ${out}`);
   },
 
+  async 'a paper opened is set as LaTeX sets it: Table 1 with its caption, bare \\ref numbers, align numbered row by row, \\tag, \\appendix letters, \\paragraph run in, description labels'(h) {
+    const { p, assert, wait } = h;
+    const tex = String.raw`\documentclass{article}
+\newtheorem{theorem}{Theorem}
+\title{Squares}\author{Ann Bee \and Cy Dee}
+\begin{document}
+\maketitle
+\section{Results}
+\begin{theorem}\label{a}One.\end{theorem}
+\begin{theorem}\label{b}Two.\end{theorem}
+By Theorems \ref{a} and \ref{b}, and Table~\ref{t}.
+\begin{table}[h]
+\centering
+\caption{Squares modulo 8}\label{t}
+\begin{tabular}{c|cc} $n$ & 1 & 3 \\ \hline $n^2$ & 1 & 1 \end{tabular}
+\end{table}
+\begin{align}
+a &= b \label{r1}\\
+  &= c \nonumber\\
+  &= d \tag{$\star$}\label{r3}
+\end{align}
+So (\ref{r3}) follows \eqref{r1}.
+\paragraph{Why it matters.} Residues decide it.
+\begin{description}
+\item[Odd] squares are $1 \bmod 8$.
+\end{description}
+\appendix
+\section{Proofs}\label{p}
+See Appendix~\ref{p}.
+\end{document}`;
+    await p.setInputFiles('.page-file', { name: 'squares.tex', mimeType: 'text/x-tex', buffer: Buffer.from(tex) });
+    await wait(800);
+    const seen = await p.evaluate(() => document.querySelector('.tx-pages').innerText.replace(/\s+/g, ' '));
+    for (const want of ['Ann Bee', 'Cy Dee', 'Theorems 1 and 2', 'Table 1: Squares modulo 8', '(1)', '(⋆)', 'Why it matters.', 'Odd', 'A Proofs', 'Appendix A'])
+      assert(seen.includes(want), `the paper shows ${want}: ${seen}`);
+    assert(!seen.includes('\\and') && !seen.includes('\\appendix') && !seen.includes('(2)'), `no LaTeX left as words, and the \\nonumber row has no number: ${seen}`);
+    const out = await p.evaluate(() => window.algebrix.pagePort.page.latex());
+    for (const want of ['\\begin{table}[htbp]', '\\caption{Squares modulo 8}\\label{t}', 'Theorems \\ref{a} and \\ref{b}', '&= c \\nonumber', '\\tag{$\\star$}', '\\appendix\n\\section{Proofs}', '\\paragraph{Why it matters.}', '\\begin{description}'])
+      assert(out.includes(want), `out as it came in: ${want}\n${out}`);
+  },
+
   async 'maths in a sentence: Ctrl+Enter works it out under its paragraph; y keeps every step; Ctrl+Enter on the stage goes back'(h) {
     const { p, assert, until, key, wait } = h;
     await blocks(p); await p.click('.page-sheet .pb');
