@@ -227,6 +227,7 @@ export class MathEdit {
     if (this.inText()) {
       if (this.anchor && (k.length === 1 || k === 'Backspace' || k === 'Delete')) { this.cut(); if (k.length !== 1) return; }
       if (k === '}') return this.nextSlot();
+      if (k === '{' && !this.row().length) return;   // \text{ as LaTeX types it
       if (k.length === 1) { this.insert({ k: 'sym', t: '#$%&_{}'.includes(k) ? '\\' + k : ({ '\\': '\\textbackslash{}', '^': '\\textasciicircum{}', '~': '\\textasciitilde{}' } as Record<string, string>)[k] ?? k }); return; }
     }
     if (this.anchor) {

@@ -300,7 +300,10 @@ export class Paper {
     const doc = this.h.doc();
     if (!this.pos || !doc.blocks.some(x => x.id === this.pos!.id)) return { b: false, i: false };
     const q = normal(doc, this.pos), runs = runsOf(doc, q.id), r = q.at > 0 ? runs[q.run] : runs[q.run - 1] ?? runs[q.run];
-    return r?.t === 'text' ? { b: !!r.b, i: !!r.i, href: r.href } : { b: false, i: false };
+    const m = r?.t === 'text' ? { b: !!r.b, i: !!r.i, href: r.href } : { b: false, i: false };
+    // bold or italic switched for what is typed next: the toolbar shows it lit (or not) already
+    const pend = this.pend?.at === q.id + ':' + toFlat(doc, q) ? this.pend : null;
+    return { ...m, b: pend?.b ?? m.b, i: pend?.i ?? m.i };
   }
 
   /** the selection as a band over each line it covers, under the caret */
@@ -416,10 +419,21 @@ export class Paper {
   get active() { return document.activeElement === this.input || !!this.writing; }
 
   /** bold or italic over the selection, or over the word at the caret; the selection stays */
+  /** bold or italic switched with nothing selected and the caret not inside a word: what you type next
+   *  takes it (switched again, it goes off), as in a word processor */
+  private pend: { at: string; b?: boolean; i?: boolean } | null = null;
+
   private style(key: 'b' | 'i') {
     const doc = this.h.doc(), p = this.pos;
     if (!p) return;
     const had = !!this.anchor, [a, b] = had ? [this.anchor!, p] : wordAt(doc, p);
+    const fa = toFlat(doc, normal(doc, a)), fb = toFlat(doc, normal(doc, b)), fc = toFlat(doc, normal(doc, p));
+    if (!had && !(fa < fc && fc < fb)) {
+      const at = p.id + ':' + fc, q = normal(doc, p), r = runsOf(doc, p.id)[q.run];
+      const cur = this.pend?.at === at && this.pend[key] !== undefined ? this.pend[key]! : !!(r?.t === 'text' && r[key]);
+      this.pend = { ...(this.pend?.at === at ? this.pend : {}), at, [key]: !cur };
+      return this.h.moved?.();
+    }
     const fp = toFlat(doc, normal(doc, p)), [na, nb] = styleRange(doc, a, b, key);
     this.edit(had ? nb : fromFlat(doc, p.id, fp), true);
     if (had) { this.anchor = na; this.place(); }
@@ -480,7 +494,20 @@ export class Paper {
     const doc = this.h.doc();
     const short = shortcut(doc, this.pos, s);
     if (short) return this.edit(short);
-    this.edit(insert(doc, this.pos, s.replace(/\n/g, ' ')), /[\s.,;:!?]$/.test(s));
+    const from = this.pos, pend = this.pend?.at === from.id + ':' + toFlat(doc, normal(doc, from)) ? this.pend : null;
+    this.pend = null;
+    const to = insert(doc, from, s.replace(/\n/g, ' '));
+    // bold or italic switched before typing: the new words take it (or lose it)
+    if (pend) {
+      const fa = toFlat(doc, normal(doc, from)), fb = toFlat(doc, normal(doc, to)), id = from.id;
+      for (const k of ['b', 'i'] as const) {
+        if (pend[k] === undefined) continue;
+        const a0 = fromFlat(doc, id, fa), b0 = fromFlat(doc, id, fb);
+        styleRange(doc, a0, b0, k, pend[k]);
+      }
+      return this.edit(fromFlat(doc, id, fb), true);
+    }
+    this.edit(to, /[\s.,;:!?]$/.test(s));
   }
 
   private key(e: KeyboardEvent) {
@@ -521,7 +548,8 @@ export class Paper {
     if (mod || e.altKey) return; // undo, copy, menus: the page's and the browser's
     const go = (q: Pos | Stop | undefined, keepGoal = false) => {
       e.preventDefault();
-      if (!q) return;
+      // nowhere to go (End at the line's end): a selection still ends there, it is never left to be typed over
+      if (!q) { if (!e.shiftKey && this.anchor) { this.anchor = null; this.place(); } return; }
       // Shift moves one end of a selection; without it a selection ends
       if (e.shiftKey) this.anchor ??= p; else this.anchor = null;
       this.pos = { id: q.id, run: q.run, at: q.at };

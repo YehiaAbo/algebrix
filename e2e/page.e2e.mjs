@@ -756,6 +756,48 @@ if $f:\RR^3\rightarrow\RR$.
     await key('Escape');
   },
 
+  async 'the paper types maths as it reads: pi and sqrt are maths at once (←→ other forms, ⌫ the letters), sinx is sin x, <= is ≤, a digit never picks, \\frac{a}{b} and \\text{…} type as LaTeX, & and Enter fill a matrix; Ctrl+B with nothing selected switches bold for what comes next'(h) {
+    const { load, p, key, assert, wait } = h;
+    await load('2x + 3 = 7');
+    const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
+    await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
+    await wait(300);
+    const live = () => p.evaluate(() => window.algebrix.pagePort.page.paper.writing?.e.latex ?? null);
+    const out = async () => { for (let i = 0; i < 3 && await p.evaluate(() => !!window.algebrix.pagePort.page.paper.writing); i++) await key('Escape'); };
+    const fresh = async () => { await out(); await key('Enter'); await write(p, '`'); };
+    await write(p, '`pi');
+    assert(await live() === '\\pi', `pi is π the moment the i is typed: ${await live()}`);
+    await key('ArrowRight');
+    assert(await live() === '\\Pi', `→ swaps in its other form: ${await live()}`);
+    await key('Backspace');
+    assert(await live() === 'pi', `⌫ gives the letters back: ${await live()}`);
+    await write(p, 'n ');
+    assert(await live() === 'pin', `and they stay letters: ${await live()}`);
+    await fresh();
+    await write(p, 'sqrtx^2+1');
+    assert(await live() === '\\sqrt{x^2+1}', `sqrt opens a root at once: ${await live()}`);
+    await fresh();
+    await write(p, 'sinx+sin2x<=1, x->0, a!=b');
+    assert(await live() === '\\sin x+\\sin2x\\le1,x\\to0,a\\ne b', `sin x, a digit is maths, <= -> != are signs: ${await live()}`);
+    await fresh();
+    await write(p, '\\frac{a}{b}+\\mathbb{R}+\\text{ if x}');
+    assert(await live() === '\\frac{a}{b}+\\mathbb{R}+\\text{ if x}', `LaTeX typed by hand fills the slots: ${await live()}`);
+    await fresh();
+    await write(p, 'matrix');
+    await key('Tab');
+    await write(p, 'a&b');
+    await key('Enter');
+    await write(p, 'c&d');
+    assert((await live()).replace(/ /g, '') === '\\begin{pmatrix}a&b\\\\c&d\\\\&\\end{pmatrix}', `& and Enter fill the matrix: ${await live()}`);
+    assert(!(await p.locator('.tx-pages .katex-error').count()), 'and it draws');
+    await out(); await key('Enter');
+    await write(p, 'plain ');
+    await p.keyboard.press('Control+b'); await write(p, 'bold');
+    await p.keyboard.press('Control+b'); await write(p, ' back');
+    const runs = await p.evaluate(() => window.algebrix.pagePort.page.doc.blocks.at(-1).runs.map(r => (r.b ? 'B:' : '') + r.s));
+    assert(JSON.stringify(runs) === '["plain ","B:bold"," back"]', `Ctrl+B switches bold on and off for what is typed next: ${JSON.stringify(runs)}`);
+  },
+
   async 'the paper moves: words after a formula being written slide to their new place, and what is typed in the formula rises into place (SMOOTH), with each key under 16 ms'(h) {
     const { load, p, key, assert, wait } = h;
     await load('2x + 3 = 7');
@@ -826,8 +868,10 @@ if $f:\RR^3\rightarrow\RR$.
     await menu(p, 'Format', 'Normal text');
     await menu(p, 'Insert', 'Bulleted list');
     assert((await doc(p)).blocks.at(-1).list === 'ul', 'Insert > Bulleted list');
+    await key('ArrowLeft');
     await p.click('.page-tools button[data-k="b"]'); await wait(100);
-    assert((await doc(p)).blocks.at(-1).runs.some(r => r.b && r.s === 'here'), 'the toolbar B bolds the word at the caret');
+    assert((await doc(p)).blocks.at(-1).runs.some(r => r.b && r.s === 'here'), 'the toolbar B bolds the word the caret is inside');
+    await key('ArrowRight');
     assert(await p.locator('.page-tools button[data-k="b"].on').count() === 1, 'and shows it bold');
     await menu(p, 'Insert', 'Line of maths');
     await write(p, 'x^2');

@@ -317,11 +317,11 @@ export function eraseRange(doc: Doc, a: Pos, b: Pos): Pos {
 }
 
 /** bold or italic over a stretch: on everywhere, or off where every word of it already has it */
-export function styleRange(doc: Doc, a: Pos, b: Pos, key: 'b' | 'i'): [Pos, Pos] {
+export function styleRange(doc: Doc, a: Pos, b: Pos, key: 'b' | 'i', force?: boolean): [Pos, Pos] {
   const a0 = a, b0 = b, fa = flatOf(doc, a), fb = flatOf(doc, b);
   const parts = rangeRuns(doc, a, b).filter(x => doc.blocks.find(y => y.id === x.id)?.k === 'p');
   const texts = parts.flatMap(x => x.runs).filter((r): r is TextRun => r.t === 'text' && !!r.s.trim());
-  const on = !texts.length || !texts.every(r => r[key]);
+  const on = force ?? (!texts.length || !texts.every(r => r[key]));
   [a, b] = ordered(doc, a, b);
   for (const { id } of parts) {
     const runs = runsOf(doc, id), from = id === a.id ? flatOf(doc, a) : 0, to = id === b.id ? flatOf(doc, b) : total(doc, id);
