@@ -65,6 +65,18 @@ export const WORDS: Record<string, Choice[]> = {
   phi: greek('phi', ['\\varphi', 'varphi'], ['\\Phi', 'Phi']), chi: greek('chi'), psi: greek('psi', ['\\Psi', 'Psi']),
   omega: greek('omega', ['\\Omega', 'Omega']),
   varepsilon: [['\\varepsilon', 'varepsilon']], varphi: [['\\varphi', 'varphi']], vartheta: [['\\vartheta', 'vartheta']],
+  // capitals by name (Delta u is the Laplacian)
+  Gamma: [['\\Gamma', 'Gamma']], Delta: [['\\Delta', 'Delta']], Theta: [['\\Theta', 'Theta']], Lambda: [['\\Lambda', 'Lambda']],
+  Xi: [['\\Xi', 'Xi']], Pi: [['\\Pi', 'Pi']], Sigma: [['\\Sigma', 'Sigma']], Upsilon: [['\\Upsilon', 'Upsilon']],
+  Phi: [['\\Phi', 'Phi']], Psi: [['\\Psi', 'Psi']], Omega: [['\\Omega', 'Omega']],
+  // whole names that would otherwise stop at a shorter word (limsup is not lim then sup, cdots not cdot s)
+  limsup: [['\\limsup_{}', 'lim sup']], liminf: [['\\liminf_{}', 'lim inf']],
+  cdots: [['\\cdots', 'centred dots']], ldots: [['\\ldots', 'low dots']], vdots: [['\\vdots', 'vertical dots']], ddots: [['\\ddots', 'diagonal dots']],
+  emptyset: [['\\emptyset', 'empty set'], ['\\varnothing', 'round']], varnothing: [['\\varnothing', 'empty set']],
+  subset: [['\\subset', 'subset'], ['\\subseteq', 'or equal']], subseteq: [['\\subseteq', 'subset or equal']],
+  supset: [['\\supset', 'superset'], ['\\supseteq', 'or equal']], supseteq: [['\\supseteq', 'superset or equal']],
+  setminus: [['\\setminus', 'minus']], mapsto: [['\\mapsto', 'maps to']], circ: [['\\circ', 'compose']],
+  dim: [['\\dim', 'dim']], ker: [['\\ker', 'kernel']], mod: [['\\bmod', 'mod'], ['\\pmod{}', '(mod )']], arg: [['\\arg', 'arg']],
   varpi: [['\\varpi', 'varpi']], varrho: [['\\varrho', 'varrho']], varsigma: [['\\varsigma', 'varsigma']],
   // one capital: the number sets and the letters people mean by them
   R: [['R', 'as typed'], ['\\mathbb{R}', 'the reals'], ['\\mathcal{R}', 'script'], ['\\Re', 'real part']],

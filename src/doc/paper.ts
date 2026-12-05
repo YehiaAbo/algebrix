@@ -44,6 +44,8 @@ interface Writing {
   id: string; run: number; e: MathEdit; cmd: string | null;
   /** what the letters before the caret can become (the toolbar's chips), the one any other key takes */
   sug: { word: string; items: Choice[]; on: number } | null;
+  /** \begin{ or \end{ typed: the letters going into w.cmd are an environment's name */
+  env?: 'begin' | 'end';
   /** letters and caret where Esc kept the letters as typed: no chips there again */
   kept: string | null;
   /** the formula before each key (Ctrl+Z steps back one key at a time inside it), and the redos */
@@ -981,13 +983,22 @@ export class Paper {
       if (!letter) w.noAuto = false;
       // chips showing: a letter goes on with the word, any other key (a space, a digit, a sign) takes
       // the first and then does what it does (sin2x is sin 2x: a digit is maths, never a pick)
-      if (w.cmd === null && w.sug && !letter) this.takeSug(w.sug.on);
+      // a subscript after a word with an operator among its forms (inf_x): the operator, as in LaTeX
+      if (w.cmd === null && w.sug && !letter) this.takeSug(c === '_' && !w.sug.on ? Math.max(0, w.sug.items.findIndex(([t]) => /^\\(inf|sup|lim|max|min|limsup|liminf)$/.test(t))) : w.sug.on);
       // a word waiting (in, sin) and a letter that can't go on with it: the word, then the letter
       else if (w.cmd === null && w.sug && ends(w.e.letters(), w.sug.word, c, this.mine())) this.takeSug(w.sug.on);
       if (w.cmd !== null) {
         if (/[a-zA-Z]/.test(c)) { w.cmd += c; continue; }
         const name = w.cmd;
         w.cmd = null;
+        // \begin{pmatrix} … \end{pmatrix} as LaTeX types it: the name in braces is the environment's
+        if ((name === 'begin' || name === 'end') && c === '{') { w.cmd = ''; w.env = name; continue; }
+        if (w.env) {
+          const env = w.env; w.env = undefined;
+          if (env === 'begin') w.e.command(name, true);
+          else w.e.leave(name);
+          if (c === '}') continue;
+        }
         // \ and a sign: the control symbols LaTeX has (\{ \, \|); any other sign is just itself
         if (!name) {
           if (c === '\\') { w.e.key('newrow'); continue; }
@@ -997,7 +1008,8 @@ export class Paper {
         }
         else if (name === 'left' && '([|.'.includes(c)) { w.e.openDelim(c); continue; }
         else if (this.mine()[name] !== undefined) w.e.take(0, this.mine()[name]);
-        else w.e.command(name);
+        // \frac12 (a character right after the name) is TeX's one-token reading; \frac then a space is the structure, Tab between its slots
+        else w.e.command(name, c !== ' ');
         if (c === ' ') continue;
       }
       if (c === '`' || c === '$') {
@@ -1102,7 +1114,7 @@ export class Paper {
         if (pending) return done(() => { w.cmd = w.cmd!.length ? w.cmd!.slice(0, -1) : null; if (w.cmd === '') w.cmd = ''; this.sync(); });
         if (!ed.root.length) return done(() => this.close(true, -1));
         return done(() => { ed.key('Backspace'); this.sync(); });
-      case 'Escape': return done(() => { if (pending) { w.cmd = null; return this.sync(); } this.close(true, 1); });
+      case 'Escape': return done(() => { if (pending) { w.cmd = null; w.env = undefined; return this.sync(); } this.close(true, 1); });
       case 'Enter': case 'Tab':
         if (pending) return done(() => this.mathType(' '));
         if (e.key === 'Tab' && !top) return done(() => { ed.key('Tab'); this.sync(); });
@@ -1126,8 +1138,14 @@ export class Paper {
   private close(back: boolean, dir: -1 | 1 = 1) {
     const w = this.writing;
     if (!w) return;
-    // scripts left empty go (x^{} is x): what is kept is what was written
-    if (w.e.tidy()) this.sync();
+    // a \command or a word still being typed is what was meant: \rangle, sin, then out
+    if (w.cmd && !w.env) { const name = w.cmd; w.cmd = null; if (this.mine()[name] !== undefined) w.e.take(0, this.mine()[name]); else w.e.command(name, true); }
+    else if (w.cmd === null && w.sug && !w.auto) this.takeSug(w.sug.on);
+    w.cmd = null; w.env = undefined;
+    // scripts left empty go (x^{} is x): what is kept is what was written (and a \command the
+    // closing key ended, \rangle$, is in it)
+    w.e.tidy();
+    this.sync();
     this.writing = null;
     this.pagesEl.querySelectorAll('.tx-writing').forEach(m => m.classList.remove('tx-writing'));
     const doc = this.h.doc(), b = doc.blocks.find(x => x.id === w.id);

@@ -50,6 +50,8 @@ export function slotRow(a: Atom, s: Slot): Row {
 }
 
 /** signs that end an operand going left (what / takes for its top) */
+/** signs that take what follows them: a space after one is a space, not the end of a slot */
+const ARG = /^\\(partial|nabla|sin|cos|tan|sec|csc|cot|sinh|cosh|tanh|arcsin|arccos|arctan|log|ln|exp|det|neg|lnot|Delta)$/;
 const STOPS = new Set(['+', '-', '=', '<', '>', ',', ';', ':', '|', '!', '\\cdot', '\\times', '\\div', '\\pm', '\\mp', '\\to',
   '\\le', '\\ge', '\\leq', '\\geq', '\\ne', '\\neq', '\\in', '\\notin', '\\subset', '\\subseteq', '\\approx', '\\equiv',
   '\\sim', '\\cup', '\\cap', '\\setminus', '\\mapsto', '\\Rightarrow', '\\iff', '\\implies', '\\int', '\\iint', '\\iiint',
@@ -192,9 +194,12 @@ export class MathEdit {
   letters(): string {
     const row = this.row();
     let s = '';
-    for (let i = this.caret.i - 1; i >= 0; i--) { const a = row[i]; if (a.k === 'sym' && /^[a-zA-Z]$/.test(a.t)) s = a.t + s; else break; }
+    // a word starts after a space typed before it (x in X is x ∈ X, never ξ n X)
+    for (let i = this.caret.i - 1; i >= 0; i--) { const a = row[i]; if (a.k === 'sym' && /^[a-zA-Z]$/.test(a.t)) { s = a.t + s; if ((a as { gap?: true }).gap) break; } else break; }
     return s;
   }
+  /** a space was the last key: the next letter starts a word */
+  private spaced = false;
 
   /** the last n letters become this LaTeX; the caret goes into its first empty slot, or after it */
   take(n: number, src: string) {
@@ -231,6 +236,8 @@ export class MathEdit {
 
   /** one typed key (a character, or Backspace/Arrow…/Tab) */
   key(k: string): void {
+    const spaced = this.spaced;
+    this.spaced = false;
     if (this.delimKey(k.length === 1 ? k : '')) return;
     // words inside maths (\text{…}): every key is the character, } leaves
     if (this.inText()) {
@@ -255,6 +262,19 @@ export class MathEdit {
         // already in an empty power (or subscript) of that kind: nothing more to do (lim_ after lim)
         const par = this.parent(), key = k === '^' ? 'sup' : 'sub';
         if (par?.atom.k === 'scr' && par.slot === key && !this.row().length) return;
+        // _ after a sign in a subscript (a_n+a_1, x_1,\dots,x_n): the sign ended that subscript
+        if (k === '_' && par?.atom.k === 'scr' && par.slot === 'sub' && !this.held(par) && this.caret.i === this.row().length) {
+          const row = this.row(), base = par.row[par.at - 1];
+          let s = row.length - 1;
+          const sign = (a: Atom | undefined) => a?.k === 'sym' && /^([+\-,=]|\\dots|\\ldots|\\cdots)$/.test(a.t);
+          while (s >= 0 && !sign(row[s])) s--;
+          while (s > 0 && sign(row[s - 1])) s--;
+          if (s >= 0 && !(base?.k === 'sym' && BIG.has(base.t))) {
+            const moved = row.splice(s);
+            this.out(true);
+            for (const a of moved) this.insert(a);
+          }
+        }
         return this.script(key);
       }
       case '&': return this.cell();
@@ -267,7 +287,7 @@ export class MathEdit {
       case 'ArrowDown': return this.vertical('down');
       case 'Tab': return this.tab();
       case 'Backspace': return this.backspace();
-      case ' ': return this.space();
+      case ' ': this.space(); this.spaced = true; return;
       case '(': case '[': {
         // \sqrt[3]{x} as LaTeX types it: [ at the start of a root's empty inside opens its index, ] leaves it
         const par = this.parent();
@@ -293,27 +313,32 @@ export class MathEdit {
             // <-> is ↔ (the < was left standing when - > met)
             const before = row[this.caret.i - 2] as { k: string; t?: string } | undefined;
             if (both === '\\to' && before?.k === 'sym' && before.t === '<') { row.splice(this.caret.i - 2, 1); this.caret.i--; (prev as { t: string }).t = '\\leftrightarrow'; }
+            // |-> is ↦
+            else if (both === '\\to' && before?.k === 'sym' && before.t === '|') { row.splice(this.caret.i - 2, 1); this.caret.i--; (prev as { t: string }).t = '\\mapsto'; }
             return;
           }
           if (k === '.' && t === '.' && (row[this.caret.i - 2] as { t?: string } | undefined)?.t === '.') { this.caret.i--; row.splice(this.caret.i, 1); (row[this.caret.i - 1] as { t: string }).t = '\\dots'; return; }
         }
         if ('+-=<>,'.includes(k)) this.breakOut(k);
         else if (/[a-zA-Z]/.test(k)) this.logBase();
-        this.insert({ k: 'sym', t: k });
+        if (k === '~') return this.insert({ k: 'sym', t: '\\sim' });
+        this.insert(spaced && /[a-zA-Z]/.test(k) ? { k: 'sym', t: k, gap: true } as Atom : { k: 'sym', t: k });
+        this.oneToken();
     }
   }
 
-  /** type a string of keys; {Name} is a named key: "x^2{ArrowRight}+1" */
-  type(s: string) {
-    for (const m of s.matchAll(/\{(\w+)\}|\\[a-zA-Z]+|./g)) {
+  /** type a string of keys; {Name} is a named key: "x^2{ArrowRight}+1". tex: \names are typed LaTeX (\frac12) */
+  type(s: string, tex = false) {
+    for (const m of s.matchAll(/\{(\w+)\}|\\begin\{(\w+)\}|\\[a-zA-Z]+|./g)) {
       if (m[1]) this.key(m[1]);
-      else if (m[0].length > 1) this.command(m[0].slice(1));
+      else if (m[2]) this.command(m[2], tex);
+      else if (m[0].length > 1) this.command(m[0].slice(1), tex);
       else this.key(m[0]);
     }
   }
 
   /** a command by name, as the menu above or \name puts it: structures open with the caret in their first slot */
-  command(name: string) {
+  command(name: string, tex = false) {
     if (this.delimKey('\\' + name)) return;
     while (this.inText()) this.nextSlot();
     // \right: the next delimiter closes the \left the caret is in (\right\rangle), then on after it
@@ -329,17 +354,35 @@ export class MathEdit {
     if (a.k === 'cmd') for (let i = a.args.length; i < 1; i++) a.args.push([]);
     if (a.k === 'text' && !a.s) return this.insertAtoms([{ k: 'cmd', cmd: a.cmd, args: [[]] }]);
     const atoms = this.cut();
-    if (a.k === 'cmd' && !a.args.length) { this.insert({ k: 'sym', t: '\\' + name }); return; }
+    if (a.k === 'cmd' && !a.args.length) { this.insert({ k: 'sym', t: '\\' + name }); return this.oneToken(); }
     this.insert(a);
     const s = slots(a);
+    if (!s.length) this.oneToken();
+    // typed as LaTeX (\frac12, \sqrt2): a slot without braces holds one character, as TeX reads it
+    if (tex && s.length && !atoms.length && (a.k === 'frac' || a.k === 'sqrt')) this.tex.add(a);
     // a selection goes into the first slot (select x+1, type \sqrt: \sqrt{x+1})
     if (s.length) { this.enter(this.caret.i - 1, s[0], false); for (const x of atoms) this.insert(x); }
     if (name === 'left') this.leftNext = a;
   }
 
+  /** \end{name} typed: out after the environment of that name the caret is in */
+  leave(name: string) {
+    for (let n = this.caret.path.length - 1; n >= 0; n--) {
+      const at = this.caret.path[n].at, a = this.row(this.caret.path.slice(0, n))[at];
+      if (a.k === 'env' && a.name === name) { this.caret = { path: this.caret.path.slice(0, n), i: at + 1 }; return; }
+    }
+  }
+
   /** \left and \right typed as LaTeX writes them: the delimiter after \left is the bracket's own
    *  (\left\langle … \rangle), the one after \right closes it and the caret goes on after */
   private leftNext: Atom | null = null;
+  /** structures typed as LaTeX whose slots still take one character each (until { is typed in one) */
+  private tex = new WeakSet<Atom>();
+  /** the one character a TeX slot holds has been typed: on to the next slot, or out */
+  private oneToken() {
+    const par = this.parent();
+    if (par && this.tex.has(par.atom) && this.row().length === 1 && this.caret.i === 1) this.nextSlot();
+  }
   private rightNext = false;
   private delimKey(d: string): boolean {
     const left = this.leftNext, right = this.rightNext;
@@ -355,7 +398,7 @@ export class MathEdit {
    *  + and space no longer leave it, } does); anywhere else it opens set braces \{ \} */
   private brace() {
     const par = this.parent();
-    if (par && (par.atom.k === 'frac' || par.atom.k === 'cmd' || par.atom.k === 'sqrt') && !this.row().length) return;
+    if (par && (par.atom.k === 'frac' || par.atom.k === 'cmd' || par.atom.k === 'sqrt') && !this.row().length) { this.tex.delete(par.atom); return; }
     if (par?.atom.k === 'scr' && !this.row().length && (par.slot === 'sub' || par.slot === 'sup')) {
       if (!par.atom.hold?.includes(par.slot)) (par.atom.hold ??= []).push(par.slot);
       return;
@@ -428,7 +471,8 @@ export class MathEdit {
     // an accent holds one letter: \hat x + … goes on after it
     if (e.par.atom.k === 'cmd' && ACCENTED.has(e.par.atom.cmd)) return this.out(true);
     if (e.par.atom.k !== 'scr' || e.big || this.held(e.par)) return;
-    if (e.par.slot === 'sub' && (k === '+' || k === '-' || k === ',')) return;
+    // x_{n+1}, a_{i,j}: a letter's subscript holds + - , ; one of digits ends there (x_1, x_2; a_1+a_2)
+    if (e.par.slot === 'sub' && (k === '+' || k === '-' || k === ',') && !this.row().every(a => a.k === 'sym' && /^[0-9]$/.test(a.t))) return;
     this.out(true);
   }
 
@@ -445,16 +489,23 @@ export class MathEdit {
     if (!e) return;
     const { par, big } = e;
     if (this.held(par)) return;
+    // after a sign that takes what follows (\partial f/\partial x, \nabla f): the space is only a space
+    const last = this.row()[this.caret.i - 1];
+    if (last?.k === 'sym' && ARG.test(last.t)) return;
     const base = par.row[par.at - 1];
     const under = base?.k === 'sym' && /^\\(lim|liminf|limsup|max|min|sup|inf)$/.test(base.t);
     // bounds that come in pairs: a space in the lower one goes to the upper (\oint_C, \iint_D stay single)
     const pair = base?.k === 'sym' && /^\\(int|sum|prod|coprod|bigcup|bigcap)$/.test(base.t);
-    if (par.atom.k === 'scr' && big && !under && pair && par.slot === 'sub') {
+    // \sum_i a_i: the space ends the bound; only a bound that waits for its pair goes on up (\sum_{n=1} ∞, \int_0 1)
+    const waits = this.row().some(a => a.k === 'sym' && a.t === '=') || (base?.k === 'sym' && /int$/.test(base.t) && !this.row().some(a => a.k === 'sym' && /^[A-Z]$/.test(a.t)));
+    if (par.atom.k === 'scr' && big && !under && pair && waits && par.slot === 'sub') {
       if (!par.atom.sup) par.atom.sup = [];
       this.out(false);
       this.enter(par.at, 'sup', true);
       return;
     }
+    // the bound's empty pair goes with it (\sum_i a_i, not \sum_i^{} a_i)
+    if (par.atom.k === 'scr' && par.slot === 'sub' && par.atom.sup && !par.atom.sup.length) delete par.atom.sup;
     if (par.atom.k === 'scr' || (par.atom.k === 'frac' && par.slot === 'b') || (par.atom.k === 'cmd' && ACCENTED.has(par.atom.cmd))) this.out(true);
   }
 
@@ -495,6 +546,11 @@ export class MathEdit {
       this.caret = { path: this.caret.path.slice(0, -1), i: par.at + top.length + 1 };
       return;
     }
+    // x^2/2 reads (x^2)/2: a / at the end of a one-character power leaves it first
+    {
+      const e = this.ending();
+      if (e && e.par.atom.k === 'scr' && e.par.slot === 'sup' && !this.held(e.par) && this.row().length === 1) this.out(true);
+    }
     const row = this.row();
     const i = this.caret.i;
     let j = i;
@@ -510,6 +566,8 @@ export class MathEdit {
         j = k;
         continue;
       }
+      // n!/k!: a ! after what it follows is a factorial and goes with it
+      if (a.k === 'sym' && a.t === '!' && j > 1 && !(row[j - 2].k === 'sym' && STOPS.has((row[j - 2] as { t: string }).t))) { j--; continue; }
       if (a.k === 'sym' && STOPS.has(a.t)) break;
       // scripts go with their base: \sum_{n=1}^\infty is not part of a top
       if (a.k === 'scr') { const base = row[j - 2]; if (base?.k === 'sym' && (STOPS.has(base.t) || BIG.has(base.t))) break; }

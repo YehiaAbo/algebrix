@@ -1013,6 +1013,27 @@ The square commutes:
     assert(await p.evaluate(() => [...document.querySelectorAll('.tx-pages .katex [style*="color"]')].every(e => !/#cc0000|rgb\(204, 0, 0\)/.test(e.getAttribute('style')))), 'no command drawn red');
     assert(JSON.stringify(d.blocks).includes('Before'), 'the words before the caret stay');
   },
+  async 'the paper reads maths as it is written: x in X, sums, subscripts that end, \\frac12, x^2/2, n!/k!, \\vec drawn with its arrow, \\begin{pmatrix}, a \\command kept on leaving'(h) {
+    const { load, p, key, assert, wait } = h;
+    await load('2x + 3 = 7');
+    const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
+    await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
+    await wait(300);
+    const last = async () => (await doc(p)).blocks.at(-1).runs.filter(r => r.t === 'math').at(-1)?.latex;
+    const cases = [['x in X', 'x\\in X'], ['Delta u', '\\Delta u'], ['sum_i a_i', '\\sum_ia_i'], ['x_1,...,x_n', 'x_1,\\dots,x_n'],
+      ['a_n+a_12', 'a_n+a_{12}'], ['\\frac12', '\\frac{1}{2}'], ['e^{-x^2/2}', 'e^{-\\frac{x^2}{2}}'], ['n!/k!', '\\frac{n!}{k!}'],
+      ['partial f/partial x', '\\frac{\\partial f}{\\partial x}'], ['inf_x', '\\inf_x'], ['\\begin{pmatrix}1&2\\end{pmatrix}', '\\begin{pmatrix}1 & 2\\end{pmatrix}'],
+      ['\\langle u\\rangle', '\\langle u\\rangle'], ['x|->y', 'x\\mapsto y']];
+    for (const [keys, want] of cases) {
+      await write(p, ' `' + keys + '$');
+      await wait(60);
+      assert(await last() === want, `${keys} is ${want}: ${await last()}`);
+    }
+    await write(p, ' `\\vec v$');
+    await wait(200);
+    const arrow = await p.evaluate(() => { const s = [...document.querySelectorAll('.tx-pages .katex svg')].at(-1); const r = s?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, fixed: getComputedStyle(s.parentElement).position } : null; });
+    assert(arrow && arrow.x > 100 && arrow.fixed !== 'fixed', `the arrow of \\vec sits over its letter: ${JSON.stringify(arrow)}`);
+  },
   async 'the paper: Ctrl+U underlines what is typed next (and a selection); a pasted \footnote is a mark in the line and its words at the foot of the page'(h) {
     const { load, p, key, assert, wait } = h;
     await load('2x + 3 = 7');

@@ -95,3 +95,31 @@ describe('LaTeX habits typed straight in', () => {
     expect(f.latex).toBe('\\begin{pmatrix}a & b\\end{pmatrix}');
   });
 });
+
+describe('read as it is written (judge round 2)', () => {
+  // \names typed as LaTeX (the paper's backslash), not picked from a menu
+  const t = (s: string) => { const e = new MathEdit(); e.type(s, true); return e.latex; };
+  it('a subscript of digits ends at a sign; a letter one holds n+1; a _ after a sign starts a new subscript', () => {
+    expect([t('x_1,...,x_n'), t('x_i,...,x_n'), t('a_n+a_12'), t('a_1+a_2'), t('x_n+1'), t('a_i,j'), t('a_n+1+a_1')]).toEqual(
+      ['x_1,\\dots,x_n', 'x_i,\\dots,x_n', 'a_n+a_{12}', 'a_1+a_2', 'x_{n+1}', 'a_{i,j}', 'a_{n+1}+a_1']);
+  });
+  it('a space ends a sum’s bound unless the bound waits for its pair', () => {
+    expect([t('\\sum_i a_i'), t('\\sum_n=1 N'), t('\\int_0 1'), t('\\int_D f'), t('\\prod_k a_k')]).toEqual(
+      ['\\sum_ia_i', '\\sum_{n=1}^N', '\\int_0^1', '\\int_Df', '\\prod_ka_k']);
+  });
+  it('TeX’s one-token rule for \\frac and \\sqrt typed as LaTeX; braces hold as many as you like', () => {
+    expect([t('\\frac12'), t('\\frac1{x+1}'), t('\\frac{a+b}{c-1}+1'), t('\\sqrt2x'), t('\\frac\\pi2')]).toEqual(
+      ['\\frac{1}{2}', '\\frac{1}{x+1}', '\\frac{a+b}{c-1}+1', '\\sqrt{2}x', '\\frac{\\pi}{2}']);
+    const e = new MathEdit(); e.command('frac'); e.type('12');   // the menu's fraction: not TeX, as Desmos
+    expect(e.latex).toBe('\\frac{12}{}');
+  });
+  it('x^2/2 is (x^2)/2; n!/k! keeps the factorials; a space after ∂ stays in the bottom', () => {
+    expect([t('x^2/2'), t('e^{-x^2/2}'), t('n!/k!'), t('\\partial f/\\partial x'), t('x^12/2')]).toEqual(
+      ['\\frac{x^2}{2}', 'e^{-\\frac{x^2}{2}}', '\\frac{n!}{k!}', '\\frac{\\partial f}{\\partial x}', 'x^{\\frac{12}{2}}']);
+  });
+  it('\\begin{pmatrix} typed is the matrix; ~ is ∼; |-> is ↦; a letter after a space starts a new word', () => {
+    expect(t('\\begin{pmatrix}1&2')).toBe('\\begin{pmatrix}1 & 2 \\\\  & \\end{pmatrix}');
+    expect([t('a~b'), t('x|->y')]).toEqual(['a\\sim b', 'x\\mapsto y']);
+    const e = new MathEdit(); e.type('x in'); expect(e.letters()).toBe('in');
+  });
+});

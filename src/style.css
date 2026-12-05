@@ -479,7 +479,7 @@ body:not([data-mode="solve"]) .spots { display: none; }
 .h-acts { display: inline-flex; gap: 2px; }
 
 /* ---------- overlays: library + settings ---------- */
-.overlay { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(15, 20, 28, .32); animation: fade .15s; z-index: 10; }
+body > .overlay { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(15, 20, 28, .32); animation: fade .15s; z-index: 10; }
 .lib, .panel-card {
   width: min(980px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto;
   background: var(--desk); border-radius: 16px; padding: 22px 26px 20px; box-shadow: 0 20px 60px rgba(10, 20, 40, .3);
@@ -545,7 +545,7 @@ body:not([data-mode="solve"]) .spots { display: none; }
 .set-blurb { width: 100%; color: var(--faint); font-size: 12px; margin-top: 3px; }
 
 /* flash mode: overlay pops keep up too */
-:root[data-speed="flash"] .help, :root[data-speed="flash"] .overlay { animation-duration: .06s; }
+:root[data-speed="flash"] .help, :root[data-speed="flash"] body > .overlay { animation-duration: .06s; }
 
 /* hover: where a click would aim */
 .hover { position: absolute; pointer-events: none; opacity: 0; border-radius: 6px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--sel) 45%, transparent); transition: opacity .1s, left calc(.12s * var(--pace, 1)) var(--ease), top calc(.12s * var(--pace, 1)) var(--ease), width calc(.12s * var(--pace, 1)) var(--ease), height calc(.12s * var(--pace, 1)) var(--ease); }
