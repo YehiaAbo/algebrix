@@ -10,7 +10,7 @@ import { stops, find, hit, vertical, lineEnd, Stop } from './tex/caret';
 import { Pos, insert, insertMath, insertRef, linkRange, erase, split, step, start, end, normal, writable, runsOf, HEAD_IDS, shortcut, compare, ordered, eraseRange, styleRange, wordAt, rangeText, toFlat, fromFlat } from './edit';
 import { MathEdit, marked } from './mathed/edit';
 import { parse, latex as latexOf } from './mathed/tree';
-import { suggest, Choice } from './mathed/words';
+import { suggest, now, ends, Choice } from './mathed/words';
 import { ownWords } from './latexin';
 import katex from 'katex';
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -49,6 +49,12 @@ interface Writing {
   /** the formula before each key (Ctrl+Z steps back one key at a time inside it), and the redos */
   undo: { root: string; caret: string }[];
   redo: { root: string; caret: string }[];
+  /** a word that became maths at once (pi → π): the letters as they were, for ⌫ and the arrows */
+  auto?: { root: string; caret: string; word: string; items: Choice[]; on: number } | null;
+  /** ⌫ gave the letters back: they stay letters until a key that is not a letter */
+  noAuto?: boolean;
+  /** where the caret stood after a typed space (a d after it, behind an integral, is \,d) */
+  gap?: string | null;
 }
 
 /** what a drawing is, as a short string: two pages with the same strings look the same (a picture by its
@@ -112,6 +118,7 @@ export class Paper {
   /** the menu right above a formula being written: what the word before the caret can become */
   private sugEl: HTMLElement;
   private sugKey = '';
+  private sugTimer = 0;
   /** maths measured once per formula and size, for the life of the paper */
   private measure = measurer();
 
@@ -691,8 +698,11 @@ export class Paper {
     this.anchor = null;
     this.input.focus({ preventScroll: true });
     this.draw();
-    // the switch is seen: the formula's tint grows in from the caret (SMOOTH, never a plain fade)
-    this.pagesEl.querySelectorAll('.tx-writing').forEach(el => el.animate([{ boxShadow: '0 0 0 0 var(--sel)', backgroundColor: 'transparent' }, {}], { duration: 180, easing: 'cubic-bezier(.3,.6,.2,1)' }));
+    // the switch is seen: the corner ticks open out from the formula's ends (SMOOTH, never a plain fade)
+    this.pagesEl.querySelectorAll('.tx-writing').forEach(el => {
+      el.animate([{ transform: 'scale(0)' }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.3,.6,.2,1)', pseudoElement: '::before' });
+      el.animate([{ transform: 'scale(0)' }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.3,.6,.2,1)', pseudoElement: '::after' });
+    });
     this.h.moved?.();
   }
 
@@ -714,10 +724,10 @@ export class Paper {
     m.after(probe);
     let best = -1, bestD = Infinity;
     [...probe.children].forEach((ch, n) => {
-      const c = ch.querySelector('#tx-caret');
-      if (!c) return;
-      const r = c.getBoundingClientRect(), o = (ch.firstElementChild ?? ch).getBoundingClientRect(), k = m.querySelector('.katex')?.getBoundingClientRect() ?? box;
-      const cx = r.left - o.left + k.left, top = r.top - o.top + k.top;
+      const r = markAt(ch, 'tx-caret');
+      if (!r) return;
+      const o = (ch.firstElementChild ?? ch).getBoundingClientRect(), k = m.querySelector('.katex')?.getBoundingClientRect() ?? box;
+      const cx = r.x - o.left + k.left, top = r.top - o.top + k.top;
       const dy = y < top ? top - y : y > top + r.height ? y - top - r.height : 0;
       const d = Math.abs(x - cx) + 2 * dy;
       if (d < bestD - 0.01) { bestD = d; best = n; }
@@ -737,26 +747,26 @@ export class Paper {
     const ms = [...this.pagesEl.querySelectorAll<HTMLElement>('.tx-m')].filter(m => m.dataset.id === w.id && (w.run < 0 || m.dataset.run === String(w.run)));
     this.pagesEl.querySelectorAll('.tx-writing').forEach(m => { if (!ms.includes(m as HTMLElement)) m.classList.remove('tx-writing'); });
     ms.forEach(m => m.classList.add('tx-writing'));
-    const c = this.pagesEl.querySelector('#tx-caret');
+    const r = markAt(this.pagesEl, 'tx-caret');
     this.caretEl.classList.add('tx-mcaret');
-    this.caretEl.hidden = !c || document.activeElement !== this.input;
-    if (!c) return;
+    this.caretEl.hidden = !r || document.activeElement !== this.input;
+    if (!r) return;
     // what was just typed rises into its place, as the stage's pieces travel (SMOOTH, not a fade)
     if (this.rise) {
       this.rise = false;
-      const typed = c.previousElementSibling as HTMLElement | null;
+      const typed = (r.end ? r.el : r.el.previousElementSibling) as HTMLElement | null;
       typed?.animate([{ transform: 'translateY(.22em) scale(.86)' }, { transform: 'none' }], { duration: 140, easing: 'cubic-bezier(.3,.6,.2,1)' });
     }
-    const r = c.getBoundingClientRect(), o = this.el.getBoundingClientRect(), z = o.width / (this.el.offsetWidth || 1);
-    const left = (r.left - o.left) / z, top = (r.top - o.top) / z;
+    const o = this.el.getBoundingClientRect(), z = o.width / (this.el.offsetWidth || 1);
+    const left = (r.x - o.left) / z, top = (r.top - o.top) / z;
     Object.assign(this.caretEl.style, { left: `${left}px`, top: `${top}px`, height: `${Math.max(4, r.height / z)}px` });
     Object.assign(this.input.style, { left: `${left}px`, top: `${top}px` });
     this.caretEl.classList.toggle('b2');
     // a selection in the formula: one band from the caret to its other end, as tall as the taller
-    const se = this.pagesEl.querySelector('#tx-sel-end');
-    if (se) {
-      const q = se.getBoundingClientRect(), x0 = Math.min(r.left, q.left), x1 = Math.max(r.left, q.left);
-      const y0 = Math.min(r.top, q.top), y1 = Math.max(r.bottom, q.bottom), band = document.createElement('div');
+    const q = markAt(this.pagesEl, 'tx-sel-end');
+    if (q) {
+      const x0 = Math.min(r.x, q.x), x1 = Math.max(r.x, q.x);
+      const y0 = Math.min(r.top, q.top), y1 = Math.max(r.top + r.height, q.top + q.height), band = document.createElement('div');
       band.style.cssText = `left:${(x0 - o.left) / z}px;top:${(y0 - o.top) / z}px;width:${(x1 - x0) / z}px;height:${(y1 - y0) / z}px`;
       this.selEl.replaceChildren(band);
     }
@@ -768,16 +778,27 @@ export class Paper {
    *  It sits above the line, starting at the word it replaces, and never covers the formula. */
   private drawSugs(ms: HTMLElement[], caretX: number) {
     const w = this.writing, s = w?.sug;
-    if (!w || !s || !ms.length) { this.sugEl.hidden = true; this.sugKey = ''; return; }
-    const key = s.word + '|' + s.items.map(i => i[0]).join('|');
+    if (!w || !s || !ms.length) { this.sugEl.hidden = true; this.sugKey = ''; clearTimeout(this.sugTimer); return; }
+    const auto = !!w.auto, key = (auto ? 'auto|' : '') + s.word + '|' + s.items.map(i => i[0]).join('|');
     if (key !== this.sugKey) {
       const look = (t: string) => katex.renderToString(t.replace(/\{\}/g, '{\\square}').replace(/\[\]/g, '[\\square]'), { throwOnError: false, output: 'html', strict: 'ignore', displayMode: false });
-      this.sugEl.innerHTML = '<div class="sg-row">' + s.items.map(([t, name], i) => `<button type="button" data-i="${i}" title="${esc(name)} (${i + 1})"><kbd>${i + 1}</kbd><span class="sg-look">${look(t)}</span><span class="sg-name">${esc(name)}</span></button>`).join('') + '</div>'
-        + `<div class="tx-sugs-k">${s.word.length > 1 ? '←→ choose · ' : ''}Tab takes · Esc keeps</div>`;
+      this.sugEl.innerHTML = '<div class="sg-row">' + s.items.map(([t, name], i) => `<button type="button" data-i="${i}" title="${esc(name)}"><span class="sg-look">${look(t)}</span><span class="sg-name">${esc(name)}</span></button>`).join('') + '</div>'
+        + `<div class="tx-sugs-k">${auto ? '←→ other forms · ⌫ back to letters' : '←→ choose · Tab takes · Esc keeps'}</div>`;
       const fresh = this.sugEl.hidden;
-      this.sugEl.hidden = false;
-      if (fresh) this.sugEl.animate([{ transform: 'translateY(6px) scale(.97)' }, { transform: 'none' }], { duration: 160, easing: 'cubic-bezier(.3,.6,.2,1)' });
       this.sugKey = key;
+      clearTimeout(this.sugTimer);
+      const show = () => {
+        this.sugEl.hidden = false;
+        if (fresh) this.sugEl.animate([{ transform: 'translateY(6px) scale(.97)' }, { transform: 'none' }], { duration: 160, easing: 'cubic-bezier(.3,.6,.2,1)' });
+      };
+      // a word that may still grow (in → int, a capital R) shows its menu only when you pause on it, so
+      // fast typing never flickers through ∈ on the way to ∫; a word already made maths shows at once
+      if (auto || !fresh) show();
+      else {
+        this.sugEl.hidden = true;
+        this.sugTimer = window.setTimeout(() => { if (this.sugKey === key && this.writing?.sug) { show(); this.placeMath(); } }, 320);
+        return;
+      }
     }
     this.sugEl.querySelectorAll<HTMLElement>('[data-i]').forEach((b, i) => b.classList.toggle('on', i === s.on));
     // above the line the formula stands on, from where the word starts
@@ -834,8 +855,9 @@ export class Paper {
   /** the chips for the letters before the caret, if they are a word */
   private suggest() {
     const w = this.writing;
-    if (!w) return;
-    const L = w.cmd === null && !w.e.anchor ? w.e.letters() : '';
+    if (!w || w.auto) return;
+    // letters given back by ⌫ stay letters: no menu on them until a key that is not a letter
+    const L = w.cmd === null && !w.e.anchor && !w.noAuto && !w.e.inText() ? w.e.letters() : '';
     const s = L ? suggest(L, this.mine()) : null;
     const sig = L + JSON.stringify(w.e.caret);
     w.sug = s && w.kept !== sig ? { ...s, on: w.sug?.word === s.word ? w.sug.on : 0 } : null;
@@ -854,8 +876,17 @@ export class Paper {
   }
   /** a chip clicked in the toolbar */
   mathTake(i: number) {
-    if (!this.writing?.sug) return;
+    const w = this.writing;
+    if (!w?.sug) return;
     this.snap();
+    // a word already made maths: the form clicked takes its place
+    if (w.auto) {
+      const a = w.auto;
+      w.e.root = JSON.parse(a.root); w.e.caret = JSON.parse(a.caret); w.e.anchor = null;
+      w.e.take(a.word.length, a.items[i][0]);
+      w.auto = null; w.sug = null;
+      return this.sync(true);
+    }
     this.takeSug(i);
     this.sync(true);
   }
@@ -874,19 +905,22 @@ export class Paper {
     const w = this.writing!;
     this.snap();
     for (const c of s) {
-      // chips showing: a letter goes on with the word, 1–9 pick one, any other key (space too) takes
-      // the first and then does what it does
-      if (w.cmd === null && w.sug && !/[a-zA-Z]/.test(c)) {
-        const n = Number(c);
-        if (n >= 1 && n <= w.sug.items.length) { this.takeSug(n - 1); this.suggest(); continue; }
-        this.takeSug(w.sug.on);
-      }
+      const letter = /[a-zA-Z]/.test(c);
+      // a word that became maths at once: any key but the menu's own lets its menu go
+      if (w.auto) { w.auto = null; w.sug = null; }
+      if (!letter) w.noAuto = false;
+      // chips showing: a letter goes on with the word, any other key (a space, a digit, a sign) takes
+      // the first and then does what it does (sin2x is sin 2x: a digit is maths, never a pick)
+      if (w.cmd === null && w.sug && !letter) this.takeSug(w.sug.on);
+      // a word waiting (in, sin) and a letter that can't go on with it: the word, then the letter
+      else if (w.cmd === null && w.sug && ends(w.e.letters(), w.sug.word, c, this.mine())) this.takeSug(w.sug.on);
       if (w.cmd !== null) {
         if (/[a-zA-Z]/.test(c)) { w.cmd += c; continue; }
         const name = w.cmd;
         w.cmd = null;
         // \ and a sign: the control symbols LaTeX has (\{ \, \|); any other sign is just itself
         if (!name) {
+          if (c === '\\') { w.e.key('newrow'); continue; }
           if (c === '{') { w.e.bracket('\\{'); continue; }
           if (c === '}') { w.e.closeBracket('\\}'); continue; }
           if ('{},;:!| #%&$_'.includes(c)) { if (c !== ' ') w.e.insert({ k: 'sym', t: '\\' + c }); continue; }
@@ -911,9 +945,23 @@ export class Paper {
       }
       if (c === '\\') { w.cmd = ''; continue; }
       if (c === '\n') continue;
+      // the differential after an integral, typed with a space before it, as books set it: f(x)\,dx
+      if (c === 'd' && w.gap === JSON.stringify(w.e.caret) && w.e.row().slice(0, w.e.caret.i).some(a => a.k === 'sym' && /^\\i*o?int$/.test(a.t))) w.e.insert({ k: 'sym', t: '\\,' });
+      w.gap = null;
       w.e.key(c);
+      if (c === ' ') w.gap = JSON.stringify(w.e.caret);
       this.rise = c !== ' ';
       this.suggest();
+      // a word with nothing else it could become is maths the moment it is typed (pi, sqrt, theta),
+      // as in Desmos; its menu stays open on the other forms (←→), and ⌫ gives the letters back
+      const n = w.cmd === null && letter && !w.noAuto && !w.e.inText() ? now(w.e.letters(), this.mine()) : null;
+      if (n) {
+        const back = { root: JSON.stringify(w.e.root), caret: JSON.stringify(w.e.caret) };
+        this.snap();
+        w.e.take(n.word.length, n.items[0][0]);
+        w.auto = { ...back, word: n.word, items: n.items, on: 0 };
+        w.sug = n.items.length > 1 ? { ...n, on: 0 } : null;
+      }
     }
     this.sync();
   }
@@ -946,13 +994,33 @@ export class Paper {
     if (ed.anchor && (e.key.startsWith('Arrow') || e.key === 'Escape' || e.key === 'Home' || e.key === 'End')) {
       return done0(() => { if (e.key.startsWith('Arrow')) ed.key(e.key); else ed.anchor = null; this.sync(); });
     }
+    if (w.auto) {
+      const a = w.auto, back = () => { w.e.root = JSON.parse(a.root); w.e.caret = JSON.parse(a.caret); w.e.anchor = null; };
+      // the other forms of what the word became, in its place (the formula shows each as you go)
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && a.items.length > 1) return done0(() => {
+        a.on = (a.on + (e.key === 'ArrowRight' ? 1 : -1) + a.items.length) % a.items.length;
+        back();
+        w.e.take(a.word.length, a.items[a.on][0]);
+        if (w.sug) w.sug.on = a.on;
+        this.rise = true;
+        this.sync();
+      });
+      // ⌫ at once: the letters as typed (they stay letters until a key that is not a letter)
+      if (e.key === 'Backspace') return done0(() => { this.snap(); back(); w.auto = null; w.sug = null; w.noAuto = true; this.sync(); });
+      if (e.key === 'Escape' || e.key === 'Tab' || e.key === 'Enter') return done0(() => { w.auto = null; w.sug = null; this.placeMath(); });
+      w.auto = null; w.sug = null;
+    }
     if (w.sug) {
       const s = w.sug;
       // the arrows move between the choices while the menu is open; a lone capital (R, N) is
       // mostly a variable, so there they still move the caret (as R^2 then → must leave the power)
-      if (e.key.startsWith('Arrow') && s.word.length > 1) return done0(() => { s.on = (s.on + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) + s.items.length) % s.items.length; this.placeMath(); });
-      if (e.key === 'Escape') return done0(() => { w.kept = w.e.letters() + JSON.stringify(w.e.caret); w.sug = null; this.placeMath(); });
-      if (e.key === 'Tab' || e.key === 'Enter') return done0(() => { this.snap(); this.takeSug(s.on); this.sync(true); });
+      if (e.key.startsWith('Arrow') && !this.sugEl.hidden) return done0(() => { s.on = (s.on + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) + s.items.length) % s.items.length; this.placeMath(); });
+      // a menu not shown yet (you didn't pause): the word is taken and the key does what it always does
+      if (this.sugEl.hidden && (e.key === 'Escape' || e.key === 'Tab' || e.key === 'Enter')) { this.snap(); this.takeSug(s.on); w.sug = null; }
+      else {
+        if (e.key === 'Escape') return done0(() => { w.kept = w.e.letters() + JSON.stringify(w.e.caret); w.sug = null; this.placeMath(); });
+        if (e.key === 'Tab' || e.key === 'Enter') return done0(() => { this.snap(); this.takeSug(s.on); this.sync(true); });
+      }
     }
     const pending = w.cmd !== null;
     const top = !ed.caret.path.length, atEnd = top && ed.caret.i === ed.root.length, atStart = top && ed.caret.i === 0;
@@ -968,6 +1036,7 @@ export class Paper {
       case 'Enter': case 'Tab':
         if (pending) return done(() => this.mathType(' '));
         if (e.key === 'Tab' && !top) return done(() => { ed.key('Tab'); this.sync(); });
+        if (e.key === 'Enter' && ed.inEnv()) return done(() => { this.snap(); ed.key('newrow'); this.sync(); });
         // Enter after a line of maths writes on under it (a new paragraph when words don't follow)
         if (e.key === 'Enter' && b?.k === 'math' && ed.root.length) {
           const i = doc.blocks.indexOf(b), next = doc.blocks[i + 1];
@@ -977,6 +1046,7 @@ export class Paper {
       case 'ArrowRight': if (pending) return done(() => this.mathType(' ')); if (atEnd) return done(() => this.close(true, 1)); return done(() => { ed.key('ArrowRight'); this.sync(); });
       case 'ArrowLeft': if (atStart && !pending) return done(() => this.close(true, -1)); return done(() => { if (pending) w.cmd = null; ed.key('ArrowLeft'); this.sync(); });
       case 'ArrowUp': case 'ArrowDown': return done(() => { ed.key(e.key); this.sync(); });
+      case 'Delete': this.snap(); return done(() => { ed.key('Delete'); this.sync(); });
       case 'Home': return done(() => { ed.anchor = null; ed.caret = { path: [], i: 0 }; this.sync(); });
       case 'End': return done(() => { ed.anchor = null; ed.caret = { path: [], i: ed.root.length }; this.sync(); });
     }
@@ -1011,6 +1081,20 @@ export class Paper {
     if (back && p) this.focus(p);
     else if (back) this.place();
   }
+}
+
+/** a place marked in the drawn formula (mathed marked()): the left edge of #id, or the right edge of
+ *  #id-e; as tall as a bracket in that place's size, standing on its baseline */
+function markAt(root: ParentNode, id: string): { x: number; top: number; height: number; el: HTMLElement; end: boolean } | null {
+  const l = root.querySelector<HTMLElement>('#' + id), el = l ?? root.querySelector<HTMLElement>('#' + id + '-e');
+  if (!el) return null;
+  const r = el.getBoundingClientRect(), fs = parseFloat(getComputedStyle(el).fontSize) || 16;
+  const probe = document.createElement('span');
+  probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+  el.append(probe);
+  const base = probe.getBoundingClientRect().top;
+  probe.remove();
+  return { x: l ? r.left : r.right, top: base - 0.75 * fs, height: fs, el, end: !l };
 }
 
 export { end as endOf };

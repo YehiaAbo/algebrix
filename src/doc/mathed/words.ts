@@ -64,6 +64,8 @@ export const WORDS: Record<string, Choice[]> = {
   sigma: greek('sigma', ['\\Sigma', 'Sigma'], ['\\varsigma', 'varsigma']), tau: greek('tau'), upsilon: greek('upsilon'),
   phi: greek('phi', ['\\varphi', 'varphi'], ['\\Phi', 'Phi']), chi: greek('chi'), psi: greek('psi', ['\\Psi', 'Psi']),
   omega: greek('omega', ['\\Omega', 'Omega']),
+  varepsilon: [['\\varepsilon', 'varepsilon']], varphi: [['\\varphi', 'varphi']], vartheta: [['\\vartheta', 'vartheta']],
+  varpi: [['\\varpi', 'varpi']], varrho: [['\\varrho', 'varrho']], varsigma: [['\\varsigma', 'varsigma']],
   // one capital: the number sets and the letters people mean by them
   R: [['R', 'as typed'], ['\\mathbb{R}', 'the reals'], ['\\mathcal{R}', 'script'], ['\\Re', 'real part']],
   N: [['N', 'as typed'], ['\\mathbb{N}', 'naturals'], ['\\mathcal{N}', 'script']],
@@ -74,8 +76,50 @@ export const WORDS: Record<string, Choice[]> = {
   P: [['P', 'as typed'], ['\\mathbb{P}', 'probability'], ['\\mathcal{P}', 'power set'], ['\\Pi', 'Pi']],
   E: [['E', 'as typed'], ['\\mathbb{E}', 'expectation'], ['\\mathcal{E}', 'script']],
   F: [['F', 'as typed'], ['\\mathbf{F}', 'field'], ['\\mathcal{F}', 'script']],
-  L: [['L', 'as typed'], ['\\mathcal{L}', 'Laplace'], ['\\Lambda', 'Lambda']],
+  L: [['L', 'as typed'], ['\\mathcal{L}', 'Laplace'], ['\\Lambda', 'Lambda']],  // a capital twice: the blackboard letter at once, as papers name them (\\RR)
+  RR: [['\\mathbb{R}', 'the reals']], NN: [['\\mathbb{N}', 'naturals']], ZZ: [['\\mathbb{Z}', 'integers']],
+  QQ: [['\\mathbb{Q}', 'rationals']], CC: [['\\mathbb{C}', 'complex']], PP: [['\\mathbb{P}', 'probability']], EE: [['\\mathbb{E}', 'expectation']],
+  // words between formulas, as a page writes them inside maths (x > 0 and y < 1): set as words
+  and: [['\\text{ and }', 'words'], ['\\quad\\text{and}\\quad', 'spaced'], ['\\land', 'logical']],
+  or: [['\\text{ or }', 'words'], ['\\quad\\text{or}\\quad', 'spaced'], ['\\lor', 'logical']],
+  if: [['\\text{if }', 'words'], ['\\quad\\text{if }', 'spaced']],
+  iff: [['\\iff', 'if and only if'], ['\\text{ iff }', 'words']],
+  for: [['\\text{for }', 'words'], ['\\quad\\text{for }', 'spaced']],
+  where: [['\\text{ where }', 'words'], ['\\quad\\text{where }', 'spaced']],
+  otherwise: [['\\text{otherwise}', 'words']],
+  then: [['\\text{ then }', 'words'], ['\\implies', 'implies']],
 };
+
+/** words that wait for a space (or any key but a letter) before they become words: a, n, d typed in
+ *  maths may be a product */
+const SPACED = new Set(['and', 'or', 'if', 'for', 'where', 'otherwise', 'then']);
+
+/** is some ending of these letters, at least n long, the start of a longer word? (then the shorter
+ *  word waits: in may become int, sin may become sinh, eps may become epsilon) */
+export function prefixed(letters: string, n: number, mine: Record<string, string> = {}): boolean {
+  const keys = [...Object.keys(WORDS), ...Object.keys(mine)];
+  for (let k = Math.max(1, n); k <= letters.length; k++) {
+    const end = letters.slice(-k);
+    if (keys.some(w => w.length > end.length && w.startsWith(end))) return true;
+  }
+  return false;
+}
+
+/** the word the letters end with, when it becomes maths at once, as Desmos does (pi is π the moment
+ *  the i is typed): its first choice is not the letters themselves, and no longer word starts there */
+export function now(letters: string, mine: Record<string, string> = {}): { word: string; items: Choice[] } | null {
+  const s = suggest(letters, mine);
+  if (!s || s.items[0][1] === 'as typed' || SPACED.has(s.word) || prefixed(letters, s.word.length, mine)) return null;
+  return s;
+}
+
+/** a word waiting (in, sin) and a letter that can't go on with it: the word is taken, then the letter
+ *  (sin x typed as sinx is sin x, as Desmos) */
+export function ends(letters: string, word: string, c: string, mine: Record<string, string> = {}): boolean {
+  const l = letters + c, own = (w: string) => WORDS[w] !== undefined || mine[w] !== undefined;
+  for (let k = word.length + 1; k <= l.length; k++) if (own(l.slice(-k))) return false;
+  return /[a-zA-Z]/.test(c) && !SPACED.has(word) && !prefixed(l, word.length + 1, mine);
+}
 
 /** the word the letters before the caret end with, and its choices: the longest one that is a word
  *  (a capital on its own only when it is the whole run, so xR stays xR). Your macros come first. */

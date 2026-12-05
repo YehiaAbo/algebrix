@@ -30,7 +30,7 @@ export type Atom =
 /** commands with two maths slots drawn as a fraction */
 const FRACS = new Set(['frac', 'dfrac', 'tfrac', 'cfrac', 'binom', 'dbinom', 'tbinom']);
 /** commands whose arguments are words, not maths */
-const TEXTS = new Set(['text', 'textrm', 'textbf', 'textit', 'textsf', 'texttt', 'textup', 'mbox', 'hbox', 'intertext']);
+export const TEXTS = new Set(['text', 'textrm', 'textbf', 'textit', 'textsf', 'texttt', 'textup', 'mbox', 'hbox', 'intertext']);
 /** how many brace arguments a known command takes */
 const ARITY: Record<string, number> = {
   overset: 2, underset: 2, stackrel: 2, overbrace: 1, underbrace: 1, xrightarrow: 1, xleftarrow: 1,

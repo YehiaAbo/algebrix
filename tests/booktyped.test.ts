@@ -26,7 +26,8 @@ describe('the book typed by keys', () => {
       if (draw(out) !== before) bad.push(`${s}\n  → ${out}`);
     }
     if (process.env.SHOW) console.log(bad.slice(0, Number(process.env.SHOW)).join('\n'), `\n${bad.length} of ${n}`);
-    // what is left: brackets typed with ( around a fraction grow (\left( \right)) where the book kept them plain
-    expect(bad.length).toBeLessThanOrEqual(5);
+    // what is left: brackets typed with ( around a fraction grow (\left( \right)) where the book kept them plain,
+    // and three typed dots are the dots sign (\dots) where the book kept three full stops
+    expect(bad.length).toBeLessThanOrEqual(6);
   });
 });
