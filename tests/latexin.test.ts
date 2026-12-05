@@ -112,3 +112,50 @@ describe('the paper a .tex is set in', () => {
     expect(readLatex(String.raw`\documentclass{revtex4}\begin{document}x\end{document}`).paper).toBeUndefined();
   });
 });
+
+describe('papers as people write them', () => {
+  const PAPER = String.raw`\documentclass{amsart}
+\newcommand{\norm}[2][2]{\lVert #2\rVert_{#1}}
+\DeclareMathOperator{\Spec}{Spec}
+\DeclareMathOperator*{\colim}{colim}
+\def\pair#1#2{\langle #1,#2\rangle}
+\newcommand\Z{\mathbb{Z}}
+\begin{document}
+Na\"ive and caf\'e, see \cite[Thm.~2]{hart}.
+$\norm{v}+\norm[1]{w}$, $\Spec A$, $\colim_i M_i$, $\pair ab$, $\Z$.
+\[\begin{tikzcd} A \arrow[r, "f"] \arrow[d, hook] & B \\ C \end{tikzcd}\]
+$$\xymatrix{X \ar[r]^g & Y}$$
+\begin{thebibliography}{9}
+\bibitem{hart} R. Hartshorne, Algebraic Geometry.
+\end{thebibliography}
+\end{document}`;
+  const d = readLatex(PAPER);
+  const maths = d.blocks.flatMap(b => b.k === 'p' ? b.runs.filter(r => r.t === 'math').map(r => (r as { latex: string }).latex) : b.k === 'math' ? [b.latex] : []);
+  const text = d.blocks.flatMap(b => b.k === 'p' ? b.runs.filter(r => r.t === 'text').map(r => (r as { s: string }).s) : []).join('');
+  it('accents are letters', () => expect(text).toContain('Naïve and café'));
+  it('a citation is its number, with the note', () => expect(text).toContain('[1, Thm. 2]'));
+  it('a macro with an optional first argument takes its default', () => {
+    expect(maths).toContain('\\lVert v\\rVert_{2}+\\lVert w\\rVert_{1}');
+  });
+  it('operators, \\def with parameters, single-token arguments', () => {
+    expect(maths).toContain('\\operatorname{Spec} A');
+    expect(maths.some(m => m.startsWith('\\operatorname*{colim}'))).toBe(true);
+    expect(maths).toContain('\\langle a,b\\rangle');
+    expect(maths.some(m => m.includes('\\mathbb{Z}'))).toBe(true);
+  });
+  it('tikz-cd and xymatrix diagrams become arrays KaTeX draws', () => {
+    const ds = maths.filter(m => m.includes('\\begin{array}'));
+    expect(ds).toHaveLength(2);
+    expect(ds[0]).toContain('\\xrightarrow{\\quad f\\quad}');
+    expect(ds[0]).toContain('\\Big\\downarrow');
+    expect(ds[1]).toContain('\\xrightarrow{\\quad g\\quad}');
+  });
+  it('the bibliography is a References section', () => {
+    expect(JSON.stringify(d.blocks)).toContain('References');
+    expect(text).toContain('[1] R. Hartshorne');
+  });
+  it('a macro that grows without end is left as it was', () => {
+    const loop = readLatex(String.raw`\newcommand{\a}{\a\a}\begin{document}$\a$\end{document}`);
+    expect(JSON.stringify(loop.blocks).length).toBeLessThan(5000);
+  });
+});

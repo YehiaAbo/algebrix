@@ -27,7 +27,8 @@ export function measure(f: Face, word: string): { w: number; h: number; d: numbe
   }
   let w = 0, h = 0, d = 0;
   for (let i = 0; i < cs.length; i++) {
-    const c = cs[i];
+    // an accented letter the font has no slot for is set as TeX's \accent does: its base letter's width
+    const c = cs[i] in t.w ? cs[i] : cs[i].normalize('NFD')[0];
     // a space (in a title, a heading) is the font's interword space
     if (c === ' ' || c === '\u00a0') { w += t.param.SPACE ?? 0; continue; }
     w += t.w[c] ?? t.w['?'] ?? 0.5;

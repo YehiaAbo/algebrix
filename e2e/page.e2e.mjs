@@ -982,4 +982,35 @@ if $f:\RR^3\rightarrow\RR$.
     await key('Control+Enter');
     await until(s => s.eq === '2x = 4', 'Ctrl+Enter on the picked derivation: its work on the stage');
   },
+  async 'the paper: a piece of a LaTeX paper pasted at the caret is typeset (its macros, a theorem, a diagram, an aligned display), not left as code'(h) {
+    const { load, p, key, assert, wait } = h;
+    await load('2x + 3 = 7');
+    const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
+    await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
+    await wait(300);
+    await write(p, 'Before ');
+    const tex = String.raw`\newcommand{\Hom}{\operatorname{Hom}}
+\section{Maps}
+Let $f\colon A\to B$ and \emph{suppose} $\Hom(A,B)\neq 0$.
+\begin{theorem}[Key]
+The square commutes:
+\[\begin{tikzcd} A \arrow[r, "f"] \arrow[d] & B \arrow[d] \\ C \arrow[r, "g"'] & D \end{tikzcd}\]
+\end{theorem}
+\begin{align*} (a+b)^2 &= a^2+2ab+b^2 \\ &\geq 0 \end{align*}`;
+    await p.evaluate(t => { const dt = new DataTransfer(); dt.setData('text/plain', t); document.querySelector('.tx-input').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, tex);
+    await wait(400);
+    const d = await doc(p);
+    const ks = d.blocks.map(b => b.k).join(' ');
+    assert(d.blocks.some(b => b.k === 'h' && JSON.stringify(b).includes('Maps')), `the section is a heading: ${ks}`);
+    assert(d.blocks.some(b => b.k === 'box' && b.kind === 'theorem' && b.title === 'Key'), `the theorem is a box with its title: ${ks}`);
+    const all = JSON.stringify(d.blocks);
+    assert(all.includes('\\\\operatorname{Hom}') && !all.includes('\\\\Hom'), 'the macro is drawn as what it means');
+    assert(all.includes('\\\\xrightarrow{\\\\quad f') && all.includes('\\\\Big\\\\downarrow'), 'the tikz-cd square is a grid of arrows');
+    assert(!all.includes('newcommand') && !all.includes('\\\\section'), 'no LaTeX left as words');
+    assert(d.blocks.some(b => b.k === 'math' && b.lines?.length === 1), `the align is one display with its second line: ${ks}`);
+    await wait(200);
+    assert(await p.locator('.tx-pages .katex-error').count() === 0, 'nothing fails to draw');
+    assert(await p.evaluate(() => [...document.querySelectorAll('.tx-pages .katex [style*="color"]')].every(e => !/#cc0000|rgb\(204, 0, 0\)/.test(e.getAttribute('style')))), 'no command drawn red');
+    assert(JSON.stringify(d.blocks).includes('Before'), 'the words before the caret stay');
+  },
 };

@@ -5,8 +5,10 @@
 // LaTeX; simple \newcommand macros are expanded in the maths so the page can draw them.
 // Pure: no DOM (tests/latexin.test.ts).
 import { Doc, Block, Run, TextRun, blockId, tidyRuns } from './model';
+import { diagrams } from './diagram';
 
-type Macros = Map<string, { n: number; body: string }>;
+/** a file's macros: how many arguments, the first one's default when it is optional ([2][x]) */
+type Macros = Map<string, { n: number; body: string; opt?: string }>;
 
 /** the group {…} that starts at i (s[i] === '{'): its inside and the index after it */
 function group(s: string, i: number): [string, number] {
@@ -46,32 +48,35 @@ export function ownWords(pre: string | undefined): Record<string, string> {
 
 function userMacros(pre: string): Macros {
   const m: Macros = new Map();
-  const re = /\\(?:re)?newcommand\*?\s*\{?\\([a-zA-Z]+)\}?\s*(?:\[(\d)\])?\s*\{/g;
+  const re = /\\(?:re|provide)?newcommand\*?\s*\{?\\([a-zA-Z]+)\}?\s*(?:\[(\d)\])?\s*(?:\[([^\]]*)\])?\s*\{/g;
   let x: RegExpExecArray | null;
   while ((x = re.exec(pre))) {
     const [body] = group(pre, re.lastIndex - 1);
-    m.set(x[1], { n: Number(x[2] ?? 0), body });
+    m.set(x[1], { n: Number(x[2] ?? 0), body, ...(x[3] !== undefined ? { opt: x[3] } : {}) });
   }
-  const de = /\\def\\([a-zA-Z]+)\s*\{/g;
-  while ((x = de.exec(pre))) { const [body] = group(pre, de.lastIndex - 1); m.set(x[1], { n: 0, body }); }
+  const de = /\\def\\([a-zA-Z]+)((?:#\d)*)\s*\{/g;
+  while ((x = de.exec(pre))) { const [body] = group(pre, de.lastIndex - 1); m.set(x[1], { n: x[2].length / 2, body }); }
+  // \DeclareMathOperator{\tr}{tr}: an upright name with operator spacing
+  const op = /\\DeclareMathOperator(\*?)\s*\{?\\([a-zA-Z]+)\}?\s*\{/g;
+  while ((x = op.exec(pre))) { const [body] = group(pre, op.lastIndex - 1); m.set(x[2], { n: 0, body: `\\operatorname${x[1]}{${body}}` }); }
   return m;
 }
 
+/** the macros a file defines (its preamble and its body): the paper draws with KaTeX, which knows
+ *  \left \right, \operatorname, \dfrac…, so nothing else is rewritten (the maths stays as written) */
 function readMacros(pre: string): Macros {
-  const m = userMacros(pre);
-  // what MathQuill doesn't know, as what it means
-  for (const [k, v] of Object.entries({ eqnarray: '', dfrac: '\\frac', tfrac: '\\frac', operatorname: '\\text', mathrm: '\\text', rm: '', displaystyle: '', textstyle: '', limits: '', nolimits: '', left: '', right: '', bigl: '', bigr: '', Bigl: '', Bigr: '', big: '', Big: '', bigg: '', Bigg: '' })) if (!m.has(k) && k !== 'eqnarray') m.set(k, { n: 0, body: v });
-  return m;
+  return userMacros(pre);
 }
 
 /** a macro's uses in maths replaced by what it stands for (a few rounds, for macros using macros) */
 export function expand(latex: string, macros: Macros): string {
   let s = latex;
+  const cap = 20 * latex.length + 2000;
   for (let round = 0; round < 4; round++) {
     let changed = false;
     s = s.replace(/\\([a-zA-Z]+)(?![a-zA-Z])/g, (all, name: string, at: number) => {
       const m = macros.get(name);
-      if (!m || m.n) return all;
+      if (!m || m.n || m.opt !== undefined) return all;
       changed = true;
       return m.body + (/^[a-zA-Z]/.test(s.slice(at + all.length)) && /\\[a-zA-Z]+$/.test(m.body) ? ' ' : '');
     });
@@ -79,20 +84,32 @@ export function expand(latex: string, macros: Macros): string {
     for (const [name, m] of macros) {
       if (!m.n) continue;
       let at = s.indexOf(`\\${name}`);
-      while (at >= 0 && !/[a-zA-Z]/.test(s[at + name.length + 1] ?? '')) {
+      while (at >= 0) {
+        if (/[a-zA-Z]/.test(s[at + name.length + 1] ?? '')) { at = s.indexOf(`\\${name}`, at + 1); continue; }
         let j = at + name.length + 1;
         const args: string[] = [];
-        for (let k = 0; k < m.n; k++) { while (s[j] === ' ') j++; if (s[j] !== '{') break; const [a, e] = group(s, j); args.push(a); j = e; }
+        // an optional first argument: [given] or its default
+        if (m.opt !== undefined) { while (s[j] === ' ') j++; const e = s[j] === '[' ? s.indexOf(']', j) : -1; if (e > 0) { args.push(s.slice(j + 1, e)); j = e + 1; } else args.push(m.opt); }
+        // each argument a {group}, or (as TeX reads it) one token: \proj1, \frac12
+        for (let k = args.length; k < m.n; k++) {
+          while (s[j] === ' ') j++;
+          if (s[j] === '{') { const [a, e] = group(s, j); args.push(a); j = e; continue; }
+          const t = /^\\[a-zA-Z]+|^\\.|^[^\s}]/.exec(s.slice(j));
+          if (!t) break;
+          args.push(t[0]); j += t[0].length;
+        }
         if (args.length < m.n) break;
         const body = m.body.replace(/#(\d)/g, (_, d) => args[Number(d) - 1] ?? '');
         s = s.slice(0, at) + body + s.slice(j);
+        if (s.length > cap) return latex;
         changed = true;
         at = s.indexOf(`\\${name}`, at + body.length);
       }
     }
     if (!changed) break;
   }
-  return s;
+  // commutative diagrams (\xymatrix, tikz-cd) as arrays the paper can draw
+  return /\\xymatrix|\{tikzcd\}/.test(s) ? diagrams(s) : s;
 }
 
 /** LaTeX written out with the preamble's own short macros back in place of what they stand for
@@ -112,15 +129,22 @@ export function collapse(tex: string, preamble?: string): string {
   return s.replace(/\u0000([a-zA-Z]+)\u0000(?=[a-zA-Z])/g, '\\$1{}').replace(/\u0000([a-zA-Z]+)\u0000/g, '\\$1');
 }
 
+ /** \bibitem keys in the order the bibliography lists them: \cite{key} is [n] */
+let CITES = new Map<string, number>();
+
 const MATH_ENVS = /^(equation|align|eqnarray|gather|multline|displaymath|flalign|alignat)\*?$/;
 const LIST_ENVS: Record<string, 'ul' | 'ol'> = { itemize: 'ul', enumerate: 'ol', description: 'ul' };
 const PLAIN_ENVS = /^(center|flushleft|flushright|minipage|quote|quotation|small|footnotesize|document)$/;
 const DROP = new Set(['label', 'noindent', 'em', 'it', 'bf', 'medskip', 'bigskip', 'smallskip', 'newline', 'par', 'maketitle', 'centering', 'vspace', 'hspace', 'index', 'newpage', 'clearpage', 'tableofcontents', 'nonumber', 'notag', 'indent', 'hfill', 'vfill', 'linebreak', 'pagebreak', 'qed', 'qedhere']);
 const TEXT_CHARS: Record<string, string> = { '%': '%', '&': '&', '$': '$', '#': '#', '_': '_', '{': '{', '}': '}', ',': ' ', ' ': ' ', '\\': ' ' };
+const ACCENTS: Record<string, string> = { "'": '\u0301', '`': '\u0300', '^': '\u0302', '"': '\u0308', '~': '\u0303', '=': '\u0304', '.': '\u0307' };
 const TEXT_WORDS: Record<string, string> = { ldots: '…', dots: '…', LaTeX: 'LaTeX', TeX: 'TeX', S: '§', textbackslash: '\\', quad: ' ', qquad: '  ' };
 
 /** the word a book writes before a \ref (Theorem~\ref{…}): the page's reference says it itself */
 const REF_WORD = /\b(?:Theorems?|Lemmas?|Corollary|Corollaries|Definitions?|Examples?|Exercises?|Propositions?|Figures?|Fig\.)[ ~]*$/;
+
+/** how deep the reading of words is inside a file's own macros (one that uses itself stops) */
+let depth = 0;
 
 /** a paragraph's text as runs: words (bold, italic, links), inline maths and references */
 function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}): Run[] {
@@ -146,7 +170,17 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}): 
     }
     if (c === '\\') {
       const name = /^[a-zA-Z]+/.exec(s.slice(i + 1, i + 40))?.[0];
-      if (!name) { const ch = s[i + 1]; text += TEXT_CHARS[ch] ?? ch ?? ''; i += 2; continue; }
+      if (!name) {
+        const ch = s[i + 1];
+        // accents: \'e, \"{o}, \^a as the letters they make (é, ö, â)
+        const acc = ACCENTS[ch];
+        if (acc) {
+          let j = i + 2, letter = s[j];
+          if (letter === '{') { const [g, e] = group(s, j); letter = g.trim(); j = e; } else j++;
+          if (letter && /^\\?[a-zA-Z]$/.test(letter)) { text += (letter.replace('\\', '') + acc).normalize('NFC'); i = j; continue; }
+        }
+        text += TEXT_CHARS[ch] ?? ch ?? ''; i += 2; continue;
+      }
       let j = i + 1 + name.length;
       if (name === 'textbf' || name === 'emph' || name === 'textit' || name === 'textsl' || name === 'underline') {
         while (s[j] === ' ') j++;
@@ -176,7 +210,17 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}): 
           i = k; continue;
         }
       }
-      if (name === 'cite' || name === 'pageref') { while (s[j] === ' ') j++; if (s[j] === '{') { const [inside, e] = group(s, j); text += name === 'cite' ? `[${inside}]` : `(${inside})`; i = e; continue; } }
+      if (/^(cite|citep|citet|pageref)$/.test(name)) {
+        // \cite[p.~3]{a,b}: the numbers the bibliography gives them, as LaTeX sets [1, 3, p. 3]
+        const [note, j2] = optional(s, j); j = j2;
+        while (s[j] === ' ') j++;
+        if (s[j] === '{') {
+          const [inside, e] = group(s, j);
+          const nums = inside.split(',').map(k => CITES.get(k.trim()) ?? k.trim()).join(', ');
+          text += name === 'pageref' ? `(${inside})` : `[${nums}${note ? ', ' + note.replace(/~/g, ' ') : ''}]`;
+          i = e; continue;
+        }
+      }
       if (DROP.has(name)) {
         // and the {…} they take
         let k = j; while (s[k] === ' ') k++;
@@ -185,6 +229,21 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}): 
       }
       const m = macros.get(name);
       if (m && !m.n && !/\\/.test(m.body)) { text += m.body; i = j; continue; }
+      // a macro of the file's own used in words (\Coq, \defeq): what it stands for, read as words
+      if (m && depth < 4) {
+        let k = j;
+        const args: string[] = [];
+        for (let a = 0; a < m.n; a++) { while (s[k] === ' ') k++; if (s[k] !== '{') break; const [g, e] = group(s, k); args.push(g); k = e; }
+        if (args.length === m.n) {
+          push();
+          depth++;
+          out.push(...inline(m.body.replace(/#(\d)/g, (_, d) => args[Number(d) - 1] ?? ''), macros, marks));
+          depth--;
+          i = k;
+          continue;
+        }
+      }
+      if (name === 'ensuremath') { let k = j; while (s[k] === ' ') k++; if (s[k] === '{') { const [g, e] = group(s, k); math(g); i = e; continue; } }
       // anything else that takes a {…}: its text
       let k = j; while (s[k] === ' ') k++;
       if (s[k] === '{') { const [inside, e] = group(s, k); push(); out.push(...inline(inside, macros, marks)); i = e; continue; }
@@ -220,12 +279,45 @@ function rows(inner: string, macros: Macros): { latex: string; rule: string }[] 
     inner = inner.slice(0, at) + `\u0000${kept.length - 1}\u0000` + inner.slice(end);
   }
   const back = (r: string) => r.replace(/\u0000(\d+)\u0000/g, (_, k) => expand(kept[+k], macros));
-  return inner.split(/\\\\(?:\[[^\]]*\])?/).map(r => r.replace(/\\(?:label|tag)\{[^}]*\}|\\nonumber|\\notag/g, '').trim()).filter(r => r.length).map(r => {
+  return top(inner).map(r => r.replace(/\\(?:label|tag)\{[^}]*\}|\\nonumber|\\notag/g, '').trim()).filter(r => r.length).map(r => {
     let rule = '';
     const note = /&&\s*\\text\{([^{}]*)\}\s*$/.exec(r);
     if (note) { rule = note[1]; r = r.slice(0, note.index); }
-    return { latex: back(expand(r.replace(/&/g, '').replace(/\s+/g, ' ').trim(), macros)), rule };
+    return { latex: back(expand(outerAmps(r).replace(/\s+/g, ' ').trim(), macros)), rule };
   });
+}
+
+/** the & of the alignment gone; one inside {…} (an \xymatrix's cells) or after \ kept */
+function outerAmps(s: string): string {
+  let out = '', depth = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '\\') { out += c + (s[i + 1] ?? ''); i++; continue; }
+    if (c === '{') depth++; else if (c === '}') depth--;
+    if (c !== '&' || depth > 0) out += c;
+  }
+  return out;
+}
+
+/** rows split at \\ that stand outside every {…} (a \xymatrix{…} or \substack{…} keeps its own) */
+function top(s: string): string[] {
+  const out: string[] = [];
+  let depth = 0, from = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '\\' && s[i + 1] === '\\' && depth === 0) {
+      out.push(s.slice(from, i));
+      let k = i + 2;
+      const opt = /^\s*\[[^\]]*\]/.exec(s.slice(k));
+      if (opt) k += opt[0].length;
+      from = k; i = k - 1; continue;
+    }
+    if (c === '\\') { i++; continue; }
+    if (c === '{') depth++;
+    else if (c === '}') depth = Math.max(0, depth - 1);
+  }
+  out.push(s.slice(from));
+  return out;
 }
 
 /** the index of the \end{env} that closes the \begin{env} whose inside starts at i */
@@ -282,6 +374,7 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' }, macros: Ma
       const end = closing(s, env, inner0);
       const endTag = `\\end{${env}}`;
       const after = Math.min(s.length, end + endTag.length);
+      if (env === 'tikzcd') { math([{ latex: expand(s.slice(at, after), macros), rule: '' }]); i = after; continue; }
       if (MATH_ENVS.test(env)) {
         // equation, align… without a star carry a number, unless every row says \nonumber
         const inner = s.slice(inner0, end);
@@ -301,6 +394,18 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' }, macros: Ma
           const label = labelIn(inner);
           out.push({ id: blockId(), k: 'img', src: '', file: g[2].trim(), w: w ? Number(w[1] || 1) : 0.8, caption, ...(label ? { label } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
         }
+        i = after; continue;
+      }
+      if (env === 'thebibliography') {
+        // References, each entry [n] and its words, as LaTeX sets the list
+        out.push({ id: blockId(), k: 'h', text: 'References', ...(ctx.box ? { box: ctx.box } : {}) });
+        const items = s.slice(inner0, end).replace(/^\s*\{[^}]*\}/, '').split(/\\bibitem\b/).slice(1);
+        items.forEach((it, n) => {
+          const [, e0] = optional(it, 0);
+          let k = e0; while (it[k] === ' ') k++;
+          const rest = it[k] === '{' ? it.slice(group(it, k)[1]) : it.slice(k);
+          out.push({ id: blockId(), k: 'p', runs: tidyRuns([{ t: 'text', s: `[${n + 1}] ` } as TextRun, ...inline(rest, macros)]) });
+        });
         i = after; continue;
       }
       if (LIST_ENVS[env]) { blocks(s.slice(inner0, end), { ...ctx, list: LIST_ENVS[env] }, macros, out); i = after; continue; }
@@ -329,7 +434,7 @@ export function readLatex(src: string, name = 'Untitled'): Doc {
   let body = b >= 0 ? clean.slice(b + '\\begin{document}'.length) : clean;
   const e = body.lastIndexOf('\\end{document}');
   if (e >= 0) body = body.slice(0, e);
-  const macros = readMacros(b >= 0 ? clean.slice(0, b) : clean);
+  const macros = readMacros(clean);
   const t = /\\title\s*\{/.exec(b >= 0 ? clean.slice(0, b) : '');
   const title = t ? group(clean, t.index + t[0].length - 1)[0].replace(/\\\\/g, ' ').replace(/\s+/g, ' ').trim() : name;
   // the author and date \maketitle sets, and the class and size the page is drawn in (article or amsart)
@@ -338,6 +443,7 @@ export function readLatex(src: string, name = 'Untitled'): Doc {
   const dc = /\\documentclass\s*(?:\[([^\]]*)\])?\s*\{\s*(article|amsart)\s*\}/.exec(b >= 0 ? clean.slice(0, b) : '');
   const size = dc?.[1]?.match(/\b(10|11|12)pt\b/)?.[1];
   const paper = dc ? { cls: dc[2] as 'article' | 'amsart', pt: (size ? +size : 10) as 10 | 11 | 12 } : undefined;
+  CITES = new Map([...body.matchAll(/\\bibitem\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}/g)].map((m, n) => [m[1].trim(), n + 1]));
   const out: Block[] = [];
   blocks(body, {}, macros, out);
   if (!out.length) out.push({ id: blockId(), k: 'p', runs: [] });

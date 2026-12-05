@@ -53,7 +53,11 @@ const dots = (body: string, comma = true) => (c: Ctx) => {
   return AFTER_DOTS.has(t) && (comma || t !== ',') ? `${body}\\,` : body;
 };
 const INT = '\\int\\mathchoice{\\mkern-9mu}{\\mkern-6mu}{\\mkern-6mu}{\\mkern-6mu}';
-const MACROS: Record<string, string | ((c: Ctx) => string)> = {
+export const MACROS: Record<string, string | ((c: Ctx) => string)> = {
+  // what papers use that KaTeX doesn't know: \ensuremath is maths already, \xspace a space TeX decides
+  '\\ensuremath': '#1',
+  '\\xspace': '',
+  '\\mbox': '\\text{#1}',
   '\\@cdots': '\\mathinner{{\\cdot}\\mkern3mu{\\cdot}\\mkern3mu{\\cdot}}',
   '\\ldots': '\\mathinner{{.}\\mkern3mu{.}\\mkern3mu{.}}',
   '\\cdots': dots('\\@cdots'),

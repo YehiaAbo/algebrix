@@ -7,11 +7,11 @@ import { Doc, MBlock, PBlock, MathRun, DEFAULT_CLASS, blockId } from './model';
 import { layout, mathSize, Page, PAPER, TEXT, Draw } from './tex/layout';
 import { measurer, drawPage, settle, setPaperPt, fontsReady, mathHtml } from './tex/render';
 import { stops, find, hit, vertical, lineEnd, Stop } from './tex/caret';
-import { Pos, insert, insertMath, insertRef, linkRange, erase, split, step, start, end, normal, writable, runsOf, HEAD_IDS, shortcut, compare, ordered, eraseRange, styleRange, wordAt, rangeText, toFlat, fromFlat } from './edit';
+import { Pos, insert, insertMath, insertRef, linkRange, erase, split, step, start, end, normal, writable, runsOf, HEAD_IDS, shortcut, compare, ordered, eraseRange, styleRange, wordAt, rangeText, toFlat, fromFlat, insertRuns } from './edit';
 import { MathEdit, marked } from './mathed/edit';
 import { parse, latex as latexOf } from './mathed/tree';
 import { suggest, now, ends, Choice } from './mathed/words';
-import { ownWords } from './latexin';
+import { ownWords, readLatex } from './latexin';
 import katex from 'katex';
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
@@ -682,6 +682,8 @@ export class Paper {
     }
     if (!this.pos) return;
     this.takeSel();
+    // LaTeX source (from a paper, Overleaf, a .tex): typeset as the page sets a file
+    if (/\\[a-zA-Z]+|\\\[|\$\$/.test(t)) return this.pasteTex(t);
     const doc = this.h.doc();
     let p = this.pos;
     t.replace(/\r\n?/g, '\n').split('\n').forEach((line, li) => {
@@ -693,6 +695,37 @@ export class Paper {
         } else if (piece) p = insert(doc, p, piece);
       }
     });
+    this.edit(p, true);
+  }
+
+  /** LaTeX pasted on the paper: one paragraph goes in at the caret (its words keep their bold and
+   *  italic, its formulas are formulas); more (sections, theorems, displays, lists) splits the
+   *  paragraph at the caret and goes between. The paste's own \newcommands join the document's. */
+  private pasteTex(t: string) {
+    const doc = this.h.doc();
+    const DEF = /^[ \t]*\\(?:(?:re|provide)?newcommand|DeclareMathOperator|def)\b.*$/gm, defs = t.match(DEF) ?? [];
+    const frag = readLatex(t.includes('\\begin{document}') ? t : `${doc.preamble ?? ''}\n${defs.join('\n')}\n\\begin{document}\n${t.replace(DEF, '')}\n\\end{document}`);
+    if (doc.preamble) {
+      const fresh = defs.map(d => d.trim()).filter(d => !doc.preamble!.includes(d));
+      if (fresh.length) doc.preamble += '\n' + fresh.join('\n');
+    }
+    const blocks = frag.blocks.filter(b => !(b.k === 'p' && !b.runs.length));
+    let p = this.pos!;
+    if (!blocks.length) return;
+    const one = blocks[0];
+    if (blocks.length === 1 && one.k === 'p' && !one.list && !one.box) return this.edit(insertRuns(doc, p, one.runs), true);
+    const cur = doc.blocks.find(b => b.id === p.id);
+    const after = split(doc, p);
+    for (const x of blocks) if (cur?.box && !x.box) x.box = cur.box;
+    doc.blocks.splice(doc.blocks.findIndex(b => b.id === after.id), 0, ...blocks);
+    // the halves the caret split, when nothing was on one side, go
+    const empty = (b: typeof cur) => b?.k === 'p' && !b.runs.length && !b.list;
+    if (empty(cur) && doc.blocks.length > 1) doc.blocks.splice(doc.blocks.indexOf(cur!), 1);
+    const nb = doc.blocks.find(b => b.id === after.id);
+    if (empty(nb) && doc.blocks.indexOf(nb!) < doc.blocks.length - 1) doc.blocks.splice(doc.blocks.indexOf(nb!), 1);
+    const ids = writable(doc), last = [...blocks].reverse().find(b => ids.includes(b.id));
+    p = last ? end(doc, last.id) : doc.blocks.some(b => b.id === after.id) ? after : end(doc, ids[ids.length - 1]);
+    this.h.changed(true);
     this.edit(p, true);
   }
 

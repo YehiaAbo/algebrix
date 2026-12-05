@@ -283,19 +283,20 @@ const THEOREMS = `\\newtheorem{theorem}{Theorem}
  *  a .tex keeps that file's preamble, so its own commands and theorem styles still work */
 export function docLatex(d: Doc, body: (tex: string) => string = s => s): string {
   let pre = d.preamble ?? defaultPreamble(d);
-  // an author's own preamble gets the packages this page uses that it doesn't load yet
-  if (d.preamble) {
-    const has = (pkg: string) => new RegExp(`\\\\usepackage(\\[[^\\]]*\\])?\\{[^}]*\\b${pkg}\\b`).test(pre);
-    const needs: string[] = [];
-    if (d.blocks.some(b => b.k === 'img') && !has('graphicx')) needs.push('graphicx');
-    if (hasLinks(d) && !has('hyperref')) needs.push('hyperref');
-    if (needs.length) pre += '\n' + needs.map(n => `\\usepackage{${n}}`).join('\n');
-  }
+  const tex = bodyLatex(d.blocks);
+  // the packages this page uses that the preamble doesn't load yet (its own, or the default one):
+  // pictures, links, and mathtools for a diagram's side labels and hooked arrows
+  const has = (pkg: string) => new RegExp(`\\\\usepackage(\\[[^\\]]*\\])?\\{[^}]*\\b${pkg}\\b`).test(pre);
+  const needs: string[] = [];
+  if (d.preamble && d.blocks.some(b => b.k === 'img') && !has('graphicx')) needs.push('graphicx');
+  if (d.preamble && hasLinks(d) && !has('hyperref')) needs.push('hyperref');
+  if (/\\(?:mathllap|mathrlap|xhook(?:left|right)arrow|xmapsto)\b/.test(tex) && !has('mathtools')) needs.push('mathtools');
+  if (needs.length) pre += '\n' + needs.map(n => `\\usepackage{${n}}`).join('\n');
   return `${pre}
 
 \\begin{document}
-${d.preamble ? '' : '\\maketitle\n'}
-${body(bodyLatex(d.blocks))}
+${!d.preamble || /\\title\s*\{/.test(d.preamble) ? '\\maketitle\n' : ''}
+${body(tex)}
 
 \\end{document}
 `;

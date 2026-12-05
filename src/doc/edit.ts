@@ -283,6 +283,13 @@ function cut(runs: Run[], from: number, to: number): { before: Run[]; mid: Run[]
 const flatOf = (doc: Doc, p: Pos) => toFlat(doc, normal(doc, p));
 const total = (doc: Doc, id: string) => runsOf(doc, id).reduce((s, r) => s + flatLen(r), 0);
 
+/** runs (words with their styles, formulas, references) put in at a place; the caret after them */
+export function insertRuns(doc: Doc, p: Pos, add: Run[]): Pos {
+  const f = flatOf(doc, p), { before, after } = cut(runsOf(doc, p.id), f, f);
+  setRuns(doc, p.id, mergeText([...before, ...add, ...after]));
+  return fromFlat(doc, p.id, f + add.reduce((s, r) => s + flatLen(r), 0));
+}
+
 /** the stretch from a to b, block by block: each block's runs inside it */
 export function rangeRuns(doc: Doc, a: Pos, b: Pos): { id: string; runs: Run[] }[] {
   [a, b] = ordered(doc, a, b);
