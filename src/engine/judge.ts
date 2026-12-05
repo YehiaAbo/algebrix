@@ -1,0 +1,161 @@
+// Is this line what the line above says? A line written by hand under another is judged by what it
+// claims, not by how it was reached: two expressions by their values; two equations by their
+// solutions (each solution of the line above should solve this one, and the other way round); two
+// inequalities by where they hold. A line that keeps the solutions is "same"; one that drops some
+// (divided by x) "loses", one that picks some up (squared both sides) "gains", one that does both
+// is "wrong"; and what can't be compared numerically is "unknown", never refused.
+// Pure: LaTeX in, a verdict and the values that show it out (tests/judge.test.ts).
+import { fromLatex } from './latex';
+import { Eq, Env, Node, evaluate, symbols, EVAL } from './ast';
+
+export type Verdict =
+  | { k: 'same' }
+  | { k: 'loses' | 'gains' | 'wrong'; at: Env }
+  | { k: 'unknown'; why: string };
+
+let seed = 1;
+const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+const val = (n: Node, env: Env) => { try { return evaluate(n, env); } catch { return NaN; } };
+const near = (a: number, b: number, size = 0) => Math.abs(a - b) <= 1e-6 * (1 + Math.abs(a) + Math.abs(b) + size);
+
+/** what a line claims: its words (\text{by (2)}), spacing and the full stop at its end left out */
+function read(latex: string): Eq | null {
+  const s = latex.replace(/\\(?:text|mbox|textrm|textit)\s*\{[^{}]*\}/g, ' ').replace(/\\q?quad\b|\\[,;:!]|&/g, ' ').replace(/[.,;]\s*$/, '').trim();
+  if (!s) return null;
+  try { return fromLatex(s, true); } catch { return null; }
+}
+
+/** the next line judged against the line above it (both as LaTeX) */
+export function judge(prev: string, next: string): Verdict {
+  const a = read(prev), b = read(next);
+  if (!a || !b) return { k: 'unknown', why: 'could not read it' };
+  const was = EVAL.anyFn;
+  EVAL.anyFn = true;
+  seed = 1;
+  try {
+    const ra = a.rel ?? '=', rb = b.rel ?? '=';
+    if (ra === 'expr' && rb === 'expr') return values(a.lhs, b.lhs);
+    if (ra === '=' && rb === '=') return equations(a, b);
+    if (ra !== 'expr' && rb !== 'expr' && ra !== '=' && rb !== '=') return inequalities(a, b);
+    return { k: 'unknown', why: 'an equation and an expression' };
+  } finally { EVAL.anyFn = was; }
+}
+
+/** random values for the letters (small first, then positive, then wide) */
+function sample(vars: string[], i: number): Env {
+  const env: Env = {};
+  for (const v of vars) {
+    const x = i < 20 ? rand() * 9 - 4.5 : i < 40 ? rand() * 9 + 0.05 : rand() * 60 - 30;
+    env[v] = Math.round(x * 1000) / 1000 + 0.137;
+  }
+  return env;
+}
+
+/** two expressions: the same values wherever both have one */
+function values(p: Node, q: Node): Verdict {
+  const vars = [...new Set([...symbols(p), ...symbols(q)])];
+  let seen = 0;
+  for (let i = 0; i < 60 && seen < 8; i++) {
+    const env = sample(vars, i), x = val(p, env), y = val(q, env);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    seen++;
+    if (!near(x, y)) return { k: 'wrong', at: env };
+    if (!vars.length) break;
+  }
+  return seen ? { k: 'same' } : { k: 'unknown', why: 'no values to compare' };
+}
+
+const diff = (e: Eq) => (env: Env) => val(e.lhs, env) - val(e.rhs, env);
+const scale = (e: Eq) => (env: Env) => Math.abs(val(e.lhs, env)) + Math.abs(val(e.rhs, env));
+
+/** where f is 0 along u (the other letters fixed): sign changes on a grid, then halved down */
+function roots(f: (env: Env) => number, size: (env: Env) => number, u: string, env: Env): number[] {
+  const out: number[] = [];
+  const at = (x: number) => f({ ...env, [u]: x });
+  const N = 480, lo = -12.07, hi = 12.13;
+  let x0 = lo, f0 = at(x0);
+  for (let k = 1; k <= N; k++) {
+    const x1 = lo + ((hi - lo) * k) / N, f1 = at(x1);
+    if (Number.isFinite(f0) && Number.isFinite(f1)) {
+      if (f0 === 0) out.push(x0);
+      else if (f0 * f1 < 0) {
+        let a = x0, b = x1, fa = f0;
+        for (let j = 0; j < 60; j++) { const m = (a + b) / 2, fm = at(m); if (!Number.isFinite(fm)) break; if (fa * fm <= 0) b = m; else { a = m; fa = fm; } }
+        const r = (a + b) / 2;
+        // a sign change across a pole (1/x) is no root
+        if (Math.abs(at(r)) <= 1e-6 * (1 + size({ ...env, [u]: r }))) out.push(r);
+      }
+    }
+    x0 = x1; f0 = f1;
+  }
+  return out;
+}
+
+/** two equations: each one's solutions solve the other */
+function equations(p: Eq, q: Eq): Verdict {
+  const F = diff(p), G = diff(q), sF = scale(p), sG = scale(q);
+  const vars = [...new Set([...symbols(p), ...symbols(q)])];
+  const holds = (h: (e: Env) => number, s: (e: Env) => number, env: Env) => { const v = h(env); return Number.isFinite(v) && Math.abs(v) <= 1e-6 * (1 + s(env)); };
+  if (!vars.length) {
+    const x = holds(F, sF, {}), y = holds(G, sG, {});
+    return x === y ? { k: 'same' } : x ? { k: 'loses', at: {} } : { k: 'gains', at: {} };
+  }
+  // an identity (true for every value) on either line
+  const always = (h: typeof F, s: typeof sF) => { let n = 0; for (let i = 0; i < 40 && n < 6; i++) { const env = sample(vars, i), v = h(env); if (!Number.isFinite(v)) continue; n++; if (Math.abs(v) > 1e-6 * (1 + s(env))) return false; } return n > 0; };
+  const idP = always(F, sF), idQ = always(G, sG);
+  if (idP || idQ) {
+    if (idP && idQ) return { k: 'same' };
+    // one holds everywhere, the other somewhere: where the other fails
+    for (let i = 0; i < 60; i++) { const env = sample(vars, i); if (idP && !holds(G, sG, env) && Number.isFinite(G(env))) return { k: 'loses', at: env }; if (idQ && !holds(F, sF, env) && Number.isFinite(F(env))) return { k: 'gains', at: env }; }
+    return { k: 'unknown', why: 'could not compare' };
+  }
+  // the letter to solve for: one in both lines, the one used most
+  const count = (e: Eq, v: string) => JSON.stringify(e).split(`"name":"${v}"`).length - 1;
+  const both = vars.filter(v => count(p, v) && count(q, v));
+  const u = (both.length ? both : vars).sort((x, y) => count(p, y) + count(q, y) - count(p, x) - count(q, x))[0];
+  const rest = vars.filter(v => v !== u);
+  let lost: Env | null = null, gained: Env | null = null, found = 0;
+  for (let i = 0; i < (rest.length ? 10 : 1); i++) {
+    const env = sample(rest, i);
+    for (const r of roots(F, sF, u, env)) {
+      const e = { ...env, [u]: r };
+      if (!Number.isFinite(G(e))) continue;
+      found++;
+      if (!holds(G, sG, e)) lost ??= e;
+    }
+    for (const r of roots(G, sG, u, env)) {
+      const e = { ...env, [u]: r };
+      if (!Number.isFinite(F(e))) { gained ??= e; continue; }
+      found++;
+      if (!holds(F, sF, e)) gained ??= e;
+    }
+  }
+  const round = (e: Env | null) => e && Object.fromEntries(Object.entries(e).map(([k, v]) => [k, Math.abs(v - Math.round(v)) < 1e-7 ? Math.round(v) : +v.toPrecision(6)]));
+  if (lost && gained) return { k: 'wrong', at: round(lost)! };
+  if (lost) return { k: 'loses', at: round(lost)! };
+  if (gained) return { k: 'gains', at: round(gained)! };
+  return found ? { k: 'same' } : { k: 'unknown', why: 'no real solutions to compare' };
+}
+
+/** two inequalities: where each holds */
+function inequalities(p: Eq, q: Eq): Verdict {
+  const vars = [...new Set([...symbols(p), ...symbols(q)])];
+  const holds = (e: Eq, env: Env): boolean | null => {
+    const l = val(e.lhs, env), r = val(e.rhs, env);
+    if (!Number.isFinite(l) || !Number.isFinite(r)) return null;
+    const d = l - r, tol = 1e-9 * (1 + Math.abs(l) + Math.abs(r));
+    switch (e.rel) { case '<': return d < -tol; case '>': return d > tol; case '≤': return d <= tol; case '≥': return d >= -tol; default: return null; }
+  };
+  let lost: Env | null = null, gained: Env | null = null, n = 0;
+  for (let i = 0; i < 300; i++) {
+    const env = sample(vars, i % 60), x = holds(p, env), y = holds(q, env);
+    if (x === null || y === null) continue;
+    n++;
+    if (x && !y) lost ??= env;
+    if (y && !x) gained ??= env;
+  }
+  if (lost && gained) return { k: 'wrong', at: lost };
+  if (lost) return { k: 'loses', at: lost };
+  if (gained) return { k: 'gains', at: gained };
+  return n ? { k: 'same' } : { k: 'unknown', why: 'no values to compare' };
+}
