@@ -218,6 +218,46 @@ export function drawPage(p: Page, px: number): HTMLElement {
   return el;
 }
 
+/** what a drawn thing shows, not where: two with the same key are the same element at another place */
+const showKey = (d: Draw): string | null =>
+  d.k === 'text' ? `t${d.face.name}${d.face.size}${d.id}${d.href ?? ''}${d.live ? 'L' : ''}|${d.s}`
+  : d.k === 'math' ? `m${d.h.toFixed(3)}${d.d.toFixed(3)}${d.id}${d.display ? 'D' : ''}${d.live ? 'L' : ''}${d.part ? JSON.stringify(d.part) : ''}|${d.latex}` : null;
+const DRAWN = new WeakMap<HTMLElement, { key: string; x: number; y: number }>();
+
+/** a page drawn again in place: every word and formula that is still on it keeps its element (only
+ *  its place changes, sliding there with SMOOTH), the rest are made or go. A key typed redraws a few
+ *  elements, not the page, so the browser lays out what changed and nothing else */
+export function patchPage(el: HTMLElement, p: Page, px: number) {
+  const pool = new Map<string, HTMLElement[]>(), others: HTMLElement[] = [];
+  for (const c of el.children as HTMLCollectionOf<HTMLElement>) {
+    const k = DRAWN.get(c)?.key;
+    if (k) (pool.get(k) ?? pool.set(k, []).get(k)!).push(c); else others.push(c);
+  }
+  const want: HTMLElement[] = [], moves: [HTMLElement, number, number][] = [];
+  for (const d of p.draws) {
+    const k = showKey(d), had = k ? pool.get(k)?.shift() : undefined;
+    if (!had) { want.push(drawOne(d, px)); continue; }
+    const was = DRAWN.get(had)!;
+    if (d.k === 'math' && d.from !== undefined) had.dataset.run = String(d.from);
+    if (Math.abs(was.x - d.x) > 0.01 || Math.abs(was.y - d.y) > 0.01) {
+      const dx = (was.x - d.x) * px, dy = (was.y - d.y) * px;
+      had.style.left = `${parseFloat(had.style.left) - dx}px`;
+      had.style.top = `${parseFloat(had.style.top) - dy}px`;
+      if (d.k === 'math') had.dataset.y = String(d.y * px);
+      DRAWN.set(had, { key: k!, x: d.x, y: d.y });
+      if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) moves.push([had, dx, dy]);
+    }
+    want.push(had);
+  }
+  // what is no longer drawn goes; the rest stand in the order drawn, moved only where it differs
+  const keep = new Set(want);
+  for (const c of [...others, ...[...pool.values()].flat()]) if (!keep.has(c)) c.remove();
+  want.forEach((w, i) => { const at = el.children[i]; if (at !== w) el.insertBefore(w, at ?? null); });
+  while (el.children.length > want.length) el.lastElementChild!.remove();
+  // the living page: words that moved slide from where they stood (a page set wholly anew is set at once)
+  if (moves.length <= 400) for (const [m, dx, dy] of moves) m.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.3,.6,.2,1)' });
+}
+
 /** where a font's baseline falls below the top of a span with line-height 0, as a share of its size
  *  (measured once per font: browsers place it from the font's own ascent and descent) */
 const drop = new Map<string, number>();
@@ -238,6 +278,11 @@ function baselineDrop(family: string): number {
 }
 
 function drawOne(d: Draw, px: number): HTMLElement {
+  const el = makeOne(d, px), k = showKey(d);
+  if (k) DRAWN.set(el, { key: k, x: d.x, y: d.y });
+  return el;
+}
+function makeOne(d: Draw, px: number): HTMLElement {
   if (d.k === 'text') {
     const s = document.createElement(d.href ? 'a' : 'span');
     s.className = d.live ? 'tx-t tx-live' : 'tx-t';
@@ -289,7 +334,8 @@ function drawOne(d: Draw, px: number): HTMLElement {
 /** once the pages are in the document: each formula moved so its baseline (a strut's bottom less its
  *  depth) is exactly where layout put it, whatever line box KaTeX's own CSS made around it */
 const SHIFT = new Map<string, number>();
-const shiftKey = (d: Extract<Draw, { k: 'math' }>) => `${sizeKey}|${d.display ? 'D' : 'T'}|${d.h.toFixed(3)}|${d.part ? JSON.stringify(d.part) : ''}|${d.latex}`;
+// a part's spaces (the line's stretch) move nothing up or down: left out, a line set again finds it
+const shiftKey = (d: Extract<Draw, { k: 'math' }>) => `${sizeKey}|${d.display ? 'D' : 'T'}|${d.h.toFixed(3)}|${d.part ? `${d.part.b0}-${d.part.b1}` : ''}|${d.latex}`;
 export function settle(root: HTMLElement) {
   const pages = (root.classList.contains('tx-page') ? [root] : [...root.querySelectorAll<HTMLElement>('.tx-page')]).filter(p => p.querySelector('.tx-m[data-shift]'));
   // every position read first, then every move written: one layout, not one per formula

@@ -535,7 +535,11 @@ function qed(v: VList) {
     if (it.t !== 'box') continue;
     // .77778em wide, .675em tall, the open box .6em across
     const s = 0.77778 * C.em, hgt = 0.675 * C.em, bw = 0.6 * C.em;
-    it.draws.push({ k: 'box', x: TEXT.width - s + (s - bw) / 2, y: -hgt, w: bw, h: hgt, id: 'qed', part: 'qed' });
+    const box: Draw = { k: 'box', x: TEXT.width - s + (s - bw) / 2, y: -hgt, w: bw, h: hgt, id: 'qed', part: 'qed' };
+    // a proof that ends in a display: amsthm's \qed is in vertical mode there, so it starts a line of its
+    // own under the display (\leavevmode\unskip\hfill □), never over its equation number
+    if (it.draws.some(d => d.k === 'math' && d.display)) { parskip(v); v.box(hgt, 0, [box]); return; }
+    it.draws.push(box);
     return;
   }
 }

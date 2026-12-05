@@ -5,7 +5,7 @@
 // keys while the caret is in it. Nothing here decides a length: the layout does.
 import { Doc, MBlock, PBlock, MathRun, DEFAULT_CLASS, blockId } from './model';
 import { layout, mathSize, Page, PAPER, TEXT, Draw } from './tex/layout';
-import { measurer, drawPage, settle, setPaperPt, fontsReady, mathHtml } from './tex/render';
+import { measurer, drawPage, patchPage, settle, setPaperPt, fontsReady, mathHtml } from './tex/render';
 import { stops, find, hit, vertical, lineEnd, Stop } from './tex/caret';
 import { Pos, insert, insertMath, insertRef, linkRange, erase, split, step, start, end, normal, writable, runsOf, HEAD_IDS, shortcut, compare, ordered, eraseRange, styleRange, wordAt, rangeText, toFlat, fromFlat, insertRuns } from './edit';
 import { MathEdit, marked } from './mathed/edit';
@@ -198,7 +198,9 @@ export class Paper {
     const next = this.pages.map((p, i) => {
       const sig = `${cls.cls}${cls.pt}|${p.draws.map(sigOf).join('\n')}`, had = this.drawn[i];
       if (had?.sig === sig) return had;
-      const el = drawPage(p, this.px);
+      // the page there already is drawn again in place (a key changes a few of its elements)
+      const at = this.pagesEl.children[i] as HTMLElement | undefined;
+      const el = had && at === had.el && !rescaled ? (patchPage(at, p, this.px), at) : drawPage(p, this.px);
       fresh.push(el);
       return { sig, el, stops: stops([p]).map(s => ({ ...s, page: i })) };
     });
@@ -473,7 +475,14 @@ export class Paper {
     this.pos = p; this.anchor = null; this.goal = null;
     this.h.changed(step);
     this.draw();
-    if (document.activeElement === this.input) this.caretEl.scrollIntoView({ block: 'nearest' });
+    if (document.activeElement === this.input) this.reveal();
+  }
+  /** the caret kept in view, in the next frame: the page is laid out once there, for this and the paint,
+   *  not once more inside the key */
+  private revealing = 0;
+  private reveal() {
+    if (this.revealing) return;
+    this.revealing = requestAnimationFrame(() => { this.revealing = 0; this.caretEl.scrollIntoView({ block: 'nearest' }); });
   }
   /** the selection taken out, if there is one; the caret where it was */
   private takeSel(): boolean {
@@ -555,7 +564,7 @@ export class Paper {
       this.pos = { id: q.id, run: q.run, at: q.at };
       if (!keepGoal) this.goal = null;
       this.place();
-      this.caretEl.scrollIntoView({ block: 'nearest' });
+      this.reveal();
     };
     switch (e.key) {
       case 'ArrowLeft': case 'ArrowRight': {
@@ -907,7 +916,7 @@ export class Paper {
     this.suggest();
     this.h.changed(step);
     this.draw();
-    this.caretEl.scrollIntoView({ block: 'nearest' });
+    this.reveal();
   }
 
   /** the document's own words (its \newcommand macros) */

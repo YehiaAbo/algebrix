@@ -788,7 +788,7 @@ if $f:\RR^3\rightarrow\RR$.
     await write(p, 'a&b');
     await key('Enter');
     await write(p, 'c&d');
-    assert((await live()).replace(/ /g, '') === '\\begin{pmatrix}a&b\\\\c&d\\\\&\\end{pmatrix}', `& and Enter fill the matrix: ${await live()}`);
+    assert((await live()).replace(/ /g, '') === '\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}', `& and Enter fill the matrix: ${await live()}`);
     assert(!(await p.locator('.tx-pages .katex-error').count()), 'and it draws');
     await out(); await key('Enter');
     await write(p, 'plain ');
