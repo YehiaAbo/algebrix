@@ -27,12 +27,14 @@ interface Common {
   id: string;
   /** the box (its head's id) this block is inside */
   box?: string;
-  /** a bulleted or numbered list item; label is a fixed label like (a) */
+  /** a bulleted or numbered list item; label is a fixed label like (a); depth: a list inside a list (2, 3, 4) */
   list?: 'ul' | 'ol';
   label?: string;
+  depth?: 2 | 3 | 4;
 }
 export type PBlock = Common & { k: 'p'; runs: Run[] };
-export type HBlock = Common & { k: 'h'; text: string; level?: 1 | 2 };
+/** star: \section* (no number); label: what \ref{…} to it says */
+export type HBlock = Common & { k: 'h'; text: string; level?: 1 | 2; star?: true };
 /** work: the equation on the stage these lines are tied to; from: the line it started from, as Algebrix wrote it */
 /** num: it carries a number, (1), and label is how references name it */
 /** show: which kept lines the paper shows: every one (by default), the key moves, or only the final line */
@@ -68,21 +70,37 @@ export const BOXES: { kind: string; name: string; numbered: boolean }[] = [
 ];
 /** a box kind as it is shown: a known one by its name, any other (exer, ex) as it reads */
 export const boxName = (kind: string) => BOXES.find(b => b.kind === kind)?.name ?? ({ ex: 'Example', exer: 'Exercise', thm: 'Theorem', defn: 'Definition', def: 'Definition', lem: 'Lemma', cor: 'Corollary', prop: 'Proposition', proposition: 'Proposition' } as Record<string, string>)[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1);
-export const boxNumbered = (kind: string) => kind !== 'proof' && kind !== 'remark';
+export const boxNumbered = (kind: string) => !/^(proof|remark|abstract|verbatim|quote|quotation)$/.test(kind);
 
 /** what a label (or '#'+id, for one with no label yet) is called on the page: (3), Theorem 2, Figure 1 */
-export interface Numbered { text: string; kind: 'eq' | 'box' | 'fig'; id: string }
-export function numbering(blocks: Block[]): Map<string, Numbered> {
+export interface Numbered { text: string; kind: 'eq' | 'box' | 'fig' | 'sec'; id: string }
+export function numbering(blocks: Block[], pre = ''): Map<string, Numbered> {
   const m = new Map<string, Numbered>();
-  let eq = 0, box = 0, fig = 0;
+  // the counters the preamble sets up: \newtheorem{lemma}[theorem]{Lemma} counts with theorem;
+  // \newtheorem{theorem}{Theorem}[section] is numbered 1.1, 1.2 in each section; \numberwithin{equation}{section}
+  // the same for equations. A page with none: its boxes count together, 1, 2, 3
+  const share = new Map<string, string>(), within = new Set<string>();
+  for (const d of pre.matchAll(/\\newtheorem\s*\{([^}]+)\}\s*(?:\[([^\]]+)\])?\s*\{[^}]*\}\s*(?:\[([^\]]+)\])?/g)) {
+    share.set(d[1].trim(), (d[2] ?? d[1]).trim());
+    if (d[3]?.trim() === 'section') within.add(d[1].trim());
+  }
+  const eqWithin = /\\numberwithin\s*\{equation\}\s*\{section\}/.test(pre);
+  const count = new Map<string, number>();
+  const next = (c: string) => { const n = (count.get(c) ?? 0) + 1; count.set(c, n); return n; };
+  let sec = 0, sub = 0, fig = 0;
   for (const b of blocks) {
     let n: Numbered | null = null;
-    if (b.k === 'math' && b.num) n = { text: `(${++eq})`, kind: 'eq', id: b.id };
-    else if (b.k === 'box' && boxNumbered(b.kind)) n = { text: `${boxName(b.kind)} ${++box}`, kind: 'box', id: b.id };
-    else if (b.k === 'img') n = { text: `Figure ${++fig}`, kind: 'fig', id: b.id };
+    if (b.k === 'h' && !b.star) {
+      if (b.level === 2) sub++; else { sec++; sub = 0; for (const c of [...count.keys()]) if (within.has(c) || (c === 'eq' && eqWithin)) count.delete(c); }
+      n = { text: b.level === 2 ? `${sec}.${sub}` : `${sec}`, kind: 'sec', id: b.id };
+    } else if (b.k === 'math' && b.num) n = { text: `(${eqWithin && sec ? `${sec}.` : ''}${next('eq')})`, kind: 'eq', id: b.id };
+    else if (b.k === 'box' && boxNumbered(b.kind)) {
+      const c = share.get(b.kind) ?? (share.size ? b.kind : 'box');
+      n = { text: `${boxName(b.kind)} ${within.has(c) && sec ? `${sec}.` : ''}${next(c)}`, kind: 'box', id: b.id };
+    } else if (b.k === 'img') n = { text: `Figure ${++fig}`, kind: 'fig', id: b.id };
     if (!n) continue;
     m.set('#' + b.id, n);
-    if ((b.k === 'math' || b.k === 'box' || b.k === 'img') && b.label) m.set(b.label, n);
+    if ((b.k === 'math' || b.k === 'box' || b.k === 'img' || b.k === 'h') && b.label) m.set(b.label, n);
   }
   return m;
 }
@@ -181,13 +199,16 @@ function alignLine(latex: string, rule?: string, bare = false): string {
 
 /** refs: what each label is, so a reference to a box says Theorem~\ref and one to an equation \eqref */
 export function runsLatex(runs: Run[], refs?: Map<string, Numbered>): string {
-  return runs.map(r => {
+  // (a reference to a section is tied to the word before it, as books write it: Section~\ref{…})
+  return runs.map((r, i) => {
+    const next = runs[i + 1];
+    if (r.t === 'text' && next?.t === 'ref' && refs?.get(next.to)?.kind === 'sec' && / $/.test(r.s) && !r.b && !r.i && !r.u && !r.href) return texText(r.s.slice(0, -1)) + '~';
     if (r.t === 'math') return `$${r.latex}$`;
     if (r.t === 'note') return `\\footnote{${runsLatex(r.runs, refs)}}`;
     if (r.t === 'ref') {
       const n = refs?.get(r.to);
       if (n?.kind === 'eq') return `\\eqref{${r.to}}`;
-      return n ? `${n.text.replace(/ \d+$/, '')}~\\ref{${r.to}}` : `\\ref{${r.to}}`;
+      return n && n.kind !== 'sec' ? `${n.text.replace(/ [\d.]+$/, '')}~\\ref{${r.to}}` : `\\ref{${r.to}}`;
     }
     let s = texText(r.s);
     if (r.i) s = `\\emph{${s}}`;
@@ -199,7 +220,7 @@ export function runsLatex(runs: Run[], refs?: Map<string, Numbered>): string {
 }
 
 export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
-  if (b.k === 'h') return `\\${b.level === 2 ? 'subsection' : 'section'}{${texText(b.text)}}`;
+  if (b.k === 'h') return `\\${b.level === 2 ? 'subsection' : 'section'}${b.star ? '*' : ''}{${texText(b.text)}}${b.label ? `\\label{${b.label}}` : ''}`;
   if (b.k === 'p') return runsLatex(b.runs, refs);
   if (b.k === 'box') return '';
   if (b.k === 'img') {
@@ -208,6 +229,8 @@ export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
     return `\\begin{figure}[h]\n  \\centering\n  \\includegraphics[width=${+b.w.toFixed(2)}\\textwidth]{${b.file}}${cap}\n\\end{figure}`;
   }
   const label = b.num && b.label ? `\\label{${b.label}}` : '';
+  // a table goes out as it came in, centred
+  if (/^\\begin\{tabular\*?\}/.test(b.latex.trim())) return `\\begin{center}\n${b.latex.trim()}\n\\end{center}`;
   if (!b.lines.length) return b.num ? `\\begin{equation}${label}\n  ${b.latex}\n\\end{equation}` : `\\[\n  ${b.latex}\n\\]`;
   // the lines the paper shows, each in full, then set as a book sets them (= the rest under the same left
   // side); rows written by hand (or read from a file) go out as they were written
@@ -223,11 +246,14 @@ export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
 }
 
 /** the body: blocks in order, boxes as environments, runs of list items as itemize/enumerate */
-export function bodyLatex(blocks: Block[]): string {
-  const refs = numbering(blocks);
+export function bodyLatex(blocks: Block[], pre = ''): string {
+  const refs = numbering(blocks, pre);
   const out: string[] = [];
-  let box: { id: string; kind: string } | null = null, list: 'ul' | 'ol' | null = null;
-  const endList = () => { if (list) out.push(`\\end{${list === 'ol' ? 'enumerate' : 'itemize'}}`); list = null; };
+  let box: { id: string; kind: string } | null = null;
+  // the lists open, outermost first (an item one deeper opens a list inside the item above)
+  const lists: ('ul' | 'ol')[] = [];
+  const env = (l: 'ul' | 'ol') => (l === 'ol' ? 'enumerate' : 'itemize');
+  const endList = (to = 0) => { while (lists.length > to) out.push(`\\end{${env(lists.pop()!)}}`); };
   const endBox = () => { endList(); if (box) out.push(`\\end{${box.kind}}`); box = null; };
   for (const b of blocks) {
     if (box && b.box !== box.id) endBox();
@@ -237,10 +263,13 @@ export function bodyLatex(blocks: Block[]): string {
       out.push(`\\begin{${b.kind}}${b.title.trim() ? `[${texText(b.title.trim())}]` : ''}${b.label ? `\\label{${b.label}}` : ''}`);
       continue;
     }
-    if (list && b.list !== list) endList();
+    // verbatim: its lines as they are
+    if (box?.kind === 'verbatim' && b.k === 'p') { out.push('\u0002' + b.runs.map(r => (r.t === 'text' ? r.s : '')).join('')); continue; }
+    const d = b.k === 'p' && b.list ? b.depth ?? 1 : 0;
+    if (lists.length > d || (d && lists.length === d && lists[d - 1] !== b.list)) endList(d && lists[d - 1] !== b.list ? d - 1 : d);
     const body = blockLatex(b, refs);
     if (b.list) {
-      if (!list) { list = b.list; out.push(`\\begin{${list === 'ol' ? 'enumerate' : 'itemize'}}`); }
+      while (lists.length < d) { lists.push(b.list); out.push(`\\begin{${env(b.list)}}`); }
       out.push(`\\item${b.label ? `[${b.label}]` : ''} ${body}`);
       continue;
     }
@@ -255,13 +284,14 @@ export function bodyLatex(blocks: Block[]): string {
       const prev = out[i - 1], para = (t: string) => !/^\\(begin|end|section|subsection|item)\b/.test(t) && !isDisplay(t);
       // (and nothing between a box's \begin and its first paragraph, or its last and \end: a blank line
       // there would set the head, "Proof.", as a paragraph of its own)
-      const joined = (isDisplay(s) && (para(prev) || isDisplay(prev))) || (isDisplay(prev) && para(s)) || (/^\\begin\{(?:enumerate|itemize)\}/.test(s) && para(prev))
+      const joined = (isDisplay(s) && (para(prev) || isDisplay(prev))) || (isDisplay(prev) && para(s)) || (/^\\begin\{(?:enumerate|itemize)\}/.test(s) && (para(prev) || /^\\item\b/.test(prev)))
+        || s.startsWith('\u0002') || (prev.startsWith('\u0002') && /^\\end\{/.test(s))
         || (/^\\begin\{/.test(prev) && !isDisplay(prev) && !prev.includes('\n')) || /^\\end\{/.test(s);
       tex += joined ? '\n' : '\n\n';
     }
     tex += s;
   });
-  return tex.replace(/\n\n(\\item|\\end\{(?:enumerate|itemize)\})/g, '\n$1').replace(/(\\begin\{(?:enumerate|itemize)\})\n\n/g, '$1\n');
+  return tex.replace(/\n\n(\\item|\\end\{(?:enumerate|itemize)\})/g, '\n$1').replace(/(\\begin\{(?:enumerate|itemize)\})\n\n/g, '$1\n').replace(/\u0002/g, '');
 }
 const isDisplay = (t: string) => /^\\\[|^\\begin\{(?:equation|align\*)\}/.test(t);
 
@@ -295,7 +325,7 @@ const THEOREMS = `\\newtheorem{theorem}{Theorem}
  *  a .tex keeps that file's preamble, so its own commands and theorem styles still work */
 export function docLatex(d: Doc, body: (tex: string) => string = s => s): string {
   let pre = d.preamble ?? defaultPreamble(d);
-  const tex = bodyLatex(d.blocks);
+  const tex = bodyLatex(d.blocks, d.preamble);
   // the packages this page uses that the preamble doesn't load yet (its own, or the default one):
   // pictures, links, and mathtools for a diagram's side labels and hooked arrows
   const has = (pkg: string) => new RegExp(`\\\\usepackage(\\[[^\\]]*\\])?\\{[^}]*\\b${pkg}\\b`).test(pre);

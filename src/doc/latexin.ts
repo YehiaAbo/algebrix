@@ -340,12 +340,12 @@ function closing(s: string, env: string, i: number): number {
 
 const BLOCK_START = /\\begin\{|\\\[|\$\$|\\(?:sub)*section\*?\s*\{|\\chapter\*?\s*\{|\\paragraph\*?\s*\{|\\item\b|\n[ \t]*\n/g;
 
-function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' }, macros: Macros, out: Block[]) {
+function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol'; depth?: number }, macros: Macros, out: Block[]) {
   let label: string | undefined, item = false;
   const para = (raw: string) => {
     const runs = inline(raw, macros);
     if (!runs.length && !item) return;
-    out.push({ id: blockId(), k: 'p', runs, ...(ctx.box ? { box: ctx.box } : {}), ...(ctx.list && item ? { list: ctx.list, ...(label ? { label } : {}) } : {}) });
+    out.push({ id: blockId(), k: 'p', runs, ...(ctx.box ? { box: ctx.box } : {}), ...(ctx.list && item ? { list: ctx.list, ...(label ? { label } : {}), ...((ctx.depth ?? 1) > 1 ? { depth: Math.min(4, ctx.depth!) as 2 | 3 | 4 } : {}) } : {}) });
     item = false; label = undefined;
   };
   const math = (list: { latex: string; rule: string }[], num?: { label?: string }) => {
@@ -414,8 +414,23 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' }, macros: Ma
         });
         i = after; continue;
       }
-      if (LIST_ENVS[env]) { blocks(s.slice(inner0, end), { ...ctx, list: LIST_ENVS[env] }, macros, out); i = after; continue; }
-      if (PLAIN_ENVS.test(env) || /^(tabular|figure|table|tikzpicture)\*?$/.test(env)) { if (!/^(tabular|figure|table|tikzpicture)/.test(env)) blocks(s.slice(inner0, end), ctx, macros, out); i = after; continue; }
+      // a list inside a list's item goes one deeper (its own labels and margin)
+      if (LIST_ENVS[env]) {
+        // (the item's own words before the inner list are its paragraph)
+        if (item) para('');
+        blocks(s.slice(inner0, end), { ...ctx, list: LIST_ENVS[env], depth: ctx.list ? (ctx.depth ?? 1) + 1 : 1 }, macros, out);
+        i = after; continue;
+      }
+      // a table: kept as its source (the page draws it as an array, and it goes out as it came in)
+      if (/^tabular\*?$/.test(env)) { math([{ latex: expand(s.slice(at, after), macros), rule: '' }]); i = after; continue; }
+      // verbatim: its lines as they are, each a line of the box (kept raw before comments were taken out)
+      if (env === 'verbatim' || env === 'lstlisting' || env === 'Verbatim') {
+        const id = blockId(), raw = VERB[Number(/\x00(\d+)\x00/.exec(s.slice(inner0, end))?.[1] ?? -1)] ?? s.slice(inner0, end);
+        out.push({ id, k: 'box', kind: 'verbatim', title: '', box: id });
+        for (const line of raw.replace(/^[ \t]*\n|\n[ \t]*$/g, '').split('\n')) out.push({ id: blockId(), k: 'p', runs: line ? [{ t: 'text', s: line }] : [], box: id });
+        i = after; continue;
+      }
+      if (PLAIN_ENVS.test(env) || /^(figure|table|tikzpicture)\*?$/.test(env)) { if (!/^(figure|table|tikzpicture)/.test(env)) blocks(s.slice(inner0, end), ctx, macros, out); i = after; continue; }
       // a theorem-like environment: a box
       const [title, e2] = optional(s, inner0);
       const id = blockId();
@@ -427,13 +442,20 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' }, macros: Ma
     // \section{…} and friends
     const level: 1 | 2 = /^\\(?:section|chapter)/.test(tok) ? 1 : 2;
     const [title, e] = group(s, at + tok.length - 1);
-    out.push({ id: blockId(), k: 'h', text: inline(title, macros).map(r => (r.t === 'text' ? r.s : r.t === 'math' ? r.latex : '')).join(''), ...(level === 2 ? { level } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
-    i = e;
+    // \section*{…} has no number; a \label right after it is what \ref{…} to it says
+    const star = /\*\s*\{$/.test(tok), lab = /^\s*\\label\s*\{([^}]*)\}/.exec(s.slice(e));
+    out.push({ id: blockId(), k: 'h', text: inline(title, macros).map(r => (r.t === 'text' ? r.s : r.t === 'math' ? r.latex : '')).join(''), ...(level === 2 ? { level } : {}), ...(star ? { star: true as const } : {}), ...(lab ? { label: lab[1].trim() } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
+    i = lab ? e + lab[0].length : e;
   }
 }
 
+/** the insides of the file's verbatim environments, as written (a % there is not a comment) */
+let VERB: string[] = [];
+
 /** a .tex file (or a piece of one) as a page */
 export function readLatex(src: string, name = 'Untitled'): Doc {
+  VERB = [];
+  src = src.replace(/(\\begin\{(verbatim|lstlisting|Verbatim)\}(?:\[[^\]]*\])?)([\s\S]*?)(\\end\{\2\})/g, (_, a: string, _e: string, body: string, z: string) => `${a}\x00${VERB.push(body) - 1}\x00${z}`);
   const clean = uncomment(src.replace(/\r\n?/g, '\n'));
   const b = clean.indexOf('\\begin{document}');
   const preamble = b >= 0 ? src.replace(/\r\n?/g, '\n').slice(0, src.replace(/\r\n?/g, '\n').indexOf('\\begin{document}')).trimEnd() : undefined;

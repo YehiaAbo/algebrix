@@ -161,3 +161,60 @@ $$\xymatrix{X \ar[r]^g & Y}$$
     expect(JSON.stringify(loop.blocks).length).toBeLessThan(5000);
   });
 });
+
+describe('a paper read as it is set (round 3)', () => {
+  const paper = `\\documentclass{amsart}
+\\newtheorem{theorem}{Theorem}[section]
+\\newtheorem{lemma}[theorem]{Lemma}
+\\newtheorem{definition}[theorem]{Definition}
+\\date{\\today}
+\\begin{document}
+\\begin{abstract}A small result.\\end{abstract}
+\\section{Intro}\\label{sec:intro}
+\\begin{definition}A word.\\end{definition}
+\\begin{lemma}\\label{lem:a}A fact.\\end{lemma}
+\\section*{Notation}
+\\begin{itemize}
+\\item Outer
+  \\begin{enumerate}
+  \\item inner
+  \\end{enumerate}
+\\item Back
+\\end{itemize}
+\\begin{tabular}{|c|c|}\\hline $n$ & $n^2$ \\\\ \\hline\\end{tabular}
+\\begin{verbatim}
+x := y + 1; % not a comment
+  indented
+\\end{verbatim}
+See Section~\\ref{sec:intro} and Lemma~\\ref{lem:a}.
+\\end{document}`;
+  it('starred sections have no number; theorems count by section and share a counter; sections can be referred to', async () => {
+    const { readLatex } = await import('../src/doc/latexin');
+    const { numbering } = await import('../src/doc/model');
+    const d = readLatex(paper);
+    const n = numbering(d.blocks, d.preamble);
+    const text = (kind: string) => n.get('#' + d.blocks.find(b => b.k === 'box' && b.kind === kind)!.id)?.text;
+    expect(text('definition')).toBe('Definition 1.1');
+    expect(text('lemma')).toBe('Lemma 1.2');
+    expect(text('abstract')).toBeUndefined();
+    expect(n.get('sec:intro')?.text).toBe('1');
+    expect(d.blocks.find(b => b.k === 'h' && b.text === 'Notation')).toMatchObject({ star: true });
+  });
+  it('lists inside lists, tables, verbatim (its % kept) and \\today', async () => {
+    const { readLatex } = await import('../src/doc/latexin');
+    const toLatex = docLatex;
+    const d = readLatex(paper);
+    expect(d.blocks.filter(b => b.k === 'p' && b.list).map(b => [b.list, (b as { depth?: number }).depth ?? 1])).toEqual([['ul', 1], ['ol', 2], ['ul', 1]]);
+    expect(d.blocks.some(b => b.k === 'math' && b.latex.startsWith('\\begin{tabular}{|c|c|}'))).toBe(true);
+    const verb = d.blocks.filter(b => b.k === 'p' && b.box && d.blocks.find(x => x.id === b.box && x.k === 'box' && x.kind === 'verbatim'));
+    expect(verb.map(b => b.k === 'p' && b.runs.map(r => (r.t === 'text' ? r.s : '')).join(''))).toEqual(['x := y + 1; % not a comment', '  indented']);
+    expect(d.date).toBe('\\today');
+    const out = toLatex(d);
+    expect(out).toContain('\\section*{Notation}');
+    expect(out).toContain('\\section{Intro}\\label{sec:intro}');
+    expect(out).toContain('\\item Outer\n\\begin{enumerate}\n\\item inner\n\\end{enumerate}\n\\item Back');
+    expect(out).toContain('\\begin{verbatim}\nx := y + 1; % not a comment\n  indented\n\\end{verbatim}');
+    expect(out).toContain('\\begin{center}\n\\begin{tabular}{|c|c|}');
+    expect(out).toContain('See Section~\\ref{sec:intro}');
+  });
+});

@@ -400,7 +400,7 @@ export class Paper {
     this.pagesEl.querySelectorAll<HTMLElement>('.tx-chk').forEach(e => had.set(e.dataset.k!, e));
     const keep = new Set<HTMLElement>(), asks: Claim[] = [];
     if (this.h.check) for (const b of doc.blocks) {
-      if (b.k !== 'math' || !handRows(b)) continue;
+      if (b.k !== 'math' || !handRows(b) || /^\s*\\begin\{tabular/.test(b.latex)) continue;
       const rows = new Map<number, { c: Claim; v: Checked }[] | null>();
       for (const c of claims([b.latex, ...b.lines.map(l => l.latex)])) {
         const v = this.verdicts.get(claimKey(c));

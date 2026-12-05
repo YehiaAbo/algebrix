@@ -4,6 +4,7 @@
 // own heights and depths).
 import katex from 'katex';
 import { diagrams } from '../diagram';
+import { tables } from '../table';
 import '../../vendor/katex/katex.css';
 import './fonts.css';
 import { Page, Draw, Measure, PAPER } from './layout';
@@ -111,7 +112,9 @@ export function mathHtml(latex: string, display: boolean): string {
   let s = html.get(key) ?? '';
   if (!html.has(key)) {
     // a diagram inside other maths (or inline) drawn as an array of arrows (diagram.ts)
-    const src = /\\xymatrix|\{tikzcd\}/.test(latex) ? diagrams(latex) : latex;
+    const dg = /\\xymatrix|\{tikzcd\}/.test(latex) ? diagrams(latex) : latex;
+    // (and a table as an array of text cells: table.ts)
+    const src = /\{tabular\*?\}/.test(dg) ? tables(dg) : dg;
     try { s = kern(katex.renderToString(display ? `\\displaystyle ${src}` : src, { throwOnError: false, output: 'html', strict: 'ignore', macros: MACROS, trust: (c: { command: string }) => c.command === '\\htmlId' || c.command === '\\htmlClass' })); }
     catch { s = `<span class="tx-bad">${latex.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!))}</span>`; }
     html.set(key, s);

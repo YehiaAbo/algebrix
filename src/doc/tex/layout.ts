@@ -7,7 +7,7 @@
 import { readCD } from '../diagram';
 import { setCD } from './cd';
 import { Doc, PaperClass, DEFAULT_CLASS, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, boxName, boxNumbered, shownLines, fullRow, bareRows, relAt, kept } from '../model';
-import { Face, measure, dimen, italicCorrection } from './metrics';
+import { Face, measure, dimen, italicCorrection, has } from './metrics';
 import { breakLines, ARTICLE, Piece, glueWidth, Item, MathSeg } from './para';
 import { badness } from './para';
 
@@ -57,6 +57,8 @@ export const TEXT = { left: 0, top: 0, width: 345, height: 550, footskip: 30, he
 let C: ReturnType<typeof article> = article(10);
 let F = C.F;
 
+const alpha = (n: number) => String.fromCharCode(96 + ((n - 1) % 26) + 1);
+const roman = (n: number) => [['m', 1000], ['cm', 900], ['d', 500], ['cd', 400], ['c', 100], ['xc', 90], ['l', 50], ['xl', 40], ['x', 10], ['ix', 9], ['v', 5], ['iv', 4], ['i', 1]].reduce((s, [r, v]) => { while (n >= (v as number)) { s += r; n -= v as number; } return s; }, '');
 function face(f: readonly [string, number, ...number[]]): Face { return { name: f[0] as Face['name'], size: f[1] }; }
 function thmKinds(pre: G, half: boolean) { return (kind: string) => (half && kind === 'remark' ? g(pre.w / 2, pre.st / 2, pre.sh / 2) : pre); }
 
@@ -91,7 +93,8 @@ function article(pt: 10 | 11 | 12) {
     parskipSt: 1, lsl: 0, club: 150, widow: 150,
     // amsthm: a theorem is set off by \topsep (a remark by half of it)
     thm: thmKinds(z.topsep, true),
-    olLabel: (n: number) => `${n}.`,
+    // enumerate's labels at each depth: 1. (a) i. A.
+    olLabel: (n: number, d = 1) => [`${n}.`, `(${alpha(n)})`, `${roman(n)}.`, `${alpha(n).toUpperCase()}.`][d - 1],
   };
 }
 
@@ -127,7 +130,7 @@ function amsart(pt: 10 | 11 | 12) {
     parskipSt: 0, lsl: 1, club: 10000, widow: 10000,
     // every theorem kind: .5\baselineskip plus .2 minus .2 of it, before and after
     thm: thmKinds(g(0.5 * bs, 0.2 * bs, 0.2 * bs), false),
-    olLabel: (n: number) => `(${n})`,
+    olLabel: (n: number, d = 1) => [`(${n})`, `(${alpha(n)})`, `(${roman(n)})`, `(${alpha(n).toUpperCase()})`][d - 1],
   };
 }
 
@@ -342,10 +345,12 @@ function footnote(n: number, runs: Run[], refs: Map<string, { text: string }>, m
 export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = doc.paper ?? DEFAULT_CLASS): Page[] {
   C = cls.cls === 'amsart' ? amsart(cls.pt) : article(cls.pt); F = C.F;
   Object.assign(TEXT, C.text);
-  HEAD.title = doc.title || ''; HEAD.author = (doc.author ?? '').trim(); HEAD.date = doc.date ?? '';
+  // (\today as LaTeX writes it: December 5, 2026)
+  const today = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  HEAD.title = doc.title || ''; HEAD.author = (doc.author ?? '').trim(); HEAD.date = (doc.date ?? '').replace(/\\today\b/g, today);
   const v = new VList();
   v.bs = C.bs; v.lsl = C.lsl;
-  const refs = numbering(doc.blocks);
+  const refs = numbering(doc.blocks, doc.preamble);
   noteNo = 0;
   if (C.ams) amsTitle(v, doc);
   else {
@@ -366,7 +371,7 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
   if ((doc.date ?? '').trim()) {
     parskip(v);
     v.bs = C.bs;
-    centred(v, doc.date ?? '', F.large, 'date');
+    centred(v, HEAD.date, F.large, 'date');
     v.pen(-51);
     v.glue(C.topsep.w + C.partopsep.w, C.topsep.st + C.partopsep.st, C.topsep.sh + C.partopsep.sh);
   } else {
@@ -393,7 +398,8 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
   let afterHead = false, inPar = false, afterDisplay = false, lastW = 0;
   /** where a box (theorem) is: its kind, and whether its first paragraph is still to come */
   let box: { b: BoxBlock; first: boolean } | null = null;
-  let list: { kind: 'ul' | 'ol'; n: number } | null = null;
+  /** the lists open here, outermost first (a list inside an item is one deeper) */
+  const lists: { kind: 'ul' | 'ol'; n: number }[] = [];
   const blocks = doc.blocks;
   const endBox = () => {
     if (!box) return;
@@ -404,17 +410,23 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
     if (box.b.kind === 'proof') v.addv(6 + pt.w, 6 + pt.st, pt.sh); else v.addv(t.w, t.st, t.sh);
     box = null; inPar = false;
   };
-  const endList = () => {
-    if (!list) return;
-    v.addpen(-51); v.addv(C.topsep.w, C.topsep.st, C.topsep.sh);
-    list = null; inPar = false;
+  const endList = (to = 0) => {
+    if (lists.length <= to) return;
+    while (lists.length > to) {
+      lists.pop();
+      // a list inside an item ends with the item's \parsep, the outermost with \topsep
+      if (lists.length) { v.pen(-51); v.glue(C.parsep.w, C.parsep.st, C.parsep.sh); } else { v.addpen(-51); v.addv(C.topsep.w, C.topsep.st, C.topsep.sh); }
+    }
+    inPar = false;
   };
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
     const cont = afterDisplay;
     afterDisplay = false;
     if (box && b.box !== box.b.id) endBox();
-    if (list && b.list !== list.kind) endList();
+    // lists deeper than this item end (all of them, for anything that is not an item)
+    const depth = b.k === 'p' && b.list ? b.depth ?? 1 : 0;
+    if (lists.length > depth || (depth && lists.length === depth && lists[depth - 1].kind !== b.list)) endList(depth && lists[depth - 1]?.kind !== b.list ? depth - 1 : depth);
     if (b.k === 'box') {
       endBox();
       // \begin{theorem}: \addvspace{\topsep} (remark: half of it), \penalty-51 before it
@@ -431,8 +443,9 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
     if (b.k === 'h') {
       endBox(); endList(); flushRunIn();
       const level = b.level === 2 ? 2 : 1;
-      if (level === 1) { sec++; sub = 0; } else sub++;
-      const num = level === 1 ? `${sec}` : `${sec}.${sub}`;
+      // \section* has no number (and leaves the count where it was)
+      if (!b.star) { if (level === 1) { sec++; sub = 0; } else sub++; }
+      const num = b.star ? '' : level === 1 ? `${sec}` : `${sec}.${sub}`;
       if (C.ams) {
         // amsart's \@startsection: \addpenalty{-300}, \addvspace{.7\linespacing plus \linespacing} (subsection
         // .5 plus .7); a section centred in small caps, "1." and an \enspace before its title, then .5\linespacing;
@@ -444,7 +457,7 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
         if (level === 1) {
           parskip(v);
           // (the number is \textup: upright roman, and so is its \enspace)
-          const f = F.sec, ns = `${num}.`, nw = measure(F.rm, ns).w + 0.5 * C.em;
+          const f = F.sec, ns = num ? `${num}.` : '', nw = num ? measure(F.rm, ns).w + 0.5 * C.em : 0;
           const tm = measure(f, b.text), nm = measure(F.rm, ns), x = (TEXT.width - nw - tm.w) / 2;
           v.box(Math.max(tm.h, nm.h), Math.max(tm.d, nm.d), [
             { k: 'text', x, y: 0, s: ns, face: F.rm, id: b.id },
@@ -455,7 +468,7 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
           afterHead = true; inPar = false;
         } else {
           runIn = { id: b.id, lead: [
-            { t: 'text', s: `${num}.`, face: F.rm }, { t: 'glue', w: 0.5 * C.em, st: 0, sh: 0 },
+            ...(num ? [{ t: 'text', s: `${num}.`, face: F.rm }, { t: 'glue', w: 0.5 * C.em, st: 0, sh: 0 }] as Piece[] : []),
             { t: 'text', s: b.text, face: F.bf }, { t: 'text', s: /[.?!]$/.test(b.text) ? '' : '.', face: F.bf },
             { t: 'glue', w: 0.5 * C.em, st: 0, sh: 0 },
           ] };
@@ -474,7 +487,7 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
       }
       parskip(v);
       v.bs = level === 1 ? C.secBs : C.subsecBs;
-      const nw = measure(face, num).w, quad = dimen(face, 'QUAD');
+      const nw = measure(face, num).w, quad = num ? dimen(face, 'QUAD') : 0;
       const tm = measure(face, b.text), nm = measure(face, num);
       v.box(Math.max(tm.h, nm.h), Math.max(tm.d, nm.d), [
         { k: 'text', x: 0, y: 0, s: num, face, id: b.id },
@@ -501,22 +514,56 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
     }
     // a paragraph (in a list, a box, or on its own)
     if (b.list) {
-      if (!list) {
+      // (a list inside a list: \@listii's \parsep and \itemsep, half the outer ones)
+      const ps = depth > 1 ? g(C.parsep.w / 2, C.parsep.st / 2, C.parsep.sh / 2) : C.parsep;
+      if (!lists.length) {
         // \begin{itemize} after text: \topsep less the \parsep each item brings as its \parskip
         const t = C.topsep, p = C.parsep;
         v.addpen(-51); v.addv(t.w - p.w, t.st - p.st + 1, t.sh - p.sh);
-        list = { kind: b.list, n: 0 };
-      } else { v.pen(-51); v.glue(C.parsep.w, C.parsep.st, C.parsep.sh); }
-      list.n++;
-      v.glue(C.parsep.w, C.parsep.st, C.parsep.sh); v.glue(0);
-      const label = b.list === 'ul' ? '•' : b.label ?? C.olLabel(list.n);
+        lists.push({ kind: b.list, n: 0 });
+      } else if (lists.length >= depth) { v.pen(-51); v.glue(ps.w, ps.st, ps.sh); }
+      // a list inside the item above: one deeper (its own labels, its \leftmargin further in)
+      while (lists.length < depth) { v.pen(-51); lists.push({ kind: b.list, n: 0 }); }
+      const L = lists[depth - 1];
+      L.n++;
+      v.glue(ps.w, ps.st, ps.sh); v.glue(0);
+      const lf = F.rm, bullet = ['•', '–', '*', '·'][depth - 1];
+      const label = b.list === 'ul' ? (has(lf, bullet) || depth === 1 ? bullet : '•') : b.label ?? C.olLabel(L.n, depth);
       // the label right-aligned \labelsep before the item's text, \leftmargin in (a bullet is .5em wide)
-      const lf = F.rm;
-      const lw = b.list === 'ul' ? 0.5 * F.rm.size : measure(lf, label).w;
+      const lw = b.list === 'ul' && label === '•' ? 0.5 * F.rm.size : measure(lf, label).w;
+      const left = [1, 0.88, 0.75, 0.68].slice(0, depth).reduce((a, k) => a + k * C.lm, 0);
       paragraph(v, b.id, (b as Extract<Block, { k: 'p' }>).runs, refs, m, {
-        indent: false, width: TEXT.width - C.lm, left: C.lm,
-        leadDraw: () => [b.list === 'ul' ? { k: 'text', x: C.lm - C.ls - lw, y: 0, s: '•', face: lf } : { k: 'text', x: C.lm - C.ls - lw, y: 0, s: label, face: lf }],
+        indent: false, width: TEXT.width - left, left,
+        leadDraw: () => [{ k: 'text', x: left - C.ls - lw, y: 0, s: label, face: lf }],
       });
+      inPar = false;
+      continue;
+    }
+    // an abstract: amsart's in \footnotesize, 3pc in from both sides, "Abstract." in small caps before its
+    // first paragraph; article's "Abstract" centred in bold over a quotation
+    if (box?.b.kind === 'abstract' && b.k === 'p') {
+      const first = box.first, bs = v.bs;
+      box.first = false;
+      parskip(v);
+      if (C.ams) {
+        v.bs = C.note.bs;
+        const sc = { name: 'cmcsc10', size: F.fn.size } as Face;
+        lastW = paragraph(v, b.id, b.runs, refs, m, { indent: !first, base: F.fn, left: 36, width: TEXT.width - 72, ...(first ? { lead: [{ t: 'text', s: 'Abstract.', face: sc }, { t: 'glue', w: 0.5 * F.fn.size, st: 0, sh: 0 }] as Piece[] } : {}) });
+      } else {
+        if (first) { centred(v, 'Abstract', F.bf, box.b.id); v.pen(10000); v.glue(0.5 * C.ex); }
+        lastW = paragraph(v, b.id, b.runs, refs, m, { indent: true, left: C.lm, width: TEXT.width - 2 * C.lm });
+      }
+      v.bs = bs;
+      inPar = true;
+      continue;
+    }
+    // verbatim: each line as it is, in typewriter (every character .525em, the spaces kept)
+    if (box?.b.kind === 'verbatim' && b.k === 'p') {
+      box.first = false;
+      const line = b.runs.map(r => (r.t === 'text' ? r.s : '')).join('').replace(/\t/g, '        ');
+      const tt = { name: 'cmtt10', size: F.rm.size } as Face, cw = 0.525 * tt.size;
+      const draws: Draw[] = [...line.matchAll(/\S+/g)].map(w => ({ k: 'text' as const, x: w.index! * cw, y: 0, s: w[0], face: tt, id: b.id }));
+      v.box(0.694 * tt.size, 0.222 * tt.size, draws, b.id);
       inPar = false;
       continue;
     }

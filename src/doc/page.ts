@@ -276,7 +276,7 @@ export class Page implements PageEvents {
    *  reference showing the number of what it names */
   private decorate() {
     let li = 0, lastList: string | undefined;
-    const nums = this.nums = numbering(this.doc.blocks);
+    const nums = this.nums = numbering(this.doc.blocks, this.doc.preamble);
     const els = [...this.sheet.children] as HTMLElement[];
     els.forEach((el, i) => {
       const b = this.doc.blocks[i];
@@ -1381,12 +1381,12 @@ export class Page implements PageEvents {
     this.paper.el.hidden = v !== 'visual';
     this.el.querySelector('.page-paper')!.classList.toggle('on-paper', v === 'visual');
     if (v === 'code') {
-      this.code.value = collapse(bodyLatex(this.doc.blocks), this.doc.preamble);
+      this.code.value = collapse(bodyLatex(this.doc.blocks, this.doc.preamble), this.doc.preamble);
       this.code.hidden = false;
       this.el.querySelector<HTMLElement>('.page-paper')!.hidden = true;
     } else if (this.view === 'code') {
       // the LaTeX you wrote is read back into the page
-      const was = collapse(bodyLatex(this.doc.blocks), this.doc.preamble);
+      const was = collapse(bodyLatex(this.doc.blocks, this.doc.preamble), this.doc.preamble);
       if (this.code.value !== was) {
         const d = readLatex(`${this.doc.preamble ?? ''}\n\\begin{document}\n${this.code.value}\n\\end{document}`, this.doc.title);
         // what the LaTeX can't say (work on the stage) stays where the same maths still is
