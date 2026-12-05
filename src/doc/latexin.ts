@@ -276,10 +276,10 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}): 
 const labelIn = (s: string) => /\\label\s*\{([^}]*)\}/.exec(s)?.[1].trim();
 
 /** rows of an aligned environment: & gone, the note after && (or a final \text{…}) as the line's note */
-function rows(inner: string, macros: Macros, pairs = true): { latex: string; rule: string }[] {
+function rows(inner: string, macros: Macros, pairs = true): { latex: string; rule: string; off?: true; label?: string; tag?: string }[] {
   inner = inner.replace(/\\(?:begin|end)\{(?:aligned|split|gathered)\}/g, '');
   // \intertext{so}: its words on a row of their own between the rows
-  inner = inner.replace(/\\(?:intertext|shortintertext)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g, (_, t: string) => `\\\\ \\text{${t}} \\\\`);
+  inner = inner.replace(/\\(?:intertext|shortintertext)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g, (_, t: string) => `\\\\ \\notag\\text{${t}} \\\\`);
   // a matrix or cases inside a row keeps its own \\ and &: set aside while the rows are cut
   const kept: string[] = [];
   for (let at; (at = inner.search(/\\begin\{/)) >= 0;) {
@@ -289,14 +289,17 @@ function rows(inner: string, macros: Macros, pairs = true): { latex: string; rul
     inner = inner.slice(0, at) + `\u0000${kept.length - 1}\u0000` + inner.slice(end);
   }
   const back = (r: string) => r.replace(/\u0000(\d+)\u0000/g, (_, k) => expand(kept[+k], macros));
-  return top(inner).map(r => r.replace(/\\(?:label|tag\*?)\s*\{(?:[^{}]|\{[^{}]*\})*\}|\\nonumber|\\notag/g, '').trim()).filter(r => r.length).map(r => {
+  // (each row's own \label, \tag and \nonumber: what it is numbered, in an align)
+  return top(inner).map(raw => ({ raw, r: raw.replace(/\\(?:label|tag\*?)\s*\{(?:[^{}]|\{[^{}]*\})*\}|\\nonumber|\\notag/g, '').trim() })).filter(x => x.r.length).map(({ raw, r }) => {
+    const label = labelIn(raw), tag = /\\tag\*?\s*\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(raw)?.[1].trim();
+    const meta = { ...(/\\(?:nonumber|notag)\b/.test(raw) ? { off: true as const } : {}), ...(label ? { label } : {}), ...(tag ? { tag } : {}) };
     let rule = '';
     const note = /&&\s*\\text\{([^{}]*)\}\s*$/.exec(r);
     if (note) { rule = note[1]; r = r.slice(0, note.index); }
     // two equations side by side on a row (x &= 1 & y &= 2): the & between them is a space between them
     let n = 0;
     if (pairs) r = r.replace(/(\\.)|&/g, (m, esc) => (esc ? m : ++n % 2 === 0 ? ' \\qquad ' : m));
-    return { latex: back(expand(outerAmps(r).replace(/\s+/g, ' ').trim(), macros)), rule };
+    return { latex: back(expand(outerAmps(r).replace(/\s+/g, ' ').trim(), macros)), rule, ...meta };
   });
 }
 
@@ -355,8 +358,15 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl'; depth
     out.push({ id: blockId(), k: 'p', runs, ...(ctx.box ? { box: ctx.box } : {}), ...(ctx.list && item ? { list: ctx.list, ...(label ? { label } : {}), ...((ctx.depth ?? 1) > 1 ? { depth: Math.min(4, ctx.depth!) as 2 | 3 | 4 } : {}) } : {}) });
     item = false; label = undefined;
   };
-  const math = (list: { latex: string; rule: string }[], num?: { label?: string; tag?: string }) => {
+  const math = (list: { latex: string; rule: string; off?: true; label?: string; tag?: string }[], num?: { label?: string; tag?: string; each?: boolean }) => {
     if (!list.length) return;
+    // align: each row numbered on its own (the first row's number on the block, the others' on their lines)
+    if (num?.each && list.length > 1) {
+      const [r0, ...rest] = list;
+      out.push({ id: blockId(), k: 'math', latex: r0.latex, lines: rest, num: true, each: true, ...(r0.off ? { off: true as const } : {}), ...(r0.label ? { label: r0.label } : {}), ...(r0.tag ? { tag: r0.tag } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
+      return;
+    }
+    list = list.map(({ latex, rule }) => ({ latex, rule }));
     out.push({ id: blockId(), k: 'math', latex: list[0].latex, lines: list.slice(1), ...(ctx.box ? { box: ctx.box } : {}), ...(num ? { num: true as const, ...(num.label ? { label: num.label } : {}), ...(num.tag ? { tag: num.tag } : {}) } : {}) });
   };
   let i = 0;
@@ -398,7 +408,7 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl'; depth
         const starred = !tag && (env.endsWith('*') || env === 'displaymath' || off >= rowsN);
         // (multline is one long equation broken over lines: one formula)
         const list = rows(inner, macros, !/^eqnarray/.test(env));
-        math(/^multline/.test(env) && list.length > 1 ? [{ latex: list.map(r => r.latex).join(' '), rule: '' }] : list, starred ? undefined : { label: labelIn(inner), tag });
+        math(/^multline/.test(env) && list.length > 1 ? [{ latex: list.map(r => r.latex).join(' '), rule: '' }] : list, starred ? undefined : { label: labelIn(inner), tag, each: /^(?:align|gather|flalign|alignat|eqnarray)$/.test(env) });
         i = after; continue;
       }
       if (/^figure\*?$/.test(env)) {

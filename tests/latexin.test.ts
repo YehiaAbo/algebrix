@@ -328,3 +328,33 @@ describe('tags and an unnamed page (round 4)', () => {
     expect(docLatex(newDoc())).toContain('\\title{}');
   });
 });
+
+describe('align numbered row by row (round 4)', () => {
+  const src = String.raw`\begin{document}
+\begin{equation}x=1\end{equation}
+\begin{align}
+a &= b \label{r1}\\
+  &= c \nonumber\\
+  &= d \tag{$\star$}\label{r3}\\
+e &= f \label{r4}
+\end{align}
+\begin{align*}g &= h\\ &= i\end{align*}
+\end{document}`;
+  it('each row of an align has its own number, its \\label names it, \\nonumber and \\tag are kept', async () => {
+    const { numbering } = await import('../src/doc/model');
+    const d = readLatex(src);
+    const n = numbering(d.blocks);
+    const b = d.blocks[1] as MBlock;
+    expect(b.each).toBe(true);
+    expect([0, 1, 2, 3].map(k => n.get(`#${b.id}:${k}`)?.text)).toEqual(['(2)', undefined, '(⋆)', '(3)']);
+    expect(['r1', 'r3', 'r4'].map(l => n.get(l)?.text)).toEqual(['(2)', '(⋆)', '(3)']);
+    expect((d.blocks[2] as MBlock).each).toBeUndefined();
+  });
+  it('goes out as an align with each row\'s \\label, \\tag or \\nonumber, and comes back the same', () => {
+    const d = readLatex(src);
+    const t = bodyLatex(d.blocks);
+    expect(t).toContain('\\begin{align}\n  a &= b \\label{r1} \\\\\n  &= c \\nonumber \\\\\n  &= d \\label{r3} \\tag{$\\star$} \\\\\n  e &= f \\label{r4}\n\\end{align}');
+    const again = readLatex(`\\begin{document}\n${t}\n\\end{document}`);
+    expect(JSON.stringify(again.blocks.map(b => ({ ...b, id: 0 })))).toBe(JSON.stringify(d.blocks.map(b => ({ ...b, id: 0 }))));
+  });
+});

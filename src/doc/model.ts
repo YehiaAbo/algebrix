@@ -24,7 +24,8 @@ export type Run = TextRun | MathRun | RefRun | NoteRun;
 /** a kept line of a derivation: the maths and the move that made it (or the note beside it) */
 /** hide: left out of the paper by hand; minor: a tidying step (simplify, arrange), left out in Key */
 /** live: the line the stage is on now, drawn under the kept ones on the paper (never saved) */
-export interface Line { latex: string; rule: string; hide?: true; minor?: true; live?: true }
+/** off, label, tag: a row's own number in a display numbered row by row (align) */
+export interface Line { latex: string; rule: string; hide?: true; minor?: true; live?: true; off?: true; label?: string; tag?: string }
 
 interface Common {
   id: string;
@@ -43,7 +44,7 @@ export type HBlock = Common & { k: 'h'; text: string; level?: 1 | 2 | 3; star?: 
 /** num: it carries a number, (1), and label is how references name it */
 /** show: which kept lines the paper shows: every one (by default), the key moves, or only the final line */
 /** edit: (only while drawn, never saved) the row being written, set whole so the caret can stand anywhere in it */
-export type MBlock = Common & { k: 'math'; latex: string; lines: Line[]; work?: string; from?: string; num?: true; label?: string; show?: 'key' | 'final'; edit?: number; cap?: Run[]; capBelow?: true; tag?: string };
+export type MBlock = Common & { k: 'math'; latex: string; lines: Line[]; work?: string; from?: string; num?: true; label?: string; show?: 'key' | 'final'; edit?: number; cap?: Run[]; capBelow?: true; tag?: string; each?: true; off?: true };
 /** the head of a box: Theorem (its title), Definition, Example, Exercise, Proof… */
 export type BoxBlock = Common & { k: 'box'; kind: string; title: string; label?: string };
 /** a figure: the picture (a data URL; empty when a .tex named a file the page doesn't have), the file
@@ -78,6 +79,9 @@ export const boxNumbered = (kind: string) => !/^(proof|remark|abstract|verbatim|
 
 /** what a label (or '#'+id, for one with no label yet) is called on the page: (3), Theorem 2, Figure 1 */
 export interface Numbered { text: string; kind: 'eq' | 'box' | 'fig' | 'sec' | 'tab'; id: string }
+/** a \tag as the page shows it: (⋆) for \tag{$\star$} */
+const TAG_SYM: Record<string, string> = { star: '⋆', ast: '∗', dagger: '†', ddagger: '‡', S: '§', P: '¶', prime: '′', natural: '♮', sharp: '♯', flat: '♭' };
+const tagText = (t: string) => t.replace(/\$/g, '').replace(/\\([a-zA-Z]+)\s*/g, (x, c: string) => TAG_SYM[c] ?? x).replace(/[{}]/g, '');
 export function numbering(blocks: Block[], pre = ''): Map<string, Numbered> {
   const m = new Map<string, Numbered>();
   // the counters the preamble sets up: \newtheorem{lemma}[theorem]{Lemma} counts with theorem;
@@ -100,7 +104,16 @@ export function numbering(blocks: Block[], pre = ''): Map<string, Numbered> {
       const s = app ? String.fromCharCode(64 + sec) : `${sec}`;
       n = { text: b.level === 2 ? `${s}.${sub}` : s, kind: 'sec', id: b.id };
     } else if (b.k === 'math' && b.cap) n = { text: `Table ${++tab}`, kind: 'tab', id: b.id };
-    else if (b.k === 'math' && b.num && b.tag) n = { text: `(${b.tag.replace(/\$/g, '')})`, kind: 'eq', id: b.id };
+    else if (b.k === 'math' && b.num && b.each) {
+      // align: each row its own number (or its \tag), none on a \nonumber row; #id:k is row k's
+      [{ off: b.off, label: b.label, tag: b.tag }, ...b.lines].forEach((r, k) => {
+        if (r.off) return;
+        const t: Numbered = { text: r.tag ? `(${tagText(r.tag)})` : `(${eqWithin && sec ? `${sec}.` : ''}${next('eq')})`, kind: 'eq', id: b.id };
+        m.set(`#${b.id}:${k}`, t);
+        if (k && r.label) m.set(r.label, t);
+        n ??= t;
+      });
+    } else if (b.k === 'math' && b.num && b.tag) n = { text: `(${tagText(b.tag)})`, kind: 'eq', id: b.id };
     else if (b.k === 'math' && b.num) n = { text: `(${eqWithin && sec ? `${sec}.` : ''}${next('eq')})`, kind: 'eq', id: b.id };
     else if (b.k === 'box' && boxNumbered(b.kind)) {
       const c = share.get(b.kind) ?? (share.size ? b.kind : 'box');
@@ -254,6 +267,11 @@ export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
   const rows = [alignLine(b.latex), ...lines.map((l, i) => alignLine(l.latex, l.rule, bare[i + 1]))]
     // a row with no relation over one that starts at = is that row's left side: (x+1)^2 & then &= …
     .map((r, k) => (relAt(all[k]) < 0 && relAt((all[k + 1] ?? '').trim()) === 0 && r.startsWith('&') && !r.includes('&&') ? `${r.slice(1)} &` : r));
+  // numbered row by row (align): each row its \label, \tag or \nonumber
+  if (b.num && b.each) {
+    const meta = [{ off: b.off, label: b.label, tag: b.tag }, ...shown.map(i => b.lines[i])];
+    return `\\begin{align}\n  ${rows.map((r, k) => { const x = meta[k]; return r + (x.off ? ' \\nonumber' : `${x.label ? ` \\label{${x.label}}` : ''}${x.tag ? ` \\tag{${x.tag}}` : ''}`); }).join(' \\\\\n  ')}\n\\end{align}`;
+  }
   // a numbered derivation carries one number, as a book numbers one display: aligned inside equation
   if (b.num) return `\\begin{equation}${label}\n\\begin{aligned}\n  ${rows.join(' \\\\\n  ')}\n\\end{aligned}\n\\end{equation}`;
   return `\\begin{align*}\n  ${rows.join(' \\\\\n  ')}\n\\end{align*}`;

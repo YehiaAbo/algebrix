@@ -803,7 +803,10 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
     if (live[k]) for (const d of draws) (d as { live?: true }).live = true;
     // (equation round aligned: one number, centred on the rows; between the middle two when they are even)
     const mid = (rows.length - 1) / 2;
-    if (num && k === Math.floor(mid)) draws.push({ k: 'text', x: C.leqno ? 0 : TEXT.width - numW, y: mid % 1 ? (C.bs + C.jot) / 2 : 0, s: num, face: F.rm, id: b.id });
+    // (align: each row its own number, on that row)
+    const own = b.each ? refs.get(`#${b.id}:${k ? shown[k - 1] + 1 : 0}`)?.text : undefined;
+    if (own) draws.push({ k: 'text', x: C.leqno ? 0 : TEXT.width - measure(F.rm, own).w, y: 0, s: own, face: F.rm, id: b.id });
+    if (num && !b.each && k === Math.floor(mid)) draws.push({ k: 'text', x: C.leqno ? 0 : TEXT.width - numW, y: mid % 1 ? (C.bs + C.jot) / 2 : 0, s: num, face: F.rm, id: b.id });
     if (k) v.pen(10000);
     v.box(h, d, draws, b.id);
   });
