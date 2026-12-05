@@ -96,7 +96,7 @@ export class Page implements PageEvents {
     const paperHost = host.querySelector<HTMLElement>('.page-paper')!;
     paperHost.classList.add('on-paper');
     this.sheet.hidden = true;
-    this.paper = new Paper(paperHost, { doc: () => this.doc, changed: step => this.paperChanged(step), moved: () => this.paperMoved(), work: (id, run) => this.workFromPaper(id, run), refer: () => this.openPicker(null), link: href => this.askLink(href), keyFirst: e => !!this.picker && this.pickerKey(e), live: id => this.liveLines.get(id) ?? null, release: () => this.release(), undo: () => this.undo(-1), operators: OPERATORS });
+    this.paper = new Paper(paperHost, { doc: () => this.doc, changed: step => this.paperChanged(step), moved: () => this.paperMoved(), work: (id, run) => this.workFromPaper(id, run), refer: () => this.openPicker(null), link: href => this.askLink(href), keyFirst: e => !!this.picker && this.pickerKey(e), live: id => this.liveLines.get(id) ?? null, release: () => this.release(), undo: () => this.undo(-1), operators: OPERATORS, check: (a, b, rel) => this.port.check?.(a, b, rel) ?? { k: 'unknown' } });
     // keys typed on the page are the page's: the stage's single-letter moves must not see them
     host.addEventListener('keydown', e => { e.stopPropagation(); this.pageKey(e); });
     host.addEventListener('keyup', e => e.stopPropagation());
@@ -1473,7 +1473,7 @@ export class Page implements PageEvents {
     if (!b) return;
     this.render();
     const el = this.sheet.querySelector<HTMLElement>(`.pb[data-id="${id}"]`);
-    if (b.k === 'math') { if (el) this.workOn(el); return; }
+    if (b.k === 'math') { if (el) this.workOn(el, Math.max(0, run)); return; }
     if (b.k !== 'p') return;
     const r0 = b.runs[run];
     if (r0?.t !== 'math') return this.note('No maths here: put the caret beside a formula');

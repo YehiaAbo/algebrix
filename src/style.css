@@ -23,6 +23,7 @@
   --copy: #d9821a;
   --bad: #c8423b;
   --good: #23804f;
+  --amber: #b06a10;
   --graph-a: #2d5be3;
   --graph-b: #d9821a;
   --grid: rgba(20, 22, 26, 0.075);
@@ -41,7 +42,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #1f1e1d; --desk: #262624; --panel: #1f1e1d; --ink: #f2f0e8; --muted: #b1aea3; --faint: #7f7c73;
-    --line: #3a3935; --sel: #d97757; --sel-fill: rgba(217, 119, 87, 0.15); --copy: #8fb2f5; --bad: #f07b71; --good: #86c58a;
+    --line: #3a3935; --sel: #d97757; --sel-fill: rgba(217, 119, 87, 0.15); --copy: #8fb2f5; --bad: #f07b71; --good: #86c58a; --amber: #f0a96b;
     --graph-a: #d97757; --graph-b: #8fb2f5; --grid: rgba(242, 240, 232, 0.028); --grid-major: rgba(242, 240, 232, 0.065); --axis: rgba(242, 240, 232, 0.3); --graph-label: #b1aea3;
     --key-bg: #30302e; --key-edge: #4a4944; --on-sel: #1f1e1d; --shadow: rgba(0, 0, 0, 0.45); color-scheme: dark;
     --math-font: "STIX Two Text", "STIX Two Math", "Cambria Math", "Times New Roman", serif;
@@ -49,7 +50,7 @@
 }
 :root[data-theme="dark"] {
   --bg: #1f1e1d; --desk: #262624; --panel: #1f1e1d; --ink: #f2f0e8; --muted: #b1aea3; --faint: #7f7c73;
-  --line: #3a3935; --sel: #d97757; --sel-fill: rgba(217, 119, 87, 0.15); --copy: #8fb2f5; --bad: #f07b71; --good: #86c58a;
+  --line: #3a3935; --sel: #d97757; --sel-fill: rgba(217, 119, 87, 0.15); --copy: #8fb2f5; --bad: #f07b71; --good: #86c58a; --amber: #f0a96b;
   --graph-a: #d97757; --graph-b: #8fb2f5; --grid: rgba(242, 240, 232, 0.028); --grid-major: rgba(242, 240, 232, 0.065); --axis: rgba(242, 240, 232, 0.3); --graph-label: #b1aea3;
   --key-bg: #30302e; --key-edge: #4a4944; --on-sel: #1f1e1d; --shadow: rgba(0, 0, 0, 0.45); color-scheme: dark;
     --math-font: "STIX Two Text", "STIX Two Math", "Cambria Math", "Times New Roman", serif;
@@ -1095,7 +1096,7 @@ h3.pb.h::after { content: '.'; }
   body.printing-page .page-sheet { color: #000; }
   body.printing-page .tx-pages { gap: 0; }
   body.printing-page .page .tx-page { background: #fff; color: #000; box-shadow: none; break-after: page; }
-  body.printing-page .tx-caret, body.printing-page .tx-ph { display: none !important; }
+  body.printing-page .tx-caret, body.printing-page .tx-ph, body.printing-page .tx-chk { display: none !important; }
   body.printing-page .tx-writing::before, body.printing-page .tx-writing::after { display: none !important; }
   body.printing-page .pl-rule { color: #555; }
 }
@@ -1134,6 +1135,15 @@ h3.pb.h::after { content: '.'; }
 .page-paper.on-paper { background: none; box-shadow: none; }
 .tx-paper { position: relative; width: 100%; overflow-x: clip; }
 .tx-paper[hidden] { display: none; }
+/* the engine's word beside a row of a derivation: a faint tick, or the values that show a step doesn't
+   follow (amber: a note in the margin, never a wall). Not the paper's: it never prints */
+.tx-chk { position: absolute; line-height: 1.15; white-space: nowrap; font-family: var(--ui-font); font-weight: 500; color: var(--faint); cursor: default; transform-origin: 0 50%; animation: tx-chk-in .24s cubic-bezier(.3,.6,.2,1); }
+.tx-chk.same { opacity: .75; font-weight: 600; }
+.tx-chk.off { color: var(--amber); }
+.tx-chk.off i { font-style: normal; }
+.tx-chk .katex { font-size: 1.18em; color: var(--ink); }
+.tx-chk.off::before { content: ""; position: absolute; left: -.7em; top: .45em; width: .32em; height: .32em; border-radius: 50%; background: currentColor; }
+@keyframes tx-chk-in { from { transform: translateX(-4px) scale(.85); opacity: 0; } }
 .tx-ph { position: absolute; line-height: 1; transform: translateX(-50%); white-space: nowrap; color: var(--faint); font-family: "Alx cmr10", serif; pointer-events: none; }
 .tx-pages { display: flex; flex-direction: column; gap: 16px; cursor: text; }
 .page .tx-page { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--paper-edge), 0 1px 3px var(--shadow); }

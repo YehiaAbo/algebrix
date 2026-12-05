@@ -1,6 +1,6 @@
 // A line written under another, judged by what it claims (engine/judge.ts).
 import { it, expect } from 'vitest';
-import { judge } from '../src/engine/judge';
+import { judge, follows } from '../src/engine/judge';
 
 const k = (a: string, b: string) => judge(a, b).k;
 
@@ -33,4 +33,24 @@ it('expressions by their values; inequalities by where they hold', () => {
 it('what cannot be compared is unknown, never refused', () => {
   expect(k('x^2=-1', 'x^2+1=0')).toBe('unknown');
   expect(k('\\text{hello}', 'x')).toBe('unknown');
+});
+it('a link of a chain holds for every value: = by values, ≤ wherever both sides have one', () => {
+  const f = (a: string, r: string, b: string) => follows(a, r, b).k;
+  expect(f('(x+1)^2', '=', 'x^2+2x+1')).toBe('same');
+  expect(f('(x+1)^2', '=', 'x^2+1')).toBe('wrong');
+  expect(f('x^2+1', '≥', '2x')).toBe('same');
+  expect(f('x^2', '≥', '2x')).toBe('unknown');         // true except between 0 and 2: leans on something said before
+  expect(f('x^2', '<', '2x - 1')).toBe('wrong');        // false everywhere
+  expect(f('\\sqrt{x^2}', '=', 'x')).toBe('unknown');  // for x ≥ 0
+  expect(f('|x-2||x+2|', '<', '\\delta|x+2|')).toBe('unknown'); // when |x − 2| < δ
+  expect(f('\\sin x', '≤', '1')).toBe('same');
+  expect(f('\\int x\\,dx', '=', '\\frac{x^2}{2}+C')).toBe('unknown'); // up to a constant
+  expect(f('\\int_0^1 x^2\\,dx', '=', '\\frac13')).toBe('same');
+  expect(f('f(x+1)', '=', 'f(x)+1')).toBe('wrong');      // a function you didn't define is any function
+});
+it('the values that show a slip are the ones a reader would try: small whole numbers', () => {
+  const v = follows('x^2+x+x+1', '=', 'x^2+2x');
+  expect(v.k === 'wrong' && v.at).toEqual({ x: 1 });
+  const w = judge('(a+b)^2', 'a^2+b^2');
+  expect(w.k === 'wrong' && w.at).toEqual({ a: 1, b: 2 });
 });

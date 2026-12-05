@@ -18,6 +18,10 @@ const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 21474836
 const val = (n: Node, env: Env) => { try { return evaluate(n, env); } catch { return NaN; } };
 const near = (a: number, b: number, size = 0) => Math.abs(a - b) <= 1e-6 * (1 + Math.abs(a) + Math.abs(b) + size);
 
+/** is there a node in the tree that f says yes to */
+const any = (n: unknown, f: (x: Record<string, unknown>) => boolean): boolean =>
+  !!n && typeof n === 'object' && (f(n as Record<string, unknown>) || Object.values(n).some(v => any(v, f)));
+
 /** what a line claims: its words (\text{by (2)}), spacing and the full stop at its end left out */
 function read(latex: string): Eq | null {
   const s = latex.replace(/\\(?:text|mbox|textrm|textit)\s*\{[^{}]*\}/g, ' ').replace(/\\q?quad\b|\\[,;:!]|&/g, ' ').replace(/[.,;]\s*$/, '').trim();
@@ -41,6 +45,54 @@ export function judge(prev: string, next: string): Verdict {
   } finally { EVAL.anyFn = was; }
 }
 
+/** one link of a chain (a = b = c, a ≤ b): a rel b wherever both sides have a value. A limit,
+ *  sum or integral is worked out numerically, so it is held to a looser tolerance; an integral
+ *  with no bounds is only known up to a constant (+ C), so it is not compared */
+export function follows(a: string, rel: string, b: string): Verdict {
+  const p = read(a), q = read(b);
+  if (!p || !q || p.rel !== 'expr' || q.rel !== 'expr') return { k: 'unknown', why: 'could not read it' };
+  const tree = [p.lhs, q.lhs];
+  if (any(tree, n => n.k === 'int' && !n.lo)) return { k: 'unknown', why: 'up to a constant' };
+  const loose = any(tree, n => n.k === 'int' || n.k === 'sum' || n.k === 'lim') ? 1e-4 : 1e-6;
+  const fails = (e: Env) => {
+    const x = val(p.lhs, e), y = val(q.lhs, e);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    const t = loose * (1 + Math.abs(x) + Math.abs(y)), d = x - y;
+    return !(rel === '<' ? d < -t : rel === '>' ? d > t : rel === '≤' ? d <= t : rel === '≥' ? d >= -t : Math.abs(d) <= t);
+  };
+  const was = EVAL.anyFn;
+  EVAL.anyFn = true;
+  seed = 1;
+  try {
+    const vars = [...new Set([...symbols(p.lhs), ...symbols(q.lhs)])];
+    let seen = 0, bad = 0, first: Env | null = null;
+    for (let i = 0; i < 60 && seen < 24; i++) {
+      const env = sample(vars, i), f = fails(env);
+      if (f === null) continue;
+      seen++;
+      if (f) { bad++; first ??= env; }
+      if (!vars.length) break;
+    }
+    if (!seen) return { k: 'unknown', why: 'no values to compare' };
+    if (!bad) return { k: 'same' };
+    // false almost everywhere: a slip. True on a region only (|x − 2||x + 2| < δ|x + 2| when |x − 2| < δ,
+    // \sqrt{x^2} = x for x ≥ 0): it leans on something the paper said before, which isn't checked
+    if (bad >= 0.9 * seen) return { k: 'wrong', at: nicer(vars, e => fails(e) === true, first!) };
+    return { k: 'unknown', why: 'holds only where the paper says' };
+  } finally { EVAL.anyFn = was; }
+}
+
+/** the values that show it, as a reader would pick them: small whole numbers where they show it too */
+function nicer(vars: string[], fails: (env: Env) => boolean, env: Env): Env {
+  const C = [1, 2, -1, 3, -2, 0, 4, 5, -3, 0.5];
+  for (let t = 0; t < C.length; t++) {
+    const e: Env = {};
+    vars.forEach((v, j) => { e[v] = C[(t + j) % C.length]; });
+    if (fails(e)) return e;
+  }
+  return env;
+}
+
 /** random values for the letters (small first, then positive, then wide) */
 function sample(vars: string[], i: number): Env {
   const env: Env = {};
@@ -59,7 +111,7 @@ function values(p: Node, q: Node): Verdict {
     const env = sample(vars, i), x = val(p, env), y = val(q, env);
     if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
     seen++;
-    if (!near(x, y)) return { k: 'wrong', at: env };
+    if (!near(x, y)) return { k: 'wrong', at: nicer(vars, e => { const a = val(p, e), b = val(q, e); return Number.isFinite(a) && Number.isFinite(b) && !near(a, b); }, env) };
     if (!vars.length) break;
   }
   return seen ? { k: 'same' } : { k: 'unknown', why: 'no values to compare' };
@@ -154,8 +206,10 @@ function inequalities(p: Eq, q: Eq): Verdict {
     if (x && !y) lost ??= env;
     if (y && !x) gained ??= env;
   }
-  if (lost && gained) return { k: 'wrong', at: lost };
-  if (lost) return { k: 'loses', at: lost };
-  if (gained) return { k: 'gains', at: gained };
+  const L = lost && nicer(vars, e => holds(p, e) === true && holds(q, e) === false, lost);
+  const G = gained && nicer(vars, e => holds(q, e) === true && holds(p, e) === false, gained);
+  if (L && G) return { k: 'wrong', at: L };
+  if (L) return { k: 'loses', at: L };
+  if (G) return { k: 'gains', at: G };
   return n ? { k: 'same' } : { k: 'unknown', why: 'no values to compare' };
 }

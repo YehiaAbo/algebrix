@@ -21,6 +21,9 @@ export interface WorkPort {
   live(work: string, host: HTMLElement, size: number, onLine: (cur: { latex: string; rule: string }) => void): () => void;
   /** the notation cards for what is being typed (int, sum, lim, alpha…): what they replace and them */
   suggest(before: string, latex: string): { from: number; to: number; items: Suggestion[] } | null;
+  /** is a claim the paper makes right: with rel, a rel b for every value (a link of a chain); with
+   *  none, line b says what line a says (the same solutions). at: the values that show it isn't */
+  check?(a: string, b: string, rel?: string): Checked;
   /** the stage gives the keyboard back to the page */
   release(): void;
   /** the document was renamed: the work it belongs to takes the name */
@@ -34,6 +37,9 @@ export interface WorkPort {
   /** a work from a file becomes a new work of its own (the page hears use() with its key) */
   restore(work: unknown): void;
 }
+
+/** a claim checked: the same; loses or gains solutions; wrong; or unknown (can't be compared) */
+export interface Checked { k: 'same' | 'loses' | 'gains' | 'wrong' | 'unknown'; at?: Record<string, number> }
 
 /** what Algebrix tells the page */
 export interface PageEvents {

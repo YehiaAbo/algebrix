@@ -1034,6 +1034,54 @@ The square commutes:
     const arrow = await p.evaluate(() => { const s = [...document.querySelectorAll('.tx-pages .katex svg')].at(-1); const r = s?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, fixed: getComputedStyle(s.parentElement).position } : null; });
     assert(arrow && arrow.x > 100 && arrow.fixed !== 'fixed', `the arrow of \\vec sits over its letter: ${JSON.stringify(arrow)}`);
   },
+  async 'the paper: a derivation written row by row (Shift+Enter or \\\\, ↑↓ between rows, ⌫ an empty row) is checked by the engine row by row: a tick, or the values that show a slip'(h) {
+    const { load, p, key, assert, wait } = h;
+    await load('2x + 3 = 7');
+    const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
+    await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
+    await wait(300);
+    const rows = async () => { const b = (await doc(p)).blocks.filter(b => b.k === 'math').at(-1); return b ? [b.latex, ...b.lines.map(l => l.latex)] : []; };
+    const marks = () => p.evaluate(() => [...document.querySelectorAll('.tx-chk')].map(e => `${e.dataset.row}${e.classList.contains('off') ? '!' : ''}:${e.textContent}`));
+    await write(p, '``2x+3=7');
+    await key('Shift+Enter');
+    await write(p, '2x=4\\\\x=5');
+    await wait(50);
+    let r = await rows();
+    assert(JSON.stringify(r) === JSON.stringify(['2x+3=7', '2x=4', 'x=5']), `three rows, by Shift+Enter and \\\\: ${JSON.stringify(r)}`);
+    await wait(900);
+    let m = await marks();
+    assert(m.includes('1:✓') && m.some(x => x.startsWith('2!:') && x.includes('x = 2')), `2x = 4 follows; x = 5 doesn't, and x = 2 shows it: ${JSON.stringify(m)}`);
+    // up to the row above, a row put in and taken out again, then down to the slip and mended
+    await key('ArrowUp'); await key('End');
+    await write(p, '+0');
+    await key('Shift+Enter'); await key('Backspace');
+    r = await rows();
+    assert(JSON.stringify(r) === JSON.stringify(['2x+3=7', '2x=4+0', 'x=5']), `↑ writes in the row above; an empty row goes on ⌫: ${JSON.stringify(r)}`);
+    await key('ArrowDown'); await key('End'); await key('Backspace');
+    await write(p, '2');
+    await wait(900);
+    m = await marks();
+    assert((await rows())[2] === 'x=2' && m.includes('1:✓') && m.includes('2:✓'), `mended, both rows follow: ${JSON.stringify(m)} ${JSON.stringify(await rows())}`);
+    // a chain under an expression: each = checked against the side before it (Enter writes on under the line)
+    await key('Enter');
+    await wait(100);
+    await write(p, '``(a+b)^2\\\\=a^2+2ab+b^2\\\\=a^2+b^2');
+    await wait(900);
+    m = await marks();
+    assert(m.includes("1:✓") && m.some(x => x.startsWith("2!:not equal")), `a chain: ${JSON.stringify(m)} ${JSON.stringify((await doc(p)).blocks.map(b => b.latex ?? b.runs))}`);
+    await key('Enter');
+    await wait(100);
+    // a row clicked opens that row
+    const row2 = p.locator('.tx-m[data-run="2"]').first();
+    await row2.click();
+    await wait(150);
+    const on = await p.evaluate(() => document.querySelector('.tx-writing')?.dataset.run);
+    assert(on === '2', `a click on a row writes that row: ${on}`);
+    await key('Enter');
+    const tex = await p.evaluate(() => window.algebrix.pagePort.page.latex());
+    assert(tex.includes('2x+3 &=7 \\\\\n  2x &=4+0 \\\\\n  x &=2') && tex.includes('(a+b)^2 & \\\\\n  &=a^2+2ab+b^2'), `rows go out as they were written: ${tex}`);
+    assert(!tex.includes('✓') && !tex.includes('not equal'), 'the marks are not the paper');
+  },
   async 'the paper writes commutative diagrams: \\begin{tikzcd}, Alt+arrows draw an arrow, its label next, ↑↓ its look, Tab the label’s side, arrows move between objects, a click opens an object; tikz-cd comes out'(h) {
     const { load, p, key, assert, wait } = h;
     await load('2x + 3 = 7');

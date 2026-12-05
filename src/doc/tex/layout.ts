@@ -6,7 +6,7 @@
 // Pure: maths is measured by whoever calls (the page measures it in the DOM). Lengths in TeX points.
 import { readCD } from '../diagram';
 import { setCD } from './cd';
-import { Doc, PaperClass, DEFAULT_CLASS, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, boxName, boxNumbered, shownLines, fullRow, bareRows, relAt } from '../model';
+import { Doc, PaperClass, DEFAULT_CLASS, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, boxName, boxNumbered, shownLines, fullRow, bareRows, relAt, kept } from '../model';
 import { Face, measure, dimen, italicCorrection } from './metrics';
 import { breakLines, ARTICLE, Piece, glueWidth, Item, MathSeg } from './para';
 import { badness } from './para';
@@ -683,13 +683,15 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
   // \strut tall), each row's left side right-aligned and its right side left-aligned at the &; the move
   // that made a row is a second column pair (&& \text{rule}). align spreads the pairs out: the same
   // space at the left margin, between the pairs and at the right margin.
+  // (rows written by hand, or read from a file, are set as they were written: y = 3 under y = 2x keeps its y)
   const every = [b.latex, ...b.lines.map(l => l.latex)], shown = shownLines(b);
-  const rows = [b.latex, ...shown.map(i => fullRow(every, i + 1))];
+  const rows = [b.latex, ...shown.map(i => (kept(b) ? fullRow(every, i + 1) : every[i + 1]))];
   const rules = ['', ...shown.map(i => (b.show === 'final' && !b.lines[i].live ? '' : b.lines[i].rule.trim()))];
   const live = [false, ...shown.map(i => !!b.lines[i].live)];
   // a row whose left side is the row above's shows only "= the rest" (as the export writes it)
-  const bare = bareRows(rows);
-  const split = rows.map((r, k) => { const s = splitRow(r); return bare[k] ? { left: '', right: s.right } : s; });
+  const bare = kept(b) ? bareRows(rows) : rows.map(() => false);
+  // (a row with no relation over one that starts at =, (x+1)^2 then = x^2 + 2x + 1, is that row's left side)
+  const split = rows.map((r, k) => { const s = splitRow(r); return bare[k] ? { left: '', right: s.right } : !s.left && relAt(s.right) < 0 && relAt((rows[k + 1] ?? '').trim()) === 0 ? { left: s.right, right: '' } : s; });
   const L = split.map(s => (s.left ? m(s.left, true) : { w: 0, h: 0, d: 0 }));
   const R = split.map(s => m(`{}${s.right}`, true));
   const T = rules.map(r => (r ? measure(F.rm, r) : { w: 0, h: 0, d: 0 }));
@@ -707,8 +709,12 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
     // amsmath's \strut@: the \strutbox lowered by half \normallineskiplimit, its top cut by a whole one
     const h = Math.max(L[k].h, R[k].h, T[k].h, 0.7 * C.bs - 1.5 * C.lsl), d = Math.max(L[k].d, R[k].d, T[k].d, 0.3 * C.bs + 0.5 * C.lsl);
     const draws: Draw[] = [];
-    if (split[k].left) draws.push({ k: 'math', x: left + lw - L[k].w, y: 0, latex: split[k].left, display: true, w: L[k].w, h: L[k].h, d: L[k].d, id: b.id, from: k });
-    draws.push({ k: 'math', x: left + lw, y: 0, latex: `{}${split[k].right}`, display: true, w: R[k].w, h: R[k].h, d: R[k].d, id: b.id, from: k });
+    // the row being written is one formula (the caret goes anywhere in it), its = where the others' are
+    if (b.edit === k) draws.push({ k: 'math', x: left + lw - L[k].w, y: 0, latex: split[k].left ? `${split[k].left}${split[k].right}` : `{}${split[k].right}`, display: true, w: L[k].w + R[k].w, h: Math.max(L[k].h, R[k].h), d: Math.max(L[k].d, R[k].d), id: b.id, from: k });
+    else {
+      if (split[k].left) draws.push({ k: 'math', x: left + lw - L[k].w, y: 0, latex: split[k].left, display: true, w: L[k].w, h: L[k].h, d: L[k].d, id: b.id, from: k });
+      draws.push({ k: 'math', x: left + lw, y: 0, latex: `{}${split[k].right}`, display: true, w: R[k].w, h: R[k].h, d: R[k].d, id: b.id, from: k });
+    }
     if (rules[k]) draws.push({ k: 'text', x: left + lw + rw + gap, y: 0, s: rules[k], face: F.rm, id: b.id });
     if (live[k]) for (const d of draws) (d as { live?: true }).live = true;
     // (equation round aligned: one number, centred on the rows; between the middle two when they are even)

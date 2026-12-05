@@ -2,7 +2,8 @@
 // meet. The page asks through WorkPort; the App calls stageMoved after it draws a step and keep on y.
 import type { App } from './app';
 import { Page } from '../doc/page';
-import { WorkPort, Suggestion } from '../doc/port';
+import { WorkPort, Suggestion, Checked } from '../doc/port';
+import { judge, follows } from '../engine/judge';
 import { fromLatex, toLatex } from '../engine/latex';
 import { Eq, key } from '../engine/ast';
 import { isIdentity } from '../engine/goals';
@@ -181,6 +182,11 @@ export class PagePort implements WorkPort {
     const made = works.create<Slot>(w.slots);
     works.save<Slot>(made.id, { slots: w.slots, cur: w.cur ?? 0, domains: (w.domains ?? {}) as never });
     this.app.openWork(made.id);
+  }
+
+  check(a: string, b: string, rel?: string): Checked {
+    const v = rel ? follows(a, rel, b) : judge(a, b);
+    return v.k === 'unknown' || v.k === 'same' ? { k: v.k } : { k: v.k, at: v.at };
   }
 
   release() {

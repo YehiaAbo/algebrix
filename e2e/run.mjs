@@ -1,6 +1,7 @@
 // Browser tests: start the dev server, drive the real app with the keyboard and mouse in
 // Chromium, and check what happens. `npm run e2e` runs every *.e2e.mjs file here;
-// `npm run e2e -- tours` runs only the files whose name contains "tours".
+// `npm run e2e -- tours` runs only the files whose name contains "tours"; a second word runs only the
+// tests whose name contains it (`npm run e2e -- page derivation`).
 // Needs Playwright with Chromium (npm i -D playwright && npx playwright install chromium).
 import { createServer } from 'vite';
 import { createRequire } from 'node:module';
@@ -11,7 +12,7 @@ import { helpers } from './helpers.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const here = dirname(fileURLToPath(import.meta.url));
-const only = process.argv[2] ?? '';
+const only = process.argv[2] ?? '', named = process.argv[3] ?? '';
 
 const server = await createServer({ root: join(here, '..'), server: { port: 0, strictPort: false }, logLevel: 'error' });
 await server.listen();
@@ -23,7 +24,7 @@ try {
   for (const file of files) {
     const { tests } = await import(join(here, file));
     console.log(`\n${file}`);
-    for (const [name, run] of Object.entries(tests)) {
+    for (const [name, run] of Object.entries(tests).filter(([n]) => n.includes(named))) {
       const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
       const errors = [];
       page.on('pageerror', e => errors.push(String(e)));

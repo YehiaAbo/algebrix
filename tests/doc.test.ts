@@ -55,7 +55,10 @@ describe('a derivation as a book sets it', () => {
   it('a row with the same left side as the row above says only = the rest', async () => {
     const { bareRows, blockLatex } = await import('../src/doc/model');
     expect(bareRows(['f(x)=x^2+2x', 'f(x)=x(x+2)', 'x(x+2)=0', 'x=0'])).toEqual([false, true, false, false]);
-    const tex = blockLatex({ id: 'a', k: 'math', latex: 'y=(x+1)^2', lines: [{ latex: 'y=x^2+2x+1', rule: 'expand' }] });
+    const tex = blockLatex({ id: 'a', k: 'math', latex: 'y=(x+1)^2', lines: [{ latex: 'y=x^2+2x+1', rule: 'expand' }], work: 'w' });
     expect(tex).toBe('\\begin{align*}\n  y &=(x+1)^2 \\\\\n  &=x^2+2x+1 && \\text{expand}\n\\end{align*}');
+    // rows written by hand (or read from a file) go out as they were written
+    expect(blockLatex({ id: 'b', k: 'math', latex: 'y=2x', lines: [{ latex: 'y=3', rule: '' }] })).toBe('\\begin{align*}\n  y &=2x \\\\\n  y &=3\n\\end{align*}');
+    expect(blockLatex({ id: 'c', k: 'math', latex: '(x+1)^2', lines: [{ latex: '= x^2+2x+1', rule: '' }] })).toBe('\\begin{align*}\n  (x+1)^2 & \\\\\n  &= x^2+2x+1\n\\end{align*}');
   });
 });

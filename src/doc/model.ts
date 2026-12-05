@@ -36,7 +36,8 @@ export type HBlock = Common & { k: 'h'; text: string; level?: 1 | 2 };
 /** work: the equation on the stage these lines are tied to; from: the line it started from, as Algebrix wrote it */
 /** num: it carries a number, (1), and label is how references name it */
 /** show: which kept lines the paper shows: every one (by default), the key moves, or only the final line */
-export type MBlock = Common & { k: 'math'; latex: string; lines: Line[]; work?: string; from?: string; num?: true; label?: string; show?: 'key' | 'final' };
+/** edit: (only while drawn, never saved) the row being written, set whole so the caret can stand anywhere in it */
+export type MBlock = Common & { k: 'math'; latex: string; lines: Line[]; work?: string; from?: string; num?: true; label?: string; show?: 'key' | 'final'; edit?: number };
 /** the head of a box: Theorem (its title), Definition, Example, Exercise, Proof… */
 export type BoxBlock = Common & { k: 'box'; kind: string; title: string; label?: string };
 /** a figure: the picture (a data URL; empty when a .tex named a file the page doesn't have), the file
@@ -121,6 +122,10 @@ const TEXT_ESC: Record<string, string> = { '\\': '\\textbackslash{}', '{': '\\{'
 const TEXT_MATH: Record<string, string> = { '−': '-', '·': '$\\cdot$', '×': '$\\times$', '÷': '$\\div$', '±': '$\\pm$', '≠': '$\\neq$', '≤': '$\\le$', '≥': '$\\ge$', '→': '$\\to$', '∞': '$\\infty$', '√': '$\\surd$', '∫': '$\\int$', 'Σ': '$\\Sigma$', '∏': '$\\prod$', '∂': '$\\partial$', '∇': '$\\nabla$', 'π': '$\\pi$', 'θ': '$\\theta$', 'α': '$\\alpha$', 'β': '$\\beta$', 'λ': '$\\lambda$', '′': "'", '⋯': '$\\cdots$', '…': '\\dots{}', '⁻¹': '$^{-1}$', '²': '$^2$', '³': '$^3$', 'ⁿ': '$^n$', '₀': '$_0$', '₁': '$_1$', '₂': '$_2$', '⇔': '$\\Leftrightarrow$', '⇒': '$\\Rightarrow$' };
 export const texText = (s: string) => s.replace(/[\\{}$&%#_^~]/g, c => TEXT_ESC[c]).replace(/⁻¹|[−·×÷±≠≤≥→∞√∫Σ∏∂∇πθαβλ′⋯…²³ⁿ₀₁₂⇔⇒]/g, c => TEXT_MATH[c]);
 
+/** lines kept from work on the stage (set as a book sets them: = the rest under the same left side),
+ *  not rows written by hand or read from a file (set as they were written) */
+export const kept = (b: MBlock) => !!(b.work || b.from || b.lines.some(l => l.minor || l.hide || l.live));
+
 /** the first = (or ≤ ≥ < >) not inside braces: where a line of a derivation lines up */
 export function relAt(latex: string): number {
   let depth = 0;
@@ -204,11 +209,14 @@ export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
   }
   const label = b.num && b.label ? `\\label{${b.label}}` : '';
   if (!b.lines.length) return b.num ? `\\begin{equation}${label}\n  ${b.latex}\n\\end{equation}` : `\\[\n  ${b.latex}\n\\]`;
-  // the lines the paper shows, each in full, then set as a book sets them (= the rest under the same left side)
+  // the lines the paper shows, each in full, then set as a book sets them (= the rest under the same left
+  // side); rows written by hand (or read from a file) go out as they were written
   const every = [b.latex, ...b.lines.map(l => l.latex)], shown = shownLines(b);
-  const lines = shown.map(i => ({ latex: fullRow(every, i + 1), rule: b.show === 'final' ? '' : b.lines[i].rule }));
-  const all = [b.latex, ...lines.map(l => l.latex)], bare = bareRows(all);
-  const rows = [alignLine(b.latex), ...lines.map((l, i) => alignLine(l.latex, l.rule, bare[i + 1]))];
+  const lines = shown.map(i => ({ latex: kept(b) ? fullRow(every, i + 1) : every[i + 1], rule: b.show === 'final' ? '' : b.lines[i].rule }));
+  const all = [b.latex, ...lines.map(l => l.latex)], bare = kept(b) ? bareRows(all) : all.map(() => false);
+  const rows = [alignLine(b.latex), ...lines.map((l, i) => alignLine(l.latex, l.rule, bare[i + 1]))]
+    // a row with no relation over one that starts at = is that row's left side: (x+1)^2 & then &= …
+    .map((r, k) => (relAt(all[k]) < 0 && relAt((all[k + 1] ?? '').trim()) === 0 && r.startsWith('&') && !r.includes('&&') ? `${r.slice(1)} &` : r));
   // a numbered derivation carries one number, as a book numbers one display: aligned inside equation
   if (b.num) return `\\begin{equation}${label}\n\\begin{aligned}\n  ${rows.join(' \\\\\n  ')}\n\\end{aligned}\n\\end{equation}`;
   return `\\begin{align*}\n  ${rows.join(' \\\\\n  ')}\n\\end{align*}`;

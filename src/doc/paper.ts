@@ -3,8 +3,11 @@
 // the document (edit.ts) and the pages are set again. Maths is written in place, in the same drawing
 // as the set page: ` switches between words and maths, and the formula's tree (mathed/) takes the
 // keys while the caret is in it. Nothing here decides a length: the layout does.
-import { Doc, MBlock, PBlock, MathRun, DEFAULT_CLASS, blockId } from './model';
+import { Doc, MBlock, PBlock, MathRun, DEFAULT_CLASS, blockId, kept } from './model';
+import type { Checked } from './port';
+import { claims, Claim } from './steps';
 import { layout, mathSize, Page, PAPER, TEXT, Draw } from './tex/layout';
+import { measure } from './tex/metrics';
 import { measurer, drawPage, patchPage, settle, setPaperPt, fontsReady, mathHtml } from './tex/render';
 import { stops, find, hit, vertical, lineEnd, Stop } from './tex/caret';
 import { Pos, insert, insertMath, insertRef, linkRange, erase, split, step, start, end, normal, writable, runsOf, HEAD_IDS, shortcut, compare, ordered, eraseRange, styleRange, wordAt, rangeText, toFlat, fromFlat, insertRuns } from './edit';
@@ -35,8 +38,11 @@ export interface PaperHost {
   refer?(): void;
   /** a key the page takes first (its picker's keys while it is open) */
   keyFirst?(e: KeyboardEvent): boolean;
-  /** Ctrl+Enter on a formula: work on it on the stage (run -1: a line of maths) */
+  /** Ctrl+Enter on a formula: work on it on the stage (run -1: a line of maths; its row when it has several) */
   work?(id: string, run: number): void;
+  /** the engine's word on a claim the paper makes (port.check): a rel b for every value, or line b
+   *  says what line a says */
+  check?(a: string, b: string, rel?: string): Checked;
 }
 
 /** a formula being written: the paragraph's run, or a whole line of maths (run -1); cmd: a \name
@@ -60,6 +66,32 @@ interface Writing {
   gap?: string | null;
   /** a commutative diagram being written: the formula is one of its objects or labels */
   cd?: CdEdit;
+  /** a line of maths with several rows: the row being written (0 is the first) */
+  row?: number;
+}
+
+/** a line of maths whose rows are written on the paper (not one worked on on the stage, nor a diagram) */
+const handRows = (b: MBlock) => !kept(b) && !b.show && !readCD(b.latex);
+const rowOf = (b: MBlock, k: number) => (k ? b.lines[k - 1]?.latex ?? '' : b.latex);
+function setRow(b: MBlock, k: number, latex: string) { if (k && b.lines[k - 1]) b.lines[k - 1].latex = latex; else b.latex = latex; }
+
+const claimKey = (c: Claim) => `${c.rel ?? ''}\u0001${c.a}\u0001${c.b}`;
+const RANK: Record<Checked['k'], number> = { unknown: 0, same: 1, gains: 2, loses: 3, wrong: 4 };
+/** values as a reader writes them: x = 2, y = −1.5 */
+function values(at?: Record<string, number>): string {
+  const n = (v: number) => (Number.isInteger(v) ? String(v) : String(+v.toPrecision(3))).replace('-', '−');
+  return Object.entries(at ?? {}).slice(0, 3).map(([k, v]) => `${k.length > 1 && !k.includes('_') ? k : k.replace(/_\{?(\w+)\}?/, (_, s: string) => s)} = ${n(v)}`).join(', ');
+}
+/** what a mark says (short, on the page) and its sentence (on hover) */
+function said(c: Claim, v: Checked): { text: string; title: string } {
+  // the values set as maths, as the paper sets them
+  const tex = Object.entries(v.at ?? {}).slice(0, 3).map(([k, n]) => `${k} = ${Number.isInteger(n) ? n : +n.toPrecision(3)}`).join(',\\ ');
+  const at = katex.renderToString(tex, { throwOnError: false });
+  if (v.k === 'same') return { text: '✓', title: c.rel ? 'Algebrix checked this: the two sides agree at every value it tried.' : 'Algebrix checked this: it has the same solutions as the line above.' };
+  if (c.rel) return { text: `${c.rel === '=' ? 'not equal' : 'fails'} <i>at ${at}</i>`, title: `At ${values(v.at)} the two sides ${c.rel === '=' ? 'have different values' : `don't satisfy ${c.rel}`}.` };
+  if (v.k === 'loses') return { text: `loses <i>${at}</i>`, title: `${values(v.at)} solves the line above but not this one: a solution was lost (divided by something that can be 0?).` };
+  if (v.k === 'gains') return { text: `gains <i>${at}</i>`, title: `${values(v.at)} solves this line but not the one above: a solution came in (squared both sides, or multiplied by something that can be 0?).` };
+  return { text: `doesn't follow: <i>${at}</i> solves the line above`, title: `${values(v.at)} solves the line above but not this one, and this one has solutions the line above doesn't.` };
 }
 
 /** a diagram's object (row r, column c), or a label of the k-th arrow out of it */
@@ -291,6 +323,7 @@ export class Paper {
     // the live line came in with a step: it rises into place (SMOOTH), as the stage's pieces travel
     if (this.liveMoved) this.pagesEl.querySelectorAll('.tx-live').forEach(e => e.animate([{ transform: 'translateY(4px)', opacity: 0.5 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.3,.6,.2,1)' }));
     this.placeholders(doc);
+    this.checks(doc);
     if (this.pos && !writable(doc).includes(this.pos.id)) this.pos = null;
     if (this.pos) this.pos = normal(doc, this.pos);
     this.place();
@@ -314,7 +347,9 @@ export class Paper {
     } else m = marked(e);
     return {
       ...doc, blocks: doc.blocks.map(b => b.id !== w.id ? b
-        : b.k === 'math' && w.run < 0 ? { ...b, latex: w.cd ? this.cdWith(w.cd, m) : m }
+        : b.k === 'math' && w.run < 0 ? (w.cd ? { ...b, latex: this.cdWith(w.cd, m) }
+          : !b.lines.length ? { ...b, latex: m }
+          : (k => ({ ...b, ...(k ? { lines: b.lines.map((l, i) => (i === k - 1 ? { ...l, latex: m } : l)) } : { latex: m }), edit: k }))(w.row ?? 0))
         : b.k === 'p' ? { ...b, runs: b.runs.map((r, i) => i === w.run && r.t === 'math' ? { ...r, latex: m } : r) } : b),
     };
   }
@@ -350,6 +385,79 @@ export class Paper {
       el.style.cssText = `left:${s.x * this.px}px;top:${(s.y - 0.78 * sz) * this.px}px;font-size:${sz * this.px}px`;
       pg.append(el);
     }
+  }
+
+  /** what the engine said of each claim the paper makes (rel, a, b), and the claims still to ask about */
+  private verdicts = new Map<string, Checked>();
+  private asks: Claim[] = [];
+  private askTimer = 0;
+
+  /** beside each row of a derivation, the engine's word on it: a faint tick when it follows from the
+   *  row above, the values that show it doesn't when it doesn't (amber: a note in the margin, never a
+   *  wall). Asked after a pause in the typing, a few at a time; not the paper's, so it never prints */
+  private checks(doc: Doc) {
+    const had = new Map<string, HTMLElement>();
+    this.pagesEl.querySelectorAll<HTMLElement>('.tx-chk').forEach(e => had.set(e.dataset.k!, e));
+    const keep = new Set<HTMLElement>(), asks: Claim[] = [];
+    if (this.h.check) for (const b of doc.blocks) {
+      if (b.k !== 'math' || !handRows(b)) continue;
+      const rows = new Map<number, { c: Claim; v: Checked }[] | null>();
+      for (const c of claims([b.latex, ...b.lines.map(l => l.latex)])) {
+        const v = this.verdicts.get(claimKey(c));
+        if (!v) { asks.push(c); rows.set(c.row, null); continue; }
+        if (rows.get(c.row) !== null) (rows.get(c.row) ?? rows.set(c.row, []).get(c.row)!).push({ c, v });
+      }
+      for (const [row, vs] of rows) {
+        // a row's word is its worst claim's; a soft step (rows that may be a system) only when it keeps some solutions
+        const seen = vs?.filter(x => x.v.k !== 'unknown' && !(x.c.soft && x.v.k === 'wrong'));
+        if (!seen?.length) continue;
+        const worst = seen.reduce((a, x) => (RANK[x.v.k] > RANK[a.v.k] ? x : a));
+        const spot = this.rowSpot(b.id, row);
+        if (!spot) continue;
+        const { text, title } = said(worst.c, worst.v), key = `${b.id}|${row}|${worst.v.k}|${text}`;
+        let el = had.get(key);
+        if (!el) {
+          el = document.createElement('span');
+          el.className = `tx-chk ${worst.v.k === 'same' ? 'same' : 'off'}`;
+          el.dataset.k = key;
+          el.dataset.id = b.id;
+          el.dataset.row = String(row);
+          el.innerHTML = text;
+        } else had.delete(key);
+        el.title = title;
+        const pg = this.pagesEl.children[spot.page];
+        Object.assign(el.style, { left: `${(spot.x + 9) * this.px}px`, top: `${(spot.y - 6.4) * this.px}px`, fontSize: `${7.6 * this.px}px` });
+        if (el.parentElement !== pg) pg?.append(el);
+        keep.add(el);
+      }
+    }
+    had.forEach(e => { if (!keep.has(e)) e.remove(); });
+    // the claims not yet asked about: after a pause in the typing (each key would ask again), a few at a time
+    this.asks = asks;
+    clearTimeout(this.askTimer);
+    if (asks.length) this.askTimer = window.setTimeout(() => this.ask(), 420);
+  }
+
+  private ask() {
+    const t0 = performance.now();
+    while (this.asks.length && performance.now() - t0 < 24) {
+      const c = this.asks.shift()!, k = claimKey(c);
+      if (!this.verdicts.has(k)) this.verdicts.set(k, this.h.check!(c.a, c.b, c.rel));
+    }
+    this.checks(this.h.doc());
+    if (this.asks.length) { clearTimeout(this.askTimer); this.askTimer = window.setTimeout(() => this.ask(), 16); }
+  }
+
+  /** where row k of a line of maths ends on the page (its last drawn piece, and the move beside it), at its baseline */
+  private rowSpot(id: string, row: number): { page: number; x: number; y: number } | null {
+    for (let i = 0; i < this.pages.length; i++) {
+      const ds = this.pages[i].draws.filter(d => d.k === 'math' && d.id === id && (d.from ?? 0) === row && !d.part);
+      if (!ds.length) continue;
+      const y = ds[0].y;
+      const x = Math.max(...this.pages[i].draws.map(d => (d.k === 'math' || d.k === 'text') && d.id === id && Math.abs(d.y - y) < 0.01 ? d.x + (d.k === 'math' ? d.w : measure(d.face, d.s).w) : -1));
+      return { page: i, x, y };
+    }
+    return null;
   }
 
   /** the caret where its place is drawn (and the hidden box keys go to, beside it) */
@@ -762,7 +870,7 @@ export class Paper {
       // a formula clicked: its box opens (a line of maths, or a formula in the words)
       const m = ((e.target as HTMLElement).closest('.tx-m') as HTMLElement | null) ?? this.nearCell(e);
       const b = m?.dataset.id ? doc.blocks.find(x => x.id === m.dataset.id) : undefined;
-      if (b?.k === 'math' && !b.lines.length) { this.openBlock(b, m); if (this.caretAt(e.clientX, e.clientY)) this.sync(); return; }
+      if (b?.k === 'math' && (!b.lines.length || handRows(b))) { this.openBlock(b, m); if (this.caretAt(e.clientX, e.clientY)) this.sync(); return; }
       if (b?.k === 'math') return this.pick(b.id);
       if (b?.k === 'p' && m!.dataset.run !== undefined) { this.pos = { id: b.id, run: Number(m!.dataset.run), at: 0 }; this.openMath(Number(m!.dataset.run), 'end'); if (this.caretAt(e.clientX, e.clientY)) this.sync(); }
     };
@@ -880,13 +988,78 @@ export class Paper {
     this.write(b.id, run, r.latex, at);
   }
 
+  /** \\ or Shift+Enter: a new row under the one being written; what was after the caret goes with it */
+  private newRow() {
+    const w = this.writing!, b = this.h.doc().blocks.find(x => x.id === w.id);
+    if (b?.k !== 'math' || !handRows(b)) return;
+    const k = w.row ?? 0, ed = w.e;
+    let rest = '';
+    if (!ed.caret.path.length && !ed.anchor) {
+      const t = new MathEdit('');
+      t.root = ed.root.splice(ed.caret.i);
+      rest = t.latex;
+    }
+    w.cmd = null; w.env = undefined; w.sug = null; w.auto = null;
+    ed.tidy();
+    setRow(b, k, ed.latex);
+    b.lines.splice(k, 0, { latex: rest, rule: '' });
+    this.h.changed(true);
+    this.goRow(k + 1, 'start', false);
+  }
+
+  /** ⌫ on an empty row: it goes, and the caret is at the end of the row above (the start of the next, for the first) */
+  private dropRow() {
+    const w = this.writing!, b = this.h.doc().blocks.find(x => x.id === w.id);
+    if (b?.k !== 'math') return;
+    const k = w.row ?? 0;
+    if (k) b.lines.splice(k - 1, 1); else b.latex = b.lines.shift()!.latex;
+    this.h.changed(true);
+    this.goRow(Math.max(0, k - 1), k ? 'end' : 'start', false);
+  }
+
+  /** to the row above (-1) or below (1) of the derivation being written: at x (where the caret was), or its start or end */
+  private toRow(dir: -1 | 1, at: 'start' | 'end' | number): boolean {
+    const w = this.writing!, b = this.h.doc().blocks.find(x => x.id === w.id);
+    if (!w || w.run >= 0 || w.cd || b?.k !== 'math' || !handRows(b)) return false;
+    const k = (w.row ?? 0) + dir;
+    if (k < 0 || k > b.lines.length) return false;
+    this.goRow(k, at);
+    return true;
+  }
+
+  /** the formula becomes row k of the derivation (the row it leaves is kept, tidied) */
+  private goRow(k: number, at: 'start' | 'end' | number, keep = true) {
+    const w = this.writing!, b = this.h.doc().blocks.find(x => x.id === w.id);
+    if (b?.k !== 'math') return;
+    if (keep) {
+      if (w.cmd && !w.env) { const name = w.cmd; if (this.mine()[name] !== undefined) w.e.take(0, this.mine()[name]); else w.e.command(name, true); }
+      else if (w.cmd === null && w.sug && !w.auto) this.takeSug(w.sug.on);
+      w.e.tidy();
+      setRow(b, w.row ?? 0, w.e.latex);
+    }
+    w.cmd = null; w.env = undefined; w.sug = null; w.auto = null; w.kept = null; w.gap = null; w.noAuto = false;
+    w.undo = []; w.redo = [];
+    w.row = k;
+    w.e = new MathEdit(rowOf(b, k));
+    w.e.caret = { path: [], i: at === 'start' ? 0 : w.e.root.length };
+    this.draw();
+    // up and down keep the caret's place across, as in a text editor
+    const el = this.pagesEl.querySelector<HTMLElement>('.tx-writing');
+    if (typeof at === 'number' && el) { const r = el.getBoundingClientRect(); this.caretAt(at, r.top + r.height / 2); }
+    this.sync();
+  }
+
   /** a line of maths opens for writing over itself */
-  openBlock(b: MBlock, el?: HTMLElement | null, was?: CdAt) {
+  openBlock(b: MBlock, el?: HTMLElement | null, was?: CdAt, from: 'start' | 'end' = 'end') {
     this.pos = null;
     const w = this.writing;
     // the diagram being written: the place clicked in it, as it stands now
     const cd = w?.cd && w.id === b.id ? w.cd.cd : readCD(b.latex);
-    if (!cd) return this.write(b.id, -1, b.latex, 'end');
+    // a derivation: the row clicked (or the first or last, by where the caret comes from)
+    if (!cd) {
+      const row = !b.lines.length || !handRows(b) ? 0 : el?.dataset.run !== undefined ? Math.min(Number(el.dataset.run), b.lines.length) : from === 'start' ? 0 : b.lines.length;
+      return this.write(b.id, -1, rowOf(b, row), from, undefined, row);
+    }
     // a diagram: the object (or label) clicked, else the first object
     const at: CdAt = partAt(cd, el) ?? (was && cd.rows[was.r]?.[was.c] && (was.k === undefined || cd.rows[was.r][was.c].arrows[was.k]) ? was : { r: 0, c: 0 });
     if (w?.cd && w.id === b.id) return this.cdGo(at, 'end');
@@ -1025,11 +1198,11 @@ export class Paper {
     return false;
   }
 
-  private write(id: string, run: number, latex: string, at: 'start' | 'end', cd?: CdEdit) {
+  private write(id: string, run: number, latex: string, at: 'start' | 'end', cd?: CdEdit, row?: number) {
     this.close(false);
     const e = new MathEdit(latex);
     e.caret = { path: [], i: at === 'start' ? 0 : e.root.length };
-    this.writing = { id, run, e, cmd: null, sug: null, kept: null, undo: [], redo: [], ...(cd ? { cd } : {}) };
+    this.writing = { id, run, e, cmd: null, sug: null, kept: null, undo: [], redo: [], ...(cd ? { cd } : {}), ...(row ? { row } : {}) };
     this.anchor = null;
     this.input.focus({ preventScroll: true });
     this.draw();
@@ -1081,7 +1254,7 @@ export class Paper {
     const w = this.writing!;
     this.selEl.replaceChildren();
     const cd = w.cd, cn = cd ? String(cellNo(cd.cd, cd.at)) : '', an = cd ? String(arrowNo(cd.cd, cd.at)) : '';
-    const ms = [...this.pagesEl.querySelectorAll<HTMLElement>('.tx-m')].filter(m => m.dataset.id === w.id && (w.run < 0 || m.dataset.run === String(w.run))
+    const ms = [...this.pagesEl.querySelectorAll<HTMLElement>('.tx-m')].filter(m => m.dataset.id === w.id && (w.run < 0 ? m.dataset.run === undefined || m.dataset.run === String(w.row ?? 0) : m.dataset.run === String(w.run))
       && (!cd || (cd.at.k === undefined ? m.dataset.cell === cn : m.dataset.arrow === an && m.dataset.side === (cd.at.side ?? 'above'))));
     // in a diagram: the arrow being drawn, or the one whose label is written, in the accent
     const grab = cd?.grab ? String(arrowNo(cd.cd, { ...cd.at, k: cd.grab.k })) : cd && cd.at.k !== undefined ? an : null;
@@ -1220,7 +1393,7 @@ export class Paper {
     const doc = this.h.doc(), b = doc.blocks.find(x => x.id === w.id), latex = w.e.latex;
     if (b?.k === 'p' && b.runs[w.run]?.t === 'math') { const r = b.runs[w.run] as MathRun; r.latex = latex; delete r.src; }
     else if (b?.k === 'math' && w.cd) { setPart(w.cd.cd, w.cd.at, latex); b.latex = cdLatex(w.cd.cd); }
-    else if (b?.k === 'math') b.latex = latex;
+    else if (b?.k === 'math') setRow(b, w.row ?? 0, latex);
     this.suggest();
     this.h.changed(step);
     this.draw();
@@ -1308,7 +1481,8 @@ export class Paper {
         }
         // \ and a sign: the control symbols LaTeX has (\{ \, \|); any other sign is just itself
         if (!name) {
-          if (c === '\\') { w.e.key('newrow'); continue; }
+          // \\ ends a row: in a matrix its row, in a line of maths the line (a derivation's next row)
+          if (c === '\\') { if (w.run < 0 && !w.cd && !w.e.inEnv()) this.newRow(); else w.e.key('newrow'); continue; }
           if (c === '{') { w.e.bracket('\\{'); continue; }
           if (c === '}') { w.e.closeBracket('\\}'); continue; }
           if ('{},;:!| #%&$_'.includes(c)) { if (c !== ' ') w.e.insert({ k: 'sym', t: '\\' + c }); continue; }
@@ -1359,7 +1533,7 @@ export class Paper {
   private mathKey(e: KeyboardEvent) {
     const w = this.writing!, ed = w.e;
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); const { id, run } = w; this.close(true, 1); return this.h.work?.(id, run); }
+    if (mod && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); const { id, run } = w, row = w.row ?? 0; this.close(true, 1); return this.h.work?.(id, run < 0 && row ? row : run); }
     // undo and redo step through the formula's keys; past its first key they are the page's
     if (mod && /^[zZyY]$/.test(e.key)) {
       const back = /^[zZ]$/.test(e.key) && !e.shiftKey;
@@ -1429,10 +1603,14 @@ export class Paper {
       case 'Backspace':
         this.snap();
         if (pending) return done(() => { w.cmd = w.cmd!.length ? w.cmd!.slice(0, -1) : null; if (w.cmd === '') w.cmd = ''; this.sync(); });
+        // an empty row of a derivation goes, and you are at the end of the row above
+        if (!ed.root.length && w.run < 0 && !w.cd && b?.k === 'math' && b.lines.length && handRows(b)) return done(() => this.dropRow());
         if (!ed.root.length) return done(() => this.close(true, -1));
         return done(() => { ed.key('Backspace'); this.sync(); });
       case 'Escape': return done(() => { if (pending) { w.cmd = null; w.env = undefined; return this.sync(); } this.close(true, 1); });
       case 'Enter': case 'Tab':
+        // Shift+Enter (as \\ does): the next row of a derivation, lined up at its =
+        if (e.key === 'Enter' && e.shiftKey && w.run < 0 && !w.cd && !ed.inEnv() && b?.k === 'math' && handRows(b)) return done(() => { if (pending) this.mathType(' '); this.newRow(); });
         if (pending) return done(() => this.mathType(' '));
         if (e.key === 'Tab' && !top) return done(() => { ed.key('Tab'); this.sync(); });
         if (e.key === 'Enter' && ed.inEnv()) return done(() => { this.snap(); ed.key('newrow'); this.sync(); });
@@ -1442,9 +1620,15 @@ export class Paper {
           if (next?.k !== 'p' || next.list) doc.blocks.splice(i + 1, 0, { id: blockId(), k: 'p', runs: [], ...(b.box ? { box: b.box } : {}) });
         }
         return done(() => this.close(true, 1));
-      case 'ArrowRight': if (pending) return done(() => this.mathType(' ')); if (atEnd) return done(() => this.close(true, 1)); return done(() => { ed.key('ArrowRight'); this.sync(); });
-      case 'ArrowLeft': if (atStart && !pending) return done(() => this.close(true, -1)); return done(() => { if (pending) w.cmd = null; ed.key('ArrowLeft'); this.sync(); });
-      case 'ArrowUp': case 'ArrowDown': return done(() => { ed.key(e.key); this.sync(); });
+      case 'ArrowRight': if (pending) return done(() => this.mathType(' ')); if (atEnd) return done(() => { if (!this.toRow(1, 'start')) this.close(true, 1); }); return done(() => { ed.key('ArrowRight'); this.sync(); });
+      case 'ArrowLeft': if (atStart && !pending) return done(() => { if (!this.toRow(-1, 'end')) this.close(true, -1); }); return done(() => { if (pending) w.cmd = null; ed.key('ArrowLeft'); this.sync(); });
+      // up and down inside the formula (a fraction's top and bottom); at its edge, the row above or below
+      case 'ArrowUp': case 'ArrowDown': return done(() => {
+        const was = JSON.stringify(ed.caret), x = markAt(this.pagesEl, 'tx-caret')?.x;
+        ed.key(e.key);
+        if (JSON.stringify(ed.caret) === was && this.toRow(e.key === 'ArrowUp' ? -1 : 1, x ?? 'end')) return;
+        this.sync();
+      });
       case 'Delete': this.snap(); return done(() => { ed.key('Delete'); this.sync(); });
       case 'Home': return done(() => { ed.anchor = null; ed.caret = { path: [], i: 0 }; this.sync(); });
       case 'End': return done(() => { ed.anchor = null; ed.caret = { path: [], i: ed.root.length }; this.sync(); });
@@ -1464,10 +1648,16 @@ export class Paper {
     w.e.tidy();
     if (w.cd) { setPart(w.cd.cd, w.cd.at, w.e.latex); w.cd.grab = null; trimCD(w.cd.cd); const b = this.h.doc().blocks.find(x => x.id === w.id); if (b?.k === 'math') b.latex = cdLatex(w.cd.cd); this.h.changed(); }
     else this.sync();
+    // a derivation's empty rows go (an empty first row: the next is first)
+    const b1 = this.h.doc().blocks.find(x => x.id === w.id);
+    if (b1?.k === 'math' && w.run < 0 && !w.cd && b1.lines.length && handRows(b1)) {
+      b1.lines = b1.lines.filter(l => l.latex.trim());
+      if (!b1.latex.trim() && b1.lines.length) b1.latex = b1.lines.shift()!.latex;
+    }
     this.writing = null;
     this.pagesEl.querySelectorAll('.tx-writing, .tx-cdon, .tx-grab').forEach(m => m.classList.remove('tx-writing', 'tx-cdon', 'tx-grab'));
     const doc = this.h.doc(), b = doc.blocks.find(x => x.id === w.id);
-    const empty = w.cd ? !w.cd.cd.rows.some(r => r.some(c => c.obj.trim() || c.arrows.length)) : !w.e.root.length;
+    const empty = w.cd ? !w.cd.cd.rows.some(r => r.some(c => c.obj.trim() || c.arrows.length)) : b1?.k === 'math' && w.run < 0 ? !b1.latex.trim() && !b1.lines.length : !w.e.root.length;
     if (empty && w.cd) { const b0 = this.h.doc().blocks.find(x => x.id === w.id); if (b0?.k === 'math') b0.latex = ''; }
     let p: Pos | null = null;
     if (b?.k === 'p' && w.run >= 0) {
