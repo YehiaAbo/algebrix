@@ -848,14 +848,14 @@ export class Paper {
   }
 
   /** a line of maths opens for writing over itself */
-  openBlock(b: MBlock, el?: HTMLElement | null) {
+  openBlock(b: MBlock, el?: HTMLElement | null, was?: CdAt) {
     this.pos = null;
     const w = this.writing;
     // the diagram being written: the place clicked in it, as it stands now
     const cd = w?.cd && w.id === b.id ? w.cd.cd : readCD(b.latex);
     if (!cd) return this.write(b.id, -1, b.latex, 'end');
     // a diagram: the object (or label) clicked, else the first object
-    let at: CdAt = { r: 0, c: 0 };
+    let at: CdAt = was && cd && cd.rows[was.r]?.[was.c] && (was.k === undefined || cd.rows[was.r][was.c].arrows[was.k]) ? was : { r: 0, c: 0 };
     const n = el?.dataset.cell !== undefined ? Number(el.dataset.cell) : -1, an = el?.dataset.arrow !== undefined ? Number(el.dataset.arrow) : -1;
     let i = 0, ai = 0;
     cd.rows.forEach((row, r) => row.forEach((cell, c) => {
@@ -1339,6 +1339,15 @@ export class Paper {
       e.preventDefault(); e.stopPropagation();
       if (this.step(back)) return;
       if (!back) return;
+      // in a diagram: its last change undone, and you go on writing it where you were
+      if (w.cd) {
+        const { id } = w, at = w.cd.at;
+        this.writing = null;
+        this.h.undo?.();
+        const b = this.h.doc().blocks.find(x => x.id === id);
+        if (b?.k === 'math' && readCD(b.latex)) this.openBlock(b, null, at);
+        return;
+      }
       this.close(true, 1);
       return this.h.undo?.();
     }

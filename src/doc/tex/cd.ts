@@ -132,9 +132,9 @@ export function setCD(cd: CD, m: M, em: number, ex: number): CdBox {
       // the side: left of the way it goes (y is down: left of (cos, sin) is (sin, -cos))
       const nx = Math.sin(th) * side, ny = -Math.cos(th) * side;
       const gap = 0.5 * ex;
-      // TikZ's auto anchor: the node's edge facing the line, picked by the normal's direction
+      // TikZ's auto anchor: the node's side facing the line (a corner unless the line is level or upright)
       const hw = b.w / 2 + gap, hu = b.h + gap, hd = b.d + gap, midY = (hd - hu) / 2;
-      const anchorX = Math.abs(nx) < 0.38 ? 0 : nx > 0 ? -hw : hw, anchorY = Math.abs(ny) < 0.38 ? midY : ny > 0 ? -hu : hd;
+      const anchorX = Math.abs(nx) < 0.01 ? 0 : nx > 0 ? -hw : hw, anchorY = Math.abs(ny) < 0.01 ? midY : ny > 0 ? -hu : hd;
       // the label's baseline centre placed so that anchor sits on the line's middle
       const cx = mx - anchorX, cy = my - anchorY;
       draws.push({ k: 'math', x: cx - b.w / 2, y: cy, latex: lab, w: b.w, h: b.h, d: b.d, arrow: id, side: side > 0 ? 'above' : 'below' });
