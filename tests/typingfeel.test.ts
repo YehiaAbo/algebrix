@@ -67,10 +67,31 @@ describe('LaTeX typed by hand, matrices, text', () => {
   });
   it('& is the next cell (a new column at the end), newrow a new row', () => {
     const e = new MathEdit(); e.command('pmatrix'); e.key('a'); e.key('&'); e.key('b'); e.key('&'); e.key('c'); e.key('newrow'); e.key('d');
-    expect(e.latex.replace(/ /g, '')).toBe('\\begin{pmatrix}a&b&c\\\\d&&\\\\&&\\end{pmatrix}');
+    expect(e.latex.replace(/ /g, '')).toBe('\\begin{pmatrix}a&b&c\\\\d&&\\end{pmatrix}');
   });
   it('Delete takes what is after the caret', () => {
     const e = new MathEdit('x+1'); e.caret = { path: [], i: 1 }; e.key('Delete');
     expect(e.latex).toBe('x1');
+  });
+});
+
+describe('LaTeX habits typed straight in', () => {
+  it('a comma leaves a power but not a subscript; a log base ends at its digits; an accent holds one letter', () => {
+    expect([t('x^2,y'), t('a_i,j'), t('\\log_2x'), t('\\log_10x'), t('a_2n'), t('\\hat{x}+1'), t('\\bar x+\\vec v'), t('\\overline{a+b}')]).toEqual(
+      ['x^2,y', 'a_{i,j}', '\\log_2x', '\\log_{10}x', 'a_{2n}', '\\hat{x}+1', '\\bar{x}+\\vec{v}', '\\overline{a+b}']);
+  });
+  it('<-> is ↔', () => expect(t('a<->b')).toBe('a\\leftrightarrow b'));
+  it('\\left and \\right take the delimiters typed after them', () => {
+    expect([t('\\left\\langle u\\right\\rangle+1'), t('\\left[x\\right.+1'), t('\\left(x\\right)'), t('\\left\\lVert v\\right\\rVert')]).toEqual(
+      ['\\left\\langle u \\right\\rangle+1', '\\left[ x \\right.+1', '\\left( x \\right)', '\\left\\lVert v \\right\\rVert']);
+  });
+  it('Enter on an empty last row of a matrix leaves it; empty last rows go when the formula closes', () => {
+    const e = new MathEdit();
+    e.type('\\pmatrix'); e.type('a&b'); e.key('newrow'); e.type('c&d'); e.key('newrow');
+    expect(e.latex).toBe("\\begin{pmatrix}a & b \\\\ c & d \\\\  & \\end{pmatrix}");
+    e.key('newrow'); e.type('+1');
+    expect(e.latex).toBe('\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}+1');
+    const f = new MathEdit(); f.type('\\pmatrix'); f.type('a&b'); f.tidy();
+    expect(f.latex).toBe('\\begin{pmatrix}a & b\\end{pmatrix}');
   });
 });

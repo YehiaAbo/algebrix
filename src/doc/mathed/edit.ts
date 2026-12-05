@@ -56,6 +56,12 @@ const STOPS = new Set(['+', '-', '=', '<', '>', ',', ';', ':', '|', '!', '\\cdot
   '\\oint', '\\sum', '\\prod', '\\lim', '\\,', '\\;', '\\quad', '\\qquad', '\\colon', '\\wedge', '\\vee', '\\circ']);
 
 /** a sign and the key after it that make one sign (<= is ≤) */
+/** accents over one letter (\\overline, \\widehat stretch over more and keep what follows) */
+const ACCENTED = new Set(['hat', 'bar', 'vec', 'tilde', 'dot', 'ddot', 'check', 'breve', 'acute', 'grave']);
+
+/** the delimiters \\left and \\right take, each with its partner */
+const DELIMS: Record<string, string> = { '(': ')', '[': ']', '|': '|', '.': '.', '\\{': '\\}', '\\langle': '\\rangle', '\\|': '\\|', '\\lvert': '\\rvert', '\\lVert': '\\rVert', '\\lfloor': '\\rfloor', '\\lceil': '\\rceil', ')': '(', ']': '[', '\\}': '\\{', '\\rangle': '\\langle', '\\rvert': '\\lvert', '\\rVert': '\\lVert', '\\rfloor': '\\lfloor', '\\rceil': '\\lceil' };
+
 const PAIRS: Record<string, string> = {
   '< =': '\\le', '> =': '\\ge', '! =': '\\ne', '- >': '\\to', '= >': '\\Rightarrow', '\\le >': '\\iff',
   '+ -': '\\pm', '- +': '\\mp', '< <': '\\ll', '> >': '\\gg', '~ =': '\\approx',
@@ -153,7 +159,7 @@ export class MathEdit {
     this.caret = { path: p.slice(0, -1), i: after ? at + 1 : at };
   }
 
-  /** empty scripts out, everywhere (true if any went); the caret goes to the end */
+  /** empty scripts and a matrix's empty last rows out, everywhere (true if any went); the caret goes to the end */
   tidy(): boolean {
     let gone = false;
     const walk = (r: Row) => {
@@ -165,6 +171,8 @@ export class MathEdit {
           if (a.sup && !a.sup.length) { delete a.sup; gone = true; }
           if (!a.sub && !a.sup) { r.splice(i, 1); continue; }
         }
+        // a matrix's empty last rows (an Enter too many) go
+        if (a.k === 'env') while (a.rows.length > 1 && a.rows[a.rows.length - 1].every(c => !c.length)) { a.rows.pop(); gone = true; }
         for (const s of slots(a)) walk(slotRow(a, s));
       }
     };
@@ -223,6 +231,7 @@ export class MathEdit {
 
   /** one typed key (a character, or Backspace/Arrow…/Tab) */
   key(k: string): void {
+    if (this.delimKey(k.length === 1 ? k : '')) return;
     // words inside maths (\text{…}): every key is the character, } leaves
     if (this.inText()) {
       if (this.anchor && (k.length === 1 || k === 'Backspace' || k === 'Delete')) { this.cut(); if (k.length !== 1) return; }
@@ -279,10 +288,17 @@ export class MathEdit {
         {
           const row = this.row(), prev = row[this.caret.i - 1], t = prev?.k === 'sym' ? prev.t : '';
           const both = PAIRS[t + ' ' + k];
-          if (both) { (prev as { t: string }).t = both; return; }
+          if (both) {
+            (prev as { t: string }).t = both;
+            // <-> is ↔ (the < was left standing when - > met)
+            const before = row[this.caret.i - 2] as { k: string; t?: string } | undefined;
+            if (both === '\\to' && before?.k === 'sym' && before.t === '<') { row.splice(this.caret.i - 2, 1); this.caret.i--; (prev as { t: string }).t = '\\leftrightarrow'; }
+            return;
+          }
           if (k === '.' && t === '.' && (row[this.caret.i - 2] as { t?: string } | undefined)?.t === '.') { this.caret.i--; row.splice(this.caret.i, 1); (row[this.caret.i - 1] as { t: string }).t = '\\dots'; return; }
         }
-        if ('+-=<>'.includes(k)) this.breakOut(k);
+        if ('+-=<>,'.includes(k)) this.breakOut(k);
+        else if (/[a-zA-Z]/.test(k)) this.logBase();
         this.insert({ k: 'sym', t: k });
     }
   }
@@ -298,7 +314,10 @@ export class MathEdit {
 
   /** a command by name, as the menu above or \name puts it: structures open with the caret in their first slot */
   command(name: string) {
+    if (this.delimKey('\\' + name)) return;
     while (this.inText()) this.nextSlot();
+    // \right: the next delimiter closes the \left the caret is in (\right\rangle), then on after it
+    if (name === 'right') { if (this.parent()?.atom.k === 'delim') this.rightNext = true; return; }
     const empty: Record<string, string> = { frac: '{}{}', dfrac: '{}{}', binom: '{}{}', sqrt: '{}', text: '{}' };
     const t = parse('\\' + name + (empty[name] ?? ''));
     const ENVS: Record<string, [number, number]> = { pmatrix: [2, 2], bmatrix: [2, 2], vmatrix: [2, 2], matrix: [2, 2], cases: [2, 2], aligned: [2, 2] };
@@ -315,6 +334,21 @@ export class MathEdit {
     const s = slots(a);
     // a selection goes into the first slot (select x+1, type \sqrt: \sqrt{x+1})
     if (s.length) { this.enter(this.caret.i - 1, s[0], false); for (const x of atoms) this.insert(x); }
+    if (name === 'left') this.leftNext = a;
+  }
+
+  /** \left and \right typed as LaTeX writes them: the delimiter after \left is the bracket's own
+   *  (\left\langle … \rangle), the one after \right closes it and the caret goes on after */
+  private leftNext: Atom | null = null;
+  private rightNext = false;
+  private delimKey(d: string): boolean {
+    const left = this.leftNext, right = this.rightNext;
+    this.leftNext = null; this.rightNext = false;
+    const par = this.parent();
+    if (!par || par.atom.k !== 'delim' || !(d in DELIMS)) return false;
+    if (left && par.atom === left && !this.row().length && !/^[)\]]$|^\\r/.test(d)) { left.l = d; left.r = DELIMS[d]; return true; }
+    if (right) { if (!/^[([]$|^\\l(?!Vert|vert)/.test(d) || d === '|') par.atom.r = d; this.out(true); return true; }
+    return false;
   }
 
   /** { typed: at the start of a power or subscript it holds it open as LaTeX's braces do (e^{x+1}:
@@ -390,9 +424,20 @@ export class MathEdit {
 
   private breakOut(k: string) {
     const e = this.ending();
-    if (!e || e.par.atom.k !== 'scr' || e.big || this.held(e.par)) return;
-    if (e.par.slot === 'sub' && (k === '+' || k === '-')) return;
+    if (!e) return;
+    // an accent holds one letter: \hat x + … goes on after it
+    if (e.par.atom.k === 'cmd' && ACCENTED.has(e.par.atom.cmd)) return this.out(true);
+    if (e.par.atom.k !== 'scr' || e.big || this.held(e.par)) return;
+    if (e.par.slot === 'sub' && (k === '+' || k === '-' || k === ',')) return;
     this.out(true);
+  }
+
+  /** a letter after the digits of a log's base: log_2 x, the x after the base */
+  private logBase() {
+    const e = this.ending();
+    if (!e || e.par.atom.k !== 'scr' || e.par.slot !== 'sub' || this.held(e.par)) return;
+    const base = e.par.row[e.par.at - 1];
+    if (base?.k === 'sym' && base.t === '\\log' && this.row().every(a => a.k === 'sym' && /^[0-9.]$/.test(a.t))) this.out(true);
   }
 
   private space() {
@@ -410,7 +455,7 @@ export class MathEdit {
       this.enter(par.at, 'sup', true);
       return;
     }
-    if (par.atom.k === 'scr' || (par.atom.k === 'frac' && par.slot === 'b')) this.out(true);
+    if (par.atom.k === 'scr' || (par.atom.k === 'frac' && par.slot === 'b') || (par.atom.k === 'cmd' && ACCENTED.has(par.atom.cmd))) this.out(true);
   }
 
   private script(key: 'sup' | 'sub') {
@@ -599,10 +644,20 @@ export class MathEdit {
     this.caret = { path: [...this.caret.path.slice(0, e.depth), { at: this.caret.path[e.depth].at, slot: `${e.r}:${e.c + 1}` as Slot }], i: 0 };
   }
 
-  /** \\ or Enter in a matrix: a new row under this one, as wide, the caret in its first cell */
+  /** \\ or Enter in a matrix: a new row under this one, as wide, the caret in its first cell; on an
+   *  empty last row (Enter twice) the row goes and the caret leaves the matrix, as a list's empty item */
   private newRow() {
     const e = this.envAt();
     if (!e) return;
+    const rows = e.atom.rows, empty = (r: number) => rows[r].every(c => !c.length);
+    const at = (r: number) => ({ path: [...this.caret.path.slice(0, e.depth), { at: this.caret.path[e.depth].at, slot: `${r}:0` as Slot }], i: 0 });
+    if (e.r > 0 && rows.slice(e.r).every((_, k) => empty(e.r + k))) {
+      rows.splice(e.r);
+      this.caret = { path: this.caret.path.slice(0, e.depth), i: this.caret.path[e.depth].at + 1 };
+      return;
+    }
+    // the template's next row, still empty, is the new row
+    if (e.r + 1 < rows.length && empty(e.r + 1)) { this.caret = at(e.r + 1); return; }
     const w = Math.max(...e.atom.rows.map(r => r.length));
     e.atom.rows.splice(e.r + 1, 0, Array.from({ length: w }, (): Row => []));
     this.caret = { path: [...this.caret.path.slice(0, e.depth), { at: this.caret.path[e.depth].at, slot: `${e.r + 1}:0` as Slot }], i: 0 };
