@@ -42,7 +42,12 @@ const AMS_SIZES = {
 } as const;
 
 /** how a class sets its footnotes */
-interface Note { face: Face; bs: number; sep: number; skip: G; mark: Face; raise: number; after: number; indent: number; box: number; rule: { w: number; above: number; below: number } }
+interface Note {
+  face: Face; bs: number; sep: number; skip: G; mark: Face; raise: number; after: number; indent: number; box: number; rule: { w: number; above: number; below: number };
+  /** the mark at the note itself (set in \footnotesize, so a size smaller and raised by its measure), and
+   *  the depth of the \strut that ends a note */
+  foot: Face; footRaise: number; strutD: number;
+}
 
 /** the page's text block (set for the paper's class by layout()) */
 export const TEXT = { left: 0, top: 0, width: 345, height: 550, footskip: 30, headsep: 25 };
@@ -62,11 +67,14 @@ function article(pt: 10 | 11 | 12) {
   };
   const ex = dimen(F.rm, 'XHEIGHT'), em = dimen(F.rm, 'QUAD');
   // \footnotesize (size1x.clo), \footnotesep and \skip\footins; the mark is \textsuperscript in \sf@size
-  const fnz = ({ 10: [['cmr8', 8], 9.5, 6.65, 9, ['cmr7', 7]], 11: [['cmr9', 9], 11, 7.7, 10, ['cmr8', 8]], 12: [['cmr10', 10], 12, 8.4, 10.8, ['cmr8', 8]] } as const)[pt];
+  // the marks' fonts and how high they stand (\textsuperscript's shift), as pdflatex sets \@makefnmark in
+  // the text and in \footnotesize
+  const fnz = ({ 10: [['cmr8', 8], 9.5, 6.65, 9, ['cmr7', 7], ['cmr6', 6], 3.6289, 2.8233], 11: [['cmr9', 9], 11, 7.7, 10, ['cmr8', 8], ['cmr6', 6], 3.9737, 3.8233], 12: [['cmr10', 10], 12, 8.4, 10.8, ['cmr8', 8], ['cmr7', 7], 4.3547, 3.6289] } as const)[pt];
   const note: Note = {
     face: face(fnz[0]), bs: fnz[1], sep: fnz[2], skip: g(fnz[3], 4, 2), mark: face(fnz[4]),
-    // \@makefnmark: a superscript (TeX's sup1, \scriptspace after it); \@makefntext: \hbox to 1.8em{\hss mark}
-    raise: 0.412892 * z.rm[1], after: 0.5, indent: 0, box: 1.8,
+    foot: face(fnz[5]), footRaise: fnz[7], strutD: 0.3 * fnz[1],
+    // \@makefnmark: a superscript (\scriptspace after it); \@makefntext: \hbox to 1.8em{\hss mark}
+    raise: fnz[6], after: 0.5, indent: 0, box: 1.8,
     // \footnoterule: \kern-3pt \hrule .4\columnwidth \kern2.6pt
     rule: { w: 0.4 * z.tw, above: 3, below: 2.6 },
   };
@@ -97,7 +105,10 @@ function amsart(pt: 10 | 11 | 12) {
   // amsart.cls: \@makefnmark raised .9ex in \sf@size, \@makefntext \indent\@makefnmark, \skip\footins
   // 7pt plus 11pt, \footnoterule \kern-.4pt \hrule 5pc \kern11pt \kern-\footnotesep
   const note: Note = {
+    // (both marks in the text's \sf@size, which amsart's \footnotesize leaves as it was; .9ex of the size
+    // they stand in)
     face: face(z.fn), bs: +z.fn[2], sep: +z.fnsep, skip: g(7, 11, 0), mark: face(z.script),
+    foot: face(z.script), footRaise: 0.9 * 0.430555 * z.fn[1], strutD: 0.3 * +z.fn[2],
     raise: 0.9 * ex, after: 0, indent: 12, box: 0,
     rule: { w: 60, above: 0.4, below: 11 - z.fnsep },
   };
@@ -300,15 +311,15 @@ let noteNo = 0;
 function footnote(n: number, runs: Run[], refs: Map<string, { text: string }>, m: Measure): V[] {
   const N = C.note, nv = new VList();
   nv.bs = N.bs; nv.lsl = C.lsl;
-  const mk = measure(N.mark, String(n)), at = N.box ? N.box * dimen(N.face, 'QUAD') - mk.w - N.after : N.indent;
-  const markDraw: Draw = { k: 'text', x: at, y: 0, rise: N.raise, s: String(n), face: N.mark };
+  const mk = measure(N.foot, String(n)), at = N.box ? N.box * dimen(N.face, 'QUAD') - mk.w - N.after : N.indent;
+  const markDraw: Draw = { k: 'text', x: at, y: 0, rise: N.footRaise, s: String(n), face: N.foot };
   paragraph(nv, '', runs.filter(r => r.t !== 'note'), refs, m, {
     indent: false, base: N.face,
     lead: [{ t: 'glue', w: at + mk.w + N.after, st: 0, sh: 0 }],
     leadDraw: () => [markDraw],
   });
   const boxes = nv.items.filter((x): x is Extract<V, { t: 'box' }> => x.t === 'box');
-  if (boxes.length) { boxes[0].h = Math.max(boxes[0].h, N.sep); const z = boxes[boxes.length - 1]; z.h = Math.max(z.h, 0.7 * N.bs); z.d = Math.max(z.d, 0.3 * N.bs); }
+  if (boxes.length) { boxes[0].h = Math.max(boxes[0].h, N.sep, N.footRaise + mk.h); const z = boxes[boxes.length - 1]; z.d = Math.max(z.d, N.strutD); }
   for (const b of boxes) for (const d of b.draws) { delete (d as { id?: string }).id; delete (d as { from?: number }).from; }
   return nv.items;
 }
@@ -728,7 +739,8 @@ function pages(v: VList): Page[] {
     // footnotes on this page (TeX §1008-1009): the first takes \skip\footins and the rule's net kerns off
     // the goal, each its height and depth; they are counted when the line with their mark comes
     let ins = 0;
-    const N = C.note, insGoal = () => (ins ? N.skip.w + N.rule.below - N.rule.above + 0.4 + ins : 0);
+    // (on amsart's first page the date's note has taken the skip and the rule already)
+    const N = C.note, insGoal = () => (ins ? (fn ? 0 : N.skip.w + N.rule.below - N.rule.above + 0.4) + ins : 0);
     for (; k <= items.length; k++) {
       const it = items[k];
       let pi: number | null = null;
@@ -739,7 +751,7 @@ function pages(v: VList): Page[] {
       if (pi !== null && pi < 10000) {
         // the page's total leaves out the last box's depth, except what is beyond \maxdepth (half the \topskip)
         const t = total + Math.max(0, lastD - C.maxdepth) + insGoal();
-        const st2 = st + (ins ? N.skip.st : 0), sh2 = sh + (ins ? N.skip.sh : 0);
+        const st2 = st + (ins && !fn ? N.skip.st : 0), sh2 = sh + (ins && !fn ? N.skip.sh : 0);
         let b: number;
         if (t <= goal) b = badness(goal - t, st2);
         else if (t - goal <= sh2) b = badness(t - goal, sh2);
@@ -794,13 +806,20 @@ function drawPage(items: V[], topskip: number, no: number, r = 0): Page {
   // insertions), then \skip\footins, \footnoterule and each note straight after the one before (its
   // \footnotesep strut keeps them apart): together \textheight
   const notes = items.flatMap(it => (it.t === 'box' ? it.notes ?? [] : []));
+  // amsart's first page has the date as its first footnote: the notes come after its line
+  const dated = C.ams && no === 1 && !!HEAD.date;
+  let dateY = TEXT.top + TEXT.height;
   if (notes.length) {
     const N = C.note, net = -N.rule.above + 0.4 + N.rule.below;
     // (the last note's depth hangs below \textheight, as a box's last depth does)
     const lastNote = notes[notes.length - 1].filter(x => x.t === 'box').pop() as Extract<V, { t: 'box' }> | undefined;
-    let ny = TEXT.top + TEXT.height + (lastNote?.d ?? 0) - notes.reduce((a, n) => a + vHeight(n), 0) - net;
-    draws.push({ k: 'rule', x: TEXT.left, y: ny - N.rule.above, w: N.rule.w, h: 0.4 });
-    ny += -N.rule.above + 0.4 + N.rule.below;
+    let ny = TEXT.top + TEXT.height + (lastNote?.d ?? 0) - notes.reduce((a, n) => a + vHeight(n), 0);
+    if (dated) dateY = ny - 0.3 * C.fnBs;
+    else {
+      ny -= net;
+      draws.push({ k: 'rule', x: TEXT.left, y: ny - N.rule.above, w: N.rule.w, h: 0.4 });
+      ny += net;
+    }
     for (const n of notes) {
       let first = true, nd = 0;
       for (const x of n) {
@@ -823,7 +842,7 @@ function drawPage(items: V[], topskip: number, no: number, r = 0): Page {
     // text (\footnoterule 5pc wide; the note's line is a \footnotesize strut, \footnotesep from its top)
     draws.push({ k: 'text', x: TEXT.left + (TEXT.width - measure(F.script, s).w) / 2, y: foot, s, face: F.script });
     if (HEAD.date) {
-      const y = TEXT.top + TEXT.height, x0 = TEXT.left + C.parindent;
+      const y = dateY, x0 = TEXT.left + C.parindent;
       const lab = measure(F.fnit, 'Date'), ic = italicCorrection(F.fnit, 'e'), colon = measure(F.fn, ':').w;
       const date = HEAD.date.trim() + (/[.?!]$/.test(HEAD.date.trim()) ? '' : '.');
       draws.push(
