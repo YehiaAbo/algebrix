@@ -298,14 +298,14 @@ export class Paper {
   }
 
   /** bold and italic where the caret writes: the words just before it */
-  marks(): { b: boolean; i: boolean; href?: string } {
+  marks(): { b: boolean; i: boolean; u: boolean; href?: string } {
     const doc = this.h.doc();
-    if (!this.pos || !doc.blocks.some(x => x.id === this.pos!.id)) return { b: false, i: false };
+    if (!this.pos || !doc.blocks.some(x => x.id === this.pos!.id)) return { b: false, i: false, u: false };
     const q = normal(doc, this.pos), runs = runsOf(doc, q.id), r = q.at > 0 ? runs[q.run] : runs[q.run - 1] ?? runs[q.run];
-    const m = r?.t === 'text' ? { b: !!r.b, i: !!r.i, href: r.href } : { b: false, i: false };
+    const m = r?.t === 'text' ? { b: !!r.b, i: !!r.i, u: !!r.u, href: r.href } : { b: false, i: false, u: false };
     // bold or italic switched for what is typed next: the toolbar shows it lit (or not) already
     const pend = this.pend?.at === q.id + ':' + toFlat(doc, q) ? this.pend : null;
-    return { ...m, b: pend?.b ?? m.b, i: pend?.i ?? m.i };
+    return { ...m, b: pend?.b ?? m.b, i: pend?.i ?? m.i, u: pend?.u ?? m.u };
   }
 
   /** the selection as a band over each line it covers, under the caret */
@@ -423,9 +423,9 @@ export class Paper {
   /** bold or italic over the selection, or over the word at the caret; the selection stays */
   /** bold or italic switched with nothing selected and the caret not inside a word: what you type next
    *  takes it (switched again, it goes off), as in a word processor */
-  private pend: { at: string; b?: boolean; i?: boolean } | null = null;
+  private pend: { at: string; b?: boolean; i?: boolean; u?: boolean } | null = null;
 
-  private style(key: 'b' | 'i') {
+  private style(key: 'b' | 'i' | 'u') {
     const doc = this.h.doc(), p = this.pos;
     if (!p) return;
     const had = !!this.anchor, [a, b] = had ? [this.anchor!, p] : wordAt(doc, p);
@@ -442,14 +442,14 @@ export class Paper {
   }
 
   /** the page's Insert and Format menus, at the caret: the same as their keys */
-  command(c: 'inline' | 'line' | 'b' | 'i' | 'p' | 'h1' | 'h2' | 'ul' | 'ol' | `grid:${string}`) {
+  command(c: 'inline' | 'line' | 'b' | 'i' | 'u' | 'p' | 'h1' | 'h2' | 'ul' | 'ol' | `grid:${string}`) {
     const doc = this.h.doc();
     if (this.writing && c.startsWith('grid:')) { this.writing.e.command(c.slice(5)); return this.sync(); }
     if (!this.writing) this.focus();
     const p = this.pos;
     if (!p) return;
     const i = doc.blocks.findIndex(x => x.id === p.id), b = doc.blocks[i];
-    if (c === 'b' || c === 'i') return this.style(c);
+    if (c === 'b' || c === 'i' || c === 'u') return this.style(c);
     if (c === 'inline') { if (this.takeSel()) this.edit(this.pos!); return this.openMath(); }
     if (c === 'line' || c.startsWith('grid:')) {
       if (!b || HEAD_IDS.includes(b.id as never)) return;
@@ -509,7 +509,7 @@ export class Paper {
     // bold or italic switched before typing: the new words take it (or lose it)
     if (pend) {
       const fa = toFlat(doc, normal(doc, from)), fb = toFlat(doc, normal(doc, to)), id = from.id;
-      for (const k of ['b', 'i'] as const) {
+      for (const k of ['b', 'i', 'u'] as const) {
         if (pend[k] === undefined) continue;
         const a0 = fromFlat(doc, id, fa), b0 = fromFlat(doc, id, fb);
         styleRange(doc, a0, b0, k, pend[k]);
@@ -541,9 +541,9 @@ export class Paper {
       this.anchor = start(doc, ids[0]); this.pos = end(doc, ids[ids.length - 1]);
       return this.place();
     }
-    if (mod && (k === 'b' || k === 'i') && !e.shiftKey) {
+    if (mod && (k === 'b' || k === 'i' || k === 'u') && !e.shiftKey) {
       e.preventDefault(); e.stopPropagation();
-      return this.style(k as 'b' | 'i');
+      return this.style(k as 'b' | 'i' | 'u');
     }
     // Ctrl+Enter beside a formula: work on it on the stage, as from inside it
     if (mod && e.key === 'Enter') {

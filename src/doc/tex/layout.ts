@@ -231,6 +231,7 @@ function paragraph(v: VList, id: string, runs: Run[], refs: Map<string, { text: 
   let lastW = 0;
   lines.forEach((ln, li) => {
     const draws: Draw[] = [], lineNotes: V[][] = [];
+    let under = null as { pk: number; rule: Extract<Draw, { k: 'rule' }> } | null;
     let x = left, h = 0, d = 0;
     if (li === 0 && o.leadDraw) draws.push(...o.leadDraw(left));
     // the formula being drawn on this line, piece by piece
@@ -274,7 +275,14 @@ function paragraph(v: VList, id: string, runs: Run[], refs: Map<string, { text: 
       } else if (pc.t === 'text') {
         const mk = marks[pk] as Run;
         draws.push({ k: 'text', x, y: 0, s: pc.s.slice(it.from - starts[pk], it.to - starts[pk]), face: pc.face, id, from: src[pk]!.run, at: it.from - starts[pk], ...(mk.t === 'text' && mk.href ? { href: mk.href } : {}) });
+        // \underline: one rule under the run's words and the spaces between them, 3 rule widths under
+        // the deepest letter of the run
+        if (mk.t === 'text' && mk.u) {
+          if (under?.pk === pk) under.rule.w = x + it.w - under.rule.x;
+          else { under = { pk, rule: { k: 'rule', x, y: measure(pc.face, pc.s).d + 1.2, w: it.w, h: 0.4 } }; draws.push(under.rule); }
+        } else under = null;
       }
+      if (pc.t !== 'text') under = null;
       x += it.w;
       h = Math.max(h, it.h); d = Math.max(d, it.d);
     }

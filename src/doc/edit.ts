@@ -173,7 +173,7 @@ function mergeText(runs: Run[]): Run[] {
   for (const r of runs) {
     if (r.t === 'text' && !r.s) continue;
     const last = out[out.length - 1];
-    if (r.t === 'text' && last?.t === 'text' && !!last.b === !!r.b && !!last.i === !!r.i && last.href === r.href) out[out.length - 1] = { ...last, s: last.s + r.s };
+    if (r.t === 'text' && last?.t === 'text' && !!last.b === !!r.b && !!last.i === !!r.i && !!last.u === !!r.u && last.href === r.href) out[out.length - 1] = { ...last, s: last.s + r.s };
     else out.push(r);
   }
   return out;
@@ -324,7 +324,7 @@ export function eraseRange(doc: Doc, a: Pos, b: Pos): Pos {
 }
 
 /** bold or italic over a stretch: on everywhere, or off where every word of it already has it */
-export function styleRange(doc: Doc, a: Pos, b: Pos, key: 'b' | 'i', force?: boolean): [Pos, Pos] {
+export function styleRange(doc: Doc, a: Pos, b: Pos, key: 'b' | 'i' | 'u', force?: boolean): [Pos, Pos] {
   const a0 = a, b0 = b, fa = flatOf(doc, a), fb = flatOf(doc, b);
   const parts = rangeRuns(doc, a, b).filter(x => doc.blocks.find(y => y.id === x.id)?.k === 'p');
   const texts = parts.flatMap(x => x.runs).filter((r): r is TextRun => r.t === 'text' && !!r.s.trim());

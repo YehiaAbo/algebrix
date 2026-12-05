@@ -1013,4 +1013,26 @@ The square commutes:
     assert(await p.evaluate(() => [...document.querySelectorAll('.tx-pages .katex [style*="color"]')].every(e => !/#cc0000|rgb\(204, 0, 0\)/.test(e.getAttribute('style')))), 'no command drawn red');
     assert(JSON.stringify(d.blocks).includes('Before'), 'the words before the caret stay');
   },
+  async 'the paper: Ctrl+U underlines what is typed next (and a selection); a pasted \footnote is a mark in the line and its words at the foot of the page'(h) {
+    const { load, p, key, assert, wait } = h;
+    await load('2x + 3 = 7');
+    const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
+    await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
+    await wait(300);
+    await write(p, 'We write ');
+    await key('Control+u');
+    await write(p, 'every step');
+    await key('Control+u');
+    await write(p, ' here.');
+    const runs = (await doc(p)).blocks.at(-1).runs;
+    assert(runs.some(r => r.u && r.s === 'every step') && runs.some(r => !r.u && r.s.includes('here')), `Ctrl+U on and off: ${JSON.stringify(runs)}`);
+    assert(await p.evaluate(() => window.algebrix.pagePort.page.paper.pages[0].draws.some(d => d.k === 'rule')), 'the underline is drawn');
+    assert((await p.evaluate(() => window.algebrix.pagePort.page.latex())).includes('\\underline{every step}'), 'and goes out as \\underline');
+    await p.evaluate(t => { const dt = new DataTransfer(); dt.setData('text/plain', t); document.querySelector('.tx-input').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, ' See the proof.\\footnote{Which uses $x^2\\ge 0$.}');
+    await wait(300);
+    const pageDraws = await p.evaluate(() => window.algebrix.pagePort.page.paper.pages[0].draws.map(d => ({ k: d.k, s: d.s, y: d.y, atom: d.atom })));
+    const mark = pageDraws.find(d => d.atom && d.s === '1'), words = pageDraws.find(d => d.s === 'Which');
+    assert(mark && words && words.y > mark.y + 300, `the mark in the line, the words at the foot: ${JSON.stringify([mark, words])}`);
+    assert((await p.evaluate(() => window.algebrix.pagePort.page.latex())).includes('\\footnote{Which uses $x^2\\ge 0$.}'), 'the footnote goes out as it came in');
+  },
 };

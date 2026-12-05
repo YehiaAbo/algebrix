@@ -184,7 +184,7 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}): 
       let j = i + 1 + name.length;
       if (name === 'textbf' || name === 'emph' || name === 'textit' || name === 'textsl' || name === 'underline') {
         while (s[j] === ' ') j++;
-        if (s[j] === '{') { const [inside, e] = group(s, j); push(); out.push(...inline(inside, macros, { ...marks, ...(name === 'textbf' ? { b: true as const } : { i: true as const }) })); i = e; continue; }
+        if (s[j] === '{') { const [inside, e] = group(s, j); push(); out.push(...inline(inside, macros, { ...marks, ...(name === 'textbf' ? { b: true as const } : name === 'underline' ? { u: true as const } : { i: true as const }) })); i = e; continue; }
       }
       if (TEXT_WORDS[name] !== undefined) { text += TEXT_WORDS[name]; i = j; while (s[i] === ' ' && name.length > 1) { i++; text += ' '; break; } continue; }
       if (name === 'ref' || name === 'eqref' || name === 'autoref' || name === 'cref' || name === 'Cref') {

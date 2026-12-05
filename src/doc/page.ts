@@ -590,7 +590,7 @@ export class Page implements PageEvents {
 
   private readRuns(el: HTMLElement): Run[] {
     const runs: Run[] = [];
-    const walk = (node: Node, marks: { b?: true; i?: true; href?: string }) => node.childNodes.forEach(n => {
+    const walk = (node: Node, marks: { b?: true; i?: true; u?: true; href?: string }) => node.childNodes.forEach(n => {
       // the editor writes a space at the end of a line as a no-break space: it is a space
       if (n.nodeType === Node.TEXT_NODE) runs.push({ t: 'text', s: (n.textContent ?? '').replace(/\u00a0/g, ' '), ...marks });
       else if (n instanceof HTMLElement && n.classList.contains('pm')) runs.push({ t: 'math', latex: this.fields.get(n)?.latex() ?? '' });
@@ -599,8 +599,9 @@ export class Page implements PageEvents {
       else if (n instanceof HTMLElement && n.tagName !== 'BR') {
         const bold = /^(B|STRONG)$/.test(n.tagName) || /bold|[6-9]00/.test(n.style.fontWeight);
         const ital = /^(I|EM)$/.test(n.tagName) || n.style.fontStyle === 'italic';
+        const und = n.tagName === 'U' || /underline/.test(n.style.textDecoration);
         const href = n.tagName === 'A' ? n.getAttribute('href') ?? undefined : undefined;
-        walk(n, { ...marks, ...(bold ? { b: true as const } : {}), ...(ital ? { i: true as const } : {}), ...(href ? { href } : {}) });
+        walk(n, { ...marks, ...(bold ? { b: true as const } : {}), ...(ital ? { i: true as const } : {}), ...(und ? { u: true as const } : {}), ...(href ? { href } : {}) });
       }
     });
     walk(el, {});
@@ -926,9 +927,10 @@ export class Page implements PageEvents {
       const style = b?.k === 'h' ? (b.level === 2 ? 'Heading 2' : 'Heading 1') : b?.k === 'box' ? `${boxName(b.kind)} title` : 'Normal text';
       const m = onPaper ? this.paper.marks() : null;
       const bold = m ? m.b : w ? document.queryCommandState('bold') : false, ital = m ? m.i : w ? document.queryCommandState('italic') : false;
+      const under = m ? m.u : w ? document.queryCommandState('underline') : false;
       if (onPaper && !w) h += '<span class="mode" title="Writing words: ` switches to maths"><i></i>Words</span>' + sep;
       h += `<button type="button" class="drop" data-k="style" title="Text style">${esc(style)}<span class="caret">▾</span></button>` + sep
-        + btn('b', '<b>B</b>', 'Bold (Ctrl+B)', bold, b?.k !== 'p') + btn('i', '<em class="it">I</em>', 'Italic (Ctrl+I)', ital, b?.k !== 'p') + sep
+        + btn('b', '<b>B</b>', 'Bold (Ctrl+B)', bold, b?.k !== 'p') + btn('i', '<em class="it">I</em>', 'Italic (Ctrl+I)', ital, b?.k !== 'p') + btn('u', '<u class="un">U</u>', 'Underline (Ctrl+U)', under, b?.k !== 'p') + sep
         + btn('$', '<em>x</em>', 'Maths in the line ($)', false, b?.k !== 'p') + btn('$$', '<em>x</em>=', 'A line of maths ($$)') + sep
         + btn('ul', svg('ul'), 'Bulleted list (- and a space)', b?.list === 'ul') + btn('ol', svg('ol'), 'Numbered list (1. and a space)', b?.list === 'ol') + sep
         + `<button type="button" class="drop" data-k="boxes" title="Theorem, definition, example…">${svg('box')}<span>${b?.box ? esc(boxName((this.doc.blocks.find(x => x.id === b.box) as BoxBlock).kind)) : 'Box'}</span><span class="caret">▾</span></button>` + sep
@@ -981,8 +983,8 @@ export class Page implements PageEvents {
       w.f.typeText(k === 'pd' ? '∂/∂x(' : k === 'lim' ? 'lim ' : k);
       return;
     }
-    if ((k === 'b' || k === 'i') && this.view === 'visual') return this.paper.command(k);
-    if (k === 'b' || k === 'i') { if (w?.kind === 'text') { w.el.focus(); document.execCommand(k === 'b' ? 'bold' : 'italic'); this.readBlock(w.el); this.drawTools(); } return; }
+    if ((k === 'b' || k === 'i' || k === 'u') && this.view === 'visual') return this.paper.command(k);
+    if (k === 'b' || k === 'i' || k === 'u') { if (w?.kind === 'text') { w.el.focus(); document.execCommand(k === 'b' ? 'bold' : k === 'i' ? 'italic' : 'underline'); this.readBlock(w.el); this.drawTools(); } return; }
     if (k === '$') return this.insertInline();
     if (k === '$$') return this.insertMathLine();
     if (k === 'ul' || k === 'ol') return this.toggleList(k);
@@ -1616,8 +1618,9 @@ function download(blob: Blob, name: string) {
 }
 
 /** a run of text with its marks, as the editor shows it */
-function marked(r: { s: string; b?: true; i?: true; href?: string }): Node {
+function marked(r: { s: string; b?: true; i?: true; u?: true; href?: string }): Node {
   let n: Node = document.createTextNode(r.s);
+  if (r.u) { const e = document.createElement('u'); e.append(n); n = e; }
   if (r.i) { const e = document.createElement('i'); e.append(n); n = e; }
   if (r.b) { const e = document.createElement('b'); e.append(n); n = e; }
   if (r.href) { const e = document.createElement('a'); e.href = r.href; e.title = `${r.href}  (Ctrl+click opens it)`; e.append(n); n = e; }

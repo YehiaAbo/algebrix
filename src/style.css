@@ -917,6 +917,7 @@ body[data-mode="write"] .input-keys { display: flex; }
 .page-tools button svg circle { fill: currentColor; stroke: none; }
 .page-tools button b { font: 700 15px var(--ui-font); }
 .page-tools button .it { font: italic 600 15px Georgia, var(--math-font); }
+.page-tools button .un { font: 600 14px Georgia, var(--math-font); text-underline-offset: 2px; text-decoration-thickness: 1.5px; }
 .page-tools button em { font: italic 16px var(--math-font); }
 .page-tools button:hover:not(:disabled), .page-tools button.on { background: var(--sel-fill); color: var(--ink); }
 .page-tools button:disabled { opacity: .35; cursor: default; }

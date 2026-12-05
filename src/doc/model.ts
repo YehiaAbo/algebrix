@@ -9,7 +9,7 @@
 // Maths is stored as LaTeX, the one format both sides speak.
 
 /** href: the words are a link */
-export interface TextRun { t: 'text'; s: string; b?: true; i?: true; href?: string }
+export interface TextRun { t: 'text'; s: string; b?: true; i?: true; u?: true; href?: string }
 /** a formula; src: what was typed for it on the paper (plain keys, read as maths by doc/auto.ts), so typing on after it goes on writing it */
 export interface MathRun { t: 'math'; latex: string; src?: string }
 /** a reference to a numbered thing by its label: drawn as its number, (3) or Theorem 2 */
@@ -108,7 +108,7 @@ export function tidyRuns(runs: Run[]): Run[] {
   for (const r of runs) {
     if (r.t === 'text' && !r.s) continue;
     const last = out[out.length - 1];
-    if (r.t === 'text' && last?.t === 'text' && !!last.b === !!r.b && !!last.i === !!r.i && last.href === r.href) last.s += r.s;
+    if (r.t === 'text' && last?.t === 'text' && !!last.b === !!r.b && !!last.i === !!r.i && !!last.u === !!r.u && last.href === r.href) last.s += r.s;
     else out.push({ ...r });
   }
   return out;
@@ -187,6 +187,7 @@ export function runsLatex(runs: Run[], refs?: Map<string, Numbered>): string {
     let s = texText(r.s);
     if (r.i) s = `\\emph{${s}}`;
     if (r.b) s = `\\textbf{${s}}`;
+    if (r.u) s = `\\underline{${s}}`;
     if (r.href) s = `\\href{${r.href.replace(/[%#_&]/g, c => '\\' + c)}}{${s}}`;
     return s;
   }).join('');
