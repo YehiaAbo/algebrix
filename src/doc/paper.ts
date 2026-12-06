@@ -1069,6 +1069,15 @@ export class Paper {
    *  paragraph at the caret and goes between. The paste's own \newcommands join the document's. */
   private pasteTex(t: string) {
     const doc = this.h.doc();
+    // a whole document (from \documentclass to \end{document}) pasted on a blank page is that document:
+    // its class and size, preamble, title and author, as Overleaf sets it
+    if (/\\documentclass\b/.test(t) && t.includes('\\begin{document}') && doc.blocks.every(b => b.k === 'p' && !b.runs.length)) {
+      const d = readLatex(t);
+      for (const k of ['preamble', 'author', 'date', 'paper'] as const) delete doc[k];
+      Object.assign(doc, { title: d.title, blocks: d.blocks }, d.preamble !== undefined ? { preamble: d.preamble } : {}, d.author !== undefined ? { author: d.author } : {}, d.date !== undefined ? { date: d.date } : {}, d.paper ? { paper: d.paper } : {});
+      const first = writable(doc).find(id => !HEAD_IDS.includes(id as never));
+      return this.edit(first ? start(doc, first) : this.pos!, true);
+    }
     const DEF = /^[ \t]*\\(?:(?:re|provide)?newcommand|DeclareMathOperator|def)\b.*$/gm, defs = t.match(DEF) ?? [];
     const frag = readLatex(t.includes('\\begin{document}') ? t : `${doc.preamble ?? ''}\n${defs.join('\n')}\n\\begin{document}\n${t.replace(DEF, '')}\n\\end{document}`);
     if (doc.preamble) {

@@ -497,10 +497,32 @@ export function readLatex(src: string, name = 'Untitled'): Doc {
   const e = body.lastIndexOf('\\end{document}');
   if (e >= 0) body = body.slice(0, e);
   const macros = readMacros(clean);
-  const t = /\\title\s*\{/.exec(b >= 0 ? clean.slice(0, b) : '');
-  const title = t ? group(clean, t.index + t[0].length - 1)[0].replace(/\\\\/g, ' ').replace(/\s+/g, ' ').trim() : name;
+  // the title page's commands written after \begin{document} (as many books do, before \maketitle) go
+  // with the preamble: read from there, and written out there again
+  let front = '';
+  if (b >= 0) {
+    const stop = body.search(/\\maketitle\b|\\(?:sub)*section\*?\s*[[{]|\\chapter\b|\\begin\{abstract\}/);
+    let head = stop < 0 ? '' : body.slice(0, stop);
+    const FRONT = /\\(title|author|date|address|curraddr|email|urladdr|thanks|dedicatory|subjclass|keywords|translator)\b\*?/g;
+    let m: RegExpExecArray | null, cut = '';
+    let from = 0;
+    while ((m = FRONT.exec(head))) {
+      let [, e] = optional(head, m.index + m[0].length);
+      while (head[e] === ' ' || head[e] === '\n') e++;
+      if (head[e] !== '{') continue;
+      const [, e2] = group(head, e);
+      cut += head.slice(from, m.index);
+      front += head.slice(m.index, e2) + '\n';
+      from = e2; FRONT.lastIndex = e2;
+    }
+    head = cut + head.slice(from);
+    if (front) body = head + body.slice(stop);
+  }
+  const pre = (b >= 0 ? clean.slice(0, b) : '') + '\n' + front;
+  // (\title[short]{long}: the long one is the title)
+  const field = (k: string) => { const m = new RegExp(`\\\\${k}\\s*(?:\\[[^\\]]*\\]\\s*)?\\{`).exec(pre); return m ? group(pre, m.index + m[0].length - 1)[0].replace(/\\\\/g, ' ').replace(/\s+/g, ' ').trim() : undefined; };
+  const title = field('title') ?? name;
   // the author and date \maketitle sets, and the class and size the page is drawn in (article or amsart)
-  const field = (k: string) => { const m = new RegExp(`\\\\${k}\\s*\\{`).exec(b >= 0 ? clean.slice(0, b) : ''); return m ? group(clean, m.index + m[0].length - 1)[0].replace(/\\\\/g, ' ').replace(/\s+/g, ' ').trim() : undefined; };
   const author = field('author'), date = field('date');
   const dc = /\\documentclass\s*(?:\[([^\]]*)\])?\s*\{\s*(article|amsart)\s*\}/.exec(b >= 0 ? clean.slice(0, b) : '');
   const size = dc?.[1]?.match(/\b(10|11|12)pt\b/)?.[1];
@@ -517,5 +539,5 @@ export function readLatex(src: string, name = 'Untitled'): Doc {
     if (h && h.k === 'h') h.app = true;
   }
   if (!out.length) out.push({ id: blockId(), k: 'p', runs: [] });
-  return { v: 1, title, blocks: out, ...(preamble ? { preamble } : {}), ...(author !== undefined ? { author } : {}), ...(date !== undefined ? { date } : {}), ...(paper ? { paper } : {}) };
+  return { v: 1, title, blocks: out, ...(preamble || front ? { preamble: front ? `${preamble ?? ""}\n${front.trimEnd()}`.trimStart() : preamble } : {}), ...(author !== undefined ? { author } : {}), ...(date !== undefined ? { date } : {}), ...(paper ? { paper } : {}) };
 }
