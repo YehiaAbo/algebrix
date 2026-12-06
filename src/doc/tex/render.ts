@@ -185,13 +185,11 @@ function segments(k: HTMLElement, em: number): MathSeg[] {
 
 /** measures maths in the DOM (once per formula): width, height, depth in TeX pt at 10pt, and an inline
  *  formula's segments */
-export function measurer(): Measure {
+export type Measurer = Measure & { prime(list: [string, boolean][]): void; missing(list: [string, boolean][]): [string, boolean][] };
+export function measurer(): Measurer {
   const cache = new Map<string, ReturnType<Measure>>();
   let box: HTMLElement | null = null;
-  return (latex, display) => {
-    const key = sizeKey + (display ? 'D' : 'T') + latex;
-    const had = cache.get(key);
-    if (had) return had;
+  const ready = () => {
     if (!box) {
       box = document.createElement('div');
       box.className = 'tx-page tx-measure';
@@ -201,15 +199,36 @@ export function measurer(): Measure {
     // at 10px a point: the maths at its text size
     box.style.fontSize = `${mathPt() * 10}px`;
     box.dataset.pt = String(paper);
-    box.innerHTML = `<span class="tx-m" style="position:static">${mathHtml(latex, display)}</span>`;
-    const k = box.querySelector('.katex') as HTMLElement | null;
+    return box;
+  };
+  const read = (k: HTMLElement | null, display: boolean): ReturnType<Measure> => {
     // at 10px a TeX point
     const w = k ? k.getBoundingClientRect().width / 10 : 0;
     const s = k ? struts(k) : { h: 0, d: 0 };
-    const r = { w, h: s.h * mathPt(), d: s.d * mathPt(), ...(k && !display ? { segs: segments(k, parseFloat(getComputedStyle(k).fontSize)) } : {}) };
+    return { w, h: s.h * mathPt(), d: s.d * mathPt(), ...(k && !display ? { segs: segments(k, parseFloat(getComputedStyle(k).fontSize)) } : {}) };
+  };
+  const m = ((latex: string, display: boolean) => {
+    const key = sizeKey + (display ? 'D' : 'T') + latex;
+    const had = cache.get(key);
+    if (had) return had;
+    const b = ready();
+    b.innerHTML = `<span class="tx-m" style="position:static">${mathHtml(latex, display)}</span>`;
+    const r = read(b.querySelector('.katex') as HTMLElement | null, display);
     cache.set(key, r);
     return r;
+  }) as Measurer;
+  m.missing = list => [...new Map(list.map(([l, d]) => [sizeKey + (d ? 'D' : 'T') + l, [l, d] as [string, boolean]])).entries()].filter(([k]) => !cache.has(k)).map(([, x]) => x);
+  /** many formulas measured at once: all written, then all read (one layout of the box, not one each) */
+  m.prime = list => {
+    const todo = [...new Map(list.map(([l, d]) => [sizeKey + (d ? 'D' : 'T') + l, [l, d] as [string, boolean]])).entries()].filter(([k]) => !cache.has(k));
+    for (let i = 0; i < todo.length; i += 400) {
+      const part = todo.slice(i, i + 400), b = ready();
+      b.innerHTML = part.map(([, [l, d]]) => `<div><span class="tx-m" style="position:static">${mathHtml(l, d)}</span></div>`).join('');
+      const els = [...b.children];
+      part.forEach(([k, [, d]], j) => cache.set(k, read(els[j]?.querySelector('.katex') as HTMLElement | null, d)));
+    }
   };
+  return m;
 }
 
 /** one page's element: the paper and everything on it, at `px` CSS pixels per TeX point */

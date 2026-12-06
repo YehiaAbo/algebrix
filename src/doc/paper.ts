@@ -6,7 +6,7 @@
 import { Doc, MBlock, PBlock, MathRun, DEFAULT_CLASS, blockId, kept } from './model';
 import type { Checked } from './port';
 import { claims, Claim } from './steps';
-import { layout, mathSize, Page, PAPER, TEXT, Draw } from './tex/layout';
+import { layout, wants, mathSize, Page, PAPER, TEXT, Draw } from './tex/layout';
 import { measure } from './tex/metrics';
 import { measurer, drawPage, patchPage, settle, setPaperPt, fontsReady, mathHtml } from './tex/render';
 import { stops, find, hit, vertical, lineEnd, Stop } from './tex/caret';
@@ -164,6 +164,7 @@ function trimCD(cd: CD) {
 
 /** what a drawing is, as a short string: two pages with the same strings look the same (a picture by its
  *  size and source length, not its whole data) */
+const SIGS = new WeakMap<Page, string>();
 function sigOf(d: Draw): string {
   const at = `${d.k}${d.x.toFixed(2)},${d.y.toFixed(2)}`;
   if (d.k === 'text') return `${at}${d.rise ?? ''}${d.face.name}${d.face.size}${d.id}${d.from}.${d.at}${d.href ?? ''}${d.live ? 'L' : ''}|${d.s}`;
@@ -227,6 +228,28 @@ export class Paper {
   private sugTimer = 0;
   /** maths measured once per formula and size, for the life of the paper */
   private measure = measurer();
+  private primed = -1;
+  private priming: { list: [string, boolean][]; done: number; el: HTMLElement } | null = null;
+  private primeAsync(list: [string, boolean][]) {
+    if (this.priming) { this.priming.list = list; this.priming.done = 0; return; }
+    const el = document.createElement('div');
+    el.className = 'tx-busy';
+    el.innerHTML = '<span><b></b><i></i></span>';
+    this.el.prepend(el);
+    this.priming = { list, done: 0, el };
+    const step = () => {
+      const P = this.priming!, t0 = performance.now();
+      while (P.done < P.list.length && performance.now() - t0 < 40) { this.measure.prime(P.list.slice(P.done, P.done + 150)); P.done += 150; }
+      P.el.querySelector('b')!.textContent = `Setting the maths: ${Math.min(P.done, P.list.length).toLocaleString()} of ${P.list.length.toLocaleString()} formulas`;
+      P.el.style.setProperty('--done', String(Math.min(1, P.done / P.list.length)));
+      if (P.done < P.list.length) { setTimeout(step, 0); return; }
+      P.el.remove();
+      this.priming = null;
+      this.primed = -1;
+      this.draw();
+    };
+    step();
+  }
 
   constructor(host: HTMLElement, private h: PaperHost) {
     this.el = document.createElement('div');
@@ -278,13 +301,55 @@ export class Paper {
     void fontsReady().then(() => { this.ready = true; this.draw(); });
     // the paper fills its column: a new width sets the same pages at a new scale
     let w = 0;
+    window.addEventListener('beforeprint', () => this.printing(true));
+    window.addEventListener('afterprint', () => this.printing(false));
+    // a scroll draws the pages that come into view (once a frame)
+    let rq = 0;
+    document.addEventListener('scroll', e => { if (!rq && e.target instanceof Node && e.target.contains(this.el)) rq = requestAnimationFrame(() => { rq = 0; this.realize(); }); }, { capture: true, passive: true });
     new ResizeObserver(() => { const nw = this.el.clientWidth; if (nw && Math.abs(nw - w) > 0.5) { w = nw; this.draw(); } }).observe(this.el);
   }
 
   /* ---------- setting the pages ---------- */
 
   /** each page as last drawn: what is on it, its element and its caret stops (an unchanged page is kept) */
-  private drawn: { sig: string; el: HTMLElement; stops: Stop[] }[] = [];
+  private drawn: { sig: string; el: HTMLElement; stops: Stop[]; real: boolean }[] = [];
+  /** the pages near what is on screen: only these are drawn; the others are blank sheets of the same
+   *  size (a book of 600 pages is a few pages of elements, so a key or a scroll lays out a few pages) */
+  private near(n: number, also = -1): (i: number) => boolean {
+    const sc = this.el.closest<HTMLElement>('.page-scroll') ?? this.el.parentElement;
+    if (!sc || !n || this.everyPage) return () => true;
+    const sr = sc.getBoundingClientRect(), pr = this.pagesEl.getBoundingClientRect();
+    const z = pr.width / (this.pagesEl.offsetWidth || 1) || 1, step = (PAPER.h * this.px + 16) * z;
+    const lo = Math.floor((sr.top - pr.top) / step) - 1, hi = Math.floor((sr.bottom - pr.top) / step) + 1;
+    return i => (i >= lo && i <= hi) || i === also;
+  }
+  /** printing: every page drawn, for as long as the print lasts */
+  private everyPage = false;
+  printing(on: boolean) { this.everyPage = on; this.realize(); }
+  private shell(): HTMLElement {
+    const el = document.createElement('div');
+    el.className = 'tx-page tx-shell';
+    el.style.width = `${PAPER.w * this.px}px`;
+    el.style.height = `${PAPER.h * this.px}px`;
+    return el;
+  }
+  /** after a scroll: the pages come into view are drawn, those far from it are blank again */
+  private realize() {
+    if (!this.pages.length || this.drawnPx !== this.px) return;
+    const near = this.near(this.pages.length, this.caretPage()), far = this.near(this.pages.length);
+    let any = false;
+    const fresh: HTMLElement[] = [];
+    this.drawn.forEach((d, i) => {
+      if (!d.real && near(i)) { const el = drawPage(this.pages[i], this.px); d.el.replaceWith(el); d.el = el; d.real = true; fresh.push(el); any = true; }
+      else if (d.real && !near(i) && !far(i - 3) && !far(i + 3)) { const el = this.shell(); d.el.replaceWith(el); d.el = el; d.real = false; any = true; }
+    });
+    for (const el of fresh) settle(el);
+    if (any) { const doc = this.h.doc(); this.placeholders(doc); this.checks(doc); }
+  }
+  private caretPage(): number {
+    const s = this.pos && this.stopOf(this.pos);
+    return s ? s.page : -1;
+  }
   private drawnPx = 0;
   private left = 0;
 
@@ -294,7 +359,16 @@ export class Paper {
     if (!this.ready) return;
     const doc = this.h.doc(), cls = doc.paper ?? DEFAULT_CLASS;
     setPaperPt(...mathSize(cls));
-    this.pages = layout(this.withLive(this.withWriting(doc)), this.measure, cls);
+    const set = this.withLive(this.withWriting(doc));
+    if (set.blocks.length !== this.primed) {
+      // a book pasted or opened: its formulas measured a few hundred at a time while the page says how
+      // far it has got (the browser stays with you), then the pages are set once
+      const miss = this.measure.missing(wants(set));
+      if (miss.length > 300) return this.primeAsync(miss);
+      this.primed = set.blocks.length;
+      this.measure.prime(miss);
+    }
+    this.pages = layout(set, this.measure, cls);
     // the whole page across the column; on a narrower one the type stays readable (13.6px at 10pt) and
     // the margins give way, the column centred on the lines, never cutting them
     const col = this.el.clientWidth || PAPER.w;
@@ -304,18 +378,24 @@ export class Paper {
     const rescaled = this.px !== this.drawnPx;
     if (rescaled) { this.drawn = []; this.drawnPx = this.px; }
     const fresh: HTMLElement[] = [];
+    const near = this.near(this.pages.length, this.caretPage());
     const next = this.pages.map((p, i) => {
-      const sig = `${cls.cls}${cls.pt}|${p.draws.map(sigOf).join('\n')}`, had = this.drawn[i];
-      if (had?.sig === sig) return had;
+      // (a page the builder kept is the same object: its string is not made again)
+      let sig = SIGS.get(p);
+      if (sig === undefined) { sig = `${cls.cls}${cls.pt}|${p.draws.map(sigOf).join('\n')}`; SIGS.set(p, sig); }
+      const had = this.drawn[i];
+      if (had?.sig === sig && (had.real || !near(i))) return had;
+      const st = had?.sig === sig ? had.stops : stops([p]).map(s => ({ ...s, page: i }));
+      if (!near(i)) return { sig, el: had && !had.real ? had.el : this.shell(), stops: st, real: false };
       // the page there already is drawn again in place (a key changes a few of its elements)
       const at = this.pagesEl.children[i] as HTMLElement | undefined;
-      const el = had && at === had.el && !rescaled ? (patchPage(at, p, this.px), at) : drawPage(p, this.px);
+      const el = had?.real && at === had.el && !rescaled ? (patchPage(at, p, this.px), at) : drawPage(p, this.px);
       fresh.push(el);
-      return { sig, el, stops: stops([p]).map(s => ({ ...s, page: i })) };
+      return { sig, el, stops: st, real: true };
     });
     // the living page: what was on a page set again slides from where it stood to where it stands now
     const before = new Map<number, Map<string, [number, number]>>();
-    next.forEach((d, i) => { const at = this.pagesEl.children[i] as HTMLElement | undefined; if (at && at !== d.el && !rescaled) before.set(i, spots(at)); });
+    next.forEach((d, i) => { const at = this.pagesEl.children[i] as HTMLElement | undefined; if (at && at !== d.el && !rescaled && d.real && !at.classList.contains('tx-shell')) before.set(i, spots(at)); });
     next.forEach((d, i) => { const at = this.pagesEl.children[i]; if (at !== d.el) { if (at) at.replaceWith(d.el); else this.pagesEl.append(d.el); } });
     before.forEach((was, i) => slide(next[i].el, was));
     while (this.pagesEl.children.length > next.length) this.pagesEl.lastElementChild!.remove();
@@ -407,13 +487,17 @@ export class Paper {
       const m = /^\s*([a-zA-Z])\s*\([^()=]*\)\s*(?:&\s*)?(?:=|:=|\\coloneqq)/.exec(l);
       if (m) defined.add(m[1]);
     }
+    const useOf = defined.size ? new RegExp(`(?<![\\\\a-zA-Z])[${[...defined].join('')}]\\s*(?:\\^\\{?-1\\}?)?\\s*(?:\\(|\\\\left)`) : null;
     if (this.h.check) for (const b of doc.blocks) {
       if (b.k !== 'math' || !handRows(b) || /^\s*\\begin\{tabular/.test(b.latex)) continue;
       const rows = new Map<number, { c: Claim; v: Checked }[] | null>();
       // a function the page defines (f(x) = x^2 above) is that function, which the engine doesn't
       // know here: what uses it is not judged (one it doesn't define is any function, and is)
-      const mine = (c: Claim) => [...defined].some(f => new RegExp(`(?<![\\\\a-zA-Z])${f}\\s*(?:\\^\\{?-1\\}?)?\\s*(?:\\(|\\\\left)`).test(c.a + ' ' + c.b));
-      for (const c of claims([b.latex, ...b.lines.map(l => l.latex)]).filter(c => !mine(c))) {
+      const mine = (c: Claim) => !!useOf?.test(c.a + ' ' + c.b);
+      const rs = [b.latex, ...b.lines.map(l => l.latex)], ck = rs.join('\u0001');
+      let cs = this.claimed.get(ck);
+      if (!cs) { cs = claims(rs); if (this.claimed.size > 20000) this.claimed.clear(); this.claimed.set(ck, cs); }
+      for (const c of cs.filter(c => !mine(c))) {
         const v = this.verdicts.get(claimKey(c));
         if (!v) { asks.push(c); rows.set(c.row, null); continue; }
         if (rows.get(c.row) !== null) (rows.get(c.row) ?? rows.set(c.row, []).get(c.row)!).push({ c, v });
@@ -430,7 +514,8 @@ export class Paper {
         const worst = seen.reduce((a, x) => (RANK[x.v.k] > RANK[a.v.k] ? x : a));
         if (worst.v.k === 'same' && seen.length < vs!.length) continue;
         const sp = spots.get(row);
-        if (!sp) continue;
+        // (marks only on the pages drawn: a page scrolled to gets its marks then)
+        if (!sp || !this.drawn[sp.page]?.real) continue;
         const spot = { ...sp, x: col.get(sp.page) ?? sp.x };
         const { text, title } = said(worst.c, worst.v), key = `${b.id}|${row}|${worst.v.k}|${text}`;
         let el = had.get(key);
@@ -457,6 +542,10 @@ export class Paper {
     if (asks.length) this.askTimer = window.setTimeout(() => this.ask(), 420);
   }
 
+  private claimed = new Map<string, Claim[]>();
+  private spotPages: unknown = null;
+  private onPages = new Map<string, number[]>();
+
   private ask() {
     const t0 = performance.now();
     while (this.asks.length && performance.now() - t0 < 24) {
@@ -469,7 +558,12 @@ export class Paper {
 
   /** where row k of a line of maths ends on the page (its last drawn piece, and the move beside it), at its baseline */
   private rowSpot(id: string, row: number): { page: number; x: number; y: number } | null {
-    for (let i = 0; i < this.pages.length; i++) {
+    // (the pages a block is drawn on, found once for each setting of the pages)
+    if (this.spotPages !== this.pages) {
+      this.spotPages = this.pages; this.onPages = new Map();
+      this.pages.forEach((p, i) => { for (const b of p.blocks) { const l = this.onPages.get(b.id) ?? []; if (l[l.length - 1] !== i) l.push(i); this.onPages.set(b.id, l); } });
+    }
+    for (const i of this.onPages.get(id) ?? []) {
       const ds = this.pages[i].draws.filter(d => d.k === 'math' && d.id === id && (d.from ?? 0) === row && !d.part);
       if (!ds.length) continue;
       const y = ds[0].y;
@@ -539,14 +633,25 @@ export class Paper {
   }
 
   /** a place's stop; a place at the end of a line's words (before the space) when it has two */
+  private idsOf: Stop[] | null = null;
+  private byId = new Map<string, Stop[]>();
   private stopOf(p: Pos): Stop | undefined {
-    const q = normal(this.h.doc(), p), got = find(this.all, p) ?? find(this.all, q);
+    // (the stops of each block, found once for each setting of the pages: a book has a million)
+    if (this.idsOf !== this.all) { this.idsOf = this.all; this.byId = new Map(); }
+    const q = normal(this.h.doc(), p);
+    for (const id of [p.id, q.id]) if (!this.byId.has(id)) {
+      // (on the pages the block is set on; the title, author and date are on the first)
+      if (this.spotPages !== this.pages) this.rowSpot('', 0);
+      const on = this.onPages.get(id) ?? [0];
+      this.byId.set(id, on.flatMap(i => this.drawn[i]?.stops.filter(s => s.id === id) ?? []));
+    }
+    const mine = this.byId.get(q.id) ?? [], got = find(this.byId.get(p.id) ?? [], p) ?? find(mine, q);
     if (got) return got;
     // a space at the end of a paragraph isn't set (TeX drops it): the caret stands a space past the last letter
     let best: Stop | undefined;
-    for (const s of this.all) if (s.id === q.id && s.run === q.run && s.at <= q.at && (!best || s.at > best.at)) best = s;
+    for (const s of mine) if (s.id === q.id && s.run === q.run && s.at <= q.at && (!best || s.at > best.at)) best = s;
     // a space straight after a formula isn't a stop of its own either: the caret stands where the formula ends
-    if (!best && q.at === 0) for (const s of this.all) if (s.id === q.id && s.run === q.run - 1 && (!best || s.at > best.at)) best = s;
+    if (!best && q.at === 0) for (const s of mine) if (s.id === q.id && s.run === q.run - 1 && (!best || s.at > best.at)) best = s;
     if (best && best.run !== q.run) return best;
     return best && { ...best, at: q.at, x: best.x + (q.at - best.at) * 0.333 * (best.h / 0.75) };
   }
@@ -736,6 +841,8 @@ export class Paper {
   }
 
   private key(e: KeyboardEvent) {
+    // (while a pasted book's maths is being measured, the paper is not yet set: keys wait)
+    if (this.priming) { e.preventDefault(); return; }
     if (this.h.keyFirst?.(e)) return;
     // a picked derivation: Ctrl+Enter goes to its work, Esc lets it go; any other key writes on as usual
     if (this.picked) {

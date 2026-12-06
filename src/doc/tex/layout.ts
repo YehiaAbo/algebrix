@@ -205,7 +205,35 @@ const BREAKS = new Map<string, ReturnType<typeof breakLines>>();
 
 /** a paragraph's lines into the list (with \clubpenalty, \widowpenalty, \brokenpenalty between them);
  *  returns the last line's natural width (for the short display skips) */
+/** a paragraph set once is set the same while its words, width and surroundings are the same: in a long
+ *  book a key re-sets one paragraph, the others are replayed (their lines, penalties and notes) */
+type ParOp = { p: number } | { h: number; d: number; draws: Draw[]; id?: string; notes?: V[][] };
+const PARS = new Map<string, { ops: ParOp[]; w: number; notes: number }>();
 function paragraph(v: VList, id: string, runs: Run[], refs: Map<string, { text: string }>, m: Measure, o: ParOpts): number {
+  // (runs are edited in place: the key is what they say)
+  const rk = JSON.stringify(runs);
+  const hasNote = runs.some(r => r.t === 'note');
+  const refsK = runs.map(r => (r.t === 'ref' ? refs.get(r.to)?.text ?? '?' : '')).join('|');
+  const key = `${C.pt}${C.ams}${TEXT.width}|${C.parindent}|${id}|${hasNote ? noteNo : ''}|${o.indent}${o.afterHead ?? ''}${o.beforeDisplay ?? ''}|${o.leadId ?? ''}|${o.leadText ?? ''}|${o.base ? o.base.name + o.base.size : ''}|${o.width ?? ''}|${o.left ?? ''}|${o.lead ? JSON.stringify(o.lead) : ''}|${o.leadDraw ? JSON.stringify(o.leadDraw(o.left ?? 0)) : ''}|${refsK}|${rk}`;
+  const had = PARS.get(key);
+  if (had) {
+    for (const op of had.ops) {
+      if ('p' in op) v.pen(op.p);
+      else { v.box(op.h, op.d, [...op.draws], op.id); if (op.notes) (v.items[v.items.length - 1] as Extract<V, { t: 'box' }>).notes = op.notes; }
+    }
+    noteNo += had.notes;
+    return had.w;
+  }
+  const at = v.items.length, n0 = noteNo;
+  const w = setParagraph(v, id, runs, refs, m, o);
+  const ops: ParOp[] = [];
+  for (const it of v.items.slice(at)) { if (it.t === 'pen') ops.push({ p: it.p }); else if (it.t === 'box') ops.push({ h: it.h, d: it.d, draws: [...it.draws], id: it.id, ...(it.notes ? { notes: it.notes } : {}) }); }
+  if (PARS.size > 30000) PARS.clear();
+  PARS.set(key, { ops, w, notes: noteNo - n0 });
+  return w;
+}
+
+function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { text: string }>, m: Measure, o: ParOpts): number {
   const base = o.base ?? F.rm;
   const pieces: Piece[] = [...(o.lead ?? [])];
   const src: ({ run: number; at: number } | null)[] = [];
@@ -228,7 +256,7 @@ function paragraph(v: VList, id: string, runs: Run[], refs: Map<string, { text: 
   // the same words at the same width break the same way: a key in one paragraph re-breaks only that one
   const bk = `${C.pt}${C.ams}|${width}|${C.parindent}|${o.indent}|${JSON.stringify(pieces)}`;
   let br = BREAKS.get(bk);
-  if (!br) { br = breakLines(pieces, { ...ARTICLE, hsize: width, parindent: C.parindent }, { indent: o.indent }); if (BREAKS.size > 4000) BREAKS.clear(); BREAKS.set(bk, br); }
+  if (!br) { br = breakLines(pieces, { ...ARTICLE, hsize: width, parindent: C.parindent }, { indent: o.indent }); if (BREAKS.size > 30000) BREAKS.clear(); BREAKS.set(bk, br); }
   const { items, lines } = br;
   // where each piece starts, in item positions
   const starts: number[] = [];
@@ -625,7 +653,7 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
     afterHead = false; inPar = true;
   }
   flushRunIn(); endBox(); endList();
-  return pages(v);
+  return pages(v, `${C.pt}${C.ams}${TEXT.width}x${TEXT.height}|${JSON.stringify(HEAD)}`);
 }
 
 /** what the running heads and the first page's footnote show (set by layout()) */
@@ -817,6 +845,19 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
   return 0;
 }
 
+/** the formulas a document will ask to be measured (most of them): measured together before it is set */
+export function wants(doc: Doc): [string, boolean][] {
+  const out: [string, boolean][] = [];
+  for (const b of doc.blocks) {
+    if (b.k === 'p') { for (const r of b.runs) if (r.t === 'math') out.push([r.latex, false]); }
+    else if (b.k === 'math' && !/^\s*\\begin\{(?:tabular|tikzcd)/.test(b.latex)) {
+      if (!b.lines.length) { out.push([b.latex, true]); continue; }
+      for (const r of [b.latex, ...b.lines.map(l => l.latex)]) { const s = splitRow(r); if (s.left) out.push([s.left, true]); out.push([`{}${s.right}`, true]); }
+    }
+  }
+  return out;
+}
+
 /** a row at its first relation: y | = (x+1)^2; a row that starts with = has no left side */
 function splitRow(r: string): { left: string; right: string } {
   const at = relAt(r);
@@ -848,21 +889,74 @@ function figure(v: VList, b: ImgBlock, refs: Map<string, { text: string }>, m: M
 
 /* ---------- pages: TeX's page builder (§980-1028) ---------- */
 
-function pages(v: VList): Page[] {
+/** two drawings the same (the same object, or the same thing at the same place) */
+function drawEq(a: Draw, b: Draw): boolean {
+  if (a === b) return true;
+  if (a.k !== b.k || a.x !== b.x || a.y !== b.y) return false;
+  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;
+  for (const k in x) { const u = x[k], w = y[k]; if (u !== w && !(typeof u === 'object' && JSON.stringify(u) === JSON.stringify(w))) return false; }
+  for (const k in y) if (!(k in x)) return false;
+  return true;
+}
+function itemEq(a: V, b: V): boolean {
+  if (a === b) return true;
+  if (a.t !== b.t) return false;
+  if (a.t === 'glue' && b.t === 'glue') return a.w === b.w && a.st === b.st && a.sh === b.sh;
+  if (a.t === 'pen' && b.t === 'pen') return a.p === b.p;
+  if (a.t === 'box' && b.t === 'box') {
+    if (a.h !== b.h || a.d !== b.d || a.id !== b.id || a.draws.length !== b.draws.length || (a.notes || b.notes) && JSON.stringify(a.notes) !== JSON.stringify(b.notes)) return false;
+    for (let i = 0; i < a.draws.length; i++) if (!drawEq(a.draws[i], b.draws[i])) return false;
+    return true;
+  }
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+/** the pages last set: the list they were set from and, for each, where it started, ended and how far
+ *  the builder looked. A page whose list up to there is unchanged is the same page: a key on page 300
+ *  sets pages from 300 on, and only while they come out different */
+/** (tests: set the next pages from nothing) */
+export function forgetPages() { LAST = null; PARS.clear(); }
+let LAST: { key: string; items: V[]; pages: { page: Page; start: number; end: number; seen: number }[] } | null = null;
+
+function pages(v: VList, key = ''): Page[] {
   const out: Page[] = [];
-  let items = v.items.slice();
-  let pageNo = 0;
-  while (items.length) {
+  const all0 = v.items;
+  let same = 0;
+  const keep: { page: Page; start: number; end: number; seen: number }[] = [];
+  // (and the end of the list unchanged: once a page starts where an old one did, in that unchanged end,
+  // it and every page after it are the old ones, moved along the list)
+  let tail = 0, delta = 0;
+  const starts = new Map<number, number>();
+  if (LAST && LAST.key === key) {
+    const old = LAST.items, lim = Math.min(old.length, all0.length);
+    while (same < lim && itemEq(old[same], all0[same])) same++;
+    for (const p of LAST.pages) { if (p.seen >= same) break; keep.push(p); out.push(p.page); }
+    delta = all0.length - old.length;
+    while (tail < lim - same && itemEq(old[old.length - 1 - tail], all0[all0.length - 1 - tail])) tail++;
+    LAST.pages.forEach((p, i) => starts.set(p.start, i));
+  }
+  const old = LAST;
+  const made = keep.slice();
+  // (the list is walked from at, never copied: a book of 600 pages is one pass)
+  const all = v.items, n = all.length;
+  let at = keep.length ? keep[keep.length - 1].end : 0, pageNo = keep.length;
+  while (at < n) {
+    const was = old ? starts.get(at - delta) : undefined;
+    if (old && was !== undefined && was === pageNo && at - delta >= old.items.length - tail) {
+      for (const p of old.pages.slice(was)) { made.push({ ...p, start: p.start + delta, end: p.end + delta, seen: p.seen + delta }); out.push(p.page); }
+      at = n;
+      break;
+    }
+    const start = at;
     // the top of a page: glue and penalties there are dropped; the first box gets \topskip
-    while (items.length && items[0].t !== 'box') items.shift();
-    if (!items.length) break;
+    while (at < n && all[at].t !== 'box') at++;
+    if (at >= n) break;
     let total = 0, st = 0, sh = 0, best = -1, bestCost = Infinity, k = 0, lastD = 0, glueSet = 0;
     // amsart's date is a footnote on the first page: \skip\footins (7pt plus 11pt) and its line come off
     // the page; in the page's box the note also takes the rule's 11pt less \footnotesep
     const fn = !out.length && C.ams && !!HEAD.date;
     if (fn) st = 11;
     const goal = TEXT.height - (fn ? 7 + C.fnBs : 0);
-    const first = items[0] as Extract<V, { t: 'box' }>;
+    const first = all[at] as Extract<V, { t: 'box' }>;
     const topskip = Math.max(0, (out.length ? C.topskip : C.titleTopskip) - first.h);
     total = topskip;
     // footnotes on this page (TeX §1008-1009): the first takes \skip\footins and the rule's net kerns off
@@ -870,13 +964,13 @@ function pages(v: VList): Page[] {
     let ins = 0;
     // (on amsart's first page the date's note has taken the skip and the rule already)
     const N = C.note, insGoal = () => (ins ? (fn ? 0 : N.skip.w + N.rule.below - N.rule.above + 0.4) + ins : 0);
-    for (; k <= items.length; k++) {
-      const it = items[k];
+    for (; k <= n - at; k++) {
+      const it = all[at + k];
       let pi: number | null = null;
       // the end of the document: \end{document}'s \clearpage, a forced break
       if (!it) pi = -10000;
       else if (it.t === 'pen') pi = it.p;
-      else if (it.t === 'glue' && k > 0 && (items[k - 1].t === 'box' || items[k - 1].t === 'mark')) pi = 0;
+      else if (it.t === 'glue' && k > 0 && (all[at + k - 1].t === 'box' || all[at + k - 1].t === 'mark')) pi = 0;
       if (pi !== null && pi < 10000) {
         // the page's total leaves out the last box's depth, except what is beyond \maxdepth (half the \topskip)
         const t = total + Math.max(0, lastD - C.maxdepth) + insGoal();
@@ -904,10 +998,12 @@ function pages(v: VList): Page[] {
       if (it.t === 'box') { total += lastD + it.h; lastD = it.d; for (const n of it.notes ?? []) ins += vHeight(n); }
       else if (it.t === 'glue') { total += it.w; st += it.st; sh += it.sh; }
     }
-    const cut = best < 1 ? Math.max(1, Math.min(k, items.length)) : best;
-    out.push(drawPage(items.slice(0, cut), topskip, ++pageNo, best === cut ? glueSet : 0));
-    items = items.slice(cut);
+    const cut = best < 1 ? Math.max(1, Math.min(k, n - at)) : best;
+    out.push(drawPage(all.slice(at, at + cut), topskip, ++pageNo, best === cut ? glueSet : 0));
+    made.push({ page: out[out.length - 1], start, end: at + cut, seen: at + Math.min(k, n - at) });
+    at += cut;
   }
+  LAST = { key, items: all, pages: made };
   if (!out.length) out.push(drawPage([], 0, 1));
   return out;
 }
