@@ -1196,4 +1196,56 @@ The square commutes:
     assert(mark && words && words.y > mark.y + 300, `the mark in the line, the words at the foot: ${JSON.stringify([mark, words])}`);
     assert((await p.evaluate(() => window.algebrix.pagePort.page.latex())).includes('\\footnote{Which uses $x^2\\ge 0$.}'), 'the footnote goes out as it came in');
   },
+  async 'an Overleaf book: its project .zip opens with its pictures and page size, a long book sets in the background and keys stay quick; a whole .tex pasted on a blank page becomes that document'(h) {
+    const { load, p, assert, wait } = h;
+    await load('2x + 3 = 7');
+    // (polls the page: what until() does for the stage)
+    const until = async (f, what, ms = 90000) => { const t = Date.now(); while (!(await f())) { if (Date.now() - t > ms) throw new Error(`timed out: ${what}`); await wait(100); } };
+    const { execFileSync } = await import('child_process');
+    const { mkdtempSync, writeFileSync, readFileSync, mkdirSync } = await import('fs');
+    const { tmpdir } = await import('os');
+    const { join } = await import('path');
+    const d = mkdtempSync(join(tmpdir(), 'ovbook-'));
+    mkdirSync(join(d, 'book'));
+    const sec = n => `\\section{Part ${n}}\n\\begin{center}\n\\textbf{Preview}\n\\end{center}\nWords about $x_${n}^2+y^2=r^2$ and $\\int_0^${n} t\\,dt$ and $\\RR^${n}$ go here, with more words to fill the line.\n\\begin{defn}[$n$-space ${n}]\n{\\em $\\RR^n$ is it; i.e.,\n\\[\n\\RR^n=\\{(x_1,\\ldots,x_n)\\}.\n\\]}\n\\end{defn}\n\\begin{enumerate}\n\\alph{enumii}\n\\item $-1\\in\\ZZ$.\n\\end{enumerate}\n`;
+    const tex = `\\documentclass[12pt]{amsart}\n\\usepackage{amsmath, graphicx}\n\\textwidth 6.5 in \\oddsidemargin 0 in \\evensidemargin 0 in\n\\newcommand{\\RR}{{\\mathbb R}}\n\\newcommand{\\ZZ}{{\\mathbb Z}}\n\\newtheorem{defn}{Definition}[section]\n\\begin{document}\n\\title[Short]{A Long Book}\n\\author{A. Writer}\n\\email{a@b.c}\n\\address{Somewhere}\n\\thanks{With thanks to the class.}\n\\maketitle\n${Array.from({ length: 60 }, (_, k) => sec(k + 1)).join('\n')}\n\\begin{figure}\n\\includegraphics[width=3in]{plot}\n\\end{figure}\nAs in \\cite{c}.\n\\begin{thebibliography}{99}\n\\bibitem[Colley 2012]{c} Susan Colley. {\\em Vector Calculus}.\n\\end{thebibliography}\n\\end{document}\n`;
+    writeFileSync(join(d, 'book/main.tex'), tex);
+    // a 1×1 PNG
+    writeFileSync(join(d, 'book/plot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+    execFileSync('python3', ['-c', `import zipfile\nz=zipfile.ZipFile(${JSON.stringify(join(d, 'book.zip'))},'w',zipfile.ZIP_DEFLATED)\nz.write(${JSON.stringify(join(d, 'book/main.tex'))},'main.tex')\nz.write(${JSON.stringify(join(d, 'book/plot.png'))},'plot.png')\nz.close()`]);
+    const errors = [];
+    p.on('pageerror', e => errors.push(e.message));
+    await p.setInputFiles('.page-file', { name: 'book.zip', mimeType: 'application/zip', buffer: readFileSync(join(d, 'book.zip')) });
+    await until(() => p.evaluate(() => window.algebrix.pagePort.page.doc.title === 'A Long Book'), 'the zip opens as its own document');
+    await until(() => p.evaluate(() => !document.querySelector('.tx-busy') && document.querySelectorAll('.tx-page').length > 3), 'its pages are set');
+    const got = await doc(p);
+    assert(got.paper?.cls === 'amsart' && got.paper?.pt === 12, `its class and size: ${JSON.stringify({ ...got, blocks: got.blocks.length })}`);
+    const img = got.blocks.find(b => b.k === 'img');
+    assert(img && img.file === 'plot' && img.src.startsWith('data:image/'), `the picture came from the zip: ${JSON.stringify(img)?.slice(0, 120)}`);
+    assert(got.blocks.filter(b => b.k === 'p' && b.center).length === 60, 'centred words stay centred');
+    assert(got.blocks.some(b => b.list === 'bib' && b.label === 'Colley 2012'), 'the bibliography keeps its labels');
+    const words = await p.evaluate(() => [...document.querySelectorAll('.tx-t')].map(e => e.textContent).join(' '));
+    assert(!/enumii|\$n\$|(^|\s)\}(\s|$)/.test(words), `no LaTeX left in the words: ${words.match(/.{30}(enumii|\$n\$| \} ).{30}/)?.[0]}`);
+    const all = await p.evaluate(() => window.algebrix.pagePort.page.paper.pages.flatMap(pg => pg.draws.filter(d => d.k === 'text').map(d => d.s)).join(' '));
+    assert(['With', 'class.', '[Colley', 'mail', 'a@b.c'].every(w => all.includes(w)), `the thanks note, the cited label and the address are on the paper: ${['With', 'class.', '[Colley', 'mail', 'a@b.c'].filter(w => !all.includes(w))}`);
+    // the text block is 6.5in wide, from 1in: the section's words reach past the default 360pt measure
+    const wide = await p.evaluate(() => { const pg = document.querySelector('.page-scroll .tx-page'); const r = pg.getBoundingClientRect(); const xs = [...pg.querySelectorAll('.tx-t')].map(e => e.getBoundingClientRect().right - r.left); return Math.max(...xs) / r.width; });
+    assert(wide > 0.85, `the text runs 6.5in of the 8.5in page: ${wide}`);
+    // a key in the long book is drawn quickly
+    await p.click('.page-scroll .tx-page .tx-t >> nth=5');
+    const t0 = Date.now();
+    await p.keyboard.type('Z');
+    await until(() => p.evaluate(() => JSON.stringify(window.algebrix.pagePort.page.doc.blocks).includes('Z')), 'the key is written');
+    assert(Date.now() - t0 < 1500, `a key in a 60-section book: ${Date.now() - t0} ms`);
+    // a whole document pasted on a blank page becomes that document
+    await menu(p, 'File', 'New document');
+    await wait(300);
+    await p.click('.page-scroll .tx-page');
+    const small = '\\documentclass[11pt]{amsart}\n\\begin{document}\n\\title{Pasted Paper}\n\\author{B. Writer}\n\\maketitle\n\\section{Start}\nHello $x$.\n\\end{document}\n';
+    await p.evaluate(t => { const dt = new DataTransfer(); dt.setData('text/plain', t); document.querySelector('.tx-input').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, small);
+    await until(() => p.evaluate(() => window.algebrix.pagePort.page.doc.title === 'Pasted Paper'), 'the pasted document takes the blank page');
+    const pasted = await doc(p);
+    assert(pasted.paper.pt === 11 && pasted.author === 'B. Writer' && pasted.blocks.some(b => b.k === 'h' && b.text === 'Start'), `as written: ${JSON.stringify(pasted).slice(0, 200)}`);
+    assert(!errors.length, `no errors: ${errors.join(' | ')}`);
+  },
 };

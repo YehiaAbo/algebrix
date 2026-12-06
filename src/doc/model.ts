@@ -32,11 +32,14 @@ interface Common {
   /** the box (its head's id) this block is inside */
   box?: string;
   /** a bulleted or numbered list item; label is a fixed label like (a); depth: a list inside a list (2, 3, 4) */
-  list?: 'ul' | 'ol' | 'dl';
+  list?: 'ul' | 'ol' | 'dl' | 'bib';
   label?: string;
+  /** a \bibitem (list 'bib'): its key, and the widest label the bibliography is set for ({99}) */
+  bib?: { key: string; widest: string };
   depth?: 2 | 3 | 4;
 }
-export type PBlock = Common & { k: 'p'; runs: Run[] };
+/** center: set as \begin{center} sets it (each line centred) */
+export type PBlock = Common & { k: 'p'; runs: Run[]; center?: true };
 /** star: \section* (no number); label: what \ref{…} to it says */
 /** level 3: \paragraph, a bold head run into its paragraph; app: the first section after \appendix (A, B, …) */
 export type HBlock = Common & { k: 'h'; text: string; level?: 1 | 2 | 3; star?: true; app?: true };
@@ -266,7 +269,7 @@ export function runsLatex(runs: Run[], refs?: Map<string, Numbered>): string {
 
 export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
   if (b.k === 'h') return `${b.app ? '\\appendix\n' : ''}\\${b.level === 3 ? 'paragraph' : b.level === 2 ? 'subsection' : 'section'}${b.star ? '*' : ''}{${texText(b.text)}}${b.label ? `\\label{${b.label}}` : ''}`;
-  if (b.k === 'p') return runsLatex(b.runs, refs);
+  if (b.k === 'p') return b.center ? `\\begin{center}\n${runsLatex(b.runs, refs)}\n\\end{center}` : runsLatex(b.runs, refs);
   if (b.k === 'box') return '';
   if (b.k === 'img') {
     const label = b.label ? `\\label{${b.label}}` : '';
@@ -306,8 +309,8 @@ export function bodyLatex(blocks: Block[], pre = ''): string {
   const out: string[] = [];
   let box: { id: string; kind: string } | null = null;
   // the lists open, outermost first (an item one deeper opens a list inside the item above)
-  const lists: ('ul' | 'ol' | 'dl')[] = [];
-  const env = (l: 'ul' | 'ol' | 'dl') => (l === 'ol' ? 'enumerate' : l === 'dl' ? 'description' : 'itemize');
+  const lists: ('ul' | 'ol' | 'dl' | 'bib')[] = [];
+  const env = (l: 'ul' | 'ol' | 'dl' | 'bib') => (l === 'ol' ? 'enumerate' : l === 'dl' ? 'description' : l === 'bib' ? 'thebibliography' : 'itemize');
   const endList = (to = 0) => { while (lists.length > to) out.push(`\\end{${env(lists.pop()!)}}`); };
   const endBox = () => { endList(); if (box) out.push(`\\end{${box.kind}}`); box = null; };
   for (const b of blocks) {
@@ -323,6 +326,12 @@ export function bodyLatex(blocks: Block[], pre = ''): string {
     const d = b.k === 'p' && b.list ? b.depth ?? 1 : 0;
     if (lists.length > d || (d && lists.length === d && lists[d - 1] !== b.list)) endList(d && lists[d - 1] !== b.list ? d - 1 : d);
     const body = blockLatex(b, refs);
+    if (b.list === 'bib') {
+      // thebibliography writes its own heading (References): the one shown before it is that heading
+      if (!lists.length) { const h = out[out.length - 1]; if (/^\\section\*\{(?:References|Bibliography)\}$/.test(h ?? '')) out.pop(); lists.push('bib'); out.push(`\\begin{thebibliography}{${b.bib?.widest ?? '9'}}`); }
+      out.push(`\\bibitem${b.label ? `[${b.label}]` : ''}{${b.bib?.key ?? b.id}} ${body}`);
+      continue;
+    }
     if (b.list) {
       while (lists.length < d) { lists.push(b.list); out.push(`\\begin{${env(b.list)}}`); }
       out.push(`\\item${b.label ? `[${b.label}]` : ''} ${body}`);
@@ -336,7 +345,7 @@ export function bodyLatex(blocks: Block[], pre = ''): string {
   let tex = '';
   out.forEach((s, i) => {
     if (i) {
-      const prev = out[i - 1], para = (t: string) => !/^\\(begin|end|section|subsection|item)\b/.test(t) && !isDisplay(t);
+      const prev = out[i - 1], para = (t: string) => !/^\\(begin|end|section|subsection|item|bibitem)\b/.test(t) && !isDisplay(t);
       // (and nothing between a box's \begin and its first paragraph, or its last and \end: a blank line
       // there would set the head, "Proof.", as a paragraph of its own)
       const joined = (isDisplay(s) && (para(prev) || isDisplay(prev))) || (isDisplay(prev) && para(s)) || (/^\\begin\{(?:enumerate|itemize|description)\}/.test(s) && (para(prev) || /^\\item\b/.test(prev)))
@@ -346,7 +355,7 @@ export function bodyLatex(blocks: Block[], pre = ''): string {
     }
     tex += s;
   });
-  return tex.replace(/\n\n(\\item|\\end\{(?:enumerate|itemize|description)\})/g, '\n$1').replace(/(\\begin\{(?:enumerate|itemize|description)\})\n\n/g, '$1\n').replace(/\u0002/g, '');
+  return tex.replace(/\n\n(\\(?:bib)?item|\\end\{(?:enumerate|itemize|description|thebibliography)\})/g, '\n$1').replace(/(\\begin\{(?:enumerate|itemize|description|thebibliography)\}(?:\{[^}]*\})?)\n\n/g, '$1\n').replace(/\u0002/g, '');
 }
 const isDisplay = (t: string) => /^\\\[|^\\begin\{(?:equation|align\*)\}/.test(t);
 

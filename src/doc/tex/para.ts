@@ -30,6 +30,8 @@ export type Piece =
 export interface Params {
   hsize: number; parindent: number; tolerance: number; pretolerance: number; linepenalty: number;
   hyphenpenalty: number; exhyphenpenalty: number; adjdemerits: number; doublehyphendemerits: number; finalhyphendemerits: number;
+  /** \sfcode`\.=1000 (a bibliography): no wider space after a full stop */
+  dotSf?: boolean;
 }
 /** LaTeX's article class at 10pt */
 export const ARTICLE: Params = {
@@ -78,7 +80,7 @@ export function items(pieces: Piece[], p: Params, opts: { indent: boolean; hyphe
         continue;
       }
       word(out, m[2], face, at, p, opts.hyphenate);
-      for (const ch of m[2]) { const c = sfcode(ch); if (c) sf = c > 1000 && sf < 1000 ? 1000 : c; }
+      for (const ch of m[2]) { const c = p.dotSf && ch === '.' ? 1000 : sfcode(ch); if (c) sf = c > 1000 && sf < 1000 ? 1000 : c; }
     }
     pos += pc.s.length;
   }

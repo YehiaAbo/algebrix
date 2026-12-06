@@ -154,7 +154,7 @@ $$\xymatrix{X \ar[r]^g & Y}$$
   });
   it('the bibliography is a References section', () => {
     expect(JSON.stringify(d.blocks)).toContain('References');
-    expect(text).toContain('[1] R. Hartshorne');
+    expect(d.blocks.some(b => b.k === 'p' && b.list === 'bib' && JSON.stringify(b.runs).includes('R. Hartshorne'))).toBe(true);
   });
   it('a macro that grows without end is left as it was', () => {
     const loop = readLatex(String.raw`\newcommand{\a}{\a\a}\begin{document}$\a$\end{document}`);
@@ -296,7 +296,7 @@ See \ref{x} and \ref{y}.
     expect(n.get('y')?.text).toBe('A.1');
     const hs = d.blocks.filter(b => b.k === 'h');
     expect(hs.map(h => [h.text, h.level ?? 1, !!h.star])).toEqual([['One', 1, false], ['Run in.', 3, false], ['Extra', 1, false], ['More', 2, false], ['References', 1, true]]);
-    const items = d.blocks.filter(b => b.k === 'p' && b.list) as PBlock[];
+    const items = d.blocks.filter(b => b.k === 'p' && b.list && b.list !== 'bib') as PBlock[];
     expect(items.map(i => [i.list, i.label])).toEqual([['dl', 'Alpha'], ['dl', 'Beta']]);
     expect(d.blocks.some(b => b.k === 'p' && b.runs.some(r => r.t === 'text' && r.s.includes('appendix')))).toBe(false);
   });
@@ -306,7 +306,7 @@ See \ref{x} and \ref{y}.
     expect(tex).toContain('\\appendix\n\\section{Extra}\\label{x}');
     expect(tex).toContain('\\paragraph{Run in.}');
     expect(tex).toContain('\\begin{description}\n\\item[Alpha] first\n\\item[Beta] second\n\\end{description}');
-    expect(tex).toContain('\\section*{References}');
+    expect(tex).toContain('\\begin{thebibliography}');
     const again = readLatex(tex);
     expect(again.blocks.map(b => b.k + ((b as { level?: number }).level ?? ''))).toEqual(readLatex(paper).blocks.map(b => b.k + ((b as { level?: number }).level ?? '')));
   });
@@ -356,5 +356,34 @@ e &= f \label{r4}
     expect(t).toContain('\\begin{align}\n  a &= b \\label{r1} \\\\\n  &= c \\nonumber \\\\\n  &= d \\label{r3} \\tag{$\\star$} \\\\\n  e &= f \\label{r4}\n\\end{align}');
     const again = readLatex(`\\begin{document}\n${t}\n\\end{document}`);
     expect(JSON.stringify(again.blocks.map(b => ({ ...b, id: 0 })))).toBe(JSON.stringify(d.blocks.map(b => ({ ...b, id: 0 }))));
+  });
+});
+
+describe('a whole book from Overleaf (round 5)', () => {
+  const doc = (body: string, pre = '\\documentclass[12pt]{amsart}\n') => readLatex(`${pre}\\begin{document}\n${body}\n\\end{document}`);
+  const strip = (d: ReturnType<typeof readLatex>) => d.blocks.map(b => { const { id, box, ...r } = b as PBlock & { box?: string }; void id; void box; return r; });
+  it('centred words stay centred, both ways', () => {
+    const d = doc('\\begin{center}\n{\\bf Exercises}\n\\end{center}\n\nText.');
+    expect(strip(d)[0]).toEqual({ k: 'p', runs: [{ t: 'text', s: 'Exercises', b: true }], center: true });
+    expect(docLatex(d)).toContain('\\begin{center}\n\\textbf{Exercises}\n\\end{center}');
+  });
+  it('a brace group around a display leaves nothing behind; counters print nothing', () => {
+    const d = doc('\\begin{defn}\n{\\em $N$ is it; i.e.,\n\\[\nN=1.\n\\]}\n\\end{defn}\n\\begin{enumerate}\n\\alph{enumii}\n\\item a\n\\end{enumerate}');
+    const words = d.blocks.flatMap(b => (b.k === 'p' ? b.runs.map(r => (r.t === 'text' ? r.s : '')) : [])).join('|');
+    expect(words).not.toMatch(/\}|enumii/);
+  });
+  it('the bibliography: items with their own labels, cited by them, written back as thebibliography', () => {
+    const d = doc('See \\cite{c}.\n\\begin{thebibliography}{99}\n\\bibitem[Colley 2012]{c} Susan Colley.\n\\bibitem{d} Do Carmo.\n\\end{thebibliography}');
+    const items = d.blocks.filter(b => b.k === 'p' && b.list === 'bib') as PBlock[];
+    expect(items.map(b => [b.label, b.bib])).toEqual([['Colley 2012', { key: 'c', widest: '99' }], [undefined, { key: 'd', widest: '99' }]]);
+    expect(JSON.stringify(d.blocks[0])).toContain('[Colley 2012]');
+    const tex = docLatex(d);
+    expect(tex).toContain('\\begin{thebibliography}{99}\n\\bibitem[Colley 2012]{c} Susan Colley.\n\\bibitem{d} Do Carmo.\n\\end{thebibliography}');
+    expect(tex).not.toContain('\\section*{References}');
+  });
+  it('a theorem\'s note keeps its maths; \\thanks, \\address, \\email and the page size go with the preamble', () => {
+    const d = doc('\\title{T}\\author{A}\\thanks{Thanks.}\\email{a@b.c}\\address{Here}\\maketitle\n\\begin{defn}[$n$-space]x\\end{defn}', '\\documentclass[12pt]{amsart}\n\\textwidth 6.5 in \\oddsidemargin 0 in\n');
+    expect((d.blocks.find(b => b.k === 'box') as BoxBlock).title).toBe('$n$-space');
+    expect(d.preamble).toMatch(/\\textwidth 6\.5 in[\s\S]*\\thanks\{Thanks\.\}[\s\S]*\\email\{a@b\.c\}[\s\S]*\\address\{Here\}/);
   });
 });

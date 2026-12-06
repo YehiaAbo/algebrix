@@ -130,10 +130,10 @@ export function collapse(tex: string, preamble?: string): string {
 }
 
  /** \bibitem keys in the order the bibliography lists them: \cite{key} is [n] */
-let CITES = new Map<string, number>();
+let CITES = new Map<string, string>();
 
 const MATH_ENVS = /^(equation|align|eqnarray|gather|multline|displaymath|flalign|alignat)\*?$/;
-const LIST_ENVS: Record<string, 'ul' | 'ol' | 'dl'> = { itemize: 'ul', enumerate: 'ol', description: 'dl' };
+const LIST_ENVS: Record<string, 'ul' | 'ol' | 'dl' | 'bib'> = { itemize: 'ul', enumerate: 'ol', description: 'dl' };
 const PLAIN_ENVS = /^(center|flushleft|flushright|minipage|quote|quotation|small|footnotesize|document)$/;
 const DROP = new Set(['label', 'noindent', 'em', 'it', 'bf', 'medskip', 'bigskip', 'smallskip', 'newline', 'par', 'maketitle', 'centering', 'vspace', 'hspace', 'index', 'newpage', 'clearpage', 'tableofcontents', 'nonumber', 'notag', 'indent', 'hfill', 'vfill', 'linebreak', 'pagebreak', 'qed', 'qedhere']);
 const TEXT_CHARS: Record<string, string> = { '%': '%', '&': '&', '$': '$', '#': '#', '_': '_', '{': '{', '}': '}', ',': ' ', ' ': ' ', '\\': ' ' };
@@ -147,6 +147,9 @@ const REF_WORD = /\b(?:Theorems?|Lemmas?|Corollary|Corollaries|Definitions?|Exam
 let depth = 0;
 
 /** a paragraph's text as runs: words (bold, italic, links), inline maths and references */
+/** words written in LaTeX (a \thanks, an \address) as runs */
+export const wordsOf = (s: string): Run[] => inline(s, new Map());
+
 function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}): Run[] {
   const out: Run[] = [];
   let text = '';
@@ -229,6 +232,12 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}): 
           i = e; continue;
         }
       }
+      // counters: \alph{enumii} before the first \item (0: nothing), \setcounter{section}{2}, \pagestyle{empty}
+      if (/^(?:alph|Alph|arabic|roman|Roman|fnsymbol|setcounter|addtocounter|stepcounter|refstepcounter|pagestyle|thispagestyle)$/.test(name)) {
+        let k = j;
+        for (let a = 0; a < (/^(?:set|addto)counter$/.test(name) ? 2 : 1); a++) { while (s[k] === ' ') k++; if (s[k] === '{') k = group(s, k)[1]; }
+        i = k; continue;
+      }
       if (DROP.has(name)) {
         // and the {…} they take
         let k = j; while (s[k] === ' ') k++;
@@ -259,7 +268,9 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}): 
     }
     if (c === '~') { text += ' '; i++; continue; }
     if (c === '`' && s[i + 1] === '`') { text += '“'; i += 2; continue; }
-    if (c === "'" && s[i + 1] === "'") { text += '”'; i += 2; continue; }
+    // a brace closing a group opened before a display ({\em … \[ … \]}): nothing to set
+    if (c === '}') { i++; continue; }
+        if (c === "'" && s[i + 1] === "'") { text += '”'; i += 2; continue; }
     if (c === '-' && s[i + 1] === '-') { const three = s[i + 2] === '-'; text += three ? '—' : '–'; i += three ? 3 : 2; continue; }
     if (/\s/.test(c)) { if (!/\s$/.test(text) && (text || out.length)) text += ' '; i++; while (/\s/.test(s[i] ?? '')) i++; continue; }
     text += c; i++;
@@ -350,12 +361,12 @@ function closing(s: string, env: string, i: number): number {
 
 const BLOCK_START = /\\begin\{|\\\[|\$\$|\\(?:sub)*section\*?\s*\{|\\chapter\*?\s*\{|\\paragraph\*?\s*\{|\\item\b|\n[ \t]*\n/g;
 
-function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl'; depth?: number }, macros: Macros, out: Block[]) {
+function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib'; depth?: number; center?: true }, macros: Macros, out: Block[]) {
   let label: string | undefined, item = false;
   const para = (raw: string) => {
     const runs = inline(raw, macros);
     if (!runs.length && !item) return;
-    out.push({ id: blockId(), k: 'p', runs, ...(ctx.box ? { box: ctx.box } : {}), ...(ctx.list && item ? { list: ctx.list, ...(label ? { label } : {}), ...((ctx.depth ?? 1) > 1 ? { depth: Math.min(4, ctx.depth!) as 2 | 3 | 4 } : {}) } : {}) });
+    out.push({ id: blockId(), k: 'p', runs, ...(ctx.box ? { box: ctx.box } : {}), ...(ctx.center && !ctx.list ? { center: true as const } : {}), ...(ctx.list && item ? { list: ctx.list, ...(label ? { label } : {}), ...((ctx.depth ?? 1) > 1 ? { depth: Math.min(4, ctx.depth!) as 2 | 3 | 4 } : {}) } : {}) });
     item = false; label = undefined;
   };
   const math = (list: { latex: string; rule: string; off?: true; label?: string; tag?: string }[], num?: { label?: string; tag?: string; each?: boolean }) => {
@@ -425,15 +436,16 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl'; depth
         i = after; continue;
       }
       if (env === 'thebibliography') {
-        // References, each entry [n] and its words, as LaTeX sets the list
+        // References, then each \bibitem[label]{key} an item of the list, as LaTeX sets it ([1] or [label])
         out.push({ id: blockId(), k: 'h', text: 'References', star: true, ...(ctx.box ? { box: ctx.box } : {}) });
-        const items = s.slice(inner0, end).replace(/^\s*\{[^}]*\}/, '').split(/\\bibitem\b/).slice(1);
-        items.forEach((it, n) => {
-          const [, e0] = optional(it, 0);
+        const inner = s.slice(inner0, end);
+        const [widest, w1] = /^\s*\{/.test(inner) ? group(inner, inner.indexOf('{')) : ['9', 0];
+        for (const it of inner.slice(w1).split(/\\bibitem\b/).slice(1)) {
+          const [lab, e0] = optional(it, 0);
           let k = e0; while (it[k] === ' ') k++;
-          const rest = it[k] === '{' ? it.slice(group(it, k)[1]) : it.slice(k);
-          out.push({ id: blockId(), k: 'p', runs: tidyRuns([{ t: 'text', s: `[${n + 1}] ` } as TextRun, ...inline(rest, macros)]) });
-        });
+          const [key, e1] = it[k] === '{' ? group(it, k) : ['', k];
+          out.push({ id: blockId(), k: 'p', runs: tidyRuns(inline(it.slice(e1).replace(/\\\\\s*$/, ''), macros)), list: 'bib', bib: { key: key.trim(), widest: widest.trim() }, ...(lab?.trim() ? { label: lab.trim() } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
+        }
         i = after; continue;
       }
       // a list inside a list's item goes one deeper (its own labels and margin)
@@ -465,7 +477,7 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl'; depth
         }
         i = after; continue;
       }
-      if (PLAIN_ENVS.test(env) || /^(figure|table|tikzpicture)\*?$/.test(env)) { if (!/^(figure|table|tikzpicture)/.test(env)) blocks(s.slice(inner0, end), ctx, macros, out); i = after; continue; }
+      if (PLAIN_ENVS.test(env) || /^(figure|table|tikzpicture)\*?$/.test(env)) { if (!/^(figure|table|tikzpicture)/.test(env)) blocks(s.slice(inner0, end), env === 'center' ? { ...ctx, center: true } : ctx, macros, out); i = after; continue; }
       // a theorem-like environment: a box
       const [title, e2] = optional(s, inner0);
       const id = blockId();
@@ -528,7 +540,7 @@ export function readLatex(src: string, name = 'Untitled'): Doc {
   const dc = /\\documentclass\s*(?:\[([^\]]*)\])?\s*\{\s*(article|amsart)\s*\}/.exec(b >= 0 ? clean.slice(0, b) : '');
   const size = dc?.[1]?.match(/\b(10|11|12)pt\b/)?.[1];
   const paper = dc ? { cls: dc[2] as 'article' | 'amsart', pt: (size ? +size : 10) as 10 | 11 | 12 } : undefined;
-  CITES = new Map([...body.matchAll(/\\bibitem\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}/g)].map((m, n) => [m[1].trim(), n + 1]));
+  CITES = new Map([...body.matchAll(/\\bibitem\s*(?:\[([^\]]*)\])?\s*\{([^}]*)\}/g)].map((m, n) => [m[2].trim(), m[1]?.trim() || String(n + 1)]));
   const out: Block[] = [];
   // \appendix: the sections after it are lettered A, B, …
   const ax = /\\appendix\b/.exec(body);
