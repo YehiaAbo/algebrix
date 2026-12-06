@@ -207,7 +207,9 @@ function conv(ts: Tok[]): string {
         if (s === '+' || s === '-') { push(s); continue; }
         // the bounds of ∫ and Σ stay braced; a power is (…) unless it is one plain thing
         const bounds = /(?:int|sum|prod|_\{[^{}]*\})$/.test(out);
-        push(bounds ? `^{${s}}` : /^(?:-?\d+(?:\.\d+)?|[π∞□])$/.test(s) ? `^${s}` : `^(${s})`);
+        // (a number power with a digit after it, x^{2}3 or x^12, keeps its brackets: TeX's ^ takes one token)
+        const digit = !!nx && 'ch' in nx && /[0-9.]/.test(nx.ch);
+        push(bounds ? `^{${s}}` : /^(?:-?\d+(?:\.\d+)?|[π∞□])$/.test(s) && !digit ? `^${s}` : `^(${s})`);
         continue;
       }
       // 3!=y is 3! = y in LaTeX (≠ is \ne)

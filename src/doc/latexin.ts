@@ -419,7 +419,8 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl'; depth
           const c = /\\caption\s*(?:\[[^\]]*\])?\s*\{/.exec(inner);
           const caption = c ? inline(group(inner, c.index + c[0].length - 1)[0], macros) : [];
           const label = labelIn(inner);
-          out.push({ id: blockId(), k: 'img', src: '', file: g[2].trim(), w: w ? Number(w[1] || 1) : 0.8, caption, ...(label ? { label } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
+          const opts = g[1]?.slice(1, -1).trim();
+          out.push({ id: blockId(), k: 'img', src: '', file: g[2].trim(), w: w ? Number(w[1] || 1) : 0.8, caption, ...(opts && !w ? { opts } : {}), ...(label ? { label } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
         }
         i = after; continue;
       }

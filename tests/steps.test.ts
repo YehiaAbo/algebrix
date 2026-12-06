@@ -1,5 +1,5 @@
 // What the rows of a display claim (doc/steps.ts), for the engine to check.
-import { it, expect } from 'vitest';
+import { it, expect, describe } from 'vitest';
 import { claims } from '../src/doc/steps';
 
 it('a chain: each row that starts at = links the last side above to its own', () => {
@@ -33,7 +33,23 @@ it('what the engine cannot weigh claims nothing and breaks the chain', () => {
   expect(claims(['f(x) = x^2 \\text{ for } x > 0'])).toEqual([]);
   expect(claims(['a_n \\to 0', 'a_n = 1/n'])).toEqual([]);
   // brackets hold their relations: \{x : x > 0\}, f(x=1), \left( \right)
-  expect(claims(['S = \\{x > 0\\} = T'])).toEqual([{ row: 0, a: '\\{x > 0\\}', b: 'T', rel: '=' }]);
+  expect(claims(['S = \\{x > 0\\} = \\{0 < x\\}'])).toEqual([{ row: 0, a: '\\{x > 0\\}', b: '\\{0 < x\\}', rel: '=' }]);
+  // a link whose letters come or go leans on words around it (x = 1/2 said above)
+  expect(claims(['\\sqrt{x^2+y^2} = \\sqrt{1/4+y^2}'])).toEqual([]);
+  expect(claims(['\\sum_{k=1}^n k', '= \\frac{n(n+1)}{2}']).length).toBe(1);
+  // vectors, norms, notes in words at the end of a row
+  expect(claims(['a+b = (2+5,4+(-2))'])).toEqual([]);
+  expect(claims(['||(x,y)|| = \\sqrt{x^2+y^2}'])).toEqual([]);
+  expect(claims(['(a+b)^2', '= a^2+2ab+b^2{\\text{ (by definition)}}'])).toEqual([{ row: 1, a: '(a+b)^2', b: 'a^2+2ab+b^2', rel: '=' }]);
+  expect(claims(['\\lim_{h\\to 0}8h^4+3h+1 = 1'])).toEqual([]);
+  // from the Calc 3 book: sets, bracket rows, bound indices, a limit over more terms, grouping braces
+  expect(claims(['\\{1,2\\}', '= \\{2,1\\}'])).toEqual([]);
+  expect(claims(['2[-\\sin t\\,\\,\\cos t]', '= [-2\\sin t\\,\\,2\\cos t]'])).toEqual([]);
+  expect(claims(['x^\\alpha = {\\prod_{i=1}^3}x_i^{\\alpha_i} = x_1x_2'])).toEqual([]);
+  expect(claims(['f', '= \\lim_{h\\rightarrow 0}8h^4+3267', '= 3267'])).toEqual([]);
+  expect(claims(['\\frac{1}{6}\\left\\{6+13\\right\\}', '= \\frac{1}{6}\\left\\{19\\right\\}'])).toEqual([{ row: 1, a: '\\frac{1}{6}\\left(6+13\\right)', b: '\\frac{1}{6}\\left(19\\right)', rel: '=' }]);
+  // two rows each giving a letter a value may be a system (2/6 = α, 0 = α): a soft step
+  expect(claims(['\\frac{-2}{-6} = \\alpha', '0 = \\alpha'])[0]?.soft).toBe(true);
   expect(claims(['\\left(a+b\\right)^2 = a^2+2ab+b^2.'])).toEqual([]);
   // labels, &, and the full stop at the end are not the maths
   expect(claims(['(a+b)^2 &= (a+b)(a+b) \\label{e1}', '&= a^2+2ab+b^2.'])).toEqual([
@@ -56,4 +72,12 @@ it('the judge round 3 cases: chains checked from their first link, Greek letters
   expect(claims(['(1+i)^2 = 1+2i+i^2', '= 2i'])).toEqual([]);
   expect(claims(['a + b + c +', 'd = e'])).toEqual([]);
   expect(claims(['|x| = \\begin{cases} x & x \\ge 0 \\\\ -x & x<0 \\end{cases}'])).toEqual([]);
+});
+
+describe('words in braces join two statements (a book read in)', () => {
+  it('x=3+0t{\\text{ and }}y=0+1t claims nothing; x_{\\text{max}} = 2 still a row', async () => {
+    const { claims } = await import('../src/doc/steps');
+    expect(claims(['x=3+0t{\\text{ and }}y=0+1t.'])).toEqual([]);
+    expect(claims(['x_{\\text{max}} = 2 + 1', '= 3']).length).toBeGreaterThan(0);
+  });
 });

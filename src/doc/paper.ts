@@ -509,7 +509,8 @@ export class Paper {
       for (const [row, vs] of rows) {
         // a row's word is its worst claim's; a soft step (rows that may be a system) only when it keeps
         // some solutions; a tick only when every claim in the row was checked
-        const seen = vs?.filter(x => x.v.k !== 'unknown' && !(x.c.soft && x.v.k === 'wrong'));
+        // (an arrow that keeps only some solutions, tan θ = −1/√3 ⇒ θ = 11π/6, picks one the words chose)
+        const seen = vs?.filter(x => x.v.k !== 'unknown' && !(x.c.soft && x.v.k === 'wrong') && !(x.c.rel === '⇒' && x.v.k === 'loses'));
         if (!seen?.length) continue;
         const worst = seen.reduce((a, x) => (RANK[x.v.k] > RANK[a.v.k] ? x : a));
         if (worst.v.k === 'same' && seen.length < vs!.length) continue;

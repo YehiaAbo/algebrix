@@ -346,10 +346,19 @@ function makeOne(d: Draw, px: number): HTMLElement {
     if (d.side) s.dataset.side = d.side;
     return s;
   }
+  if (d.k === 'img' && (!d.src || d.src.startsWith('pic:'))) {
+    // a picture the page doesn't have yet (pasted LaTeX names it; open the project's .zip to bring it):
+    // its place and its name, faintly, never printed
+    const s = document.createElement('span');
+    s.className = 'tx-img tx-nopic';
+    s.textContent = d.file ?? '';
+    s.style.cssText = `left:${d.x * px}px;top:${d.y * px}px;width:${d.w * px}px;height:${d.h * px}px`;
+    return s;
+  }
   if (d.k === 'img') {
     const s = document.createElement('img');
     s.className = 'tx-img';
-    if (d.src) s.src = d.src;
+    if (d.src && !d.src.startsWith('pic:')) s.src = d.src;
     s.style.cssText = `left:${d.x * px}px;top:${d.y * px}px;width:${d.w * px}px;height:${d.h * px}px`;
     return s;
   }

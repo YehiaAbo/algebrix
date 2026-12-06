@@ -6,7 +6,7 @@
 // Pure: maths is measured by whoever calls (the page measures it in the DOM). Lengths in TeX points.
 import { readCD } from '../diagram';
 import { setCD } from './cd';
-import { Doc, PaperClass, DEFAULT_CLASS, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, boxName, boxNumbered, shownLines, fullRow, bareRows, relAt, kept, refText } from '../model';
+import { Doc, PaperClass, DEFAULT_CLASS, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, boxName, boxNumbered, shownLines, fullRow, bareRows, relAt, kept, refText, pictureSize } from '../model';
 import { Face, measure, dimen, italicCorrection, has } from './metrics';
 import { breakLines, ARTICLE, Piece, glueWidth, Item, MathSeg } from './para';
 import { badness } from './para';
@@ -144,7 +144,7 @@ export type Draw =
   | { k: 'rule'; x: number; y: number; w: number; h: number }
   /** a line or curve (an SVG path in pt from x, y): a diagram's arrows; under: the paper's colour (a gap) */
   | { k: 'path'; x: number; y: number; d: string; lw: number; dash?: string; under?: number; id?: string; arrow?: number; cell?: number }
-  | { k: 'img'; x: number; y: number; w: number; h: number; src: string; id: string }
+  | { k: 'img'; x: number; y: number; w: number; h: number; src: string; file?: string; id: string }
   | { k: 'box'; x: number; y: number; w: number; h: number; id: string; part: string };
 
 /** the part of an inline formula on one line: its chunks b0..b1, and each space's width as the line set
@@ -874,10 +874,10 @@ function caption(v: VList, id: string, runs: Run[], refs: Map<string, { text: st
 }
 
 function figure(v: VList, b: ImgBlock, refs: Map<string, { text: string }>, m: Measure) {
-  const w = b.w * TEXT.width, h = w * 0.62;
+  const { w, h } = pictureSize(b, TEXT.width);
   v.addv(C.intext.w, C.intext.st, C.intext.sh);
   v.prev = -1000;
-  v.items.push({ t: 'box', h, d: 0, draws: [{ k: 'img', x: (TEXT.width - w) / 2, y: -h, w, h, src: b.src, id: b.id }], id: b.id });
+  v.items.push({ t: 'box', h, d: 0, draws: [{ k: 'img', x: (TEXT.width - w) / 2, y: -h, w, h, src: b.src, ...(b.src ? {} : { file: b.file }), id: b.id }], id: b.id });
   v.prev = 0;
   if (b.caption.length) {
     v.glue(10);

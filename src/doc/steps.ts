@@ -25,8 +25,24 @@ type Tok = { seg: string } | { rel: Rel | 'imp' | 'iff' };
 
 /** a row cut at its relations outside brackets, or null when it says something the engine can't check */
 function cut(row: string): Tok[] | null {
-  const s = row.replace(/\\(?:label|tag)\*?\{[^{}]*\}|\\(?:nonumber|notag|displaystyle)\b|&/g, ' ').replace(/(?:\\[,;:!]|\s)*[.,;](?:\\[,;:!]|\s)*$/, '').trim();
+  let s = row.replace(/\\(?:label|tag)\*?\{[^{}]*\}|\\(?:nonumber|notag|displaystyle)\b|&/g, ' ')
+    // (a note at the end of a row, {\text{ (by definition)}}, says why, not what)
+    .replace(/(?:\\q?quad|\\[,;:]|\s)*\{?\s*\\(?:text|mbox|textrm)\s*\{\s*\([^{}]*(?:\{[^{}]*\}[^{}]*)*\)\s*\}\s*\}?\s*[.,;]?\s*$/, '').replace(/(?:\\[,;:!]|\s)*[.,;](?:\\[,;:!]|\s)*$/, '').trim();
   if (!s) return null;
+  // braces that only group (\frac{1}{6}\left\{6+13\right\}) are brackets; a set keeps its \{ \}
+  for (let k = 0; k < 4 && /\\left\\\{/.test(s); k++) s = s.replace(/\\left\\\{((?:(?!\\left\\\{|\\right\\\})[^,:<>=|])*)\\right\\\}/g, (m, x: string) => (/\\mid|\\in\b/.test(x) ? m : `\\left(${x}\\right)`));
+  // vectors, points and norms ((2,4), f(x,y), ||v||, \langle 1,6\rangle): the engine's letters are numbers
+  { const st: string[] = []; for (let i = 0; i < s.length; i++) { const c = s[i]; if (c === '\\') { i++; continue; } if ('([{'.includes(c)) st.push(c); else if (')]}'.includes(c)) st.pop(); else if (c === ',' && st.length && st[st.length - 1] !== '{') return null; } }
+  if (/\|\||\\\||\\[Vv]ert\b|\\[lr]Vert\b|\\langle\b|\\times\b/.test(s)) return null;
+  // sets of numbers (\{1.1, 0.1\}), rows and columns written in brackets ([-\sin t\,\,\cos t]), and letters
+  // indexed by a bound letter (x_i in \prod_{i=1}^3 x_i^{\alpha_i}): not numbers the engine can weigh
+  if (/\\\{[^{}]*,/.test(s) || /[[(][^[\]()]*\\[,;]\s*\\[,;][^[\]()]*[\])]/.test(s)) return null;
+  for (const m of s.matchAll(/_\{\s*([a-zA-Z])\s*=/g)) if (new RegExp(`_\\{?\\s*${m[1]}\\s*\\}?(?![a-zA-Z=\\s])`).test(s.replace(m[0], ''))) return null;
+  // a limit, sum or product followed by more terms (\lim_{h\to 0} 8h^4 + 120h^3): how far it reaches is
+  // what the book means, not what the symbols say
+  if (/\\(?:lim|sum|prod)(?![a-zA-Z])/.test(s) && /\\(?:lim|sum|prod)(?:_\{[^{}]*\}|_[a-zA-Z0-9])?(?:\^\{[^{}]*\}|\^[a-zA-Z0-9])?\s*[^=<>]*?[^\s=<>(\[{^_][+-]/.test(s.replace(/\{[^{}]*\}/g, '{}').replace(/\([^()]*\)/g, '()'))) return null;
+  // words joining two statements, even in braces ({\text{ and }}): the row says two things, not one
+  if (/\\(?:text|mbox|textrm|textit|mathrm|quad\s*\\text)\s*\{\s*(?:and|or|if|iff|for|where|when|whenever|with|so|then|since|but|hence|thus|i\.e\.|e\.g\.|for all|for some|all|each|every|is|are|as|at|on|in)\b/.test(s)) return null;
   const out: Tok[] = [];
   let depth = 0, from = 0;
   const push = (to: number, rel: Rel | 'imp' | 'iff', next: number) => { out.push({ seg: s.slice(from, to).trim() }, { rel }); from = next; };
@@ -68,6 +84,14 @@ const lone = (s: string) => LONE.test(s.trim());
 const GREEK = /\\(alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|rho|sigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Sigma|Phi|Psi|Omega)(?![a-zA-Z])/g;
 /** the letters a line uses (roughly: commands taken out, Greek letters kept by name) */
 const letters = (s: string) => new Set([...(s.replace(/\\[a-zA-Z]+/g, ' ').match(/[a-zA-Z]/g) ?? []), ...[...s.matchAll(GREEK)].map(m => m[1])]);
+/** the letters a side doesn't bind: k in \sum_{k=1}, x in \int … dx, n in \lim_{n\to\infty} */
+function free(s: string): Set<string> {
+  const all = letters(s), bound = new Set<string>();
+  for (const m of s.matchAll(/_\{?\s*\\?([a-zA-Z]+)\s*(?:=|\\to\b|\\rightarrow\b)/g)) bound.add(m[1]);
+  if (/\\i+nt\b/.test(s)) for (const m of s.matchAll(/(?:\\[,;!]|\s|\b)d\s*([a-zA-Z])\b/g)) bound.add(m[1]);
+  for (const x of bound) all.delete(x);
+  return all;
+}
 /** one set inside the other */
 const nested = (a: Set<string>, b: Set<string>) => [...a].every(x => b.has(x)) || [...b].every(x => a.has(x));
 /** the small letters of analysis (ε, δ): an inequality with them leans on a hypothesis said in words */
@@ -84,6 +108,11 @@ export function claims(rows: string[]): Claim[] {
   const toks = rows.map(cut);
   const link = (row: number, a: string, rel: Rel, b: string, indef: boolean) => {
     if (indef || INDEF.test(a + b) || (rel !== '=' && HYP.test(a + b))) return;
+    // a link whose free letters come or go puts in what the words around it say (x = 1/2 given above:
+    // \sqrt{x^2+y^2} = \sqrt{1/4 + y^2}; T(x) = -5x said in a sentence): the engine can't see those
+    // (an inequality may well drop letters: a bound)
+    const A = free(a), B = free(b);
+    if (rel === '=' && (A.size !== B.size || [...A].some(x => !B.has(x)))) return;
     out.push({ row, a, b, rel });
   };
   rows.forEach((_, row) => {
@@ -125,7 +154,9 @@ export function claims(rows: string[]): Claim[] {
         // letters come and go, |f(x) − L| < ε over |x − 2| < δ, lean on words around them: not steps)
         const step = st.arrow || ([...A].some(l => B.has(l)) && nested(A, B) && !(lone(before) && lone(start) && before.replace(/\s/g, '') !== start.replace(/\s/g, '')));
         if (step && !(ineq && HYP.test(cur.eq + eq))) {
-          const soft = !st.arrow && A.size > 1 && B.size > 1;
+          // (two rows that each give a letter a value, 2/6 = α over 0 = α, may be a system: soft too)
+          const val = (a: string, b: string) => (lone(a) && !letters(b).size) || (lone(b) && !letters(a).size);
+          const soft = !st.arrow && ((A.size > 1 && B.size > 1) || (val(before, cur.end) && val(start, segs[segs.length - 1])));
           out.push({ row, a: cur.eq, b: eq, ...(st.arrow === 'imp' ? { rel: '⇒' as const } : {}), ...(soft ? { soft: true as const } : {}) });
         }
       }

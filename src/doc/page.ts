@@ -9,6 +9,8 @@
 // it); $$ on an empty line makes a line of maths of its own; Enter in a line of maths adds the next
 // line, lined up at its =. Ctrl+Enter works on the line in Algebrix; there, y keeps the line you are
 // on, here. Ctrl+B, Ctrl+I, Ctrl+Z, Ctrl+Y as in any editor. Esc gives the keyboard back.
+import { unzip, mainTex, findPicture, ZipFile } from './unzip';
+import { pack, unpack, keep, fill } from './pics';
 import { Doc, Block, Run, PBlock, MBlock, BoxBlock, ImgBlock, BOXES, blockId, readDoc, tidyRuns, docLatex, bodyLatex, boxName, relAt, lhsOf, numbering, newLabel, Numbered, shownLines, PaperClass, DEFAULT_CLASS, refText } from './model';
 import { readLatex, collapse } from './latexin';
 import { WorkPort, PageEvents, Suggestion } from './port';
@@ -85,14 +87,15 @@ export class Page implements PageEvents {
       <div class="page-scroll"><div class="page-paper"><div class="page-sheet"></div></div><textarea class="page-code" spellcheck="false" hidden></textarea></div>
       <div class="page-pop" hidden></div>
       <input type="file" class="page-pics" accept="image/*" multiple hidden>
-      <input type="file" class="page-file" accept=".algebrix,.tex,.txt,.json,text/x-tex,text/plain" hidden>`;
+      <input type="file" class="page-file" accept=".algebrix,.tex,.txt,.json,.zip,text/x-tex,text/plain,application/zip" hidden>`;
     this.sheet = host.querySelector('.page-sheet')!;
     this.code = host.querySelector('.page-code')!;
     this.tools = host.querySelector('.page-tools')!;
     this.pop = host.querySelector('.page-pop')!;
     this.titleEl = host.querySelector('.page-title')!;
     this.savedEl = host.querySelector('.page-saved')!;
-    this.doc = readDoc(this.load());
+    this.doc = unpack(this.load());
+    void fill(this.doc).then(got => { if (got) this.render(); });
     const paperHost = host.querySelector<HTMLElement>('.page-paper')!;
     paperHost.classList.add('on-paper');
     this.sheet.hidden = true;
@@ -162,7 +165,8 @@ export class Page implements PageEvents {
   /** write the document now */
   private flush() {
     clearTimeout(this.saveTimer);
-    try { localStorage.setItem(this.key, JSON.stringify(this.doc)); this.savedEl.textContent = 'Saved'; } catch { this.savedEl.textContent = this.doc.blocks.some(b => b.k === 'img' && b.src) ? 'Not saved: storage is full (pictures take room). Save as an Algebrix file' : 'Not saved (storage is off)'; }
+    void keep(this.doc);
+    try { localStorage.setItem(this.key, pack(this.doc)); this.savedEl.textContent = 'Saved'; } catch { this.savedEl.textContent = this.doc.blocks.some(b => b.k === 'img' && b.src) ? 'Not saved: storage is full (pictures take room). Save as an Algebrix file' : 'Not saved (storage is off)'; }
     this.remember();
   }
 
@@ -173,10 +177,10 @@ export class Page implements PageEvents {
     if (this.saveTimer) this.flush();
     const there = this.load(key);
     if (!there && this.key === STORE) { try { localStorage.removeItem(STORE); } catch { /* fine */ } }
-    else this.doc = readDoc(there);
+    else { this.doc = unpack(there); void fill(this.doc).then(got => { if (got) this.render(); }); }
     this.key = key;
     this.history = []; this.hi = -1;
-    try { localStorage.setItem(key, JSON.stringify(this.doc)); } catch { /* this session only */ }
+    try { localStorage.setItem(key, pack(this.doc)); } catch { /* this session only */ }
     this.remember();
     this.render();
     this.el.querySelector<HTMLElement>('.page-scroll')!.scrollTop = 0;
@@ -184,11 +188,13 @@ export class Page implements PageEvents {
   }
   /** a step for Ctrl+Z: the page as it is now, if it changed */
   private remember() {
-    const s = JSON.stringify(this.doc);
+    // (pictures as keys; the steps kept to about 60 MB of text: a long book keeps fewer of them)
+    const s = pack(this.doc);
     if (this.history[this.hi] === s) return;
     this.history = this.history.slice(0, this.hi + 1);
     this.history.push(s);
-    if (this.history.length > 200) this.history.shift();
+    let size = this.history.reduce((a, h) => a + h.length, 0);
+    while (this.history.length > 200 || (this.history.length > 2 && size > 60e6)) size -= this.history.shift()!.length;
     this.hi = this.history.length - 1;
   }
   undo(dir: -1 | 1 = -1) {
@@ -197,7 +203,7 @@ export class Page implements PageEvents {
     const to = this.hi + dir;
     if (to < 0 || to >= this.history.length) return;
     this.hi = to;
-    this.doc = JSON.parse(this.history[to]);
+    this.doc = unpack(this.history[to]);
     try { localStorage.setItem(this.key, this.history[to]); } catch { /* the page lives this session */ }
     this.render();
     if (this.view === 'visual') return this.paper.focus();
@@ -381,7 +387,7 @@ export class Page implements PageEvents {
     const frame = document.createElement('div');
     frame.className = 'pimg';
     frame.style.width = `${b.w * 100}%`;
-    if (b.src) {
+    if (b.src && !b.src.startsWith("pic:")) {
       const img = document.createElement('img');
       img.src = b.src;
       img.alt = b.file;
@@ -425,7 +431,7 @@ export class Page implements PageEvents {
     const move = (ev: PointerEvent) => {
       const w = Math.max(0.1, Math.min(1, Math.round((2 * Math.abs(ev.clientX - mid) / line.width) * 20) / 20));
       if (w === b.w) return;
-      b.w = w;
+      b.w = w; delete b.opts;
       frame.style.width = `${w * 100}%`;
       this.drawTools();
     };
@@ -1095,7 +1101,7 @@ export class Page implements PageEvents {
       File: [
         { label: 'New document', run: () => { this.port.fresh(); this.focusBlock(0, 'start'); } },
         { label: 'Your documents…', keys: 'w', run: () => this.port.library() },
-        { label: 'Open a file (.algebrix or .tex)…', run: () => this.el.querySelector<HTMLInputElement>('.page-file')!.click() },
+        { label: 'Open a file (.algebrix, .tex or Overleaf .zip)…', run: () => this.el.querySelector<HTMLInputElement>('.page-file')!.click() },
         'sep',
         { label: 'Save as an Algebrix file', run: () => this.downloadDoc() },
         { label: 'Download as .tex', run: () => this.downloadTex() },
@@ -1351,10 +1357,43 @@ export class Page implements PageEvents {
     }
   }
 
+  /** an Overleaf project downloaded as a .zip: its main .tex (with the files it \inputs) as a new
+   *  document, and each picture it shows found in the zip by the name the file gives it */
+  private async openZip(file: File) {
+    this.savedEl.textContent = 'Opening the zip…';
+    let files: ZipFile[];
+    try { files = await unzip(await file.arrayBuffer()); } catch { this.savedEl.textContent = 'That zip could not be read'; return; }
+    const m = mainTex(files);
+    if (!m) { this.savedEl.textContent = 'No .tex with \\documentclass in that zip'; return; }
+    const doc = readLatex(m.tex, file.name.replace(/\.zip$/i, ''));
+    const paths = [...(doc.preamble ?? '').matchAll(/\\graphicspath\s*\{((?:\s*\{[^}]*\})+)\s*\}/g)].flatMap(x => [...x[1].matchAll(/\{([^}]*)\}/g)].map(y => y[1]));
+    const pics = doc.blocks.filter((b): b is ImgBlock => b.k === 'img');
+    let n = 0;
+    for (const b of pics) {
+      this.savedEl.textContent = `Pictures ${++n} of ${pics.length}…`;
+      const f = findPicture(files, b.file, m.dir, paths);
+      if (!f) continue;
+      const ext = f.name.split('.').pop()!.toLowerCase(), type = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'svg' ? 'image/svg+xml' : `image/${ext}`;
+      const got = await shrink(new File([f.data as Uint8Array<ArrayBuffer>], f.name, { type }), true);
+      b.src = got.src;
+      if (got.ar) b.ar = got.ar;
+      // (made a JPEG: the file says so, so the zip that goes back to Overleaf compiles)
+      if (got.src.startsWith('data:image/jpeg') && /\.png$/i.test(b.file)) b.file = b.file.replace(/\.png$/i, '.jpg');
+    }
+    this.port.fresh();
+    this.doc = doc;
+    this.render();
+    this.flush();
+    if (doc.title && doc.title !== 'Untitled') this.port.named(doc.title);
+    this.el.querySelector<HTMLElement>('.page-scroll')!.scrollTop = 0;
+    (this.el.querySelector('.page-file') as HTMLInputElement).value = '';
+  }
+
   /** the page as Overleaf takes it: main.tex and every picture beside it, in one .zip */
   private downloadZip() {
     const files: { name: string; data: Uint8Array }[] = [{ name: 'main.tex', data: new TextEncoder().encode(this.latex()) }];
-    for (const b of this.doc.blocks) if (b.k === 'img' && b.src.startsWith('data:')) files.push({ name: b.file, data: Uint8Array.from(atob(b.src.split(',')[1]), c => c.charCodeAt(0)) });
+    // (a picture named without its extension, as \includegraphics{octants} allows, goes in with it)
+    for (const b of this.doc.blocks) if (b.k === 'img' && b.src.startsWith('data:')) files.push({ name: /\.\w{2,4}$/.test(b.file) ? b.file : `${b.file}.${b.src.startsWith('data:image/png') ? 'png' : 'jpg'}`, data: Uint8Array.from(atob(b.src.split(',')[1]), c => c.charCodeAt(0)) });
     download(new Blob([zip(files) as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), `${this.fileName()}.zip`);
   }
 
@@ -1422,6 +1461,7 @@ export class Page implements PageEvents {
    *  left it), or a .tex as a new document; the page you were on stays as it was */
   private async openFile(file?: File) {
     if (!file) return;
+    if (/\.zip$/i.test(file.name) || file.type === 'application/zip') return this.openZip(file);
     const text = await file.text();
     let got: DocFile | null = null;
     try { const j = JSON.parse(text); if (j?.algebrix === 1 && j.doc) got = j; } catch { /* LaTeX */ }
@@ -1709,17 +1749,25 @@ export function workable(rows: string[], k: number): string {
 }
 
 /** a picture made small enough to keep in the page: at most 1600px wide, PNG kept for drawings */
-async function shrink(f: File): Promise<string> {
+async function shrink(f: File): Promise<string>;
+async function shrink(f: File, shape: true): Promise<{ src: string; ar?: number }>;
+/** a picture as a data URL, at most 1600 px across (shape: and its height over its width). A large
+ *  PNG from a zip of many becomes a JPEG on white, as it prints, so a book's figures fit in storage */
+async function shrink(f: File, shape?: true): Promise<string | { src: string; ar?: number }> {
   const url = await new Promise<string>(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.readAsDataURL(f); });
   const img = new Image();
   await new Promise(ok => { img.onload = ok; img.onerror = ok; img.src = url; });
+  const ar = img.naturalWidth ? img.naturalHeight / img.naturalWidth : undefined;
+  const out = (src: string) => (shape ? { src, ...(ar ? { ar } : {}) } : src);
   const max = 1600;
-  if (!img.naturalWidth || (img.naturalWidth <= max && f.size < 600_000)) return url;
+  if (!img.naturalWidth || (img.naturalWidth <= max && f.size < (shape ? 300_000 : 600_000))) return out(url);
   const k = Math.min(1, max / img.naturalWidth);
   const c = document.createElement('canvas');
   c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
-  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-  return f.type === 'image/png' ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.9);
+  const g = c.getContext('2d')!;
+  if (shape) { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); }
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return out(f.type === 'image/png' && !shape ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.88));
 }
 
 /** a .zip of files as they are (stored, not compressed): what Overleaf's upload takes */

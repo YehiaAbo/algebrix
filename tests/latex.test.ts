@@ -124,6 +124,11 @@ describe('what the live editor writes', () => {
     ['\\nabla \\cdot \\left\\langle x,y\\right\\rangle ', 'div(⟨x, y⟩)'],
     ['3!', '3!'],
     ['\\operatorname{sech}x', 'sechx'],
+    // TeX's ^ takes one token: x^12 is x¹·2, 1^21^2 is 1²·1², (4.5)^00^3 is (4.5)⁰·0³
+    ['x^12', 'x^1 * 2'],
+    ['x^{2}3', 'x^2 * 3'],
+    ['1^21^2', '1^2 * 1^2'],
+    ['(4.5)^00^3', '(4.5)^0 * 0^3'],
   ];
   for (const [tex, text] of cases) it(`${tex} reads as ${text}`, () => {
     let want: string;

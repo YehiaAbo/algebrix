@@ -49,7 +49,30 @@ export type MBlock = Common & { k: 'math'; latex: string; lines: Line[]; work?: 
 export type BoxBlock = Common & { k: 'box'; kind: string; title: string; label?: string };
 /** a figure: the picture (a data URL; empty when a .tex named a file the page doesn't have), the file
  *  name it goes out as, its width as a share of the line, and its caption */
-export type ImgBlock = Common & { k: 'img'; src: string; file: string; w: number; caption: Run[]; label?: string };
+/** w: share of the text width; opts: \includegraphics's options as written (width=4in,height=3.5in), its
+ *  size on the paper and out again; ar: the picture's height over its width, once it is known */
+export type ImgBlock = Common & { k: 'img'; src: string; file: string; w: number; caption: Run[]; label?: string; opts?: string; ar?: number };
+/** a TeX length in pt (4in, 3.5cm, .5\textwidth with the text width given), or null */
+export function texLength(s: string, textwidth: number): number | null {
+  const m = /^\s*([\d.]*)\s*(in|cm|mm|pt|bp|pc|em|ex|\\(?:textwidth|linewidth|columnwidth|hsize))\s*$/.exec(s);
+  if (!m) return null;
+  const n = m[1] === '' ? 1 : Number(m[1]);
+  const u: Record<string, number> = { in: 72.27, cm: 28.4528, mm: 2.84528, pt: 1, bp: 1.00375, pc: 12, em: 10, ex: 4.3 };
+  return n * (u[m[2]] ?? textwidth);
+}
+/** the size \includegraphics gives a picture: its options, its own shape, else its share of the text width */
+export function pictureSize(b: ImgBlock, textwidth: number): { w: number; h: number } {
+  const opt = (k: string) => { const m = new RegExp(`(?:^|,)\\s*${k}\\s*=\\s*([^,]+)`).exec(b.opts ?? ''); return m ? texLength(m[1], textwidth) : null; };
+  const scale = Number(/(?:^|,)\s*scale\s*=\s*([\d.]+)/.exec(b.opts ?? '')?.[1] ?? NaN);
+  let w = opt('width'), h = opt('height');
+  const ar = b.ar ?? 0.62;
+  if (w === null && h === null) { w = Number.isFinite(scale) && b.ar ? Math.min(textwidth, scale * 400) : b.w * textwidth; h = w * ar; }
+  else if (w === null) w = h! / ar;
+  else if (h === null) h = w * ar;
+  // (keepaspectratio: the largest that fits both)
+  if (/keepaspectratio/.test(b.opts ?? '') && b.ar) { const s = Math.min(w!, h! / ar); w = s; h = s * ar; }
+  return { w: w!, h: h! };
+}
 export type Block = PBlock | HBlock | MBlock | BoxBlock | ImgBlock;
 
 /** the class a paper is set in: LaTeX's article (Overleaf's default, 10pt) or the AMS's amsart, at 10, 11 or 12pt */
@@ -248,7 +271,7 @@ export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
   if (b.k === 'img') {
     const label = b.label ? `\\label{${b.label}}` : '';
     const cap = b.caption.length ? `\n  \\caption{${runsLatex(b.caption, refs)}}${label}` : label ? `\n  ${label}` : '';
-    return `\\begin{figure}[h]\n  \\centering\n  \\includegraphics[width=${+b.w.toFixed(2)}\\textwidth]{${b.file}}${cap}\n\\end{figure}`;
+    return `\\begin{figure}[h]\n  \\centering\n  \\includegraphics[${b.opts ?? `width=${+b.w.toFixed(2)}\\textwidth`}]{${b.file}}${cap}\n\\end{figure}`;
   }
   const label = (b.num && b.label ? `\\label{${b.label}}` : '') + (b.num && b.tag ? `\\tag{${b.tag}}` : '');
   // a table goes out as it came in, centred
