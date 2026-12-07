@@ -28,10 +28,12 @@ export interface Prefs {
   accent: string;
   /** how tall the work tree across the top is */
   treeH: number;
+  /** the page moves as you write: words slide when lines reflow, the caret glides, a typed symbol rises into place */
+  motion: boolean;
 }
 
 const KEY = 'algebrix.prefs';
-const DEFAULTS: Prefs = { theme: 'system', look: 'studio', sounds: 'classic', volume: 0.8, muted: false, speed: 'standard', tempo: 1, size: 1, hints: true, railW: 216, sideW: 0, layoutV: 2, sideH: 300, graphAt: 'hidden', treeH: 176, floatX: -1, floatY: 0, floatW: 460, floatH: 380, accent: '' };
+const DEFAULTS: Prefs = { theme: 'system', look: 'studio', sounds: 'classic', volume: 0.8, muted: false, speed: 'standard', tempo: 1, size: 1, hints: true, railW: 216, sideW: 0, layoutV: 2, sideH: 300, graphAt: 'hidden', treeH: 176, floatX: -1, floatY: 0, floatW: 460, floatH: 380, accent: '', motion: true };
 /** how long animations take relative to standard; flash is fast but still visible */
 export const SPEED_FACTOR: Record<Speed, number> = { calm: 1.45, standard: 1, flash: 0.38 };
 

@@ -11,7 +11,7 @@
 // on, here. Ctrl+B, Ctrl+I, Ctrl+Z, Ctrl+Y as in any editor. Esc gives the keyboard back.
 import { unzip, mainTex, findPicture, ZipFile } from './unzip';
 import { pack, unpack, keep, fill } from './pics';
-import { Doc, Block, Run, PBlock, MBlock, BoxBlock, ImgBlock, BOXES, blockId, readDoc, tidyRuns, docLatex, bodyLatex, boxName, relAt, lhsOf, numbering, newLabel, Numbered, shownLines, PaperClass, DEFAULT_CLASS, refText } from './model';
+import { Doc, Block, Run, PBlock, MBlock, BoxBlock, ImgBlock, BOXES, blockId, blockOf, readDoc, tidyRuns, docLatex, bodyLatex, boxName, relAt, lhsOf, numbering, newLabel, Numbered, shownLines, PaperClass, DEFAULT_CLASS, refText } from './model';
 import { readLatex, collapse } from './latexin';
 import { WorkPort, PageEvents, Suggestion } from './port';
 import { mathField, MathField } from '../ui/mathfield';
@@ -23,6 +23,8 @@ import katex from 'katex';
 const OPERATORS = 'det dim ker max min gcd lcm deg arg sup hom Pr lg arcsec arccsc arccot sech csch coth';
 
 const STORE = 'algebrix.page';
+/** run when the browser has a spare moment (at the latest after wait ms) */
+const idle = (f: () => void, wait = 2000) => ('requestIdleCallback' in window ? requestIdleCallback(() => f(), { timeout: wait }) : setTimeout(f, 0));
 /** an Algebrix document file: the page and the work behind it, together */
 interface DocFile { algebrix: 1; doc: Doc; work?: unknown }
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -51,6 +53,7 @@ export class Page implements PageEvents {
   private pop: HTMLElement;
   private titleEl: HTMLInputElement;
   private savedEl: HTMLElement;
+  private pageNoEl!: HTMLButtonElement;
   /** inline maths spans and maths rows, and their fields */
   private fields = new Map<HTMLElement, MathField>();
   private stops = new Map<string, () => void>();
@@ -85,6 +88,7 @@ export class Page implements PageEvents {
         <div class="page-tools"></div>
       </div>
       <div class="page-scroll"><div class="page-paper"><div class="page-sheet"></div></div><textarea class="page-code" spellcheck="false" hidden></textarea></div>
+      <div class="page-at"><button type="button" class="page-no" title="Go to a page" hidden></button><input class="page-go" type="text" inputmode="numeric" aria-label="Go to page" hidden></div>
       <div class="page-pop" hidden></div>
       <input type="file" class="page-pics" accept="image/*" multiple hidden>
       <input type="file" class="page-file" accept=".algebrix,.tex,.txt,.json,.zip,text/x-tex,text/plain,application/zip" hidden>`;
@@ -94,15 +98,28 @@ export class Page implements PageEvents {
     this.pop = host.querySelector('.page-pop')!;
     this.titleEl = host.querySelector('.page-title')!;
     this.savedEl = host.querySelector('.page-saved')!;
+    // the page you are on, of how many: click it and type a page to go there
+    this.pageNoEl = host.querySelector('.page-no')!;
+    const go = host.querySelector<HTMLInputElement>('.page-go')!;
+    this.pageNoEl.addEventListener('click', () => { go.value = String(this.paper.where().at); go.hidden = false; this.pageNoEl.hidden = true; go.focus(); go.select(); });
+    const done = () => { go.hidden = true; this.pageNoEl.hidden = false; this.showPageNo(); };
+    go.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); const k = parseInt(go.value, 10); if (k > 0) this.paper.goPage(k); done(); this.paper.focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); done(); this.paper.focus(); }
+    });
+    go.addEventListener('blur', () => { if (!go.hidden) done(); });
     this.doc = unpack(this.load());
     void fill(this.doc).then(got => { if (got) this.render(); });
     const paperHost = host.querySelector<HTMLElement>('.page-paper')!;
     paperHost.classList.add('on-paper');
     this.sheet.hidden = true;
-    this.paper = new Paper(paperHost, { doc: () => this.doc, changed: step => this.paperChanged(step), moved: () => this.paperMoved(), work: (id, run) => this.workFromPaper(id, run), refer: () => this.openPicker(null), link: href => this.askLink(href), keyFirst: e => !!this.picker && this.pickerKey(e), live: id => this.liveLines.get(id) ?? null, release: () => this.release(), undo: () => this.undo(-1), operators: OPERATORS, check: (a, b, rel) => this.port.check?.(a, b, rel) ?? { k: 'unknown' } });
+    this.paper = new Paper(paperHost, { doc: () => this.doc, changed: step => this.paperChanged(step), moved: () => this.paperMoved(), drawn: () => this.showPageNo(), work: (id, run) => this.workFromPaper(id, run), refer: () => this.openPicker(null), link: href => this.askLink(href), keyFirst: e => !!this.picker && this.pickerKey(e), live: id => this.liveLines.get(id) ?? null, release: () => this.release(), undo: () => this.undo(-1), operators: OPERATORS, check: (a, b, rel) => this.port.check?.(a, b, rel) ?? { k: 'unknown' } });
     // keys typed on the page are the page's: the stage's single-letter moves must not see them
     host.addEventListener('keydown', e => { e.stopPropagation(); this.pageKey(e); });
     host.addEventListener('keyup', e => e.stopPropagation());
+    // a save still waiting is written when the window goes (it waits for a pause in the typing)
+    window.addEventListener('pagehide', () => { if (this.saveTimer) this.flush(); });
     this.titleEl.addEventListener('input', () => { this.doc.title = this.titleEl.value || 'Untitled'; this.sheet.dataset.title = this.doc.title; this.save(); if (this.titleEl.value.trim()) this.port.named(this.titleEl.value.trim()); });
     this.titleEl.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); this.focusBlock(0, 'start'); } if (e.key === 'Escape') this.release(); });
     host.querySelectorAll<HTMLButtonElement>('.page-menus button').forEach(b => b.addEventListener('mousedown', e => { e.preventDefault(); this.openMenu(b); }));
@@ -152,22 +169,29 @@ export class Page implements PageEvents {
     // cut at the sides and never reflowed; at a chosen zoom it shows the paper's middle, where maths sits
     const scroller = host.querySelector<HTMLElement>('.page-scroll')!;
     new ResizeObserver(() => this.fitPaper()).observe(scroller);
+    let pq = 0;
+    scroller.addEventListener('scroll', () => { if (!pq) pq = requestAnimationFrame(() => { pq = 0; this.showPageNo(); }); }, { passive: true });
   }
 
   /* ---------- storage and history ---------- */
 
   private load(key = this.key): string | null { try { return localStorage.getItem(key); } catch { return null; } }
+  /** the page changed since its LaTeX was last written out */
+  private codeStale = true;
   private save() {
+    this.codeStale = true;
     clearTimeout(this.saveTimer);
     this.savedEl.textContent = 'Saving…';
-    this.saveTimer = window.setTimeout(() => this.flush(), 300);
+    // written in a pause, not between two keys: a long book is megabytes of text to write
+    this.saveTimer = window.setTimeout(() => idle(() => { if (this.saveTimer) this.flush(); }), 700);
   }
   /** write the document now */
   private flush() {
-    clearTimeout(this.saveTimer);
+    clearTimeout(this.saveTimer); this.saveTimer = 0;
     void keep(this.doc);
-    try { localStorage.setItem(this.key, pack(this.doc)); this.savedEl.textContent = 'Saved'; } catch { this.savedEl.textContent = this.doc.blocks.some(b => b.k === 'img' && b.src) ? 'Not saved: storage is full (pictures take room). Save as an Algebrix file' : 'Not saved (storage is off)'; }
-    this.remember();
+    const s = pack(this.doc);
+    try { localStorage.setItem(this.key, s); this.savedEl.textContent = 'Saved'; } catch { this.savedEl.textContent = this.doc.blocks.some(b => b.k === 'img' && b.src) ? 'Not saved: storage is full (pictures take room). Save as an Algebrix file' : 'Not saved (storage is off)'; }
+    this.remember(s);
   }
 
   /** the page of another work (key is where it is stored): this one is saved, that one opens, with
@@ -187,9 +211,8 @@ export class Page implements PageEvents {
     this.drawTools();
   }
   /** a step for Ctrl+Z: the page as it is now, if it changed */
-  private remember() {
+  private remember(s = pack(this.doc)) {
     // (pictures as keys; the steps kept to about 60 MB of text: a long book keeps fewer of them)
-    const s = pack(this.doc);
     if (this.history[this.hi] === s) return;
     this.history = this.history.slice(0, this.hi + 1);
     this.history.push(s);
@@ -198,7 +221,7 @@ export class Page implements PageEvents {
     this.hi = this.history.length - 1;
   }
   undo(dir: -1 | 1 = -1) {
-    clearTimeout(this.saveTimer);
+    clearTimeout(this.saveTimer); this.saveTimer = 0;
     this.remember();
     const to = this.hi + dir;
     if (to < 0 || to >= this.history.length) return;
@@ -222,35 +245,65 @@ export class Page implements PageEvents {
     const key = (pm ? 'M' : 'W') + (b ? `${this.paper.picked ? 'P' : ''}${b.k === 'math' ? b.show + String(b.num) : ''}${b.id}${b.k}${b.k === 'h' ? b.level : ''}${b.list}${b.box}${m.b}${m.i}${m.href}${this.hi}` : '');
     if (key !== this.toolsKey) { this.toolsKey = key; this.drawTools(); }
   }
-  private paperBlock(): Block | undefined { return this.view === 'visual' ? this.doc.blocks.find(x => x.id === (this.paper.picked ?? this.paper.pos?.id)) : undefined; }
+  private paperBlock(): Block | undefined { return this.view === 'visual' ? blockOf(this.doc, (this.paper.picked ?? this.paper.pos?.id)) : undefined; }
   /** a derivation picked on the paper: its block in the blocks behind the paper (drawn again first) */
   private pickedEl(): HTMLElement | null {
     const id = this.view === 'visual' ? this.paper.picked : null;
     if (!id) return null;
-    this.render();
+    // only that block is built behind the paper: drawing the whole paper again would also rebuild the
+    // toolbar under the click that asked for it
+    this.sheetFor(id);
     return this.sheet.querySelector<HTMLElement>(`.pb[data-id="${id}"]`);
   }
 
   /** a key on the paper changed the document: saved (and a step for undo), the title in the bar */
   private paperChanged(step = false) {
+    requestAnimationFrame(() => this.showPageNo());
     const t = this.doc.title === 'Untitled' ? '' : this.doc.title;
     if (this.titleEl.value !== t) { this.titleEl.value = t; if (t.trim()) this.port.named(t.trim()); }
     this.save();
     // a word written, a line split, a guess flipped: a step for Ctrl+Z (after this key is drawn)
-    if (step) setTimeout(() => this.remember(), 0);
+    if (step) idle(() => this.remember(), 150);
   }
 
   /* ---------- drawing the blocks ---------- */
 
   render() {
+    this.codeStale = true;
     for (const s of this.stops.values()) s();
     this.stops.clear();
     this.fields.clear();
     this.titleEl.value = this.doc.title === 'Untitled' ? '' : this.doc.title;
     this.sheet.dataset.title = this.doc.title;
-    this.sheet.replaceChildren(...this.doc.blocks.map(b => this.blockEl(b)));
-    this.decorate();
+    // the blocks editor is built only while it is shown: on the paper a long book would build ten
+    // thousand hidden blocks (and their maths fields) for every change
+    if (this.view === 'blocks') this.buildSheet();
+    else { this.sheetFor(); this.nums = numbering(this.doc.blocks, this.doc.preamble); }
     this.paper?.draw();
+    if (this.pageNoEl) this.showPageNo();
+  }
+
+  private sheetStale = false;
+  /** the LaTeX the code view was opened with (unchanged: nothing is read again) */
+  private codeWas = '';
+  private buildSheet() {
+    this.sheet.replaceChildren(...this.doc.blocks.map(b => this.blockEl(b)));
+    this.sheetStale = false;
+    this.decorate();
+  }
+  /** behind the paper, the one block Algebrix works on as the blocks editor draws it (the others stand
+   *  as empty places, so positions still count): never ten thousand maths fields for one line */
+  private sheetFor(id?: string) {
+    if (this.view === 'blocks' && !this.sheetStale) return;
+    // (and the lines tied to work on the stage, which Algebrix keeps drawing)
+    const full = (b: Block) => b.id === id || (b.k === 'math' && !!b.work);
+    if (!this.doc.blocks.some(full)) { this.sheet.replaceChildren(); this.sheetStale = true; return; }
+    this.sheet.replaceChildren(...this.doc.blocks.map(b => {
+      if (full(b)) return this.blockEl(b);
+      const el = document.createElement('div'); el.className = 'pb'; el.dataset.id = b.id; return el;
+    }));
+    this.sheetStale = true;
+    this.decorate();
   }
 
   /** the size maths is drawn at on this paper, in pixels: the text's size, as TeX sets display maths */
@@ -262,16 +315,40 @@ export class Page implements PageEvents {
     this.zoom = z;
     try { localStorage.setItem(STORE + '.zoom', String(z)); } catch { /* this session only */ }
     this.el.querySelector<HTMLElement>('.page-paper')!.style.width = z ? `${Math.round(816 * z)}px` : '';
-    this.fitPaper();
+    this.fitPaper(true);
     this.drawTools();
   }
 
-  private fitPaper() {
+  /** "Page 12 of 588" in the bar, for the paper (the page in the middle of the view) */
+  private pageNoWas = '';
+  private showPageNo() {
+    const { at, of } = this.view === 'visual' ? this.paper.where() : { at: 0, of: 0 };
+    const t = of > 1 ? `Page ${at} of ${of}` : '';
+    if (t === this.pageNoWas) return;
+    this.pageNoWas = t;
+    this.pageNoEl.textContent = t;
+    this.pageNoEl.hidden = !t;
+  }
+
+  private fitW = -1;
+  private fitPaper(force = false) {
     const scroller = this.el.querySelector<HTMLElement>('.page-scroll')!, paper = this.el.querySelector<HTMLElement>('.page-paper')!;
+    // (the column grows taller as pages are set: only a change of width can change the fit, and measuring
+    // the paper again lays out every page of a long book)
+    const cw = scroller.clientWidth;
+    if (!force && cw === this.fitW) return;
+    this.fitW = cw;
+    // what you are looking at stays where it is when the paper's scale changes (the page widens as you
+    // click into it): the caret, or the middle of the view, at the same place on screen
+    const was = parseFloat(paper.style.zoom) || 1, sr = scroller.getBoundingClientRect(), cr = this.view === 'visual' ? this.paper.caretRect() : null;
+    const ay = cr && cr.top >= sr.top && cr.bottom <= sr.bottom ? cr.top - sr.top : scroller.clientHeight / 2;
+    const at = (scroller.scrollTop + ay) / was;
     paper.style.zoom = '';
     if (!this.zoom) {
       const room = scroller.clientWidth - 32, w = paper.offsetWidth;
       if (w > room && room > 0) paper.style.zoom = String(room / w);
+      const now = parseFloat(paper.style.zoom) || 1;
+      if (Math.abs(now - was) > 1e-3) scroller.scrollTop = at * now - ay;
       return;
     }
     const over = scroller.scrollWidth - scroller.clientWidth;
@@ -284,13 +361,14 @@ export class Page implements PageEvents {
     let li = 0, lastList: string | undefined;
     const nums = this.nums = numbering(this.doc.blocks, this.doc.preamble);
     const els = [...this.sheet.children] as HTMLElement[];
+    const heads = new Map(this.doc.blocks.filter(b => b.k === 'box').map(b => [b.id, b]));
     els.forEach((el, i) => {
       const b = this.doc.blocks[i];
       if (!b) return;
       const next = this.doc.blocks[i + 1];
       el.classList.toggle('inbox', !!b.box);
       el.classList.toggle('box-last', !!b.box && next?.box !== b.box);
-      el.dataset.kind = b.box ? (this.doc.blocks.find(x => x.id === b.box) as BoxBlock | undefined)?.kind ?? '' : '';
+      el.dataset.kind = b.box ? (heads.get(b.box) as BoxBlock | undefined)?.kind ?? '' : '';
       el.classList.toggle('ul', b.list === 'ul');
       el.classList.toggle('ol', b.list === 'ol');
       const listKey = b.list ? `${b.list}|${b.box ?? ''}` : undefined;
@@ -582,7 +660,7 @@ export class Page implements PageEvents {
 
   private blockOf(el: Element | null): Block | undefined {
     const pb = el?.closest<HTMLElement>('.pb');
-    return pb ? this.doc.blocks.find(b => b.id === pb.dataset.id) : undefined;
+    return pb ? blockOf(this.doc, pb.dataset.id) : undefined;
   }
 
   private readBlock(el: HTMLElement) {
@@ -940,7 +1018,7 @@ export class Page implements PageEvents {
         + btn('b', '<b>B</b>', 'Bold (Ctrl+B)', bold, b?.k !== 'p') + btn('i', '<em class="it">I</em>', 'Italic (Ctrl+I)', ital, b?.k !== 'p') + btn('u', '<u class="un">U</u>', 'Underline (Ctrl+U)', under, b?.k !== 'p') + sep
         + btn('$', '<em>x</em>', 'Maths in the line ($)', false, b?.k !== 'p') + btn('$$', '<em>x</em>=', 'A line of maths ($$)') + sep
         + btn('ul', svg('ul'), 'Bulleted list (- and a space)', b?.list === 'ul') + btn('ol', svg('ol'), 'Numbered list (1. and a space)', b?.list === 'ol') + sep
-        + `<button type="button" class="drop" data-k="boxes" title="Theorem, definition, example…">${svg('box')}<span>${b?.box ? esc(boxName((this.doc.blocks.find(x => x.id === b.box) as BoxBlock).kind)) : 'Box'}</span><span class="caret">▾</span></button>` + sep
+        + `<button type="button" class="drop" data-k="boxes" title="Theorem, definition, example…">${svg('box')}<span>${b?.box ? esc(boxName((blockOf(this.doc, b.box) as BoxBlock).kind)) : 'Box'}</span><span class="caret">▾</span></button>` + sep
         + btn('@', '@', 'Refer to an equation, theorem or figure (@)', false, b?.k !== 'p') + btn('k', svg('link'), inLink ? 'Change the link (Ctrl+K)' : 'Link (Ctrl+K)', inLink, b?.k !== 'p') + btn('pic', svg('pic'), 'Insert a picture (or paste or drop one)');
     }
     this.tools.innerHTML = h;
@@ -1008,11 +1086,13 @@ export class Page implements PageEvents {
 
   /** where the menus put a new block: after the block being written in (on the paper, the caret's) */
   private here(): Element | null {
-    const id = this.view === 'visual' ? this.paper.pos?.id : undefined;
-    // (the blocks behind the paper are drawn again first: keys on the paper only change the document)
-    if (this.view === 'visual') this.render();
-    if (id) return this.sheet.querySelector(`.pb[data-id="${id}"]`) ?? this.sheet.lastElementChild;
     return this.where?.el ?? this.sheet.lastElementChild;
+  }
+  /** where the caret is, as a place in the document's blocks (the paper's caret, or the blocks editor's) */
+  private hereAt(): number {
+    if (this.view === 'visual') { const id = this.paper.pos?.id, i = id ? this.doc.blocks.findIndex(b => b.id === id) : -1; return i < 0 ? this.doc.blocks.length - 1 : i; }
+    const at = this.here()?.closest('.pb');
+    return at ? this.index(at) : this.doc.blocks.length - 1;
   }
 
   private setStyle(s: 'p' | 'h1' | 'h2') {
@@ -1066,24 +1146,23 @@ export class Page implements PageEvents {
 
   /** a box (Theorem, Definition…) after where you are: its title, then a line inside it */
   private insertBox(kind: string) {
-    const at = this.here()?.closest('.pb') ?? null;
-    const cur = at ? this.blockOf(at) : undefined;
+    const h = this.hereAt(), cur = this.doc.blocks[h];
     const id = blockId();
     // an empty line becomes the box's first line; otherwise the box goes after it
     const empty = cur?.k === 'p' && !cur.runs.length && !cur.box;
     const head: BoxBlock = { id, k: 'box', kind, title: '', box: id };
     const body: PBlock = { id: blockId(), k: 'p', runs: [], box: id };
-    const i = at ? this.index(at) + (empty ? 0 : 1) : this.doc.blocks.length;
+    const i = cur ? h + (empty ? 0 : 1) : this.doc.blocks.length;
     this.doc.blocks.splice(i, empty ? 1 : 0, head, body);
     this.render();
-    grow(this.sheet.children[i] as HTMLElement);
+    if (this.view === 'blocks') grow(this.sheet.children[i] as HTMLElement);
     this.focusBlock(i, 'start');
     this.save();
   }
 
   private leaveBox() {
     if (this.view === 'visual') {
-      const b = this.doc.blocks.find(x => x.id === this.paper.pos?.id);
+      const b = blockOf(this.doc, this.paper.pos?.id);
       if (!b?.box || b.k === 'box') return;
       delete b.box;
       this.save(); this.remember(); this.render(); return this.paper.focus();
@@ -1170,7 +1249,9 @@ export class Page implements PageEvents {
     const r = anchor.getBoundingClientRect(), host = this.el.getBoundingClientRect();
     p.style.left = `${Math.max(6, Math.min(r.left - host.left, host.width - p.offsetWidth - 6))}px`;
     p.style.top = `${r.bottom - host.top + 4}px`;
-    p.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 140, easing: 'cubic-bezier(.3,.6,.2,1)' });
+    // (skill motion: a popover grows from its trigger, ease-out, from .96 not 0)
+    p.style.transformOrigin = 'top left';
+    p.animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 150, easing: 'cubic-bezier(.23,1,.32,1)' });
   }
 
   private closePop() {
@@ -1241,7 +1322,9 @@ export class Page implements PageEvents {
       const r = P.at.getBoundingClientRect(), host = this.el.getBoundingClientRect();
       p.style.left = `${Math.max(6, Math.min(r.left - host.left, host.width - 320))}px`;
       p.style.top = `${r.bottom - host.top + 6}px`;
-      p.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 140, easing: 'cubic-bezier(.3,.6,.2,1)' });
+      // (skill motion: a popover grows from its trigger, ease-out, from .96 not 0)
+    p.style.transformOrigin = 'top left';
+    p.animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 150, easing: 'cubic-bezier(.23,1,.32,1)' });
     }
     p.querySelector('.ref-item.on')?.scrollIntoView({ block: 'nearest' });
   }
@@ -1351,6 +1434,13 @@ export class Page implements PageEvents {
       const ext = src.startsWith('data:image/png') ? 'png' : 'jpg';
       let base = f.name.replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'figure', file = `${base}.${ext}`;
       for (let k = 2; used.has(file); k++) file = `${base}-${k}.${ext}`;
+      if (this.view !== 'blocks') {
+        // on the paper: after the caret's block, in the document (no blocks editor to go through)
+        const i = this.hereAt(), ab = this.doc.blocks[i];
+        this.doc.blocks.splice(i + 1, 0, { id: blockId(), k: 'img', src, file, w: 0.6, caption: [], ...(ab?.box ? { box: ab.box } : {}) });
+        this.render(); this.save();
+        continue;
+      }
       const at = after?.closest('.pb') ?? null, ab = at ? this.blockOf(at) : undefined;
       const b: ImgBlock = { id: blockId(), k: 'img', src, file, w: 0.6, caption: [], ...(ab?.box ? { box: ab.box } : {}) };
       after = this.insertAfter(at, b);
@@ -1417,32 +1507,39 @@ export class Page implements PageEvents {
 
   setView(v: 'visual' | 'blocks' | 'code') {
     if (v === this.view) return;
+    let same = false;
     this.sheet.hidden = v !== 'blocks';
     this.paper.el.hidden = v !== 'visual';
     this.el.querySelector('.page-paper')!.classList.toggle('on-paper', v === 'visual');
     if (v === 'code') {
-      this.code.value = collapse(bodyLatex(this.doc.blocks, this.doc.preamble), this.doc.preamble);
+      // (the same text is not put in again: a book's LaTeX is laid out once, and its undo kept)
+      const tex = this.codeStale || this.code.value !== this.codeWas ? collapse(bodyLatex(this.doc.blocks, this.doc.preamble), this.doc.preamble) : this.codeWas;
+      this.codeStale = false;
+      if (this.code.value !== tex) this.code.value = tex;
+      this.codeWas = tex;
       this.code.hidden = false;
       this.el.querySelector<HTMLElement>('.page-paper')!.hidden = true;
     } else if (this.view === 'code') {
       // the LaTeX you wrote is read back into the page
-      const was = collapse(bodyLatex(this.doc.blocks, this.doc.preamble), this.doc.preamble);
-      if (this.code.value !== was) {
+      if (this.code.value !== this.codeWas) {
         const d = readLatex(`${this.doc.preamble ?? ''}\n\\begin{document}\n${this.code.value}\n\\end{document}`, this.doc.title);
         // what the LaTeX can't say (work on the stage) stays where the same maths still is
         for (const nb of d.blocks) if (nb.k === 'math') { const old = this.doc.blocks.find(o => o.k === 'math' && o.latex === nb.latex && o.work) as MBlock | undefined; if (old) nb.work = old.work; }
-        this.doc = { ...this.doc, blocks: d.blocks };
-        this.render();
+        this.doc = { ...this.doc, blocks: keepSame(this.doc.blocks, d.blocks) };
         this.save();
-      }
+      } else same = v === 'visual';
       this.code.hidden = true;
       this.el.querySelector<HTMLElement>('.page-paper')!.hidden = false;
     }
     this.view = v;
     this.el.querySelectorAll<HTMLButtonElement>('.page-view button').forEach(b => b.classList.toggle('on', b.dataset.v === (v === 'blocks' ? 'visual' : v)));
     this.drawTools();
-    if (v === 'code') this.code.focus();
-    else this.render();
+    this.fitPaper(true);
+    this.showPageNo();
+    if (v === 'code') this.code.focus({ preventScroll: true });
+    // (the page set once, after it is shown: set while hidden it had no width, and every page was
+    // drawn again at the wrong size and then again at the right one)
+    else if (!same) this.render();
   }
 
   /** LaTeX pasted into a line: read as blocks of the page, after this one */
@@ -1513,6 +1610,7 @@ export class Page implements PageEvents {
     const i = this.doc.blocks.findIndex(x => x.id === id), b = this.doc.blocks[i];
     if (!b) return;
     this.render();
+    this.sheetFor(id);
     const el = this.sheet.querySelector<HTMLElement>(`.pb[data-id="${id}"]`);
     if (b.k === 'math') { if (el) this.workOn(el, Math.max(0, run)); return; }
     if (b.k !== 'p') return;
@@ -1557,7 +1655,7 @@ export class Page implements PageEvents {
   showWork(work: string): boolean {
     const i = this.doc.blocks.findIndex(b => b.k === 'math' && b.work === work);
     if (i < 0) return false;
-    (this.sheet.children[i] as HTMLElement).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (this.view === 'blocks') (this.sheet.children[i] as HTMLElement).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     this.focusBlock(i, 'end');
     return true;
   }
@@ -1600,7 +1698,7 @@ export class Page implements PageEvents {
     this.save();
     let node: HTMLElement;
     // (behind the paper the blocks are drawn again whole: keys on the paper change only the document)
-    if (fresh || this.view === 'visual') { this.render(); node = this.sheet.children[i] as HTMLElement; }
+    if (fresh || this.view === 'visual') { this.render(); this.sheetFor(b.id); node = this.sheet.children[i] as HTMLElement; }
     else {
       const old = this.sheet.querySelector<HTMLElement>(`.pb[data-id="${b.id}"]`)!;
       this.stops.get(b.id)?.();
@@ -1807,4 +1905,38 @@ function noteEl(r: Extract<Run, { t: 'note' }>): HTMLElement {
   el.textContent = '*';
   el.title = r.runs.map(x => (x.t === 'text' ? x.s : x.t === 'math' ? `$${x.latex}$` : '')).join('');
   return el;
+}
+
+/** a document read again from its LaTeX: the blocks that came back the same before and after the
+ *  change are the blocks the page had (their ids, so what was set for them is set again at once) */
+function keepSame(old: Block[], now: Block[]): Block[] {
+  // (the same but for ids: a box's blocks name their head by an id that is new on every read)
+  const key = (a: Block) => { const { id: _a, box: ba, ...x } = a; void _a; return (ba ? 'B' : '') + JSON.stringify(x); };
+  const ko = old.map(key), kn = now.map(key);
+  // (boxes name their blocks by the head's id: a kept head's blocks keep its id)
+  let i = 0, j = 0;
+  while (i < old.length && i < now.length && ko[i] === kn[i]) i++;
+  while (j < old.length - i && j < now.length - i && ko[old.length - 1 - j] === kn[now.length - 1 - j]) j++;
+  // between them (edits in several places): each new block takes the next old one that says the same, in order
+  const match = new Map<number, number>(), left = new Map<string, number[]>();
+  for (let k = i; k < old.length - j; k++) (left.get(ko[k]) ?? left.set(ko[k], []).get(ko[k])!).push(k);
+  let last = i - 1;
+  for (let k = i; k < now.length - j; k++) {
+    const q = left.get(kn[k]);
+    while (q?.length && q[0] <= last) q.shift();
+    if (q?.length) { last = q.shift()!; match.set(k, last); }
+  }
+  const ids = new Map<string, string>();
+  const out = now.map((b, k) => {
+    const o = k < i ? old[k] : k >= now.length - j ? old[old.length - (now.length - k)] : match.has(k) ? old[match.get(k)!] : null;
+    if (o) { if (b.id !== o.id) ids.set(b.id, o.id); return o; }
+    return b;
+  });
+  // each block in the box its new reading puts it in, by the id that head has now
+  const heads = new Set(out.filter(b => b.k === 'box').map(b => b.id));
+  return out.map((b, k) => {
+    const want = now[k].box === undefined ? undefined : ids.get(now[k].box!) ?? now[k].box;
+    if (b.box === want || (want && !heads.has(want))) return b;
+    return { ...b, box: want } as Block;
+  });
 }

@@ -3,15 +3,18 @@
 // the document (edit.ts) and the pages are set again. Maths is written in place, in the same drawing
 // as the set page: ` switches between words and maths, and the formula's tree (mathed/) takes the
 // keys while the caret is in it. Nothing here decides a length: the layout does.
-import { Doc, MBlock, PBlock, MathRun, DEFAULT_CLASS, blockId, kept } from './model';
+import { Doc, MBlock, PBlock, MathRun, DEFAULT_CLASS, blockId, kept, blockOf } from './model';
 import type { Checked } from './port';
 import { claims, Claim } from './steps';
-import { layout, wants, mathSize, Page, PAPER, TEXT, Draw } from './tex/layout';
+import { layout, wants, mathSize, paperFont, Page, PAPER, TEXT, Draw, relayoutPar, relayoutPars } from './tex/layout';
 import { measure } from './tex/metrics';
-import { measurer, drawPage, patchPage, settle, setPaperPt, fontsReady, mathHtml } from './tex/render';
+import { measurer, drawPage, patchPage, settle, setPaperPt, setPaperFont, fontsReady, mathHtml } from './tex/render';
 import { stops, find, hit, vertical, lineEnd, Stop } from './tex/caret';
-import { Pos, insert, insertMath, insertRef, linkRange, erase, split, step, start, end, normal, writable, runsOf, HEAD_IDS, shortcut, compare, ordered, eraseRange, styleRange, wordAt, rangeText, toFlat, fromFlat, insertRuns } from './edit';
+import { Pos, insert, insertMath, insertRef, linkRange, erase, split, step, start, end, normal, writable, runsOf, HEAD_IDS, isHead, shortcut, compare, ordered, eraseRange, styleRange, wordAt, rangeText, toFlat, fromFlat, insertRuns } from './edit';
 import { MathEdit, marked } from './mathed/edit';
+import { prefs } from '../ui/prefs';
+/** the page moves as you write (Settings: Writing motion), and never when the system asks for less motion */
+const motion = () => prefs.motion !== false && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 import { parse, latex as latexOf } from './mathed/tree';
 import { suggest, now, ends, Choice } from './mathed/words';
 import { ownWords, readLatex } from './latexin';
@@ -30,6 +33,8 @@ export interface PaperHost {
   operators: string;
   /** the caret moved (the toolbar shows what is under it) */
   moved?(): void;
+  /** the pages were set again (how many there are may have changed) */
+  drawn?(): void;
   /** the line the stage is on for a line of maths worked on there, if it is not one already kept */
   live?(id: string): { latex: string; rule: string } | null;
   /** Ctrl+K: the page asks for the address (the link there now, if any) */
@@ -189,7 +194,7 @@ function spots(page: HTMLElement): Map<string, [number, number]> {
 }
 /** each word and formula that moved slides from its old place (SMOOTH); a page that changed wholesale
  *  (more than 400 pieces moving) is set at once */
-function slide(page: HTMLElement, was: Map<string, [number, number]>) {
+function slide(page: HTMLElement, was: Map<string, [number, number]>, lines = false) {
   const now = spots(page), moves: [HTMLElement, number, number][] = [];
   const els = [...page.children as HTMLCollectionOf<HTMLElement>].filter(e => e.classList.contains('tx-m') || e.classList.contains('tx-t'));
   let i = 0;
@@ -197,7 +202,8 @@ function slide(page: HTMLElement, was: Map<string, [number, number]>) {
     const el = els[i++], w = was.get(k);
     if (!w || !el) continue;
     const dx = w[0] - x, dy = w[1] - y;
-    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) moves.push([el, dx, dy]);
+    // (lines: only what changed lines slides; a word pushed along its line by a letter stands at once)
+    if (lines ? Math.abs(dy) > 0.5 : Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) moves.push([el, dx, dy]);
   }
   if (moves.length > 400) return;
   for (const [el, dx, dy] of moves) el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.3,.6,.2,1)' });
@@ -229,6 +235,7 @@ export class Paper {
   /** maths measured once per formula and size, for the life of the paper */
   private measure = measurer();
   private primed = -1;
+  private countWas = -1;
   private priming: { list: [string, boolean][]; done: number; el: HTMLElement } | null = null;
   private primeAsync(list: [string, boolean][]) {
     if (this.priming) { this.priming.list = list; this.priming.done = 0; return; }
@@ -281,7 +288,7 @@ export class Paper {
     });
     this.el.append(this.pagesEl, this.selEl, this.pickEl, this.caretEl, this.sugEl, this.input);
     host.append(this.el);
-    this.input.addEventListener('keydown', e => this.key(e));
+    this.input.addEventListener('keydown', e => { this.keyAt = performance.now(); this.key(e); });
     this.input.addEventListener('input', () => { const s = this.input.value; this.input.value = ''; if (s && (this.pos || this.writing)) this.type(s); });
     this.input.addEventListener('blur', () => { this.caretEl.hidden = true; this.cdDrop(); });
     this.input.addEventListener('keyup', e => { if (e.key === 'Alt' && this.writing?.cd?.grab) { e.preventDefault(); this.cdDrop(); } });
@@ -323,6 +330,28 @@ export class Paper {
     const lo = Math.floor((sr.top - pr.top) / step) - 1, hi = Math.floor((sr.bottom - pr.top) / step) + 1;
     return i => (i >= lo && i <= hi) || i === also;
   }
+  /** where the caret is on screen, when it is shown */
+  caretRect(): DOMRect | null { return this.caretEl.hidden || !this.caretEl.style.top ? null : this.caretEl.getBoundingClientRect(); }
+  /** the page in the middle of what is on screen (from 1), and how many pages there are */
+  where(): { at: number; of: number } {
+    const n = this.pages.length, sc = this.el.closest<HTMLElement>('.page-scroll'), kids = this.pagesEl.children;
+    if (!n || !sc || !kids.length) return { at: 0, of: n };
+    // the page under a line a third of the way down the view (each page's own box: CSS zoom and the gaps
+    // between pages are in it), found by halving
+    const sr = sc.getBoundingClientRect(), y = sr.top + sr.height / 3;
+    let lo = 0, hi = Math.min(n, kids.length) - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (kids[mid].getBoundingClientRect().top <= y) lo = mid; else hi = mid - 1; }
+    return { at: lo + 1, of: n };
+  }
+  /** page k (from 1) brought to the top of the view */
+  goPage(k: number) {
+    const i = Math.max(0, Math.min(this.pages.length, k) - 1), el = this.pagesEl.children[i] as HTMLElement | undefined;
+    // the caret goes there too (to the first block that starts on that page), so typing goes on there
+    const doc = this.h.doc(), ids = new Set(writable(doc)), prev = new Set(this.pages[i - 1]?.blocks.map(b => b.id) ?? []);
+    const b = this.pages[i]?.blocks.find(x => ids.has(x.id) && !prev.has(x.id)) ?? this.pages[i]?.blocks.find(x => ids.has(x.id));
+    if (b) { this.pos = start(doc, b.id); this.place(); }
+    el?.scrollIntoView({ block: 'start' });
+  }
   /** printing: every page drawn, for as long as the print lasts */
   private everyPage = false;
   printing(on: boolean) { this.everyPage = on; this.realize(); }
@@ -355,11 +384,120 @@ export class Paper {
 
   /** the pages set again from the document, and the caret put back on them. Only a page whose
    *  contents changed is drawn again: a key in one paragraph costs one page, however long the paper */
+  /** the paragraph a key just changed, when nothing else did (set by type, Backspace and maths in a line) */
+  private fastId: string | null = null;
+  private fullTimer = 0;
+  private lastBlocks: Doc['blocks'] | null = null;
+  /** the paragraph id set again on its own: its lines' draws in place of the old ones on the pages it
+   *  is on. False when anything else changed or its lines don't stand as they did */
+  private patchPar(set: Doc, id: string): boolean {
+    const prev = this.lastBlocks, now = set.blocks;
+    if (!prev || prev.length !== now.length) return false;
+    let i = -1;
+    for (let k = 0; k < now.length; k++) if (now[k] !== prev[k]) { if (now[k].id !== id || i >= 0) return false; i = k; }
+    if (i < 0) i = now.findIndex(b => b.id === id);
+    const b = now[i];
+    if (b?.k !== 'p') return false;
+    const got = relayoutPar(id, b.runs, this.measure);
+    if (!got) return false;
+    const { lines, ys, top, shift } = got;
+    const idOf = (d: Draw) => (d as { id?: string }).id;
+    // its lines on the pages, by their baselines
+    const at: { pi: number; y: number }[] = [];
+    this.pages.forEach((pg, pi) => {
+      if (!pg.blocks.some(x => x.id === id)) return;
+      const ys = [...new Set(pg.draws.filter(d => idOf(d) === id).map(d => d.y))].sort((a, c) => a - c);
+      for (const y of ys) at.push({ pi, y });
+    });
+    if (!at.length) return false;
+    if (shift || at.length !== lines.length) {
+      // a line more or fewer: the paragraph is set on its page and what follows it there moves down
+      // (or up) by as much, as a word processor does; the pages are set again once you stop typing
+      const pi = at[0].pi, pg = this.pages[pi];
+      if (at.some(x => x.pi !== pi)) return false;
+      const k = pg.blocks.findIndex(x => x.id === id), after = new Set(pg.blocks.slice(k + 1).map(x => x.id));
+      if (now.some(x => after.has(x.id) && x.k === 'p' && x.runs.some(r => r.t === 'note'))) return false;
+      const y0 = at[0].y + top, was = at[at.length - 1].y, end = Math.max(was, ...pg.blocks.slice(k + 1).map(x => x.bottom));
+      const moves = (d: Draw) => { const di = idOf(d); return di ? after.has(di) : d.y > was && d.y <= end + 1; };
+      const draws: Draw[] = [];
+      for (const d of pg.draws) if (idOf(d) !== id) draws.push(moves(d) ? ({ ...d, y: d.y + shift } as Draw) : d);
+      lines.forEach((ds, n) => { for (const d of ds) if (idOf(d) === id) draws.push({ ...d, x: d.x + TEXT.left, y: d.y + y0 + ys[n] } as Draw); });
+      this.pages[pi] = { draws, blocks: pg.blocks.map((x, n) => (n === k ? { ...x, bottom: x.bottom + shift } : n > k ? { ...x, top: x.top + shift, bottom: x.bottom + shift } : x)) };
+      return true;
+    }
+    const fresh = new Map<number, Draw[]>();
+    lines.forEach((ds, k) => {
+      const { pi, y } = at[k];
+      const list = fresh.get(pi) ?? fresh.set(pi, []).get(pi)!;
+      for (const d of ds) if (idOf(d) === id) list.push({ ...d, x: d.x + TEXT.left, y: d.y + y } as Draw);
+    });
+    for (const [pi, ds] of fresh) { const pg = this.pages[pi]; this.pages[pi] = { draws: [...pg.draws.filter(d => idOf(d) !== id), ...ds], blocks: pg.blocks }; }
+    return true;
+  }
+
+  /** Enter in a paragraph, or Backspace joining two: the paragraphs that changed (one more or one fewer)
+   *  set again alone on their page, what follows there moved by the height they gained or lost; the
+   *  pages are set again once you stop typing */
+  private patchPars(set: Doc, id: string): boolean {
+    const prev = this.lastBlocks, now = set.blocks;
+    if (!prev || Math.abs(prev.length - now.length) > 1) return false;
+    let a = 0;
+    while (a < prev.length && a < now.length && prev[a] === now[a]) a++;
+    let t = 0;
+    while (t < prev.length - a && t < now.length - a && prev[prev.length - 1 - t] === now[now.length - 1 - t]) t++;
+    let s = a, e = now.length - t;
+    const k = now.findIndex(b => b.id === id);
+    if (k < 0) return false;
+    s = Math.min(s, k); e = Math.max(e, k + 1);
+    const olds = prev.slice(s, prev.length - (now.length - e)), news = now.slice(s, e);
+    if (!olds.length || news.length > 3 || olds.length > 3) return false;
+    // (in a theorem or a proof too: the same box for all of them, its first paragraph keeping the head)
+    if (news.some(b => b.k !== 'p' || b.list || b.box !== olds[0].box || b.center || b.bib) || olds.some(b => b.k !== 'p' || b.box !== olds[0].box)) return false;
+    const got = relayoutPars(olds.map(b => b.id), news.map(b => ({ id: b.id, runs: (b as PBlock).runs })), this.measure);
+    if (!got) return false;
+    const idOf = (d: Draw) => (d as { id?: string }).id;
+    const gone = new Set(olds.map(b => b.id)), pi = this.pages.findIndex(pg => pg.blocks.some(x => x.id === olds[0].id));
+    if (pi < 0 || this.pages.some((pg, i) => i !== pi && pg.blocks.some(x => gone.has(x.id)))) return false;
+    const pg = this.pages[pi];
+    const ys = pg.draws.filter(d => gone.has(idOf(d) ?? '')).map(d => d.y);
+    if (!ys.length) return false;
+    const y0 = Math.min(...pg.draws.filter(d => idOf(d) === olds[0].id).map(d => d.y)), was = Math.max(...ys);
+    // (got's baselines are from the old first one: the new first may stand lower, a taller first line)
+    const ks = pg.blocks.map((x, n) => (gone.has(x.id) ? n : -1)).filter(n => n >= 0), k0 = ks[0], k1 = ks[ks.length - 1];
+    const after = new Set(pg.blocks.slice(k1 + 1).map(x => x.id));
+    if (now.some(x => after.has(x.id) && x.k === 'p' && x.runs.some(r => r.t === 'note'))) return false;
+    const end = Math.max(was, ...pg.blocks.slice(k1 + 1).map(x => x.bottom)), shift = y0 + got.last - was;
+    const moves = (d: Draw) => { const di = idOf(d); return di ? after.has(di) : d.y > was && d.y <= end + 1; };
+    const draws: Draw[] = [];
+    for (const d of pg.draws) if (!gone.has(idOf(d) ?? '')) draws.push(moves(d) ? ({ ...d, y: d.y + shift } as Draw) : d);
+    const blocks = pg.blocks.slice(0, k0);
+    got.pars.forEach((p, n) => {
+      for (const [line, ds] of p.lines.entries()) for (const d of ds) if (idOf(d) === p.id) draws.push({ ...d, x: d.x + TEXT.left, y: d.y + y0 + p.ys[line] } as Draw);
+      blocks.push({ id: p.id, top: (n ? y0 + p.ys[0] - 10 : pg.blocks[k0].top), bottom: y0 + p.ys[p.ys.length - 1] + 3 });
+    });
+    for (const x of pg.blocks.slice(k1 + 1)) blocks.push({ ...x, top: x.top + shift, bottom: x.bottom + shift });
+    this.pages[pi] = { draws, blocks };
+    // (the block-to-page index is made again for the next look)
+    this.spotPages = null;
+    return true;
+  }
+
   draw() {
     if (!this.ready) return;
     const doc = this.h.doc(), cls = doc.paper ?? DEFAULT_CLASS;
+    setPaperFont(paperFont(doc.preamble));
     setPaperPt(...mathSize(cls));
     const set = this.withLive(this.withWriting(doc));
+    const fast = this.fastId;
+    this.fastId = null;
+    clearTimeout(this.fullTimer);
+    // a key in one paragraph: that paragraph alone is set again, and when its lines stand as before
+    // only its own draws change; the whole book is set once you stop typing
+    const quick = !!fast && this.pages.length > 0 && !this.everyPage && (this.patchPar(set, fast) || this.patchPars(set, fast));
+    // (a copy: Enter and Backspace splice the blocks in place)
+    this.lastBlocks = set.blocks.slice();
+    if (quick) this.fullTimer = window.setTimeout(() => this.draw(), 450);
+    else {
     if (set.blocks.length !== this.primed) {
       // a book pasted or opened: its formulas measured a few hundred at a time while the page says how
       // far it has got (the browser stays with you), then the pages are set once
@@ -369,6 +507,9 @@ export class Paper {
       this.measure.prime(miss);
     }
     this.pages = layout(set, this.measure, cls);
+    // (the bar's Page X of N, read after this frame's drawing)
+    if (this.pages.length !== this.countWas) { this.countWas = this.pages.length; requestAnimationFrame(() => this.h.drawn?.()); }
+    }
     // the whole page across the column; on a narrower one the type stays readable (13.6px at 10pt) and
     // the margins give way, the column centred on the lines, never cutting them
     const col = this.el.clientWidth || PAPER.w;
@@ -377,7 +518,8 @@ export class Paper {
     this.pagesEl.style.marginLeft = `${this.left}px`;
     const rescaled = this.px !== this.drawnPx;
     if (rescaled) { this.drawn = []; this.drawnPx = this.px; }
-    const fresh: HTMLElement[] = [];
+    const fresh: HTMLElement[] = [], moved = new Map<number, Map<string, [number, number]>>();
+    const was = motion() ? this.caretSpot() : null;
     const near = this.near(this.pages.length, this.caretPage());
     const next = this.pages.map((p, i) => {
       // (a page the builder kept is the same object: its string is not made again)
@@ -389,7 +531,12 @@ export class Paper {
       if (!near(i)) return { sig, el: had && !had.real ? had.el : this.shell(), stops: st, real: false };
       // the page there already is drawn again in place (a key changes a few of its elements)
       const at = this.pagesEl.children[i] as HTMLElement | undefined;
-      const el = had?.real && at === had.el && !rescaled ? (patchPage(at, p, this.px), at) : drawPage(p, this.px);
+      let el: HTMLElement;
+      if (had?.real && at === had.el && !rescaled) {
+        // (a page patched in place: what moved on it slides there, when the page moves as you write)
+        if (motion()) moved.set(i, spots(at));
+        patchPage(at, p, this.px); el = at;
+      } else el = drawPage(p, this.px);
       fresh.push(el);
       return { sig, el, stops: st, real: true };
     });
@@ -397,19 +544,28 @@ export class Paper {
     const before = new Map<number, Map<string, [number, number]>>();
     next.forEach((d, i) => { const at = this.pagesEl.children[i] as HTMLElement | undefined; if (at && at !== d.el && !rescaled && d.real && !at.classList.contains('tx-shell')) before.set(i, spots(at)); });
     next.forEach((d, i) => { const at = this.pagesEl.children[i]; if (at !== d.el) { if (at) at.replaceWith(d.el); else this.pagesEl.append(d.el); } });
-    before.forEach((was, i) => slide(next[i].el, was));
+    if (motion()) { before.forEach((w, i) => slide(next[i].el, w)); moved.forEach((w, i) => slide(next[i].el, w, !this.writing)); }
     while (this.pagesEl.children.length > next.length) this.pagesEl.lastElementChild!.remove();
+    this.all = this.joined(next);
     this.drawn = next;
-    this.all = next.flatMap(d => d.stops);
     for (const el of fresh) settle(el);
     // the live line came in with a step: it rises into place (SMOOTH), as the stage's pieces travel
     if (this.liveMoved) this.pagesEl.querySelectorAll('.tx-live').forEach(e => e.animate([{ transform: 'translateY(4px)', opacity: 0.5 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.3,.6,.2,1)' }));
     this.placeholders(doc);
-    this.checks(doc);
-    if (this.pos && !writable(doc).includes(this.pos.id)) this.pos = null;
+    if (!quick) this.checks(doc);
+    if (this.pos && !isHead(this.pos.id) && !/^[ph]$/.test(blockOf(doc, this.pos.id)?.k ?? '')) this.pos = null;
     if (this.pos) this.pos = normal(doc, this.pos);
     this.place();
+    // the caret glides with the words when its line moved (a word wrapped to the next line, a line came
+    // in above); along a line it stands at once, as a caret does
+    const now = was && this.caretSpot();
+    if (was && now && !this.caretEl.hidden && Math.abs(now[1] - was[1]) > 2) this.caretEl.animate([{ transform: `translate(${was[0] - now[0]}px,${was[1] - now[1]}px)` }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.3,.6,.2,1)' });
     if (this.picked) this.drawPick();
+  }
+  /** where the caret is drawn now (its style: no layout read) */
+  private caretSpot(): [number, number] | null {
+    if (this.caretEl.hidden || !this.caretEl.style.top) return null;
+    return [parseFloat(this.caretEl.style.left), parseFloat(this.caretEl.style.top)];
   }
 
   /** the document as drawn while a formula is written: its caret and empty slots in it */
@@ -473,6 +629,8 @@ export class Paper {
   private verdicts = new Map<string, Checked>();
   private asks: Claim[] = [];
   private askTimer = 0;
+  /** when the last key was pressed on the paper */
+  private keyAt = 0;
 
   /** beside each row of a derivation, the engine's word on it: a faint tick when it follows from the
    *  row above, the values that show it doesn't when it doesn't (amber: a note in the margin, never a
@@ -490,6 +648,9 @@ export class Paper {
     const useOf = defined.size ? new RegExp(`(?<![\\\\a-zA-Z])[${[...defined].join('')}]\\s*(?:\\^\\{?-1\\}?)?\\s*(?:\\(|\\\\left)`) : null;
     if (this.h.check) for (const b of doc.blocks) {
       if (b.k !== 'math' || !handRows(b) || /^\s*\\begin\{tabular/.test(b.latex)) continue;
+      // (only what is on a page drawn now: a book's other thousand derivations are asked about when
+      // their pages are scrolled to, so the engine never works on what you can't see)
+      if (!this.pagesOf(b.id).some(i => this.drawn[i]?.real)) continue;
       const rows = new Map<number, { c: Claim; v: Checked }[] | null>();
       // a function the page defines (f(x) = x^2 above) is that function, which the engine doesn't
       // know here: what uses it is not judged (one it doesn't define is any function, and is)
@@ -540,31 +701,40 @@ export class Paper {
     // the claims not yet asked about: after a pause in the typing (each key would ask again), a few at a time
     this.asks = asks;
     clearTimeout(this.askTimer);
-    if (asks.length) this.askTimer = window.setTimeout(() => this.ask(), 420);
+    if (asks.length) this.askSoon(420);
+  }
+  /** the engine asked in the browser's spare time, and never while you are typing */
+  private askSoon(wait: number) {
+    clearTimeout(this.askTimer);
+    this.askTimer = window.setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(d => this.ask(d), { timeout: 1500 }) : this.ask()), wait);
   }
 
   private claimed = new Map<string, Claim[]>();
   private spotPages: unknown = null;
   private onPages = new Map<string, number[]>();
 
-  private ask() {
+  private ask(d?: IdleDeadline) {
+    if (performance.now() - this.keyAt < 400) return this.askSoon(400);
     const t0 = performance.now();
-    while (this.asks.length && performance.now() - t0 < 24) {
+    while (this.asks.length && (d && !d.didTimeout ? d.timeRemaining() > 3 : performance.now() - t0 < 8)) {
       const c = this.asks.shift()!, k = claimKey(c);
       if (!this.verdicts.has(k)) this.verdicts.set(k, this.h.check!(c.a, c.b, c.rel));
     }
     this.checks(this.h.doc());
-    if (this.asks.length) { clearTimeout(this.askTimer); this.askTimer = window.setTimeout(() => this.ask(), 16); }
+    if (this.asks.length) this.askSoon(16);
   }
 
   /** where row k of a line of maths ends on the page (its last drawn piece, and the move beside it), at its baseline */
-  private rowSpot(id: string, row: number): { page: number; x: number; y: number } | null {
-    // (the pages a block is drawn on, found once for each setting of the pages)
+  /** the pages a block is drawn on (found once for each setting of the pages) */
+  private pagesOf(id: string): number[] {
     if (this.spotPages !== this.pages) {
       this.spotPages = this.pages; this.onPages = new Map();
       this.pages.forEach((p, i) => { for (const b of p.blocks) { const l = this.onPages.get(b.id) ?? []; if (l[l.length - 1] !== i) l.push(i); this.onPages.set(b.id, l); } });
     }
-    for (const i of this.onPages.get(id) ?? []) {
+    return this.onPages.get(id) ?? [];
+  }
+  private rowSpot(id: string, row: number): { page: number; x: number; y: number } | null {
+    for (const i of this.pagesOf(id)) {
       const ds = this.pages[i].draws.filter(d => d.k === 'math' && d.id === id && (d.from ?? 0) === row && !d.part);
       if (!ds.length) continue;
       const y = ds[0].y;
@@ -634,11 +804,28 @@ export class Paper {
   }
 
   /** a place's stop; a place at the end of a line's words (before the space) when it has two */
-  private idsOf: Stop[] | null = null;
+  /** every stop of the book in order (half a million in a long one): only the pages that changed are
+   *  spliced in, rather than the list made again for every key */
+  private allV = 0;
+  private joined(next: { stops: Stop[] }[]): Stop[] {
+    this.allV++;
+    const old = this.drawn;
+    if (old.length !== next.length || !this.all.length) return next.flatMap(d => d.stops);
+    const changed: number[] = [];
+    for (let i = 0; i < next.length; i++) if (old[i].stops !== next[i].stops) changed.push(i);
+    if (changed.length > 24 || changed.some(i => next[i].stops.length > 20000)) return next.flatMap(d => d.stops);
+    const at: number[] = [];
+    let n = 0;
+    for (const d of old) { at.push(n); n += d.stops.length; }
+    if (n !== this.all.length) return next.flatMap(d => d.stops);
+    for (const i of changed.reverse()) this.all.splice(at[i], old[i].stops.length, ...next[i].stops);
+    return this.all;
+  }
+  private idsOf = -1;
   private byId = new Map<string, Stop[]>();
   private stopOf(p: Pos): Stop | undefined {
     // (the stops of each block, found once for each setting of the pages: a book has a million)
-    if (this.idsOf !== this.all) { this.idsOf = this.all; this.byId = new Map(); }
+    if (this.idsOf !== this.allV) { this.idsOf = this.allV; this.byId = new Map(); }
     const q = normal(this.h.doc(), p);
     for (const id of [p.id, q.id]) if (!this.byId.has(id)) {
       // (on the pages the block is set on; the title, author and date are on the first)
@@ -754,7 +941,7 @@ export class Paper {
     const doc = this.h.doc();
     // a commutative diagram: the line of maths being written (if empty) becomes one, else a new line
     if (c === 'grid:tikzcd') {
-      const w = this.writing, b0 = w ? doc.blocks.find(x => x.id === w.id) : undefined;
+      const w = this.writing, b0 = w ? blockOf(doc, w.id) : undefined;
       if (w && b0?.k === 'math' && w.run < 0 && !w.e.root.length && !w.cd) {
         this.writing = null;
         b0.latex = '\\begin{tikzcd}\n\\end{tikzcd}';
@@ -838,6 +1025,7 @@ export class Paper {
       }
       return this.edit(fromFlat(doc, id, fb), true);
     }
+    if (!had && to.id === from.id) this.fastId = from.id;
     this.edit(to, /[\s.,;:!?]$/.test(s));
   }
 
@@ -897,7 +1085,7 @@ export class Paper {
         if (this.anchor && !e.shiftKey) { const [a, b] = ordered(doc, this.anchor, p); return go(dir < 0 ? a : b); }
         if (e.shiftKey) return go(step(doc, p, dir));
         // into a formula next to the caret: its box opens at that end
-        const q = normal(doc, p), runs = (doc.blocks.find(b => b.id === p.id) as PBlock | undefined)?.runs;
+        const q = normal(doc, p), runs = (blockOf(doc, p.id) as PBlock | undefined)?.runs;
         const r = runs?.[q.run], nb = runs?.[q.run + dir];
         if (r?.t === 'text' && (dir > 0 ? q.at === r.s.length : q.at === 0) && nb?.t === 'math') { e.preventDefault(); return this.openMath(q.run + dir, dir < 0 ? 'end' : 'start'); }
         return go(step(doc, p, dir));
@@ -910,8 +1098,15 @@ export class Paper {
         return go(to, true);
       }
       case 'Home': case 'End': { const s = this.stopOf(p); return go(s && lineEnd(this.all, s, e.key === 'Home' ? -1 : 1)); }
-      case 'Backspace': case 'Delete': e.preventDefault(); if (this.takeSel()) return this.edit(this.pos!, true); return this.edit(erase(doc, p, e.key === 'Backspace' ? -1 : 1));
-      case 'Enter': e.preventDefault(); this.takeSel(); return this.edit(split(doc, this.pos!), true);
+      case 'Backspace': case 'Delete': {
+        e.preventDefault();
+        if (this.takeSel()) return this.edit(this.pos!, true);
+        const to = erase(doc, p, e.key === 'Backspace' ? -1 : 1);
+        // (two paragraphs joined, or letters gone: the pages around are patched, see patchPars)
+        this.fastId = to.id;
+        return this.edit(to);
+      }
+      case 'Enter': { e.preventDefault(); const had = this.takeSel(), from = this.pos!.id; const to = split(doc, this.pos!); if (!had) this.fastId = from; return this.edit(to, true); }
       case 'Escape': e.preventDefault(); if (this.anchor) { this.anchor = null; return this.place(); } this.input.blur(); return this.h.release();
       case 'Tab': e.preventDefault(); return;
     }
@@ -936,7 +1131,7 @@ export class Paper {
     const w = this.writing;
     if (w?.cd) {
       const el = ((e.target as HTMLElement).closest('.tx-m') as HTMLElement | null) ?? this.nearCell(e);
-      const b = el?.dataset.id === w.id ? this.h.doc().blocks.find(x => x.id === w.id) : undefined;
+      const b = el?.dataset.id === w.id ? blockOf(this.h.doc(), w.id) : undefined;
       if (b?.k === 'math' && el && (el.dataset.cell !== undefined || el.dataset.arrow !== undefined)) {
         if (el.classList.contains('tx-writing')) this.snap(); else this.openBlock(b, el);
         if (this.caretAt(e.clientX, e.clientY)) this.sync();
@@ -996,7 +1191,7 @@ export class Paper {
       if (dragged || e.shiftKey) return;
       // a formula clicked: its box opens (a line of maths, or a formula in the words)
       const m = ((e.target as HTMLElement).closest('.tx-m') as HTMLElement | null) ?? this.nearCell(e);
-      const b = m?.dataset.id ? doc.blocks.find(x => x.id === m.dataset.id) : undefined;
+      const b = m?.dataset.id ? blockOf(doc, m.dataset.id) : undefined;
       if (b?.k === 'math' && (!b.lines.length || handRows(b))) { this.openBlock(b, m); if (this.caretAt(e.clientX, e.clientY)) this.sync(); return; }
       if (b?.k === 'math') return this.pick(b.id);
       if (b?.k === 'p' && m!.dataset.run !== undefined) { this.pos = { id: b.id, run: Number(m!.dataset.run), at: 0 }; this.openMath(Number(m!.dataset.run), 'end'); if (this.caretAt(e.clientX, e.clientY)) this.sync(); }
@@ -1058,7 +1253,7 @@ export class Paper {
       for (const [k, piece] of line.split(/(\$[^$]+\$)/).entries()) {
         if (k % 2) {
           const m = insertMath(doc, p, piece.slice(1, -1));
-          p = doc.blocks.find(b => b.id === m.id)?.k === 'p' ? { ...m, at: 1 } : insert(doc, p, piece);
+          p = blockOf(doc, m.id)?.k === 'p' ? { ...m, at: 1 } : insert(doc, p, piece);
         } else if (piece) p = insert(doc, p, piece);
       }
     });
@@ -1090,14 +1285,14 @@ export class Paper {
     if (!blocks.length) return;
     const one = blocks[0];
     if (blocks.length === 1 && one.k === 'p' && !one.list && !one.box) return this.edit(insertRuns(doc, p, one.runs), true);
-    const cur = doc.blocks.find(b => b.id === p.id);
+    const cur = blockOf(doc, p.id);
     const after = split(doc, p);
     for (const x of blocks) if (cur?.box && !x.box) x.box = cur.box;
     doc.blocks.splice(doc.blocks.findIndex(b => b.id === after.id), 0, ...blocks);
     // the halves the caret split, when nothing was on one side, go
     const empty = (b: typeof cur) => b?.k === 'p' && !b.runs.length && !b.list;
     if (empty(cur) && doc.blocks.length > 1) doc.blocks.splice(doc.blocks.indexOf(cur!), 1);
-    const nb = doc.blocks.find(b => b.id === after.id);
+    const nb = blockOf(doc, after.id);
     if (empty(nb) && doc.blocks.indexOf(nb!) < doc.blocks.length - 1) doc.blocks.splice(doc.blocks.indexOf(nb!), 1);
     const ids = writable(doc), last = [...blocks].reverse().find(b => ids.includes(b.id));
     p = last ? end(doc, last.id) : doc.blocks.some(b => b.id === after.id) ? after : end(doc, ids[ids.length - 1]);
@@ -1112,21 +1307,21 @@ export class Paper {
     const doc = this.h.doc();
     if (!this.pos) return;
     if (run === undefined) {
-      const b = doc.blocks.find(x => x.id === this.pos!.id);
+      const b = blockOf(doc, this.pos!.id);
       if (b?.k !== 'p') return;
       this.pos = insertMath(doc, this.pos);
       run = this.pos.run;
       this.h.changed();
-      this.draw();
+      // (drawn once, by write)
     }
-    const b = doc.blocks.find(x => x.id === this.pos!.id) as PBlock;
+    const b = blockOf(doc, this.pos!.id) as PBlock;
     const r = b.runs[run] as MathRun;
     this.write(b.id, run, r.latex, at);
   }
 
   /** \\ or Shift+Enter: a new row under the one being written; what was after the caret goes with it */
   private newRow() {
-    const w = this.writing!, b = this.h.doc().blocks.find(x => x.id === w.id);
+    const w = this.writing!, b = blockOf(this.h.doc(), w.id);
     if (b?.k !== 'math' || !handRows(b)) return;
     const k = w.row ?? 0, ed = w.e;
     let rest = '';
@@ -1145,7 +1340,7 @@ export class Paper {
 
   /** ⌫ on an empty row: it goes, and the caret is at the end of the row above (the start of the next, for the first) */
   private dropRow() {
-    const w = this.writing!, b = this.h.doc().blocks.find(x => x.id === w.id);
+    const w = this.writing!, b = blockOf(this.h.doc(), w.id);
     if (b?.k !== 'math') return;
     const k = w.row ?? 0;
     if (k) b.lines.splice(k - 1, 1); else b.latex = b.lines.shift()!.latex;
@@ -1155,7 +1350,7 @@ export class Paper {
 
   /** ⌫ at the start of a row: the row goes on the end of the row above */
   private joinRow() {
-    const w = this.writing!, b = this.h.doc().blocks.find(x => x.id === w.id);
+    const w = this.writing!, b = blockOf(this.h.doc(), w.id);
     if (b?.k !== 'math') return;
     const k = w.row ?? 0, rest = w.e.root;
     b.lines.splice(k - 1, 1);
@@ -1169,7 +1364,7 @@ export class Paper {
 
   /** to the row above (-1) or below (1) of the derivation being written: at x (where the caret was), or its start or end */
   private toRow(dir: -1 | 1, at: 'start' | 'end' | number): boolean {
-    const w = this.writing!, b = this.h.doc().blocks.find(x => x.id === w.id);
+    const w = this.writing!, b = blockOf(this.h.doc(), w.id);
     if (!w || w.run >= 0 || w.cd || b?.k !== 'math' || !handRows(b)) return false;
     const k = (w.row ?? 0) + dir;
     if (k < 0 || k > b.lines.length) return false;
@@ -1179,7 +1374,7 @@ export class Paper {
 
   /** the formula becomes row k of the derivation (the row it leaves is kept, tidied) */
   private goRow(k: number, at: 'start' | 'end' | number, keep = true) {
-    const w = this.writing!, b = this.h.doc().blocks.find(x => x.id === w.id);
+    const w = this.writing!, b = blockOf(this.h.doc(), w.id);
     if (b?.k !== 'math') return;
     if (keep) {
       if (w.cmd && !w.env) { const name = w.cmd; if (this.mine()[name] !== undefined) w.e.take(0, this.mine()[name]); else w.e.command(name, true); }
@@ -1248,7 +1443,7 @@ export class Paper {
 
   /** the diagram's change kept (one undo step for the page) and drawn */
   private cdSave() {
-    const w = this.writing!, d = w.cd!, doc = this.h.doc(), b = doc.blocks.find(x => x.id === w.id);
+    const w = this.writing!, d = w.cd!, doc = this.h.doc(), b = blockOf(doc, w.id);
     if (b?.k === 'math') b.latex = cdLatex(d.cd);
     this.h.changed(true);
     this.draw();
@@ -1355,6 +1550,7 @@ export class Paper {
     this.writing = { id, run, e, cmd: null, sug: null, kept: null, undo: [], redo: [], ...(cd ? { cd } : {}), ...(row ? { row } : {}) };
     this.anchor = null;
     this.input.focus({ preventScroll: true });
+    if (blockOf(this.h.doc(), id)?.k === 'p') this.fastId = id;
     this.draw();
     // the switch is seen: the corner ticks open out from the formula's ends (SMOOTH, never a plain fade)
     this.pagesEl.querySelectorAll('.tx-writing').forEach(el => {
@@ -1419,7 +1615,7 @@ export class Paper {
     // what was just typed rises into its place, as the stage's pieces travel (SMOOTH, not a fade)
     if (this.rise) {
       this.rise = false;
-      const typed = (r.end ? r.el : r.el.previousElementSibling) as HTMLElement | null;
+      const typed = motion() ? (r.end ? r.el : r.el.previousElementSibling) as HTMLElement | null : null;
       typed?.animate([{ transform: 'translateY(.22em) scale(.86)' }, { transform: 'none' }], { duration: 140, easing: 'cubic-bezier(.3,.6,.2,1)' });
     }
     const o = this.el.getBoundingClientRect(), z = o.width / (this.el.offsetWidth || 1);
@@ -1540,12 +1736,13 @@ export class Paper {
   private sync(step = false) {
     const w = this.writing;
     if (!w) return;
-    const doc = this.h.doc(), b = doc.blocks.find(x => x.id === w.id), latex = w.e.latex;
+    const doc = this.h.doc(), b = blockOf(doc, w.id), latex = w.e.latex;
     if (b?.k === 'p' && b.runs[w.run]?.t === 'math') { const r = b.runs[w.run] as MathRun; r.latex = latex; delete r.src; }
     else if (b?.k === 'math' && w.cd) { setPart(w.cd.cd, w.cd.at, latex); b.latex = cdLatex(w.cd.cd); }
     else if (b?.k === 'math') setRow(b, w.row ?? 0, latex);
     this.suggest();
     this.h.changed(step);
+    if (b?.k === 'p') this.fastId = w.id;
     this.draw();
     this.reveal();
   }
@@ -1645,7 +1842,7 @@ export class Paper {
       }
       if (c === '`' || c === '$') {
         // `` (or $$) on an empty line: a line of maths of its own
-        const doc = this.h.doc(), b = doc.blocks.find(x => x.id === w.id);
+        const doc = this.h.doc(), b = blockOf(doc, w.id);
         if (!w.e.root.length && b?.k === 'p' && b.runs.length === 1) {
           this.writing = null;
           const m: MBlock = { id: b.id, k: 'math', latex: '', lines: [], ...(b.box ? { box: b.box } : {}) };
@@ -1695,7 +1892,7 @@ export class Paper {
         const { id } = w, at = w.cd.at;
         this.writing = null;
         this.h.undo?.();
-        const b = this.h.doc().blocks.find(x => x.id === id);
+        const b = blockOf(this.h.doc(), id);
         if (b?.k === 'math' && readCD(b.latex)) this.openBlock(b, null, at);
         return;
       }
@@ -1747,7 +1944,7 @@ export class Paper {
     }
     const pending = w.cmd !== null;
     const top = !ed.caret.path.length, atEnd = top && ed.caret.i === ed.root.length, atStart = top && ed.caret.i === 0;
-    const doc = this.h.doc(), b = doc.blocks.find(x => x.id === w.id);
+    const doc = this.h.doc(), b = blockOf(doc, w.id);
     const done = (fn: () => void) => { e.preventDefault(); fn(); };
     switch (e.key) {
       case 'Backspace':
@@ -1798,19 +1995,19 @@ export class Paper {
     // scripts left empty go (x^{} is x): what is kept is what was written (and a \command the
     // closing key ended, \rangle$, is in it)
     w.e.tidy();
-    if (w.cd) { setPart(w.cd.cd, w.cd.at, w.e.latex); w.cd.grab = null; trimCD(w.cd.cd); const b = this.h.doc().blocks.find(x => x.id === w.id); if (b?.k === 'math') b.latex = cdLatex(w.cd.cd); this.h.changed(); }
+    if (w.cd) { setPart(w.cd.cd, w.cd.at, w.e.latex); w.cd.grab = null; trimCD(w.cd.cd); const b = blockOf(this.h.doc(), w.id); if (b?.k === 'math') b.latex = cdLatex(w.cd.cd); this.h.changed(); }
     else this.sync();
     // a derivation's empty rows go (an empty first row: the next is first)
-    const b1 = this.h.doc().blocks.find(x => x.id === w.id);
+    const b1 = blockOf(this.h.doc(), w.id);
     if (b1?.k === 'math' && w.run < 0 && !w.cd && b1.lines.length && handRows(b1)) {
       b1.lines = b1.lines.filter(l => l.latex.trim());
       if (!b1.latex.trim() && b1.lines.length) b1.latex = b1.lines.shift()!.latex;
     }
     this.writing = null;
     this.pagesEl.querySelectorAll('.tx-writing, .tx-cdon, .tx-grab').forEach(m => m.classList.remove('tx-writing', 'tx-cdon', 'tx-grab'));
-    const doc = this.h.doc(), b = doc.blocks.find(x => x.id === w.id);
+    const doc = this.h.doc(), b = blockOf(doc, w.id);
     const empty = w.cd ? !w.cd.cd.rows.some(r => r.some(c => c.obj.trim() || c.arrows.length)) : b1?.k === 'math' && w.run < 0 ? !b1.latex.trim() && !b1.lines.length : !w.e.root.length;
-    if (empty && w.cd) { const b0 = this.h.doc().blocks.find(x => x.id === w.id); if (b0?.k === 'math') b0.latex = ''; }
+    if (empty && w.cd) { const b0 = blockOf(this.h.doc(), w.id); if (b0?.k === 'math') b0.latex = ''; }
     let p: Pos | null = null;
     if (b?.k === 'p' && w.run >= 0) {
       if (empty) { b.runs.splice(w.run, 1); }
@@ -1826,6 +2023,7 @@ export class Paper {
       p = dir > 0 && next ? start(doc, next.id) : prev ? end(doc, prev.id) : null;
     }
     this.h.changed(true);
+    if (b?.k === 'p') this.fastId = b.id;
     this.draw();
     if (back && p) this.focus(p);
     else if (back) this.place();

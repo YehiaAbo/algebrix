@@ -2,14 +2,14 @@
 // does to the document there. Pure, so every key is unit tested; the page (paper.ts) only draws the
 // result and the caret. Headings and the title, author and date are written like a paragraph with one
 // run of words.
-import { Doc, Block, Run, TextRun, blockId } from './model';
+import { Doc, Block, Run, TextRun, blockId, blockOf } from './model';
 import { Pos } from './tex/caret';
 
 export type { Pos };
 /** the parts of \maketitle written on the paper itself */
 export const HEAD_IDS = ['title', 'author', 'date'] as const;
 type HeadId = typeof HEAD_IDS[number];
-const isHead = (id: string): id is HeadId => (HEAD_IDS as readonly string[]).includes(id);
+export const isHead = (id: string): id is HeadId => (HEAD_IDS as readonly string[]).includes(id);
 
 /** the blocks a caret writes in, in order: the title, author and date, then paragraphs and headings */
 export function writable(doc: Doc): string[] {
@@ -19,7 +19,7 @@ export function writable(doc: Doc): string[] {
 /** a place's runs (a heading or the title as one run of words) */
 export function runsOf(doc: Doc, id: string): Run[] {
   if (isHead(id)) return [{ t: 'text', s: (id === 'title' ? (doc.title === 'Untitled' ? '' : doc.title) : doc[id]) ?? '' }];
-  const b = doc.blocks.find(x => x.id === id);
+  const b = blockOf(doc, id);
   if (!b) return [];
   if (b.k === 'p') return b.runs;
   if (b.k === 'h') return [{ t: 'text', s: b.text }];
@@ -29,7 +29,7 @@ export function runsOf(doc: Doc, id: string): Run[] {
 function setRuns(doc: Doc, id: string, runs: Run[]) {
   const words = () => runs.map(r => (r.t === 'text' ? r.s : '')).join('');
   if (isHead(id)) { if (id === 'title') doc.title = words() || 'Untitled'; else doc[id] = words(); return; }
-  const b = doc.blocks.find(x => x.id === id);
+  const b = blockOf(doc, id);
   if (b?.k === 'p') b.runs = runs;
   else if (b?.k === 'h') b.text = words();
 }
@@ -105,7 +105,7 @@ export function insert(doc: Doc, p: Pos, s: string): Pos {
 /** a formula put in at a place; the caret stands just before it (where its box opens) */
 export function insertMath(doc: Doc, p: Pos, latex = ''): Pos {
   const runs = runsOf(doc, p.id).map(r => ({ ...r }));
-  if (isHead(p.id) || doc.blocks.find(b => b.id === p.id)?.k !== 'p') return p;
+  if (isHead(p.id) || blockOf(doc, p.id)?.k !== 'p') return p;
   const { run, at } = normal(doc, p);
   const r = runs[run];
   let k: number;
@@ -126,7 +126,7 @@ export function insertMath(doc: Doc, p: Pos, latex = ''): Pos {
 /** a reference (\ref) at a place, where a formula would go; the place after it */
 export function insertRef(doc: Doc, p: Pos, to: string): Pos {
   const q = insertMath(doc, p);
-  const b = doc.blocks.find(x => x.id === q.id);
+  const b = blockOf(doc, q.id);
   if (b?.k !== 'p' || b.runs[q.run]?.t !== 'math') return p;
   b.runs[q.run] = { t: 'ref', to };
   return { id: q.id, run: q.run, at: 1 };
@@ -187,7 +187,7 @@ function joinBack(doc: Doc, id: string): Pos {
   if (b.list) { delete b.list; delete b.label; return start(doc, id); }
   const ids = writable(doc), prev = ids[ids.indexOf(id) - 1];
   if (!prev || isHead(prev)) return start(doc, id);
-  const pb = doc.blocks.find(x => x.id === prev)!;
+  const pb = blockOf(doc, prev)!;
   // only into the block right before (a formula or picture between stays where it is)
   if (doc.blocks[i - 1] !== pb) return start(doc, id);
   const at = toFlat(doc, end(doc, prev));
@@ -349,7 +349,7 @@ export function styleRange(doc: Doc, a: Pos, b: Pos, key: 'b' | 'i' | 'u', force
  *  words, linked. Where the caret goes: after it */
 export function linkRange(doc: Doc, a: Pos, b: Pos, href: string | null): Pos {
   [a, b] = ordered(doc, a, b);
-  const b0 = doc.blocks.find(x => x.id === a.id);
+  const b0 = blockOf(doc, a.id);
   if (b0?.k !== 'p') return b;
   const from = flatOf(doc, a), to = flatOf(doc, b);
   if (from === to) {

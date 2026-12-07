@@ -19,7 +19,11 @@ function keyFor(src: string): string {
 
 /** the page as text, each picture a pic:key */
 export function pack(doc: Doc): string {
-  return JSON.stringify(doc, (k, v) => (k === 'src' && typeof v === 'string' && v.startsWith('data:') ? `pic:${keyFor(v)}` : v));
+  // (the pictures swapped for their keys around a plain stringify: a replacer function is called for
+  // every key of a long book and made each save several times slower)
+  const back: [{ src: string }, string][] = [];
+  for (const b of doc.blocks) if (b.k === 'img' && b.src.startsWith('data:')) { back.push([b, b.src]); b.src = `pic:${keyFor(b.src)}`; }
+  try { return JSON.stringify(doc); } finally { for (const [b, s] of back) b.src = s; }
 }
 /** the page back from text, its pictures put back from those known (the rest stay pic:key until fill) */
 export function unpack(json: string | null): Doc {

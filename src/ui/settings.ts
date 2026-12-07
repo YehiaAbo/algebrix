@@ -30,6 +30,7 @@ export class Settings {
       { key: 'sounds', label: 'Sounds', options: SOUND_PACKS.map(p => ({ v: p.id, name: p.name, blurb: p.blurb })) },
       { key: 'volume', label: 'Volume', options: [{ v: 0.3, name: 'Low' }, { v: 0.55, name: 'Medium' }, { v: 0.8, name: 'Normal' }, { v: 1, name: 'Loud' }] },
       { key: 'muted', label: 'Sound', options: [{ v: false, name: 'On' }, { v: true, name: 'Off' }] },
+      { key: 'motion', label: 'Writing motion', options: [{ v: true, name: 'On', blurb: 'On the page, words slide as lines reflow, the caret glides and a typed symbol rises into place.' }, { v: false, name: 'Off', blurb: 'The page changes at once as you type.' }] },
       { key: 'hints', label: 'Key hints', options: [{ v: true, name: 'Show' }, { v: false, name: 'Hide', blurb: 'The bottom bar keeps only messages.' }] },
       { label: 'Tours', action: { name: 'Pick a tour', run: () => { this.close(); actions.tour(); } } },
     ];

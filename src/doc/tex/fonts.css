@@ -79,3 +79,27 @@
 .tx-page .katex .sizing.size1 .mathbf { font-family: "Alx katex-bold5", KaTeX_Main; }
 .tx-page:is([data-pt="11"], [data-pt="12"]) .katex .sizing.size3 .mathbf { font-family: "Alx katex-bold8", KaTeX_Main; }
 .tx-page:is([data-pt="11"], [data-pt="12"]) .katex .sizing.size1 .mathbf { font-family: "Alx katex-bold6", KaTeX_Main; }
+
+/* A paper that loads fourier (layout.ts paperFont): Utopia text (T1 futs, scripts/utopiafonts.py), and
+   in maths Utopia for digits, operators, \text and \mathrm, fourier's letters (Utopia italic, its Greek)
+   for maths italic; what Utopia lacks falls back to KaTeX's glyph */
+@font-face { font-family: "Alx futr"; src: url(./fonts/futr.woff2) format("woff2"); }
+@font-face { font-family: "Alx futri"; src: url(./fonts/futri.woff2) format("woff2"); }
+@font-face { font-family: "Alx futb"; src: url(./fonts/futb.woff2) format("woff2"); }
+@font-face { font-family: "Alx futb"; src: url(./fonts/futb.woff2) format("woff2"); font-weight: 700; }
+@font-face { font-family: "Alx futbi"; src: url(./fonts/futbi.woff2) format("woff2"); }
+@font-face { font-family: "Alx futmi"; src: url(./fonts/futmi.woff2) format("woff2"); font-style: italic; }
+.tx-page[data-font="fut"] .katex,
+.tx-page[data-font="fut"] .katex .sizing:is(.size1, .size3) { font-family: "Alx futr", KaTeX_Main; }
+.tx-page[data-font="fut"] .katex .mathnormal,
+.tx-page[data-font="fut"] .katex .sizing:is(.size1, .size3) .mathnormal { font-family: "Alx futmi", KaTeX_Math; }
+.tx-page[data-font="fut"] .katex :is(.text, .mathrm, .mop:not(.op-symbol)),
+.tx-page[data-font="fut"] .katex .sizing:is(.size1, .size3) :is(.text, .mathrm, .mop:not(.op-symbol)) { font-family: "Alx futr"; }
+.tx-page[data-font="fut"] .katex .mathbf,
+.tx-page[data-font="fut"] .katex .sizing:is(.size1, .size3) .mathbf { font-family: "Alx futb", KaTeX_Main; }
+@font-face { font-family: "Alx futrc"; src: url(./fonts/futrc.woff2) format("woff2"); }
+@font-face { font-family: "Alx futms"; src: url(./fonts/futms.woff2) format("woff2"); }
+/* relations, binary operators and logic signs from fourier's symbol font, as pdflatex takes them */
+.tx-page[data-font="fut"] .katex :is(.mrel, .mbin),
+.tx-page[data-font="fut"] .katex .sizing:is(.size1, .size3) :is(.mrel, .mbin) { font-family: "Alx futms", "Alx futr", KaTeX_Main; }
+.tx-page[data-font="fut"] .katex .mord:not([class*="math"], [class*="text"], .amsrm, .boldsymbol) { font-family: "Alx futr", "Alx futms", KaTeX_Main; }

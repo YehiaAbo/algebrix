@@ -24,7 +24,7 @@ export type MathSeg =
 export type Piece =
   | { t: 'text'; s: string; face: Face }
   /** keepSf: the space after it counts as after what came before (LaTeX's \footnote keeps \spacefactor) */
-  | { t: 'atom'; w: number; h: number; d: number; segs?: MathSeg[]; keepSf?: true }
+  | { t: 'atom'; w: number; h: number; d: number; segs?: MathSeg[]; keepSf?: true; /** a heading's formula: drawn where the line sets it */ latex?: string }
   | { t: 'glue'; w: number; st: number; sh: number };
 
 export interface Params {

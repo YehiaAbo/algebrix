@@ -170,6 +170,8 @@ if $f:\RR^3\rightarrow\RR$.
     const d = await doc(p);
     assert(d.title === 'Calc 3', `the title: ${d.title}`);
     assert(d.blocks[0].k === 'math' && d.blocks[0].lines.length === 1, `the eqnarray is one maths block of two rows: ${JSON.stringify(d.blocks[0])}`);
+    // (the blocks, every tool, are built when they are shown)
+    await blocks(p); await wait(300);
     const look = await p.evaluate(() => ({
       head: document.querySelector('.pb.box-head')?.dataset.head,
       labels: [...document.querySelectorAll('.pb.ol')].map(e => e.dataset.n),
@@ -179,6 +181,55 @@ if $f:\RR^3\rightarrow\RR$.
     assert(look.eqs.length === 2 && look.eqs[0] !== null && Math.abs(look.eqs[0] - look.eqs[1]) <= 2, `the rows line up at =: ${JSON.stringify(look.eqs)}`);
     const out = await p.evaluate(() => window.algebrix.pagePort.page.latex());
     assert(out.includes('\\newcommand{\\RR}{\\mathbb{R}}') && out.includes('$f:\\RR^3\\rightarrow\\RR$'), `his macros on the way out: ${out}`);
+  },
+
+  async 'the page you are on: Page 1 of N in the paper\'s corner, on screen; click it, type a page, Enter goes there'(h) {
+    const { p, assert, wait } = h;
+    const par = 'The integral of a function over its domain is the limit of its sums, taken over finer and finer partitions of the domain. ';
+    const tex = String.raw`\documentclass{article}
+\begin{document}
+` + Array.from({ length: 40 }, () => par.repeat(3)).join('\n\n') + String.raw`
+\end{document}`;
+    await p.setInputFiles('.page-file', { name: 'long.tex', mimeType: 'text/x-tex', buffer: Buffer.from(tex) });
+    await p.waitForFunction(() => /^Page 1 of \d+$/.test(document.querySelector('.page-no')?.textContent ?? ''), null, { timeout: 10000 });
+    const r = await p.evaluate(() => { const b = document.querySelector('.page-no').getBoundingClientRect(); return { b: b.toJSON(), w: innerWidth, h: innerHeight, of: Number(document.querySelector('.page-no').textContent.split(' of ')[1]) }; });
+    assert(r.of >= 3 && r.b.width > 0 && r.b.right <= r.w && r.b.bottom <= r.h, `on screen, and it counts the pages: ${JSON.stringify(r)}`);
+    await p.click('.page-no');
+    assert(await p.locator('.page-go:not([hidden])').count() === 1, 'a box to type a page into');
+    await p.keyboard.press('Control+a'); await p.keyboard.type('3'); await p.keyboard.press('Enter');
+    await wait(300);
+    const t = await p.evaluate(() => document.querySelector('.page-no').textContent);
+    assert(/^Page 3 of/.test(t), `Enter went to page 3: ${t}`);
+  },
+
+  async 'a paper that loads fourier is set in Utopia, as pdflatex sets it: text, theorem titles with maths, maths letters, relations'(h) {
+    const { p, assert, wait } = h;
+    const tex = String.raw`\documentclass[12pt]{amsart}
+\usepackage{amsmath, fourier}
+\newtheorem{definition}{Definition}
+\begin{document}
+\begin{definition}[Coordinate $k$-Hyperplanes in $\mathbb{R}^n$] Suppose that $n, k \in \mathbb{N}$ and $k \geq 2$.\end{definition}
+Words with a formula $x^2 + y = \alpha$ in them.
+\end{document}`;
+    await p.setInputFiles('.page-file', { name: 'utopia.tex', mimeType: 'text/x-tex', buffer: Buffer.from(tex) });
+    await p.waitForFunction(() => document.querySelector('.tx-pages .tx-page')?.dataset.font === 'fut', null, { timeout: 10000 });
+    await wait(400);
+    const look = await p.evaluate(() => {
+      const page = document.querySelector('.tx-pages .tx-page');
+      const words = [...page.querySelectorAll('.tx-t')].find(e => e.textContent.includes('Words'));
+      const fam = e => e ? getComputedStyle(e).fontFamily : null;
+      const letter = [...page.querySelectorAll('.katex .mathnormal')].find(e => e.textContent === 'x');
+      const rel = [...page.querySelectorAll('.katex .mrel')].find(e => e.textContent === '∈');
+      // the theorem's note: the k drawn right after "(Coordinate ", not where an unstretched line would put it
+      const note = [...page.querySelectorAll('.tx-t')].find(e => e.textContent.includes('(Coordinate'));
+      const k = [...page.querySelectorAll('.tx-m')].find(e => e.textContent === 'k');
+      const gap = note && k ? k.getBoundingClientRect().left - note.getBoundingClientRect().right : null;
+      return { words: fam(words), letter: fam(letter), rel: fam(rel), gap, px: parseFloat(page.style.getPropertyValue('--px')) };
+    });
+    assert(look.words?.includes('Alx futr'), `the text in Utopia: ${JSON.stringify(look)}`);
+    assert(look.letter?.startsWith('"Alx futmi"'), `maths letters in fourier's: ${JSON.stringify(look)}`);
+    assert(look.rel?.startsWith('"Alx futms"'), `relations from fourier's symbols: ${JSON.stringify(look)}`);
+    assert(look.gap !== null && Math.abs(look.gap) < 3 * look.px, `maths in the theorem's note stays with its words: ${JSON.stringify(look)}`);
   },
 
   async 'a paper opened is set as LaTeX sets it: Table 1 with its caption, bare \\ref numbers, align numbered row by row, \\tag, \\appendix letters, \\paragraph run in, description labels'(h) {
@@ -501,6 +552,7 @@ See Appendix~\ref{p}.
 \end{document}`;
     await p.setInputFiles('.page-file', { name: 'book.tex', mimeType: 'text/x-tex', buffer: Buffer.from(tex) });
     await wait(600);
+    await blocks(p); await wait(300);
     const seen = await p.evaluate(() => [...document.querySelectorAll('.pb.math')].map(b => ({
       raw: !!b.querySelector('.mf-raw'), matrix: b.querySelectorAll('.mq-matrix').length,
       cases: b.querySelectorAll('.mq-mx-cases').length, text: b.textContent })));

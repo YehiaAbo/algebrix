@@ -908,6 +908,14 @@ body[data-mode="write"] .input-keys { display: flex; }
 .page-menus button:hover, .page-menus button.on { background: var(--sel-fill); color: var(--ink); }
 .page-saved { font: 12px var(--ui-font); color: var(--faint); margin-left: 10px; overflow: hidden; text-overflow: ellipsis; }
 .page-saved.why { color: var(--sel); }
+/* the page you are on: a quiet pill over the paper's corner (as a PDF viewer shows it) that becomes a box
+   to type a page into */
+.page-at { position: absolute; right: 22px; bottom: 16px; z-index: 3; pointer-events: none; }
+.page-no, .page-go { pointer-events: auto; font: 500 12px var(--ui-font); font-variant-numeric: tabular-nums; height: 26px; border-radius: 13px; padding: 0 11px; }
+.page-no { border: 0; color: var(--muted); background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 4px 14px rgba(0,0,0,.18); cursor: pointer; white-space: nowrap; transition: color .16s ease, transform .1s cubic-bezier(.23,1,.32,1); }
+@media (hover: hover) and (pointer: fine) { .page-no:hover { color: var(--ink); } }
+.page-no:active { transform: scale(.97); }
+.page-go { width: 7em; border: 1px solid var(--accent); background: var(--panel); color: var(--ink); outline: none; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
 .page-view { display: flex; padding: 2px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line); flex: none; }
 .page-view button { font: 500 12px var(--ui-font); color: var(--muted); background: none; border: 0; border-radius: 7px; padding: 4px 11px; cursor: pointer; transition: background .18s var(--ease), color .18s var(--ease); }
 .page-view button.on { background: var(--sel-fill); color: var(--ink); box-shadow: inset 0 0 0 1px var(--sel); }
@@ -964,8 +972,10 @@ body[data-mode="write"] .input-keys { display: flex; }
 .page-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; background: var(--paper-desk); padding: 16px 16px 60px; }
 .page-paper { width: var(--page-fit, 100%); flex: none; margin: 0 auto; background: var(--paper); box-shadow: 0 0 0 1px var(--paper-edge), 0 1px 3px var(--shadow); container-type: inline-size; }
 .page-paper[hidden] { display: none; }
-.page-code { display: block; width: 100%; height: 100%; box-sizing: border-box; resize: none; border: 0; outline: none; background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--paper-edge); padding: 20px 24px; font: 13px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; tab-size: 2; }
-.page-code[hidden] { display: none; }
+.page-code { display: block; position: absolute; left: 16px; top: 16px; width: calc(100% - 32px); height: calc(100% - 76px); box-sizing: border-box; resize: none; border: 0; outline: none; background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--paper-edge); padding: 20px 24px; font: 13px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; tab-size: 2; }
+/* hidden, the LaTeX keeps its layout at the width it is shown at (a book's text is laid out once, not
+   on every switch to it or from it) */
+.page-code[hidden] { display: block; visibility: hidden; pointer-events: none; }
 /* a letter page in true proportion when it fits; on a narrower column the type never drops below a
    readable size (11pt at 1.36px a point, about 15px): the margins give way instead, and the lines
    reflow, as LaTeX will reflow them anyway */
@@ -1130,7 +1140,11 @@ h3.pb.h::after { content: '.'; }
 .mf-raw:focus { box-shadow: inset 0 0 0 1px var(--sel); color: var(--ink); }
 
 /* The paper as pdflatex prints it (doc/tex): pages, words and maths placed by layout.ts */
-.tx-page { position: relative; background: #fff; color: #000; flex: none; }
+.tx-page { position: relative; background: #fff; color: #000; flex: none; contain: size layout style; }
+/* (each page is a box of its own size: a key on one page lays out that page, not the book; a page off
+   the screen is not drawn at all until it comes near) */
+.tx-pages > .tx-page:not(.tx-shell) { content-visibility: auto; }
+.tx-pages > .tx-shell { content-visibility: hidden; }
 /* the paper in the editor: pages one under another, in the theme's paper and ink */
 .page-paper.on-paper { background: none; box-shadow: none; }
 .tx-paper { position: relative; width: 100%; overflow-x: clip; }

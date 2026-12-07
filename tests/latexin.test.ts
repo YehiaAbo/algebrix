@@ -387,3 +387,38 @@ describe('a whole book from Overleaf (round 5)', () => {
     expect(d.preamble).toMatch(/\\textwidth 6\.5 in[\s\S]*\\thanks\{Thanks\.\}[\s\S]*\\email\{a@b\.c\}[\s\S]*\\address\{Here\}/);
   });
 });
+
+describe('the LaTeX view and back keeps the book (round 6)', () => {
+  const doc = (body: string) => readLatex(`\\documentclass{amsart}\n\\newcommand{\\RR}{\\mathbb{R}}\n\\begin{document}\n${body}\n\\end{document}`);
+  const again = (d: ReturnType<typeof doc>) => readLatex(`${d.preamble ?? ''}\n\\begin{document}\n${bodyLatex(d.blocks, d.preamble)}\n\\end{document}`);
+  const strip = (d: ReturnType<typeof doc>) => JSON.stringify(d.blocks, (k, v) => (k === 'id' || k === 'box' ? undefined : v));
+  it('a matrix inside $…$ in an item is a formula, not an environment of its own', () => {
+    const d = doc('\\begin{enumerate}\n\\item[(a)] $\\begin{bmatrix} -i&0\\\\3&5 \\end{bmatrix}+I$\n\\item[(b)] $(5-3i)I_3$.\n\\item[(c)] $-\\begin{bmatrix} 1&0 \\end{bmatrix}$.\n\\end{enumerate}');
+    expect(d.blocks.map(b => b.k)).toEqual(['p', 'p', 'p']);
+    expect(((d.blocks[0] as PBlock).runs[0] as { latex: string }).latex).toContain('\\begin{bmatrix}');
+    expect(strip(again(d))).toBe(strip(d));
+  });
+  it('a display inside an item stays in the item (no list closed and opened around it)', () => {
+    const d = doc('\\begin{enumerate}\n\\item First, and\n\\[ x = 1 \\]\n\\item Second.\n\\end{enumerate}');
+    const tex = bodyLatex(d.blocks, d.preamble);
+    expect(tex.match(/\\begin\{enumerate\}/g)).toHaveLength(1);
+    expect(strip(again(d))).toBe(strip(d));
+  });
+  it('spaces at the ends of \\textbf{…} and \\emph{…} are kept', () => {
+    const d = doc('\\textbf{Set, }$x$ and $y$\\emph{ denotes} it.');
+    expect((d.blocks[0] as PBlock).runs).toEqual([{ t: 'text', s: 'Set, ', b: true }, { t: 'math', latex: 'x' }, { t: 'text', s: ' and ' }, { t: 'math', latex: 'y' }, { t: 'text', s: ' denotes', i: true }, { t: 'text', s: ' it.' }]);
+    expect(strip(again(d))).toBe(strip(d));
+  });
+  it('maths in a section title is maths (\\texorpdfstring takes the TeX), and is written back as maths', () => {
+    const d = doc('\\section{Paths in \\texorpdfstring{$\\RR^n$}{Rn}}\nText.\n\\begin{theorem}[On $\\RR^n$]\nBody.\n\\end{theorem}');
+    expect(d.blocks[0]).toMatchObject({ k: 'h', text: 'Paths in $\\mathbb{R}^n$' });
+    const tex = bodyLatex(d.blocks, d.preamble);
+    expect(tex).toContain('\\section{Paths in $\\mathbb{R}^n$}');
+    expect(strip(again(d))).toBe(strip(d));
+  });
+  it('an empty formula writes nothing ($$ would open a display)', () => {
+    const d = doc('Words.');
+    (d.blocks[0] as PBlock).runs.push({ t: 'math', latex: '' });
+    expect(bodyLatex(d.blocks, d.preamble)).toBe('Words.');
+  });
+});

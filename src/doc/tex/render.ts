@@ -24,11 +24,11 @@ const SIZES: Record<PaperPt, { base: number; script: number; sscript: number; te
   11: { base: 10.95, script: 8, sscript: 6, text: '', bs: 13.6 },
   12: { base: 12, script: 8, sscript: 6, text: '-12', bs: 14.5 },
 };
-let paper: PaperPt = 10, sizeKey = '10';
+let paper: PaperPt = 10, sizeKey = '10', font: 'cm' | 'fut' = 'cm', bsNow = 12;
 /** the size the page's maths is set for (see vite.config.ts: KaTeX reads globalThis.__alxTeX), and the
  *  class's \baselineskip at it (an array's rows are that far apart: article 12/13.6/14.5, amsart 12/13/14) */
 export function setPaperPt(pt: PaperPt, bs = SIZES[pt].bs) {
-  paper = pt; sizeKey = `${pt}/${bs}`;
+  paper = pt; bsNow = bs; sizeKey = `${pt}/${bs}${font === 'fut' ? '/fut' : ''}`;
   const z = SIZES[pt], S = SIGMA as Record<string, Record<string, number>>;
   // KaTeX turns absolute lengths (pt) into ems of the text size
   const abs = { ptPerEm: z.base, doubleRuleSep: 2 / z.base, arrayRuleWidth: 0.4 / z.base, fboxsep: 3 / z.base, fboxrule: 0.4 / z.base };
@@ -40,6 +40,12 @@ export function setPaperPt(pt: PaperPt, bs = SIZES[pt].bs) {
   };
 }
 setPaperPt(10);
+/** the paper's fonts (layout.ts paperFont): with fourier, maths letters in Utopia italic and fourier's
+ *  Greek, digits and operators in Utopia (fonts.css [data-font="fut"]) */
+export function setPaperFont(f: 'cm' | 'fut') {
+  if (f === font) return;
+  font = f; setPaperPt(paper, bsNow);
+}
 /** the text size of the page's maths, in pt */
 export const mathPt = () => SIZES[paper].base;
 
@@ -89,14 +95,14 @@ const TFM = KERN as Record<string, { kern: Record<string, Record<string, number>
 const WORD_IC = /<span style="margin-right:-?[\d.]+em;">([^<])<\/span>(?=[^<])/g;
 function kern(html: string): string {
   return html.replace(WORD_IC, '$1').replace(LETTER, (all, tight: string | undefined, ic: string | undefined, text: string, _n: unknown, b: string | undefined) => {
-    const t = TFM[tight ? SIZES[paper].script : paper === 12 ? 12 : 10], cs = [...text];
+    const fut = font === 'fut', t = fut ? TFM.fut : TFM[tight ? SIZES[paper].script : paper === 12 ? 12 : 10], cs = [...text];
     const span = (s: string, m: number) => `<span class="mord mathnormal${tight ?? ''}"${m ? ` style="margin-right:${m.toFixed(5)}em;"` : ''}>${s}</span>`;
     let out = '', run = '', changed = false;
     cs.forEach((c, i) => {
       run += c;
       const last = i === cs.length - 1, next = last ? b : cs[i + 1];
       // KaTeX's margin is the last letter's italic correction; the others' it dropped
-      const own = last ? parseFloat(ic ?? '0') : t.ic[c] ?? 0;
+      const own = last && !fut ? parseFloat(ic ?? '0') : t.ic[c] ?? 0;
       const m = own + (next ? t.kern[c]?.[next] ?? 0 : 0);
       if (m || last) { out += span(run, m); run = ''; }
       if (!last && m) changed = true;
@@ -199,6 +205,7 @@ export function measurer(): Measurer {
     // at 10px a point: the maths at its text size
     box.style.fontSize = `${mathPt() * 10}px`;
     box.dataset.pt = String(paper);
+    box.dataset.font = font;
     return box;
   };
   const read = (k: HTMLElement | null, display: boolean): ReturnType<Measure> => {
@@ -236,6 +243,7 @@ export function drawPage(p: Page, px: number): HTMLElement {
   const el = document.createElement('div');
   el.className = 'tx-page';
   el.dataset.pt = String(paper);
+  el.dataset.font = font;
   el.style.width = `${PAPER.w * px}px`;
   el.style.height = `${PAPER.h * px}px`;
   el.style.setProperty('--px', `${px}px`);
@@ -253,6 +261,7 @@ const DRAWN = new WeakMap<HTMLElement, { key: string; x: number; y: number }>();
  *  its place changes, sliding there with SMOOTH), the rest are made or go. A key typed redraws a few
  *  elements, not the page, so the browser lays out what changed and nothing else */
 export function patchPage(el: HTMLElement, p: Page, px: number) {
+  el.dataset.font = font;
   const pool = new Map<string, HTMLElement[]>(), others: HTMLElement[] = [];
   for (const c of el.children as HTMLCollectionOf<HTMLElement>) {
     const k = DRAWN.get(c)?.key;

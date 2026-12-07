@@ -185,6 +185,8 @@ export function tidyRuns(runs: Run[]): Run[] {
 const TEXT_ESC: Record<string, string> = { '\\': '\\textbackslash{}', '{': '\\{', '}': '\\}', '$': '\\$', '&': '\\&', '%': '\\%', '#': '\\#', '_': '\\_', '^': '\\^{}', '~': '\\~{}' };
 // what a move's name may hold that plain LaTeX text can't take (pdflatex stops at −): as maths
 const TEXT_MATH: Record<string, string> = { '−': '-', '·': '$\\cdot$', '×': '$\\times$', '÷': '$\\div$', '±': '$\\pm$', '≠': '$\\neq$', '≤': '$\\le$', '≥': '$\\ge$', '→': '$\\to$', '∞': '$\\infty$', '√': '$\\surd$', '∫': '$\\int$', 'Σ': '$\\Sigma$', '∏': '$\\prod$', '∂': '$\\partial$', '∇': '$\\nabla$', 'π': '$\\pi$', 'θ': '$\\theta$', 'α': '$\\alpha$', 'β': '$\\beta$', 'λ': '$\\lambda$', '′': "'", '⋯': '$\\cdots$', '…': '\\dots{}', '⁻¹': '$^{-1}$', '²': '$^2$', '³': '$^3$', 'ⁿ': '$^n$', '₀': '$_0$', '₁': '$_1$', '₂': '$_2$', '⇔': '$\\Leftrightarrow$', '⇒': '$\\Rightarrow$' };
+/** a title's words with its $…$ maths kept as maths (a heading, a theorem's note) */
+export const texTitle = (s: string) => s.split(/(\$[^$]*\$)/).map((p, k) => (k % 2 ? p : texText(p))).join('');
 export const texText = (s: string) => s.replace(/[\\{}$&%#_^~]/g, c => TEXT_ESC[c]).replace(/⁻¹|[−·×÷±≠≤≥→∞√∫Σ∏∂∇πθαβλ′⋯…²³ⁿ₀₁₂⇔⇒]/g, c => TEXT_MATH[c]);
 
 /** lines kept from work on the stage (set as a book sets them: = the rest under the same left side),
@@ -250,7 +252,8 @@ export function runsLatex(runs: Run[], refs?: Map<string, Numbered>): string {
   return runs.map((r, i) => {
     const next = runs[i + 1];
     if (r.t === 'text' && next?.t === 'ref' && refs?.get(next.to)?.kind === 'sec' && / $/.test(r.s) && !r.b && !r.i && !r.u && !r.href) return texText(r.s.slice(0, -1)) + '~';
-    if (r.t === 'math') return `$${r.latex}$`;
+    // (an empty formula writes nothing: $$ would open a display)
+    if (r.t === 'math') return r.latex.trim() ? `$${r.latex}$` : '';
     if (r.t === 'note') return `\\footnote{${runsLatex(r.runs, refs)}}`;
     if (r.t === 'ref') {
       const n = refs?.get(r.to);
@@ -268,7 +271,7 @@ export function runsLatex(runs: Run[], refs?: Map<string, Numbered>): string {
 }
 
 export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
-  if (b.k === 'h') return `${b.app ? '\\appendix\n' : ''}\\${b.level === 3 ? 'paragraph' : b.level === 2 ? 'subsection' : 'section'}${b.star ? '*' : ''}{${texText(b.text)}}${b.label ? `\\label{${b.label}}` : ''}`;
+  if (b.k === 'h') return `${b.app ? '\\appendix\n' : ''}\\${b.level === 3 ? 'paragraph' : b.level === 2 ? 'subsection' : 'section'}${b.star ? '*' : ''}{${texTitle(b.text)}}${b.label ? `\\label{${b.label}}` : ''}`;
   if (b.k === 'p') return b.center ? `\\begin{center}\n${runsLatex(b.runs, refs)}\n\\end{center}` : runsLatex(b.runs, refs);
   if (b.k === 'box') return '';
   if (b.k === 'img') {
@@ -313,18 +316,23 @@ export function bodyLatex(blocks: Block[], pre = ''): string {
   const env = (l: 'ul' | 'ol' | 'dl' | 'bib') => (l === 'ol' ? 'enumerate' : l === 'dl' ? 'description' : l === 'bib' ? 'thebibliography' : 'itemize');
   const endList = (to = 0) => { while (lists.length > to) out.push(`\\end{${env(lists.pop()!)}}`); };
   const endBox = () => { endList(); if (box) out.push(`\\end{${box.kind}}`); box = null; };
-  for (const b of blocks) {
+  for (const [at, b] of blocks.entries()) {
     if (box && b.box !== box.id) endBox();
     if (b.k === 'box') {
       endBox();
       box = { id: b.id, kind: b.kind };
-      out.push(`\\begin{${b.kind}}${b.title.trim() ? `[${texText(b.title.trim())}]` : ''}${b.label ? `\\label{${b.label}}` : ''}`);
+      out.push(`\\begin{${b.kind}}${b.title.trim() ? `[${texTitle(b.title.trim())}]` : ''}${b.label ? `\\label{${b.label}}` : ''}`);
       continue;
     }
     // verbatim: its lines as they are
     if (box?.kind === 'verbatim' && b.k === 'p') { out.push('\u0002' + b.runs.map(r => (r.t === 'text' ? r.s : '')).join('')); continue; }
     const d = b.k === 'p' && b.list ? b.depth ?? 1 : 0;
-    if (lists.length > d || (d && lists.length === d && lists[d - 1] !== b.list)) endList(d && lists[d - 1] !== b.list ? d - 1 : d);
+    // a display between two items of a list is in the item above it (as it was written): the list stays open
+    const inItem = b.k === 'math' && lists.length > 0 && lists[lists.length - 1] !== 'bib' && (() => {
+      for (let k = at + 1; k < blocks.length; k++) { const n = blocks[k]; if (n.box !== b.box) return false; if (n.k === 'math') continue; return n.k === 'p' && n.list === lists[lists.length - 1] && (n.depth ?? 1) >= lists.length; }
+      return false;
+    })();
+    if (!inItem && (lists.length > d || (d && lists.length === d && lists[d - 1] !== b.list))) endList(d && lists[d - 1] !== b.list ? d - 1 : d);
     const body = blockLatex(b, refs);
     if (b.list === 'bib') {
       // thebibliography writes its own heading (References): the one shown before it is that heading
@@ -348,7 +356,7 @@ export function bodyLatex(blocks: Block[], pre = ''): string {
       const prev = out[i - 1], para = (t: string) => !/^\\(begin|end|section|subsection|item|bibitem)\b/.test(t) && !isDisplay(t);
       // (and nothing between a box's \begin and its first paragraph, or its last and \end: a blank line
       // there would set the head, "Proof.", as a paragraph of its own)
-      const joined = (isDisplay(s) && (para(prev) || isDisplay(prev))) || (isDisplay(prev) && para(s)) || (/^\\begin\{(?:enumerate|itemize|description)\}/.test(s) && (para(prev) || /^\\item\b/.test(prev)))
+      const joined = (isDisplay(s) && (para(prev) || isDisplay(prev) || /^\\item\b/.test(prev))) || (isDisplay(prev) && para(s)) || (/^\\begin\{(?:enumerate|itemize|description)\}/.test(s) && (para(prev) || /^\\item\b/.test(prev)))
         || s.startsWith('\u0002') || (prev.startsWith('\u0002') && /^\\end\{/.test(s))
         || (/^\\begin\{/.test(prev) && !isDisplay(prev) && !prev.includes('\n')) || /^\\end\{/.test(s);
       tex += joined ? '\n' : '\n\n';
@@ -412,4 +420,19 @@ ${body(rest)}
 
 \\end{document}
 `;
+}
+
+/** a block by its id, without walking a long book's blocks on every key: each id's place is kept, and
+ *  checked before it is used (blocks are spliced in and out in place), found again when it moved */
+const PLACE = new WeakMap<Block[], Map<string, number>>();
+export function blockOf(doc: Doc, id: string | undefined): Block | undefined {
+  if (id === undefined) return undefined;
+  const bs = doc.blocks;
+  let m = PLACE.get(bs);
+  const i = m?.get(id);
+  if (i !== undefined && bs[i]?.id === id) return bs[i];
+  // (moved or new: the places are taken again; an id that isn't there costs one walk)
+  m = new Map(); bs.forEach((b, k) => m!.set(b.id, k)); PLACE.set(bs, m);
+  const k = m.get(id);
+  return k === undefined ? undefined : bs[k];
 }

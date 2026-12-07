@@ -4,7 +4,7 @@
 // preamble is kept as it is, so the file's own commands still work when the page goes back out as
 // LaTeX; simple \newcommand macros are expanded in the maths so the page can draw them.
 // Pure: no DOM (tests/latexin.test.ts).
-import { Doc, Block, Run, TextRun, blockId, tidyRuns } from './model';
+import { Doc, Block, Run, TextRun, blockId, tidyRuns, relAt } from './model';
 
 /** a file's macros: how many arguments, the first one's default when it is optional ([2][x]) */
 type Macros = Map<string, { n: number; body: string; opt?: string }>;
@@ -150,7 +150,7 @@ let depth = 0;
 /** words written in LaTeX (a \thanks, an \address) as runs */
 export const wordsOf = (s: string): Run[] => inline(s, new Map());
 
-function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}): Run[] {
+function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}, nested = false): Run[] {
   const out: Run[] = [];
   let text = '';
   const push = () => { if (text) out.push({ t: 'text', s: text, ...marks } as TextRun); text = ''; };
@@ -168,7 +168,7 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}): 
       const [inside, e] = group(s, i);
       const sw = /^\s*\\(em|it|itshape|bf|bfseries)\b\s*/.exec(inside);
       push();
-      out.push(...inline(sw ? inside.slice(sw[0].length) : inside, macros, sw ? { ...marks, ...(sw[1].startsWith('b') ? { b: true as const } : { i: true as const }) } : marks));
+      out.push(...inline(sw ? inside.slice(sw[0].length) : inside, macros, sw ? { ...marks, ...(sw[1].startsWith('b') ? { b: true as const } : { i: true as const }) } : marks, true));
       i = e; continue;
     }
     if (c === '\\') {
@@ -187,7 +187,7 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}): 
       let j = i + 1 + name.length;
       if (name === 'textbf' || name === 'emph' || name === 'textit' || name === 'textsl' || name === 'underline') {
         while (s[j] === ' ') j++;
-        if (s[j] === '{') { const [inside, e] = group(s, j); push(); out.push(...inline(inside, macros, { ...marks, ...(name === 'textbf' ? { b: true as const } : name === 'underline' ? { u: true as const } : { i: true as const }) })); i = e; continue; }
+        if (s[j] === '{') { const [inside, e] = group(s, j); push(); out.push(...inline(inside, macros, { ...marks, ...(name === 'textbf' ? { b: true as const } : name === 'underline' ? { u: true as const } : { i: true as const }) }, true)); i = e; continue; }
       }
       if (TEXT_WORDS[name] !== undefined) { text += TEXT_WORDS[name]; i = j; while (s[i] === ' ' && name.length > 1) { i++; text += ' '; break; } continue; }
       if (name === 'ref' || name === 'eqref' || name === 'autoref' || name === 'cref' || name === 'Cref') {
@@ -254,16 +254,17 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}): 
         if (args.length === m.n) {
           push();
           depth++;
-          out.push(...inline(m.body.replace(/#(\d)/g, (_, d) => args[Number(d) - 1] ?? ''), macros, marks));
+          out.push(...inline(m.body.replace(/#(\d)/g, (_, d) => args[Number(d) - 1] ?? ''), macros, marks, true));
           depth--;
           i = k;
           continue;
         }
       }
+      if (name === 'texorpdfstring') { let k = j; while (s[k] === ' ') k++; if (s[k] === '{') { const [g, e] = group(s, k); let k2 = e; while (s[k2] === ' ') k2++; push(); out.push(...inline(g, macros, marks, true)); i = s[k2] === '{' ? group(s, k2)[1] : e; continue; } }
       if (name === 'ensuremath') { let k = j; while (s[k] === ' ') k++; if (s[k] === '{') { const [g, e] = group(s, k); math(g); i = e; continue; } }
       // anything else that takes a {…}: its text
       let k = j; while (s[k] === ' ') k++;
-      if (s[k] === '{') { const [inside, e] = group(s, k); push(); out.push(...inline(inside, macros, marks)); i = e; continue; }
+      if (s[k] === '{') { const [inside, e] = group(s, k); push(); out.push(...inline(inside, macros, marks, true)); i = e; continue; }
       text += '\\' + name; i = j; continue;
     }
     if (c === '~') { text += ' '; i++; continue; }
@@ -272,14 +273,14 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}): 
     if (c === '}') { i++; continue; }
         if (c === "'" && s[i + 1] === "'") { text += '”'; i += 2; continue; }
     if (c === '-' && s[i + 1] === '-') { const three = s[i + 2] === '-'; text += three ? '—' : '–'; i += three ? 3 : 2; continue; }
-    if (/\s/.test(c)) { if (!/\s$/.test(text) && (text || out.length)) text += ' '; i++; while (/\s/.test(s[i] ?? '')) i++; continue; }
+    if (/\s/.test(c)) { if (!/\s$/.test(text) && (text || out.length || nested)) text += ' '; i++; while (/\s/.test(s[i] ?? '')) i++; continue; }
     text += c; i++;
   }
   push();
-  // no space at the very ends of a paragraph
+  // no space at the very ends of a paragraph (a group's own, \textbf{Note: }, are the words')
   const first = out[0], last = out[out.length - 1];
-  if (first?.t === 'text') first.s = first.s.replace(/^\s+/, '');
-  if (last?.t === 'text') last.s = last.s.replace(/\s+$/, '');
+  if (!nested && first?.t === 'text') first.s = first.s.replace(/^\s+/, '');
+  if (!nested && last?.t === 'text') last.s = last.s.replace(/\s+$/, '');
   return tidyRuns(out);
 }
 
@@ -310,7 +311,11 @@ function rows(inner: string, macros: Macros, pairs = true): { latex: string; rul
     // two equations side by side on a row (x &= 1 & y &= 2): the & between them is a space between them
     let n = 0;
     if (pairs) r = r.replace(/(\\.)|&/g, (m, esc) => (esc ? m : ++n % 2 === 0 ? ' \\qquad ' : m));
-    return { latex: back(expand(outerAmps(r).replace(/\s+/g, ' ').trim(), macros)), rule, ...meta };
+    // (a row that starts in the right-hand column with no relation, eqnarray's &&\frac{…}{…}, stands there:
+    // {} in front keeps it from being read as the left side of the = under it)
+    let latex = back(expand(outerAmps(r).replace(/\s+/g, ' ').trim(), macros));
+    if (/^\s*&/.test(r) && relAt(latex) < 0 && !latex.startsWith('{}')) latex = '{}' + latex;
+    return { latex, rule, ...meta };
   });
 }
 
@@ -361,6 +366,24 @@ function closing(s: string, env: string, i: number): number {
 
 const BLOCK_START = /\\begin\{|\\\[|\$\$|\\(?:sub)*section\*?\s*\{|\\chapter\*?\s*\{|\\paragraph\*?\s*\{|\\item\b|\n[ \t]*\n/g;
 
+/** the next place a block starts from i, past those inside inline maths: $\begin{bmatrix}…\end{bmatrix}$
+ *  in a sentence is a formula, not a matrix environment of its own (nor \item or $$ inside it) */
+function nextStart(s: string, i: number): RegExpExecArray | null {
+  let p = i, inMath = false;
+  BLOCK_START.lastIndex = i;
+  for (let m; (m = BLOCK_START.exec(s));) {
+    for (; p < m.index; p++) {
+      const c = s[p];
+      if (c === '\\') { if (s[p + 1] === '(') inMath = true; else if (s[p + 1] === ')') inMath = false; p++; continue; }
+      if (c === '$') inMath = !inMath;
+    }
+    // (a blank line ends any formula, as TeX's error would)
+    if (!inMath || m[0].startsWith('\n')) return m;
+    BLOCK_START.lastIndex = m.index + 1;
+  }
+  return null;
+}
+
 function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib'; depth?: number; center?: true }, macros: Macros, out: Block[]) {
   let label: string | undefined, item = false;
   const para = (raw: string) => {
@@ -383,8 +406,7 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
   let i = 0;
   BLOCK_START.lastIndex = 0;
   while (i < s.length) {
-    BLOCK_START.lastIndex = i;
-    const m = BLOCK_START.exec(s);
+    const m = nextStart(s, i);
     const at = m ? m.index : s.length;
     if (at > i) para(s.slice(i, at));
     if (!m) break;
@@ -491,7 +513,7 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
     const [title, e] = group(s, at + tok.length - 1);
     // \section*{…} has no number; a \label right after it is what \ref{…} to it says
     const star = /\*\s*\{$/.test(tok), lab = /^\s*\\label\s*\{([^}]*)\}/.exec(s.slice(e));
-    out.push({ id: blockId(), k: 'h', text: inline(title, macros).map(r => (r.t === 'text' ? r.s : r.t === 'math' ? r.latex : '')).join(''), ...(level > 1 ? { level } : {}), ...(star ? { star: true as const } : {}), ...(lab ? { label: lab[1].trim() } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
+    out.push({ id: blockId(), k: 'h', text: inline(title, macros).map(r => (r.t === 'text' ? r.s : r.t === 'math' ? `$${r.latex}$` : '')).join(''), ...(level > 1 ? { level } : {}), ...(star ? { star: true as const } : {}), ...(lab ? { label: lab[1].trim() } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
     i = lab ? e + lab[0].length : e;
   }
 }
