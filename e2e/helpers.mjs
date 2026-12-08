@@ -42,5 +42,18 @@ export async function helpers(p, url) {
   const countRefusals = () => p.evaluate(() => { const a = window.algebrix; a.__refused = 0; const was = Object.getPrototypeOf(a).refuse; a.refuse = function (t) { a.__refused++; return was.call(this, t); }; });
   const refusals = () => p.evaluate(() => window.algebrix.__refused);
   const assert = (ok, msg) => { if (!ok) throw new Error(msg); };
-  return { p, wait, key, hold, type, state, text, until, expectEq, load, aim, countRefusals, refusals, assert };
+  // a locator's box once it has stopped moving (the page lays out again when fonts arrive, which
+  // takes longer on a slow machine): measure before clicking at a spot inside something
+  const steady = async (loc, ms = 5000) => {
+    const t0 = Date.now();
+    let was = await loc.boundingBox();
+    for (;;) {
+      await wait(120);
+      const now = await loc.boundingBox();
+      if (now && was && ['x', 'y', 'width', 'height'].every(k => Math.abs(now[k] - was[k]) < 0.5)) return now;
+      if (Date.now() - t0 > ms) throw new Error(`still moving after ${ms} ms: ${JSON.stringify(now)}`);
+      was = now;
+    }
+  };
+  return { p, wait, key, hold, type, state, text, until, expectEq, load, aim, countRefusals, refusals, assert, steady };
 }

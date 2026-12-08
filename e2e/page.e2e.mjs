@@ -676,11 +676,10 @@ See Appendix~\ref{p}.
   },
 
   async 'the paper: a formula clicked opens over its own place; ← at the end of words walks into it; Esc leaves; class and size from Format'(h) {
-    const { load, p, key, assert, wait } = h;
+    const { load, p, key, assert, wait, steady } = h;
     await load('2x + 3 = 7');
     await p.evaluate(() => { const pg = window.algebrix.pagePort.page; pg.doc.title = 'Notes'; pg.doc.blocks = [{ id: 'a', k: 'p', runs: [{ t: 'text', s: 'Take ' }, { t: 'math', latex: 'x^{2}' }, { t: 'text', s: ' here.' }] }]; pg.render(); });
-    await wait(200);
-    const m = await p.locator('.tx-pages .tx-m').first().boundingBox();
+    const m = await steady(p.locator('.tx-pages .tx-m').first());
     // clicked at its right end: the caret goes there (a click puts the caret where it lands)
     await p.mouse.click(m.x + m.width - 1, m.y + m.height * 0.7);
     await wait(400);
