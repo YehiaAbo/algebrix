@@ -22,6 +22,10 @@ would. A problem that fails is good news: it points at a mechanic to fix.
   scouted problem to a problems file before playing it. Pulling a section in bulk from OpenStax
   works through the built-in browser: read the page's MathML exercises and the chapter's
   answer key (solutions are matched by exercise id + `-solution`).
+- `playtest/player.mjs` (`npm run build && npm run player`; `MODE=shortcuts` allows `e` and chains): plays every
+  bank problem by keys only, the way a person would, and writes `playtest/PLAYER.md` with the
+  failures grouped by signature (general gap, clumsy, wrong maths). Run it with the bank: the bank
+  runs engine routes, the player finds what the keys can't reach.
 - `playtest/runs/`: raw notes of the current round only (see Compress).
 
 ## The loop
@@ -65,15 +69,11 @@ would. A problem that fails is good news: it points at a mechanic to fix.
 
 ## Compress (every round, before committing)
 
-- Fold the run notes into CAUSES.md and BANK.md, then delete the run notes in the same
-  commit. Git keeps them.
-- CAUSES.md: an open cause is at most four lines (statement, kind, problems, idea). A fixed
-  one collapses to a single line with its commit.
-- BANK.md: one row per problem; outcome is the latest only. If it grows past about 150
-  rows, split it by topic into `playtest/bank/<topic>.md` and keep BANK.md as the index and
-  the coverage counts.
-- The session files that solved a problem are worth keeping only when they show a non-obvious
-  route; save those in `playtest/routes/` and link them from the bank row.
+- Fold the run notes into CAUSES.md and BANK.md and delete them in the same commit (git keeps them).
+- An open cause is at most four lines (statement, kind, problems, idea); a fixed one is one line
+  with its commit. BANK.md keeps the latest outcome only, one row per problem; past ~150 rows, split
+  it into `playtest/bank/<topic>.md`. Keep a session file only for a non-obvious route
+  (`playtest/routes/`, linked from its row).
 
 ## Report
 

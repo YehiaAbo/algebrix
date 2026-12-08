@@ -149,32 +149,55 @@ equation; the equation glides to make room). Everything else differs:
 Mouse clicks for all three go through one `mousedown` handler in `bind()` that re-dispatches fake
 key events per mode.
 
-### 6.3 The page (2026-11-29)
+### 6.3 The paper and its LaTeX pipeline (updated 2026-12-08)
 
-The right column is a document (`doc/page.ts`): text blocks (contenteditable, inline maths as live
-MathQuill fields), headings, and maths blocks. A maths block is a line you typed, or a derivation:
-its first line, the lines you kept (each with its move) lined up at `=`, and a live line that is the
-work's current step on the stage. Data and LaTeX export are pure (`doc/model.ts`, tests/doc.test.ts).
+The right column is a LaTeX document, drawn the way pdflatex sets it and written on in place. About a
+third of the code lives here (`src/doc/`). Every file marked "Pure" in its header has unit tests.
 
-The page and Algebrix meet in one place: `WorkPort` (`doc/port.ts`), implemented by `ui/pageport.ts`.
-The page asks to draw LaTeX, open a line as a new equation, focus a work, follow a work live,
-and for notation cards. The App calls `pagePort.stageMoved(tr)` after drawing a step (the live line
-plays the same transition, by node id, so the same pieces travel) and `pagePort.keep()` on `y`.
-Rule: anything the page needs from Algebrix goes through the port; anything new on the stage that
-the page should see goes through `stageMoved`/`keep`. Keys on the page stop at `.page` so the
-stage's single-letter moves never see them; Esc gives the keys back. e2e: `e2e/page.e2e.mjs`.
+**The data.** `doc/model.ts`: a document is a flat list of blocks (paragraph runs with inline maths,
+headings, maths blocks, box heads, list items, pictures, tables). A box (Theorem, Proof…) is a head
+block plus the blocks carrying its id; a list item carries `list`. That maps one to one onto LaTeX
+environments. LaTeX out: `docLatex`/`bodyLatex`; `latexin.collapse` puts the author's macros back.
 
-The page looks and works like a document editor (Google Docs over an Overleaf file): a bar with
-File/Edit/View/Insert/Format/Help, a toolbar that follows the cursor (text: style, bold, italic,
-maths, lists, boxes; maths: templates or notation cards, Work on it), and a Visual/LaTeX switch.
-The model is a flat list of blocks; a box (Theorem, Definition, Exercise…) is a head block plus the
-blocks that carry its id, and a list item is a block with `list` (and an optional fixed `label`
-like (a)). That maps one to one onto LaTeX environments, so `.tex` in (`doc/latexin.ts`: preamble
-kept, simple macros expanded for MathQuill, eqnarray/align rows split at `&`) and out
-(`docLatex`, with `collapse` putting the author's own macros back) round trip
-(tests/latexin.test.ts). The LaTeX view edits the body; Visual reads it back through the importer.
+**LaTeX in** (every way in ends in `latexin.readLatex`):
+- typed paste of LaTeX into a line: `page.pasteLatex`; a whole .tex pasted on a blank page replaces
+  the document, front matter after `\begin{document}` goes to the preamble;
+- an Overleaf .zip: `doc/unzip.ts` (files, `\input` inlined, `\graphicspath`) then `page.openZip`;
+  pictures live in IndexedDB (`doc/pics.ts`), the page stores a short key for each;
+- the LaTeX view (`page.setView('code')`) edits the body; going back to Visual reads it again.
+`latexin.ts` keeps the preamble as written, expands simple `\newcommand` macros so maths can be drawn
+(`expand`, `ownWords`), splits align/eqnarray rows at `&`. Helpers: `diagram.ts` (xymatrix, tikz-cd),
+`table.ts` (tabular as an array), `mathed/tree.ts` (maths as a tree of slots: unknown commands are
+kept as written, `latex(parse(s))` draws the same as `s`).
 
-Storage: one page in localStorage (`algebrix.page`) for now; per-Work pages are next.
+**Setting the page** (`doc/tex/`, pure, lengths in TeX points): `layout.ts` sets the document as
+pdflatex does (class and size from the preamble: article/amsart, 10-12pt, geometry; TeX's vertical
+list and page builder); `para.ts` breaks paragraphs (Knuth-Plass, TeX's badness and demerits);
+`hyphen.ts` (Liang, TeX's patterns); `metrics.ts` (TFM widths from TeX Live, built by
+`scripts/texfonts.py`; Utopia/fourier by `scripts/utopiafonts.py`, chosen by `paperFont`). Maths is
+KaTeX (patched in `vite.config.ts` for TeX's own sizes and fonts), measured in the DOM by the caller.
+`render.ts` draws pages at a scale; `caret.ts` says where a caret can stand.
+
+**Writing on it.** `doc/paper.ts` owns the set pages: keys go to `doc/edit.ts` (pure: what each key
+does at a position), the pages are set again, and the caret is drawn. ` switches to maths, where
+`mathed/edit.ts` takes the keys and `mathed/words.ts` offers word chips (int → ∫, the author's macros).
+Speed: `relayoutPar`/`relayoutPars` patch one paragraph in place on each key; the full layout runs
+450 ms after typing stops; only pages near the view are drawn. `doc/page.ts` is the shell around it:
+the bar and menus, files, paste and zip, the LaTeX view, undo, pictures, references, and the port.
+
+**The engine on the page.** `doc/steps.ts` (pure) reads what the rows of a display claim (a chain of
+=, or steps with the same solutions); `paper.ts` asks `port.check` in idle time, on drawn pages only.
+
+**The door to Algebrix.** `WorkPort` (`doc/port.ts`), implemented by `ui/pageport.ts`. The page asks
+to draw LaTeX, open a line as a new equation, follow a work live, and check rows; the App calls
+`pagePort.stageMoved(tr)` after a step and `pagePort.keep()` on `y`. Anything the page needs from
+Algebrix goes through the port. Keys on the page stop at `.page`; Esc gives them back to the stage.
+The typing boxes on the stage use `ui/mathfield.ts` (vendored MathQuill), not the paper's maths tree.
+
+**How it is checked.** Unit: `tests/latexin`, `mathed`, `bookmath`, `booktyped`, `longdoc`, `fastpar`,
+`unzip`, `table`, `diagram`, `cd`. Browser: `e2e/page.e2e.mjs`. Against pdflatex:
+`scripts/fidelity.mjs` (the user's book, paragraph by paragraph). Against real papers pasted cold:
+`npm run corpus` (counts may only go down; the `corpus-triage` agent groups failures by cause).
 
 ## 7. Where it hurts (diagnosis)
 
@@ -217,6 +240,8 @@ Ranked by how much each slows down every future change. Each has evidence from t
 8. **Too much context per thread.** CLAUDE.md, CORE.md, HISTORY.md (27 KB), the prototype spec (35 KB)
    and a long project memory are all loaded or skimmed by every new thread, and none of them says how
    the code fits together. Threads re-derive the architecture each time and patch where they land.
+   *2026-12-08:* CLAUDE.md cut to the project's own rules, this map covers the paper (6.3), and a
+   Stop hook, CI and the paper corpus check what threads used to have to remember.
 
 ### 7.1 How the work has been done (workflow)
 

@@ -401,3 +401,39 @@ source grew from about 2,300 lines (v1) to 6,300 (v7), 12,000 (v28) and 15,200 (
 - **Specific checks.** "Never ship a move not covered by the numeric check" became many custom
   check routines and fallbacks (pointwise, slope, mixed slope, NaN fallbacks), a back door
   Claude itself flagged on 11-20.
+
+## 2026-11-23 to 2026-12-07, in short
+
+Added 2026-12-08 from the project notes and the commit log; each round's details are in its commits.
+
+- **11-23 "feel the math".** Physical arrow moves over menus where possible (Shift ↑/↓, Tab as
+  "rewrite as"). Frullani by Feynman's trick works end to end.
+- **11-26 UX rules.** Animations never skip, the aim follows what changed, `m` always moves across,
+  menus never cover the maths, previews in every menu, Desmos-like live LaTeX typing (MathQuill
+  fork, `ui/mathfield.ts`). Series section in C; `npm run chaos`.
+- **11-27/28 architecture round.** `docs/ARCHITECTURE.md` written as the map; the three menus moved
+  onto one model; the `Checked` gate; the player tester (`npm run player`). The user: testing is the
+  first lever, tests must play the way he does.
+- **11-28/29 the paper.** Long-term goal stated: a "no paper" program, a document on the left
+  written like LaTeX but faster, its maths worked on in Algebrix and the steps brought back. Then
+  a full Overleaf alternative (amsart look, Computer Modern, everything drawn as LaTeX). The doc
+  stays decoupled from Algebrix through one small port.
+- **11-30 reset.** The first document build was "clanky, slow, unoriginal". Redefined: type maths
+  directly, identical while typing and after, a toolbar while typing, LaTeX pasted from a real
+  book with no differences. Rebuilt as one renderer set exactly like pdflatex (v88-v92); backtick
+  switches words/maths; the suggestion menu sits right above the caret. The user: "proud father",
+  have it already nice when he comes back; never idle waiting on a question.
+- **12-03 delight principle.** Every round ships a few unprompted "oh wow" touches. Visual identity
+  of its own is a goal. Liked: the graph animating as the equation changes.
+- **12-05 core priorities.** The three hard problems: the engine, the document, the graph/tree.
+  Blockers: LaTeX import not faithful, typing maths clunky next to "write how it looks", loose
+  manipulation of arbitrary maths. Typing and import round (v93).
+- **12-06/07 Overleaf book.** The user's 588-page book opens from its Overleaf zip with pictures;
+  page size, fonts (Utopia/fourier), captions and bibliography follow the preamble; keys 10× faster
+  on long books (v95-v96).
+- **12-07 engine in the document.** Design talk, no code: rewrite in place (the next line is the
+  last with one piece swapped), facts that hold locally, honest ticks (✓, ≈, hollow), letters that
+  come and go (sequences, constants), walking the tree as a replay.
+- **12-08.** Cold paste of real papers rendered poorly; the user wants general fixes tested on many
+  papers, never one. Workflow fixed: Stop hook, CI, the paper corpus as a ratchet, CLAUDE.md
+  reduced to the project's own rules.

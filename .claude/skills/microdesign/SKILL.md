@@ -36,5 +36,4 @@ through before writing code, not after.
 
 ## 3. Prove it
 
-Every behaviour above that matters gets an e2e test that presses the real keys. Then look
-at it: screenshots in both themes, and play it at normal speed, not only flash.
+The e2e test and screenshots CLAUDE.md asks for, then play it at normal speed, not only flash.

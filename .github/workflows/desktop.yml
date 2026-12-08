@@ -1,9 +1,9 @@
-# Builds the desktop app (desktop/) for Mac and Windows on every push of the working branch.
+# Builds the desktop app (desktop/) for Mac and Windows on every push to main or a claude/ branch.
 # The installers are this run's artifacts: Actions > "Desktop app" > the run > Artifacts.
 name: Desktop app
 on:
   push:
-    branches: [main, claude/project-thread-e1mk3a]
+    branches: [main, 'claude/**']
     paths: ['src/**', 'index.html', 'desktop/**', 'package*.json', 'vite.config.ts', '.github/workflows/desktop.yml']
   workflow_dispatch:
 
