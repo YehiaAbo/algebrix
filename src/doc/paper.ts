@@ -1187,6 +1187,10 @@ export class Paper {
     if (this.picked) this.pick(null);
     this.close(false);
     if (e.shiftKey && was) this.anchor ??= was; else this.anchor = null;
+    // where in a formula the click fell, as a share of its box: focusing can move or rescale the paper
+    // before the formula opens, so the caret is placed from this, not from the stale screen point
+    const fm = (e.target as HTMLElement).closest('.tx-m')?.getBoundingClientRect();
+    const share = fm && fm.width && fm.height ? { x: (e.clientX - fm.left) / fm.width, y: (e.clientY - fm.top) / fm.height } : null;
     this.focus(s);
     const from = { x: e.clientX, y: e.clientY }, down = e.shiftKey ? this.anchor : { id: s.id, run: s.run, at: s.at };
     let dragged = false;
@@ -1206,9 +1210,14 @@ export class Paper {
       // a formula clicked: its box opens (a line of maths, or a formula in the words)
       const m = ((e.target as HTMLElement).closest('.tx-m') as HTMLElement | null) ?? this.nearCell(e);
       const b = m?.dataset.id ? blockOf(doc, m.dataset.id) : undefined;
-      if (b?.k === 'math' && (!b.lines.length || handRows(b))) { this.openBlock(b, m); if (this.caretAt(e.clientX, e.clientY)) this.sync(); return; }
+      const caret = () => {
+        const r = this.pagesEl.querySelector('.tx-writing')?.getBoundingClientRect();
+        const [x, y] = share && r ? [r.left + share.x * r.width, r.top + share.y * r.height] : [e.clientX, e.clientY];
+        if (this.caretAt(x, y)) this.sync();
+      };
+      if (b?.k === 'math' && (!b.lines.length || handRows(b))) { this.openBlock(b, m); caret(); return; }
       if (b?.k === 'math') return this.pick(b.id);
-      if (b?.k === 'p' && m!.dataset.run !== undefined) { this.pos = { id: b.id, run: Number(m!.dataset.run), at: 0 }; this.openMath(Number(m!.dataset.run), 'end'); if (this.caretAt(e.clientX, e.clientY)) this.sync(); }
+      if (b?.k === 'p' && m!.dataset.run !== undefined) { this.pos = { id: b.id, run: Number(m!.dataset.run), at: 0 }; this.openMath(Number(m!.dataset.run), 'end'); caret(); }
     };
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
