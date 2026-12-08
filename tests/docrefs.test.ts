@@ -101,7 +101,7 @@ By \eqref{eq:main} and Theorem~\ref{thm:big}, see \href{https://a.b/c}{the site}
     expect(t).toMatchObject({ k: 'box', label: 'thm:big' });
     expect(p.runs).toEqual([
       { t: 'text', s: 'By ' }, { t: 'ref', to: 'eq:main' }, { t: 'text', s: ' and ' }, { t: 'ref', to: 'thm:big' },
-      { t: 'text', s: ', see ' }, { t: 'text', s: 'the site', href: 'https://a.b/c' }, { t: 'text', s: ' or ' }, { t: 'text', s: 'https://x.y', href: 'https://x.y' }, { t: 'text', s: '.' },
+      { t: 'text', s: ', see ' }, { t: 'text', s: 'the site', href: 'https://a.b/c' }, { t: 'text', s: ' or ' }, { t: 'text', s: 'https://x.y', f: 'tt', href: 'https://x.y' }, { t: 'text', s: '.' },
     ]);
     expect(f).toMatchObject({ k: 'img', file: 'plots/f.png', w: 0.5, label: 'fig:f', src: '' });
     expect(f.caption).toEqual([{ t: 'text', s: 'A plot of ' }, { t: 'math', latex: 'f' }, { t: 'text', s: '.' }]);

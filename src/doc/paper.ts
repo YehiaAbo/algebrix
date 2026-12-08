@@ -3,12 +3,12 @@
 // the document (edit.ts) and the pages are set again. Maths is written in place, in the same drawing
 // as the set page: ` switches between words and maths, and the formula's tree (mathed/) takes the
 // keys while the caret is in it. Nothing here decides a length: the layout does.
-import { Doc, MBlock, PBlock, MathRun, DEFAULT_CLASS, blockId, kept, blockOf } from './model';
+import { Doc, MBlock, PBlock, MathRun, DEFAULT_CLASS, blockId, kept, blockOf, numbering } from './model';
 import type { Checked } from './port';
 import { claims, Claim } from './steps';
-import { layout, wants, mathSize, paperFont, Page, PAPER, TEXT, Draw, relayoutPar, relayoutPars } from './tex/layout';
+import { layout, wants, mathSize, paperFont, forgetPages, Page, PAPER, TEXT, Draw, relayoutPar, relayoutPars } from './tex/layout';
 import { measure } from './tex/metrics';
-import { measurer, drawPage, patchPage, settle, setPaperPt, setPaperFont, fontsReady, mathHtml } from './tex/render';
+import { measurer, drawPage, patchPage, settle, setPaperPt, setPaperFont, setDocMacros, setMathRefs, fontsReady, mathHtml } from './tex/render';
 import { stops, find, hit, vertical, lineEnd, Stop } from './tex/caret';
 import { Pos, insert, insertMath, insertRef, linkRange, erase, split, step, start, end, normal, writable, runsOf, HEAD_IDS, isHead, shortcut, compare, ordered, eraseRange, styleRange, wordAt, rangeText, toFlat, fromFlat, insertRuns } from './edit';
 import { MathEdit, marked } from './mathed/edit';
@@ -17,7 +17,7 @@ import { prefs } from '../ui/prefs';
 const motion = () => prefs.motion !== false && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 import { parse, latex as latexOf } from './mathed/tree';
 import { suggest, now, ends, Choice } from './mathed/words';
-import { ownWords, readLatex } from './latexin';
+import { ownWords, readLatex, definitionsOf, takeDefs } from './latexin';
 import katex from 'katex';
 import { readCD, cdLatex, CD, Cell, Arrow, Kind } from './diagram';
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -352,6 +352,16 @@ export class Paper {
     if (b) { this.pos = start(doc, b.id); this.place(); }
     el?.scrollIntoView({ block: 'start' });
   }
+  /** a block's place on the paper: the caret at its start (or the next block it can stand in), in view */
+  showBlock(id: string) {
+    const doc = this.h.doc(), ids = writable(doc), at = doc.blocks.findIndex(b => b.id === id);
+    const to = ids.includes(id) ? id : doc.blocks.slice(Math.max(0, at)).find(b => ids.includes(b.id))?.id;
+    if (!to) return;
+    this.pos = start(doc, to);
+    this.input.focus({ preventScroll: true });
+    this.place();
+    this.caretEl.scrollIntoView({ block: 'center' });
+  }
   /** printing: every page drawn, for as long as the print lasts */
   private everyPage = false;
   printing(on: boolean) { this.everyPage = on; this.realize(); }
@@ -487,7 +497,11 @@ export class Paper {
     const doc = this.h.doc(), cls = doc.paper ?? DEFAULT_CLASS;
     setPaperFont(paperFont(doc.preamble));
     setPaperPt(...mathSize(cls));
+    // (the preamble's own macros, for KaTeX to expand: what was set with others is set again)
+    if (setDocMacros(definitionsOf(doc.preamble))) forgetPages();
     const set = this.withLive(this.withWriting(doc));
+    // (a \eqref written inside maths says the number its label has now)
+    if (set.blocks.length < 3000 || !this.fastId) setMathRefs(numbering(set.blocks, set.preamble));
     const fast = this.fastId;
     this.fastId = null;
     clearTimeout(this.fullTimer);
@@ -1274,12 +1288,11 @@ export class Paper {
       const first = writable(doc).find(id => !HEAD_IDS.includes(id as never));
       return this.edit(first ? start(doc, first) : this.pos!, true);
     }
-    const DEF = /^[ \t]*\\(?:(?:re|provide)?newcommand|DeclareMathOperator|def)\b.*$/gm, defs = t.match(DEF) ?? [];
-    const frag = readLatex(t.includes('\\begin{document}') ? t : `${doc.preamble ?? ''}\n${defs.join('\n')}\n\\begin{document}\n${t.replace(DEF, '')}\n\\end{document}`);
-    if (doc.preamble) {
-      const fresh = defs.map(d => d.trim()).filter(d => !doc.preamble!.includes(d));
-      if (fresh.length) doc.preamble += '\n' + fresh.join('\n');
-    }
+    // (its definitions, in its preamble or among its words, join the document's preamble: the page draws
+    // its maths with them, and they go out with the file)
+    const frag = readLatex(t.includes('\\begin{document}') ? t : `${doc.preamble ?? ''}\n\\begin{document}\n${t}\n\\end{document}`);
+    const fresh = takeDefs(frag.preamble ?? '')[1].map(d => d.trim()).filter(d => !(doc.preamble ?? '').includes(d));
+    if (fresh.length && doc.preamble) doc.preamble += '\n' + fresh.join('\n');
     const blocks = frag.blocks.filter(b => !(b.k === 'p' && !b.runs.length));
     let p = this.pos!;
     if (!blocks.length) return;

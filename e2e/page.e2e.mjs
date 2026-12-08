@@ -146,6 +146,42 @@ export const tests = {
     assert(shown, 'the paper is back');
   },
 
+  async 'the LaTeX view: coloured code with line numbers, opens at the paragraph you were in, and takes you back to it'(h) {
+    const { p, assert, wait } = h;
+    await blocks(p); await p.click('.page-sheet .pb');
+    await write(p, 'First paragraph.');
+    await p.keyboard.press('Enter');
+    await write(p, 'Second paragraph.');
+    await p.keyboard.press('Enter');
+    await write(p, 'Third paragraph with words.');
+    await wait(400);
+    await p.click('.page-view button[data-v="code"]');
+    await wait(250);
+    const look = await p.evaluate(() => {
+      const t = document.querySelector('.page-code');
+      const line = t.value.slice(0, t.selectionStart).split('\n').length;
+      return { nums: [...document.querySelectorAll('.code-lines .cn')].map(n => n.textContent), at: t.value.split('\n')[line - 1], focused: document.activeElement === t };
+    });
+    assert(look.nums.length > 2 && look.nums[0] === '1' && look.nums[2] === '3', `line numbers: ${look.nums}`);
+    assert(look.focused && look.at.includes('Third paragraph'), `the caret opens on the paragraph you were in: ${JSON.stringify(look)}`);
+    // typing a command colours it at once, and its line keeps its number
+    await p.keyboard.press('End');
+    await p.keyboard.type(' \\emph{now}');
+    await wait(150);
+    const typed = await p.evaluate(() => [...document.querySelectorAll('.code-lines .cl')].map(l => ({ n: l.querySelector('.cn')?.textContent, ck: [...l.querySelectorAll('.ck')].map(s => s.textContent) })).find(l => l.ck.includes('\\emph')));
+    assert(typed && typed.n, `\\emph is coloured as a command on a numbered line: ${JSON.stringify(typed)}`);
+    // the caret on the first paragraph's line: back on the paper, that paragraph is where you are
+    await p.evaluate(() => { const t = document.querySelector('.page-code'); const i = t.value.indexOf('First paragraph'); t.setSelectionRange(i + 3, i + 3); });
+    await p.click('.page-view button[data-v="visual"]');
+    await wait(300);
+    await p.keyboard.type('Q');
+    await wait(500);
+    const d = await doc(p);
+    const text = d.blocks.map(b => (b.runs || []).map(r => r.s || '').join(''));
+    assert(d.blocks.some(b => b.runs?.some(r => r.i && r.s === 'now')), `the typed \\emph came back: ${JSON.stringify(text)}`);
+    assert(text.some(t => t.startsWith('QFirst')), `the caret is back in the first paragraph, where it was in the code: ${JSON.stringify(text)}`);
+  },
+
   async 'a .tex file opens into the page: boxes, labelled lists, aligned maths, the author\'s macros kept on the way out'(h) {
     const { p, assert, wait } = h;
     const tex = String.raw`\documentclass{book}

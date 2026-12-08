@@ -52,7 +52,8 @@ function rows(body: string): string[][] {
 
 /** one cell as text: its rules (\hline at the start of a row) kept outside, \multicolumn's words kept */
 function cell(s: string): { rule: string; tex: string } {
-  let t = s.replace(/\\(?:toprule|midrule|bottomrule)\b(?:\[[^\]]*\])?/g, '\\hline').replace(/\\cline\s*\{[^}]*\}|\\(?:cmidrule)(?:\([^)]*\))?\s*\{[^}]*\}/g, '');
+  let t = s.replace(/^\s*\[[^\]]*\]/, '').replace(/\\(?:toprule|midrule|bottomrule)\b(?:\[[^\]]*\])?|\\specialrule\s*\{[^}]*\}\s*\{[^}]*\}\s*\{[^}]*\}/g, '\\hline')
+    .replace(/\\cline\s*\{[^}]*\}|\\(?:cmidrule)(?:\([^)]*\))?\s*\{[^}]*\}|\\(?:addlinespace|morecmidrules|noalign\s*\{[^}]*\}|endhead|endfirsthead|endfoot|endlastfoot)\b(?:\s*\[[^\]]*\])?/g, '');
   let rule = '';
   for (let m; (m = /^\s*\\hline\b/.exec(t));) { rule += '\\hline '; t = t.slice(m[0].length); }
   t = t.replace(/\\multicolumn\s*\{[^}]*\}\s*\{[^}]*\}\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g, '$1').trim();

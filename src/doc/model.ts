@@ -9,7 +9,8 @@
 // Maths is stored as LaTeX, the one format both sides speak.
 
 /** href: the words are a link */
-export interface TextRun { t: 'text'; s: string; b?: true; i?: true; u?: true; href?: string }
+/** f: typewriter (\texttt, \verb, \url) or small capitals (\textsc) */
+export interface TextRun { t: 'text'; s: string; b?: true; i?: true; u?: true; f?: 'tt' | 'sc'; href?: string }
 /** a formula; src: what was typed for it on the paper (plain keys, read as maths by doc/auto.ts), so typing on after it goes on writing it */
 export interface MathRun { t: 'math'; latex: string; src?: string }
 /** a reference to a numbered thing by its label: drawn as its number, (3) or Theorem 2 */
@@ -54,7 +55,9 @@ export type BoxBlock = Common & { k: 'box'; kind: string; title: string; label?:
  *  name it goes out as, its width as a share of the line, and its caption */
 /** w: share of the text width; opts: \includegraphics's options as written (width=4in,height=3.5in), its
  *  size on the paper and out again; ar: the picture's height over its width, once it is known */
-export type ImgBlock = Common & { k: 'img'; src: string; file: string; w: number; caption: Run[]; label?: string; opts?: string; ar?: number };
+/** tex: a drawing the page can't draw (a TikZ picture), kept as written: its place shown, written out as
+ *  it came in; bare: one that stood on its own, not in a figure (no number, no figure around it) */
+export type ImgBlock = Common & { k: 'img'; src: string; file: string; w: number; caption: Run[]; label?: string; opts?: string; ar?: number; tex?: string; bare?: true };
 /** a TeX length in pt (4in, 3.5cm, .5\textwidth with the text width given), or null */
 export function texLength(s: string, textwidth: number): number | null {
   const m = /^\s*([\d.]*)\s*(in|cm|mm|pt|bp|pc|em|ex|\\(?:textwidth|linewidth|columnwidth|hsize))\s*$/.exec(s);
@@ -99,9 +102,25 @@ export const BOXES: { kind: string; name: string; numbered: boolean }[] = [
   { kind: 'remark', name: 'Remark', numbered: false },
   { kind: 'proof', name: 'Proof', numbered: false },
 ];
-/** a box kind as it is shown: a known one by its name, any other (exer, ex) as it reads */
-export const boxName = (kind: string) => BOXES.find(b => b.kind === kind)?.name ?? ({ ex: 'Example', exer: 'Exercise', thm: 'Theorem', defn: 'Definition', def: 'Definition', lem: 'Lemma', cor: 'Corollary', prop: 'Proposition', proposition: 'Proposition' } as Record<string, string>)[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1);
-export const boxNumbered = (kind: string) => !/^(proof|remark|abstract|verbatim|quote|quotation)$/.test(kind);
+/** the theorem kinds a preamble declares: \newtheorem{defi}{Definition} is shown "Definition", a starred one
+ *  carries no number, and each has its \theoremstyle (plain: italic words; definition, remark: upright) */
+let THM = new Map<string, { name: string; star: boolean; style: string }>(), thmFor = '';
+export function theoremsOf(pre = '') {
+  if (pre === thmFor) return THM;
+  thmFor = pre;
+  THM = new Map();
+  let style = 'plain';
+  for (const m of pre.replace(/(?<!\\)%.*$/gm, '').matchAll(/\\theoremstyle\s*\{([^}]*)\}|\\(?:newtheorem|spnewtheorem)(\*?)\s*\{([^}]+)\}\s*(?:\[[^\]]*\]\s*)?\{([^}]*)\}/g)) {
+    if (m[1] !== undefined) { style = m[1].trim(); continue; }
+    THM.set(m[3].trim(), { name: m[4].trim().replace(/\\[a-zA-Z]+\s*|[{}]/g, ''), star: m[2] === '*', style });
+  }
+  return THM;
+}
+/** a box kind as it is shown: as the preamble names it, a known one by its name, any other (exer, ex) as it reads */
+export const boxName = (kind: string) => THM.get(kind)?.name || (BOXES.find(b => b.kind === kind)?.name ?? ({ ex: 'Example', exer: 'Exercise', thm: 'Theorem', defn: 'Definition', def: 'Definition', lem: 'Lemma', cor: 'Corollary', prop: 'Proposition', proposition: 'Proposition' } as Record<string, string>)[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1));
+export const boxNumbered = (kind: string) => (THM.has(kind) ? !THM.get(kind)!.star : !/^(proof|remark|abstract|verbatim|quote|quotation)$/.test(kind.replace(/\*$/, '')) && !kind.endsWith('*'));
+/** a theorem's words in italic (its style plain), not upright (definition, remark) */
+export const italicKind = (kind: string) => (THM.has(kind) ? THM.get(kind)!.style === 'plain' : kind === 'theorem' || kind === 'lemma' || kind === 'corollary');
 
 /** what a label (or '#'+id, for one with no label yet) is called on the page: (3), Theorem 2, Figure 1 */
 export interface Numbered { text: string; kind: 'eq' | 'box' | 'fig' | 'sec' | 'tab'; id: string }
@@ -110,6 +129,7 @@ const TAG_SYM: Record<string, string> = { star: '⋆', ast: '∗', dagger: '†'
 const tagText = (t: string) => t.replace(/\$/g, '').replace(/\\([a-zA-Z]+)\s*/g, (x, c: string) => TAG_SYM[c] ?? x).replace(/[{}]/g, '');
 export function numbering(blocks: Block[], pre = ''): Map<string, Numbered> {
   const m = new Map<string, Numbered>();
+  theoremsOf(pre);
   // the counters the preamble sets up: \newtheorem{lemma}[theorem]{Lemma} counts with theorem;
   // \newtheorem{theorem}{Theorem}[section] is numbered 1.1, 1.2 in each section; \numberwithin{equation}{section}
   // the same for equations. A page with none: its boxes count together, 1, 2, 3
@@ -144,7 +164,7 @@ export function numbering(blocks: Block[], pre = ''): Map<string, Numbered> {
     else if (b.k === 'box' && boxNumbered(b.kind)) {
       const c = share.get(b.kind) ?? (share.size ? b.kind : 'box');
       n = { text: `${boxName(b.kind)} ${within.has(c) && sec ? `${sec}.` : ''}${next(c)}`, kind: 'box', id: b.id };
-    } else if (b.k === 'img') n = { text: `Figure ${++fig}`, kind: 'fig', id: b.id };
+    } else if (b.k === 'img' && !b.bare) n = { text: `Figure ${++fig}`, kind: 'fig', id: b.id };
     if (!n) continue;
     m.set('#' + b.id, n);
     if ((b.k === 'math' || b.k === 'box' || b.k === 'img' || b.k === 'h') && b.label) m.set(b.label, n);
@@ -174,7 +194,7 @@ export function tidyRuns(runs: Run[]): Run[] {
   for (const r of runs) {
     if (r.t === 'text' && !r.s) continue;
     const last = out[out.length - 1];
-    if (r.t === 'text' && last?.t === 'text' && !!last.b === !!r.b && !!last.i === !!r.i && !!last.u === !!r.u && last.href === r.href) last.s += r.s;
+    if (r.t === 'text' && last?.t === 'text' && !!last.b === !!r.b && !!last.i === !!r.i && !!last.u === !!r.u && last.f === r.f && last.href === r.href) last.s += r.s;
     else out.push({ ...r });
   }
   return out;
@@ -251,7 +271,7 @@ export function runsLatex(runs: Run[], refs?: Map<string, Numbered>): string {
   // (a reference to a section is tied to the word before it, as books write it: Section~\ref{…})
   return runs.map((r, i) => {
     const next = runs[i + 1];
-    if (r.t === 'text' && next?.t === 'ref' && refs?.get(next.to)?.kind === 'sec' && / $/.test(r.s) && !r.b && !r.i && !r.u && !r.href) return texText(r.s.slice(0, -1)) + '~';
+    if (r.t === 'text' && next?.t === 'ref' && refs?.get(next.to)?.kind === 'sec' && / $/.test(r.s) && !r.b && !r.i && !r.u && !r.f && !r.href) return texText(r.s.slice(0, -1)) + '~';
     // (an empty formula writes nothing: $$ would open a display)
     if (r.t === 'math') return r.latex.trim() ? `$${r.latex}$` : '';
     if (r.t === 'note') return `\\footnote{${runsLatex(r.runs, refs)}}`;
@@ -261,7 +281,10 @@ export function runsLatex(runs: Run[], refs?: Map<string, Numbered>): string {
       if (n?.kind === 'eq') return `\\eqref{${r.to}}`;
       return n && n.kind !== 'sec' ? `${n.text.replace(/ [\d.]+$/, '')}~\\ref{${r.to}}` : `\\ref{${r.to}}`;
     }
+    // (a \url: its address, as written)
+    if (r.href && r.f === 'tt' && r.s === r.href && !r.b && !r.i && !r.u) return `\\url{${r.href.replace(/[%#]/g, c => '\\' + c)}}`;
     let s = texText(r.s);
+    if (r.f) s = `\\text${r.f}{${s}}`;
     if (r.i) s = `\\emph{${s}}`;
     if (r.b) s = `\\textbf{${s}}`;
     if (r.u) s = `\\underline{${s}}`;
@@ -277,7 +300,8 @@ export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
   if (b.k === 'img') {
     const label = b.label ? `\\label{${b.label}}` : '';
     const cap = b.caption.length ? `\n  \\caption{${runsLatex(b.caption, refs)}}${label}` : label ? `\n  ${label}` : '';
-    return `\\begin{figure}[h]\n  \\centering\n  \\includegraphics[${b.opts ?? `width=${+b.w.toFixed(2)}\\textwidth`}]{${b.file}}${cap}\n\\end{figure}`;
+    if (b.tex && b.bare) return b.tex;
+    return `\\begin{figure}[h]\n  \\centering\n  ${b.tex ?? `\\includegraphics[${b.opts ?? `width=${+b.w.toFixed(2)}\\textwidth`}]{${b.file}}`}${cap}\n\\end{figure}`;
   }
   const label = (b.num && b.label ? `\\label{${b.label}}` : '') + (b.num && b.tag ? `\\tag{${b.tag}}` : '');
   // a table goes out as it came in, centred
@@ -373,7 +397,7 @@ const isDisplay = (t: string) => /^\\\[|^\\begin\{(?:equation|align\*)\}/.test(t
 export function defaultPreamble(d: Doc): string {
   const p = d.paper ?? DEFAULT_CLASS;
   const pkgs = ['\\usepackage{amsmath, amssymb, amsthm}'];
-  if (d.blocks.some(b => b.k === 'img')) pkgs.push('\\usepackage{graphicx}');
+  if (d.blocks.some(b => b.k === 'img' && !b.tex)) pkgs.push('\\usepackage{graphicx}');
   if (hasLinks(d)) pkgs.push('\\usepackage{hyperref}');
   return `\\documentclass${p.pt === 10 ? '' : `[${p.pt}pt]`}{${p.cls}}
 ${pkgs.join('\n')}
