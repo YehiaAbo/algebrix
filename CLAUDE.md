@@ -15,8 +15,8 @@ Commands: `npm test` (unit, ~20 s) · `npm run build` (types + single-file build
 `npm run corpus` (real papers pasted cold; counts may only go down).
 
 Guards that run on their own: a Stop hook (`.claude/hooks/check.sh`) type-checks and runs the unit
-tests related to what you changed before a turn can end; GitHub Actions runs unit, build, e2e and
-chaos on every push (`.github/workflows/test.yml`). A blocked stop means fix it, not work around it.
+tests related to what you changed (and the corpus, for paper code) before a turn can end; GitHub
+Actions runs unit, corpus, build, e2e and chaos on every push (`.github/workflows/test.yml`). A blocked stop means fix it, not work around it.
 
 Hard rules:
 - `src/engine/` and every file marked "Pure" are pure (no DOM) and test-first. Never ship a move that

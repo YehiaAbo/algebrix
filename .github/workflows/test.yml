@@ -1,4 +1,4 @@
-# Every push to main or a claude/ branch: unit tests and the build, then the browser tests and the
+# Every push to main or a claude/ branch: unit tests, the paper corpus ratchet and the build, then the browser tests and the
 # chaos run on the built app. Results: Actions > "Tests", or the check next to each commit.
 name: Tests
 on:
@@ -20,6 +20,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm test
+      - run: npm run corpus
       - run: npm run build
       - uses: actions/upload-artifact@v4
         with: { name: Algebrix-html, path: dist/index.html }

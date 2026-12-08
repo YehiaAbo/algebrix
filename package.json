@@ -11,7 +11,8 @@
     "bank": "node playtest/bank.mjs",
     "stress": "node stress/stress.mjs",
     "chaos": "node stress/chaos.mjs",
-    "player": "node playtest/player.mjs"
+    "player": "node playtest/player.mjs",
+    "corpus": "node scripts/corpus/gate.mjs"
   },
   "devDependencies": {
     "@fast-check/vitest": "^0.5.0",

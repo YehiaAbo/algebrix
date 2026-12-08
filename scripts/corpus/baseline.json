@@ -1,0 +1,177 @@
+{
+ "acm2": {
+  "blocks": 137,
+  "bad": 0,
+  "leaks": 1,
+  "unknown": 4,
+  "maths": 13
+ },
+ "amsart-tpl": {
+  "blocks": 761,
+  "bad": 6,
+  "leaks": 12,
+  "unknown": 91,
+  "maths": 123
+ },
+ "cam-algtop": {
+  "blocks": 1715,
+  "bad": 0,
+  "leaks": 0,
+  "unknown": 0,
+  "maths": 2799
+ },
+ "cam-prob": {
+  "blocks": 1570,
+  "bad": 0,
+  "leaks": 0,
+  "unknown": 0,
+  "maths": 1922
+ },
+ "cam-qft": {
+  "blocks": 2106,
+  "bad": 0,
+  "leaks": 2,
+  "unknown": 17,
+  "maths": 2003
+ },
+ "cam-statphys": {
+  "blocks": 2300,
+  "bad": 1,
+  "leaks": 0,
+  "unknown": 1,
+  "maths": 2351
+ },
+ "elegant": {
+  "blocks": 68,
+  "bad": 0,
+  "leaks": 0,
+  "unknown": 0,
+  "maths": 1
+ },
+ "eqthy-intro": {
+  "blocks": 137,
+  "bad": 0,
+  "leaks": 0,
+  "unknown": 149,
+  "maths": 247
+ },
+ "flt-intro": {
+  "blocks": 17,
+  "bad": 0,
+  "leaks": 0,
+  "unknown": 1,
+  "maths": 6
+ },
+ "hott-basics": {
+  "blocks": 815,
+  "bad": 0,
+  "leaks": 5,
+  "unknown": 54,
+  "maths": 1693
+ },
+ "hott-intro": {
+  "blocks": 98,
+  "bad": 0,
+  "leaks": 0,
+  "unknown": 0,
+  "maths": 186
+ },
+ "hott-logic": {
+  "blocks": 377,
+  "bad": 0,
+  "leaks": 0,
+  "unknown": 6,
+  "maths": 873
+ },
+ "hott-preface": {
+  "blocks": 693,
+  "bad": 9,
+  "leaks": 12,
+  "unknown": 115,
+  "maths": 1673
+ },
+ "ieee": {
+  "blocks": 62,
+  "bad": 0,
+  "leaks": 1,
+  "unknown": 2,
+  "maths": 5
+ },
+ "lipics": {
+  "blocks": 144,
+  "bad": 0,
+  "leaks": 0,
+  "unknown": 0,
+  "maths": 0
+ },
+ "lncs": {
+  "blocks": 155,
+  "bad": 0,
+  "leaks": 1,
+  "unknown": 12,
+  "maths": 26
+ },
+ "pandoc-reader": {
+  "blocks": 331,
+  "bad": 0,
+  "leaks": 22,
+  "unknown": 0,
+  "maths": 11
+ },
+ "pfr-dist": {
+  "blocks": 180,
+  "bad": 0,
+  "leaks": 0,
+  "unknown": 165,
+  "maths": 189
+ },
+ "pfr-entropy": {
+  "blocks": 129,
+  "bad": 0,
+  "leaks": 0,
+  "unknown": 84,
+  "maths": 140
+ },
+ "sample2e": {
+  "blocks": 34,
+  "bad": 0,
+  "leaks": 5,
+  "unknown": 0,
+  "maths": 5
+ },
+ "stacks-alg": {
+  "blocks": 845,
+  "bad": 0,
+  "leaks": 0,
+  "unknown": 0,
+  "maths": 2791
+ },
+ "stacks-sets": {
+  "blocks": 212,
+  "bad": 0,
+  "leaks": 0,
+  "unknown": 0,
+  "maths": 767
+ },
+ "stacks-top": {
+  "blocks": 1307,
+  "bad": 0,
+  "leaks": 0,
+  "unknown": 0,
+  "maths": 4567
+ },
+ "testmath": {
+  "blocks": 828,
+  "bad": 3,
+  "leaks": 0,
+  "unknown": 13,
+  "maths": 581
+ },
+ "tufte": {
+  "blocks": 66,
+  "bad": 1,
+  "leaks": 0,
+  "unknown": 0,
+  "maths": 39
+ }
+}
