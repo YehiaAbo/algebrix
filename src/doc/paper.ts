@@ -1187,6 +1187,10 @@ export class Paper {
     if (this.picked) this.pick(null);
     this.close(false);
     if (e.shiftKey && was) this.anchor ??= was; else this.anchor = null;
+    // where in the formula the click landed, taken before the page takes the room: the paper slides
+    // while the columns trade width (.42s), so by the mouseup the screen point is somewhere else
+    const hitEl = ((e.target as HTMLElement).closest('.tx-m') as HTMLElement | null) ?? this.nearCell(e);
+    const hb = hitEl?.getBoundingClientRect(), hit = hb && hb.width && hb.height ? { fx: (e.clientX - hb.left) / hb.width, fy: (e.clientY - hb.top) / hb.height } : undefined;
     this.focus(s);
     const from = { x: e.clientX, y: e.clientY }, down = e.shiftKey ? this.anchor : { id: s.id, run: s.run, at: s.at };
     let dragged = false;
@@ -1206,9 +1210,9 @@ export class Paper {
       // a formula clicked: its box opens (a line of maths, or a formula in the words)
       const m = ((e.target as HTMLElement).closest('.tx-m') as HTMLElement | null) ?? this.nearCell(e);
       const b = m?.dataset.id ? blockOf(doc, m.dataset.id) : undefined;
-      if (b?.k === 'math' && (!b.lines.length || handRows(b))) { this.openBlock(b, m); if (this.caretAt(e.clientX, e.clientY)) this.sync(); return; }
+      if (b?.k === 'math' && (!b.lines.length || handRows(b))) { this.openBlock(b, m); if (this.caretAt(e.clientX, e.clientY, hit)) this.sync(); return; }
       if (b?.k === 'math') return this.pick(b.id);
-      if (b?.k === 'p' && m!.dataset.run !== undefined) { this.pos = { id: b.id, run: Number(m!.dataset.run), at: 0 }; this.openMath(Number(m!.dataset.run), 'end'); if (this.caretAt(e.clientX, e.clientY)) this.sync(); }
+      if (b?.k === 'p' && m!.dataset.run !== undefined) { this.pos = { id: b.id, run: Number(m!.dataset.run), at: 0 }; this.openMath(Number(m!.dataset.run), 'end'); if (this.caretAt(e.clientX, e.clientY, hit)) this.sync(); }
     };
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
@@ -1576,11 +1580,13 @@ export class Paper {
   /** a click in the formula being written: the caret goes to the place nearest it. Each place the
    *  caret can stand is drawn off sight in the same size, all in one layout, and the nearest wins
    *  (across first, then up and down, so a click by a power's foot goes after it, not into it). */
-  private caretAt(x: number, y: number) {
+  private caretAt(x: number, y: number, hit?: { fx: number; fy: number }) {
     const w = this.writing;
     const ms = [...this.pagesEl.querySelectorAll<HTMLElement>('.tx-writing')];
     if (!w || ms.length !== 1) return false;
     const m = ms[0], box = m.getBoundingClientRect();
+    // the click as a share of the formula it hit, put back where the formula is now
+    if (hit) { x = box.left + hit.fx * box.width; y = box.top + hit.fy * box.height; }
     const places = w.e.places(), keep = w.e.caret;
     const probe = m.cloneNode(false) as HTMLElement;
     probe.classList.remove('tx-writing');
@@ -1600,6 +1606,8 @@ export class Paper {
       const d = Math.abs(x - cx) + 2 * dy;
       if (d < bestD - 0.01) { bestD = d; best = n; }
     });
+    const log = (globalThis as { __caretAtLog?: unknown[] }).__caretAtLog;
+    if (log) log.push({ x, y, hit, box: [box.left, box.top, box.width, box.height], k: m.querySelector('.katex')?.getBoundingClientRect().toJSON(), best, c: [...probe.children].map(ch => { const r = markAt(ch, 'tx-caret'); const o = (ch.firstElementChild ?? ch).getBoundingClientRect(); return r && [r.x - o.left, r.top - o.top, r.height, r.end]; }) });
     probe.remove();
     if (best < 0) return false;
     w.e.caret = places[best];
