@@ -5,6 +5,7 @@
 import katex from 'katex';
 import { diagrams } from '../diagram';
 import { tables } from '../table';
+import { PACKAGE_MACROS } from './packages';
 import '../../vendor/katex/katex.css';
 import './fonts.css';
 import { Page, Draw, Measure, PAPER } from './layout';
@@ -24,11 +25,11 @@ const SIZES: Record<PaperPt, { base: number; script: number; sscript: number; te
   11: { base: 10.95, script: 8, sscript: 6, text: '', bs: 13.6 },
   12: { base: 12, script: 8, sscript: 6, text: '-12', bs: 14.5 },
 };
-let paper: PaperPt = 10, sizeKey = '10', font: 'cm' | 'fut' = 'cm', bsNow = 12;
+let paper: PaperPt = 10, sizeKey = '10', font: 'cm' | 'fut' = 'cm', bsNow = 12, docKey = '';
 /** the size the page's maths is set for (see vite.config.ts: KaTeX reads globalThis.__alxTeX), and the
  *  class's \baselineskip at it (an array's rows are that far apart: article 12/13.6/14.5, amsart 12/13/14) */
 export function setPaperPt(pt: PaperPt, bs = SIZES[pt].bs) {
-  paper = pt; bsNow = bs; sizeKey = `${pt}/${bs}${font === 'fut' ? '/fut' : ''}`;
+  paper = pt; bsNow = bs; sizeKey = `${pt}/${bs}${font === 'fut' ? '/fut' : ''}${docKey}`;
   const z = SIZES[pt], S = SIGMA as Record<string, Record<string, number>>;
   // KaTeX turns absolute lengths (pt) into ems of the text size
   const abs = { ptPerEm: z.base, doubleRuleSep: 2 / z.base, arrayRuleWidth: 0.4 / z.base, fboxsep: 3 / z.base, fboxrule: 0.4 / z.base };
@@ -46,6 +47,43 @@ export function setPaperFont(f: 'cm' | 'fut') {
   if (f === font) return;
   font = f; setPaperPt(paper, bsNow);
 }
+/** the document's own macros, as KaTeX's expander took them in (latexin.ts definitions) */
+let DOC: Record<string, unknown> = {};
+const docKeys = new Map<string, string>();
+/** the names the document's own definitions give (the LaTeX view knows them) */
+let docNames = new Set<string>();
+export const docMacroNames = () => docNames;
+/** the page's preamble: its definitions given to KaTeX (true when they changed, so what was measured
+ *  with the old ones is measured again) */
+export function setDocMacros(defs: string[]): boolean {
+  const all = defs.join('\n');
+  const key = all ? docKeys.get(all) ?? docKeys.set(all, `#${docKeys.size + 1}`).get(all)! : '';
+  if (key === docKey) return false;
+  docKey = key;
+  DOC = {};
+  for (const d of defs) {
+    try { katex.renderToString(d, { macros: DOC, globalGroup: true, throwOnError: true, strict: 'ignore' }); } catch { /* KaTeX can't take this one: it alone is missing */ }
+  }
+  docNames = new Set(Object.keys(DOC));
+  setPaperPt(paper, bsNow);
+  return true;
+}
+/** what the page's labels are numbered (layout.ts), for a \eqref or \ref written inside maths */
+let REFS = new Map<string, { text: string; kind: string }>(), refsKey = '', refsN = 0;
+export function setMathRefs(refs: Map<string, { text: string; kind: string }>) {
+  let k = '';
+  for (const [l, n] of refs) if (!l.startsWith('#')) k += `${l}=${n.text};`;
+  if (k === refsKey) return;
+  refsKey = k; refsN++;
+  REFS = refs;
+}
+const refIn = (eq: boolean) => (c: { consumeArgs(n: number): { text: string }[][] }) => {
+  const label = c.consumeArgs(1)[0].slice().reverse().map(t => t.text).join('').trim(), n = REFS.get(label);
+  const t = n ? (eq || n.kind !== 'eq' ? n.text.replace(/^[^\d(]*/, '') : n.text.replace(/[()]/g, '')) : '??';
+  return `\\text{${eq && n && !t.startsWith('(') ? `(${t})` : t}}`;
+};
+/** the cache key of a formula: its size, display or not, and the numbering when it refers to a label */
+const keyOf = (latex: string, display: boolean) => sizeKey + (display ? 'D' : 'T') + (/\\(?:eq|c|C|auto)?ref\b/.test(latex) ? `#r${refsN}` : '') + latex;
 /** the text size of the page's maths, in pt */
 export const mathPt = () => SIZES[paper].base;
 
@@ -62,6 +100,11 @@ const dots = (body: string, comma = true) => (c: Ctx) => {
 };
 const INT = '\\int\\mathchoice{\\mkern-9mu}{\\mkern-6mu}{\\mkern-6mu}{\\mkern-6mu}';
 export const MACROS: Record<string, string | ((c: Ctx) => string)> = {
+  ...(PACKAGE_MACROS as Record<string, string | ((c: Ctx) => string)>),
+  '\\eqref': refIn(true) as unknown as (c: Ctx) => string,
+  '\\ref': refIn(false) as unknown as (c: Ctx) => string,
+  '\\cref': refIn(false) as unknown as (c: Ctx) => string,
+  '\\autoref': refIn(false) as unknown as (c: Ctx) => string,
   // what papers use that KaTeX doesn't know: \ensuremath is maths already, \xspace a space TeX decides
   '\\ensuremath': '#1',
   '\\xspace': '',
@@ -112,16 +155,50 @@ function kern(html: string): string {
   });
 }
 
+const TRUST = (c: { command: string }) => c.command === '\\htmlId' || c.command === '\\htmlClass';
+/** what TeX takes and KaTeX doesn't, written the way KaTeX takes it: a script on a kern (\Lambda^\mu\!_\nu
+ *  puts _\nu on an empty atom after the kern) */
+const tidy = (s: string) => paired(s.replace(/(\\[!,:;> ]|\\[mk]?kern\s*-?[\d.]+\s*[a-z]{2})(\s*[_^])/g, '$1{}$2')
+  // (and a lone \ at the very end, a control space whose space the reading trimmed)
+  .replace(/(^|[^\\])\\\s*$/, '$1')
+  // (an array's or aligned's place, [t] or [b]: KaTeX sets them centred, and doesn't take the option)
+  .replace(/(\\begin\{(?:array|aligned|alignedat|gathered|subarray)\})\s*\[[tbc]\]/g, '$1'));
+/** \left and \right made to pair up (a row cut out of an aligned block keeps one of them: \right\} alone) */
+function paired(s: string): string {
+  const l = s.match(/\\left(?![a-zA-Z])/g)?.length ?? 0, r = s.match(/\\right(?![a-zA-Z])/g)?.length ?? 0;
+  return l > r ? s + ' \\right.'.repeat(l - r) : r > l ? '\\left. '.repeat(r - l) + s : s;
+}
+/** KaTeX's HTML, the document's macros known. A command nobody defined (a macro from a file that wasn't
+ *  pasted, a package KaTeX doesn't have) is drawn as its name, marked, and the rest of the formula as it
+ *  should be: one unknown \bbH doesn't turn a whole formula into red source */
+function drawn(src: string): string {
+  // with the document's macros; then, if one of them is what fails (a macro that programs TeX past what
+  // KaTeX's expander does), without them
+  for (const own of [DOC, {}]) {
+    const macros: Record<string, unknown> = { ...MACROS, ...own };
+    for (let k = 0; k < 12; k++) {
+      try { return katex.renderToString(src, { throwOnError: true, output: 'html', strict: 'ignore', macros, trust: TRUST }); }
+      catch (e) {
+        const u = /Undefined control sequence: (\\[a-zA-Z@]+)/.exec((e as Error).message)?.[1];
+        if (!u || macros[u]) break;
+        macros[u] = `\\htmlClass{tx-unk}{\\textrm{${u.slice(1)}}}`;
+      }
+    }
+    if (!Object.keys(DOC).some(n => src.includes(n))) break;
+  }
+  return katex.renderToString(src, { throwOnError: false, output: 'html', strict: 'ignore', macros: { ...MACROS, ...DOC }, trust: TRUST });
+}
+
 /** KaTeX's HTML for a formula (display: \displaystyle, set inline so nothing centres it) */
 export function mathHtml(latex: string, display: boolean): string {
-  const key = sizeKey + (display ? 'D' : 'T') + latex;
+  const key = keyOf(latex, display);
   let s = html.get(key) ?? '';
   if (!html.has(key)) {
     // a diagram inside other maths (or inline) drawn as an array of arrows (diagram.ts)
     const dg = /\\xymatrix|\{tikzcd\}/.test(latex) ? diagrams(latex) : latex;
     // (and a table as an array of text cells: table.ts)
     const src = /\{tabular\*?\}/.test(dg) ? tables(dg) : dg;
-    try { s = kern(katex.renderToString(display ? `\\displaystyle ${src}` : src, { throwOnError: false, output: 'html', strict: 'ignore', macros: MACROS, trust: (c: { command: string }) => c.command === '\\htmlId' || c.command === '\\htmlClass' })); }
+    try { s = kern(drawn(display ? `\\displaystyle ${tidy(src)}` : tidy(src))); }
     catch { s = `<span class="tx-bad">${latex.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!))}</span>`; }
     html.set(key, s);
   }
@@ -215,7 +292,7 @@ export function measurer(): Measurer {
     return { w, h: s.h * mathPt(), d: s.d * mathPt(), ...(k && !display ? { segs: segments(k, parseFloat(getComputedStyle(k).fontSize)) } : {}) };
   };
   const m = ((latex: string, display: boolean) => {
-    const key = sizeKey + (display ? 'D' : 'T') + latex;
+    const key = keyOf(latex, display);
     const had = cache.get(key);
     if (had) return had;
     const b = ready();
@@ -224,10 +301,10 @@ export function measurer(): Measurer {
     cache.set(key, r);
     return r;
   }) as Measurer;
-  m.missing = list => [...new Map(list.map(([l, d]) => [sizeKey + (d ? 'D' : 'T') + l, [l, d] as [string, boolean]])).entries()].filter(([k]) => !cache.has(k)).map(([, x]) => x);
+  m.missing = list => [...new Map(list.map(([l, d]) => [keyOf(l, d), [l, d] as [string, boolean]])).entries()].filter(([k]) => !cache.has(k)).map(([, x]) => x);
   /** many formulas measured at once: all written, then all read (one layout of the box, not one each) */
   m.prime = list => {
-    const todo = [...new Map(list.map(([l, d]) => [sizeKey + (d ? 'D' : 'T') + l, [l, d] as [string, boolean]])).entries()].filter(([k]) => !cache.has(k));
+    const todo = [...new Map(list.map(([l, d]) => [keyOf(l, d), [l, d] as [string, boolean]])).entries()].filter(([k]) => !cache.has(k));
     for (let i = 0; i < todo.length; i += 400) {
       const part = todo.slice(i, i + 400), b = ready();
       b.innerHTML = part.map(([, [l, d]]) => `<div><span class="tx-m" style="position:static">${mathHtml(l, d)}</span></div>`).join('');

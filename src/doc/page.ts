@@ -13,6 +13,7 @@ import { unzip, mainTex, findPicture, ZipFile } from './unzip';
 import { pack, unpack, keep, fill } from './pics';
 import { Doc, Block, Run, PBlock, MBlock, BoxBlock, ImgBlock, BOXES, blockId, blockOf, readDoc, tidyRuns, docLatex, bodyLatex, boxName, relAt, lhsOf, numbering, newLabel, Numbered, shownLines, PaperClass, DEFAULT_CLASS, refText } from './model';
 import { readLatex, collapse } from './latexin';
+import { CodeView } from './codeview';
 import { WorkPort, PageEvents, Suggestion } from './port';
 import { mathField, MathField } from '../ui/mathfield';
 import { Paper } from './paper';
@@ -94,6 +95,7 @@ export class Page implements PageEvents {
       <input type="file" class="page-file" accept=".algebrix,.tex,.txt,.json,.zip,text/x-tex,text/plain,application/zip" hidden>`;
     this.sheet = host.querySelector('.page-sheet')!;
     this.code = host.querySelector('.page-code')!;
+    this.codeView = new CodeView(this.code);
     this.tools = host.querySelector('.page-tools')!;
     this.pop = host.querySelector('.page-pop')!;
     this.titleEl = host.querySelector('.page-title')!;
@@ -286,6 +288,7 @@ export class Page implements PageEvents {
   private sheetStale = false;
   /** the LaTeX the code view was opened with (unchanged: nothing is read again) */
   private codeWas = '';
+  private codeView!: CodeView;
   private buildSheet() {
     this.sheet.replaceChildren(...this.doc.blocks.map(b => this.blockEl(b)));
     this.sheetStale = false;
@@ -1515,10 +1518,13 @@ export class Page implements PageEvents {
       // (the same text is not put in again: a book's LaTeX is laid out once, and its undo kept)
       const tex = this.codeStale || this.code.value !== this.codeWas ? collapse(bodyLatex(this.doc.blocks, this.doc.preamble), this.doc.preamble) : this.codeWas;
       this.codeStale = false;
-      if (this.code.value !== tex) this.code.value = tex;
+      if (this.code.value !== tex || !this.codeView.ready) this.codeView.set(tex);
       this.codeWas = tex;
-      this.code.hidden = false;
+      this.codeView.hidden = false;
       this.el.querySelector<HTMLElement>('.page-paper')!.hidden = true;
+      // (the caret's paragraph on the paper: its line in the LaTeX)
+      const line = this.lineOf(this.paper.pos?.id ?? null, tex);
+      requestAnimationFrame(() => (line >= 0 ? this.codeView.goLine(line) : this.code.focus({ preventScroll: true })));
     } else if (this.view === 'code') {
       // the LaTeX you wrote is read back into the page
       if (this.code.value !== this.codeWas) {
@@ -1528,7 +1534,9 @@ export class Page implements PageEvents {
         this.doc = { ...this.doc, blocks: keepSame(this.doc.blocks, d.blocks) };
         this.save();
       } else same = v === 'visual';
-      this.code.hidden = true;
+      // (the LaTeX line the caret was on: that paragraph on the paper)
+      this.backTo = this.blockAtLine(this.codeView.caretLine(), this.code.value);
+      this.codeView.hidden = true;
       this.el.querySelector<HTMLElement>('.page-paper')!.hidden = false;
     }
     this.view = v;
@@ -1536,10 +1544,40 @@ export class Page implements PageEvents {
     this.drawTools();
     this.fitPaper(true);
     this.showPageNo();
-    if (v === 'code') this.code.focus({ preventScroll: true });
+    if (v === 'visual' && this.backTo) { const id = this.backTo; this.backTo = null; requestAnimationFrame(() => this.paper.showBlock(id)); }
     // (the page set once, after it is shown: set while hidden it had no width, and every page was
     // drawn again at the wrong size and then again at the right one)
     else if (!same) this.render();
+  }
+
+  private backTo: string | null = null;
+  /** the line (from 0) where a block's LaTeX starts in the view's text, or -1 */
+  private lineOf(id: string | null, tex: string): number {
+    const b = id ? this.doc.blocks.find(x => x.id === id) : undefined;
+    if (!b) return -1;
+    const probe = this.probe(b);
+    if (!probe) return -1;
+    const at = tex.indexOf(probe);
+    return at < 0 ? -1 : tex.slice(0, at).split('\n').length - 1;
+  }
+  /** a piece of a block's LaTeX to find it by: its first words or its formula */
+  private probe(b: Block): string {
+    const one = collapse(bodyLatex([b], this.doc.preamble), this.doc.preamble).split('\n').map(l => l.trim()).find(l => l.length > 3 && !/^\\(?:begin|end)\{/.test(l)) ?? '';
+    return one.slice(0, 48);
+  }
+  /** the block whose LaTeX holds a line of the view (the nearest before it) */
+  private blockAtLine(line: number, tex: string): string | null {
+    const lines = tex.split('\n');
+    const upto = lines.slice(0, line + 1).join('\n').length;
+    let best: string | null = null, bestAt = -1;
+    for (const b of this.doc.blocks) {
+      if (b.k === 'box') continue;
+      const p = this.probe(b);
+      if (!p) continue;
+      const at = tex.lastIndexOf(p, upto);
+      if (at > bestAt) { bestAt = at; best = b.id; }
+    }
+    return best;
   }
 
   /** LaTeX pasted into a line: read as blocks of the page, after this one */

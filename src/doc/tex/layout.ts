@@ -7,7 +7,7 @@
 import { readCD } from '../diagram';
 import { wordsOf } from '../latexin';
 import { setCD } from './cd';
-import { Doc, PaperClass, DEFAULT_CLASS, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, boxName, boxNumbered, shownLines, fullRow, bareRows, relAt, kept, refText, pictureSize } from '../model';
+import { Doc, PaperClass, DEFAULT_CLASS, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, boxName, boxNumbered, italicKind, shownLines, fullRow, bareRows, relAt, kept, refText, pictureSize } from '../model';
 import { Face, measure, dimen, italicCorrection, has } from './metrics';
 import { breakLines, ARTICLE, Piece, glueWidth, Item, MathSeg } from './para';
 import { badness } from './para';
@@ -203,7 +203,8 @@ class VList {
 
 /* ---------- paragraphs ---------- */
 
-const faceOf = (r: { b?: true; i?: true }, base: Face): Face =>
+const faceOf = (r: { b?: true; i?: true; f?: 'tt' | 'sc' }, base: Face): Face =>
+  r.f === 'tt' ? { name: 'cmtt10', size: base.size } : r.f === 'sc' ? { name: fam('cmcsc10'), size: base.size } :
   base.name === fam('cmti10') ? (r.b ? F.bfit : r.i ? F.rm : F.it) : r.b && r.i ? F.bfit : r.b ? F.bf : r.i ? F.it : base;
 
 interface ParOpts { indent: boolean; afterHead?: boolean; beforeDisplay?: boolean; leadId?: string; leadText?: number; base?: Face; lead?: Piece[]; leadDraw?: (x: number) => Draw[]; width?: number; left?: number; center?: boolean; sloppy?: boolean }
@@ -868,7 +869,7 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
     }
     if (cont) {
       // after a display: the same paragraph goes on, not indented
-      lastW = paragraph(v, b.id, runs, refs, m, { indent: false, beforeDisplay: blocks[i + 1]?.k === 'math', base: box?.b.kind === 'theorem' || box?.b.kind === 'lemma' || box?.b.kind === 'corollary' ? F.it : F.rm });
+      lastW = paragraph(v, b.id, runs, refs, m, { indent: false, beforeDisplay: blocks[i + 1]?.k === 'math', base: box && italicBody(box.b.kind) ? F.it : F.rm });
       inPar = true; afterHead = false;
       continue;
     }
@@ -933,7 +934,7 @@ function amsTitle(v: VList, doc: Doc & Partial<Head>) {
 /** the title as the paper shows it (a page never named has none) */
 const shownTitle = (doc: Doc) => (doc.title === 'Untitled' ? '' : doc.title || '');
 
-const italicBody = (kind: string) => kind === 'theorem' || kind === 'lemma' || kind === 'corollary';
+const italicBody = italicKind;
 
 /** a heading's words with its $…$ set as maths (\section{… in $\mathbb R^n$}): the pieces for a run-in
  *  head, and the draws of a line of its own from x = 0 (the words keep their place in the heading's text) */
@@ -1154,7 +1155,7 @@ function figure(v: VList, b: ImgBlock, refs: Map<string, { text: string }>, m: M
   const { w, h } = pictureSize(b, TEXT.width);
   v.addv(C.intext.w, C.intext.st, C.intext.sh);
   v.prev = -1000;
-  v.items.push({ t: 'box', h, d: 0, draws: [{ k: 'img', x: (TEXT.width - w) / 2, y: -h, w, h, src: b.src, ...(b.src ? {} : { file: b.file }), id: b.id }], id: b.id });
+  v.items.push({ t: 'box', h, d: 0, draws: [{ k: 'img', x: (TEXT.width - w) / 2, y: -h, w, h, src: b.src, ...(b.src ? {} : { file: b.tex ? 'TikZ picture: drawn by LaTeX, kept as written' : b.file }), id: b.id }], id: b.id });
   v.prev = 0;
   if (b.caption.length) {
     // \abovecaptionskip: article 10pt, amsart 12pt

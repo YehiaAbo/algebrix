@@ -35,7 +35,10 @@ function optional(s: string, i: number): [string | undefined, number] {
 }
 
 /** comments out (an unescaped % to the end of its line) */
-const uncomment = (s: string) => s.replace(/(^|[^\\])%.*$/gm, '$1');
+/** comments out, as TeX reads them: an unescaped % to the end of its line, and that line's end with the
+ *  next line's leading spaces (a macro written over lines with % at their ends is one line); a blank
+ *  line after it is still a new paragraph */
+const uncomment = (s: string) => s.replace(/(?<!\\)%[^\n]*(?:\n[ \t]*(?=\S))?/g, '');
 
 /** the macros a preamble defines itself */
 /** a preamble's macros with no arguments, as words to type in maths: \RR → { RR: '\mathbb{R}' } */
@@ -61,11 +64,84 @@ function userMacros(pre: string): Macros {
   return m;
 }
 
+/** a file's definitions as KaTeX reads them (render.ts setDocMacros hands them to KaTeX's own macro
+ *  expander, which is TeX's: \def with delimited arguments, \@ifnextchar, \let, names with @). What
+ *  expand() can't read (a macro that programs TeX) is drawn from these. Each one a string of its own,
+ *  so one KaTeX can't take loses only itself */
+export function definitions(src: string): string[] {
+  const s = uncomment(src), out: string[] = [];
+  const name = (i: number): [string, number] => {
+    while (/\s/.test(s[i] ?? '')) i++;
+    if (s[i] === '{') { const [g, e] = group(s, i); return [g.trim(), e]; }
+    const m = /^\\(?:[a-zA-Z@]+|.)/.exec(s.slice(i, i + 80));
+    return m ? [m[0], i + m[0].length] : ['', i];
+  };
+  const body = (i: number): [string | undefined, number] => {
+    while (/\s/.test(s[i] ?? '')) i++;
+    return s[i] === '{' ? group(s, i) : [undefined, i];
+  };
+  const re = /\\(?:(?:re|provide)?newcommand|(?:g|e|x)?def|let|DeclareMathOperator|DeclarePairedDelimiter|newrobustcmd|renewrobustcmd)(?![a-zA-Z@])\*?/g;
+  for (let m: RegExpExecArray | null; (m = re.exec(s));) {
+    const cmd = m[0].replace(/^\\|\*$/g, ''), star = m[0].endsWith('*');
+    let [n, i] = name(m.index + m[0].length);
+    if (!/^\\[a-zA-Z@]+$/.test(n)) continue;
+    if (cmd === 'let') {
+      const t = /^\s*=?\s*(\\[a-zA-Z@]+|\\.|[^\s\\])/.exec(s.slice(i, i + 80));
+      if (t) out.push(`\\global\\let${n}${t[1]}`);
+      continue;
+    }
+    if (/def$/.test(cmd)) {
+      // the parameter text, as written up to the body's {
+      const k = s.indexOf('{', i);
+      if (k < 0 || k - i > 60) continue;
+      const [b, e] = group(s, k);
+      out.push(`\\gdef${n}${s.slice(i, k)}{${b}}`);
+      re.lastIndex = e;
+      continue;
+    }
+    if (cmd === 'DeclareMathOperator') {
+      const [b, e] = body(i);
+      if (b !== undefined) out.push(`\\gdef${n}{\\operatorname${star ? '*' : ''}{${b}}}`);
+      re.lastIndex = e;
+      continue;
+    }
+    if (cmd === 'DeclarePairedDelimiter') {
+      const [l, e1] = body(i), [r, e2] = body(e1);
+      if (l === undefined || r === undefined) continue;
+      // \abs{x} as written, \abs*{x} grown to fit, \abs[\big]{x} at that size
+      out.push(`\\gdef${n}{\\@ifstar{${n}@s}{\\@ifnextchar[{${n}@z}{${n}@n}}}`, `\\gdef${n}@s#1{\\left${l}#1\\right${r}}`,
+        `\\gdef${n}@n#1{\\mathopen{${l}}#1\\mathclose{${r}}}`, `\\gdef${n}@z[#1]#2{\\mathopen{#1${l}}#2\\mathclose{#1${r}}}`);
+      re.lastIndex = e2;
+      continue;
+    }
+    // \newcommand{\foo}[2][x]{…}
+    const [count, i1] = optional(s, i), [opt, i2] = count === undefined ? [undefined, i] : optional(s, i1);
+    const [b, e] = body(i2);
+    if (b === undefined) continue;
+    const k = Number(count ?? 0) || 0, ps = (from: number) => Array.from({ length: k - from + 1 }, (_, j) => `#${j + from}`).join('');
+    if (opt !== undefined && k > 0) out.push(`\\gdef${n}{\\@ifnextchar[{${n}@o}{${n}@o[${opt}]}}`, `\\gdef${n}@o[#1]${ps(2)}{${b}}`);
+    else out.push(`\\gdef${n}${ps(1)}{${b}}`);
+    re.lastIndex = e;
+  }
+  return out;
+}
+
+let defsFor = '', defsWere: string[] = [];
+/** definitions() of a preamble, kept while it stays the same (the paper asks on every draw) */
+export function definitionsOf(pre = ''): string[] {
+  if (pre !== defsFor) { defsFor = pre; defsWere = pre ? definitions(pre) : []; }
+  return defsWere;
+}
+
 /** the macros a file defines (its preamble and its body): the paper draws with KaTeX, which knows
  *  \left \right, \operatorname, \dfrac…, so nothing else is rewritten (the maths stays as written) */
 function readMacros(pre: string): Macros {
   return userMacros(pre);
 }
+
+/** a body that programs TeX (\@ifnextchar, \if…\fi, names with @): KaTeX's own expander reads it when the
+ *  paper draws (definitions()), as TeX would; reading it here would only cut it up */
+const PROGRAM = /\\[a-zA-Z]*@|\\@|\\(?:if[a-zA-Z]*|else|fi|expandafter|futurelet|csname|let|g?def|relax|detokenize|noexpand)(?![a-zA-Z])/;
 
 /** a macro's uses in maths replaced by what it stands for (a few rounds, for macros using macros) */
 export function expand(latex: string, macros: Macros): string {
@@ -73,18 +149,18 @@ export function expand(latex: string, macros: Macros): string {
   const cap = 20 * latex.length + 2000;
   for (let round = 0; round < 4; round++) {
     let changed = false;
-    s = s.replace(/\\([a-zA-Z]+)(?![a-zA-Z])/g, (all, name: string, at: number) => {
+    s = s.replace(/\\([a-zA-Z]+)(?![a-zA-Z@])/g, (all, name: string, at: number) => {
       const m = macros.get(name);
-      if (!m || m.n || m.opt !== undefined) return all;
+      if (!m || m.n || m.opt !== undefined || PROGRAM.test(m.body)) return all;
       changed = true;
       return m.body + (/^[a-zA-Z]/.test(s.slice(at + all.length)) && /\\[a-zA-Z]+$/.test(m.body) ? ' ' : '');
     });
     // macros with arguments: \foo{a}{b}
     for (const [name, m] of macros) {
-      if (!m.n) continue;
+      if (!m.n || PROGRAM.test(m.body)) continue;
       let at = s.indexOf(`\\${name}`);
       while (at >= 0) {
-        if (/[a-zA-Z]/.test(s[at + name.length + 1] ?? '')) { at = s.indexOf(`\\${name}`, at + 1); continue; }
+        if (/[a-zA-Z@]/.test(s[at + name.length + 1] ?? '')) { at = s.indexOf(`\\${name}`, at + 1); continue; }
         let j = at + name.length + 1;
         const args: string[] = [];
         // an optional first argument: [given] or its default
@@ -98,7 +174,10 @@ export function expand(latex: string, macros: Macros): string {
           args.push(t[0]); j += t[0].length;
         }
         if (args.length < m.n) break;
-        const body = m.body.replace(/#(\d)/g, (_, d) => args[Number(d) - 1] ?? '');
+        // (an argument that starts with a letter right after a command word: \lvert#1 with I is \lvert I)
+        let body = m.body.replace(/(\\[a-zA-Z]+)?#(\d)/g, (_, cs: string | undefined, d) => { const a = args[Number(d) - 1] ?? ''; return cs ? cs + (/^[a-zA-Z]/.test(a) ? ' ' : '') + a : a; });
+        // (\bra{f}S: a body that ends in a command word keeps apart from a letter after it, \rvert S not \rvertS)
+        if (/\\[a-zA-Z]+$/.test(body) && /^[a-zA-Z@]/.test(s.slice(j))) body += ' ';
         s = s.slice(0, at) + body + s.slice(j);
         if (s.length > cap) return latex;
         changed = true;
@@ -135,10 +214,47 @@ let CITES = new Map<string, string>();
 const MATH_ENVS = /^(equation|align|eqnarray|gather|multline|displaymath|flalign|alignat)\*?$/;
 const LIST_ENVS: Record<string, 'ul' | 'ol' | 'dl' | 'bib'> = { itemize: 'ul', enumerate: 'ol', description: 'dl' };
 const PLAIN_ENVS = /^(center|flushleft|flushright|minipage|quote|quotation|small|footnotesize|document)$/;
-const DROP = new Set(['label', 'noindent', 'em', 'it', 'bf', 'medskip', 'bigskip', 'smallskip', 'newline', 'par', 'maketitle', 'centering', 'vspace', 'hspace', 'index', 'newpage', 'clearpage', 'tableofcontents', 'nonumber', 'notag', 'indent', 'hfill', 'vfill', 'linebreak', 'pagebreak', 'qed', 'qedhere']);
+const DROP = new Set(['label', 'noindent', 'em', 'it', 'bf', 'medskip', 'bigskip', 'smallskip', 'newline', 'par', 'maketitle', 'centering', 'vspace', 'hspace', 'index', 'newpage', 'clearpage', 'tableofcontents', 'nonumber', 'notag', 'indent', 'hfill', 'vfill', 'linebreak', 'pagebreak', 'qed', 'qedhere',
+  // what steers TeX's setting and draws nothing of its own (type sizes and families met outside a group's start too)
+  'xspace', 'protect', 'normalfont', 'rmfamily', 'sffamily', 'ttfamily', 'upshape', 'mdseries', 'bfseries', 'itshape', 'slshape', 'scshape', 'selectfont',
+  'tiny', 'scriptsize', 'footnotesize', 'small', 'normalsize', 'large', 'Large', 'LARGE', 'huge', 'Huge', 'leavevmode', 'relax', 'ignorespaces',
+  'nobreak', 'allowbreak', 'goodbreak', 'smallbreak', 'medbreak', 'bigbreak', 'break', 'strut', 'null', 'sloppy', 'fussy', 'raggedright', 'raggedleft',
+  'phantomsection', 'unskip', 'hfil', 'hss', 'vfil', 'endgraf', 'bgroup', 'egroup', 'makeatletter', 'makeatother', 'frenchspacing', 'nonfrenchspacing',
+  'cleardoublepage', 'FloatBarrier', 'balance', 'onecolumn', 'twocolumn', 'appendixpage', 'listoffigures', 'listoftables', 'printbibliography',
+  'enlargethispage', 'pagenumbering', 'markright', 'markboth', 'addcontentsline', 'setlength', 'addtolength', 'linespread', 'hypersetup',
+  'bibliographystyle', 'bibliography', 'nocite', 'addbibresource', 'vskip', 'hskip', 'kern', 'penalty', 'vspace', 'baselineskip', 'parindent', 'parskip',
+  // leanblueprint's links to Lean (the printed blueprint shows none of them)
+  'lean', 'uses', 'leanok', 'mathlibok', 'notready', 'discussion', 'proves', 'alsoIn']);
+/** how many {…} a dropped command takes */
+const DROP_ARGS: Record<string, number> = { lean: 1, uses: 1, discussion: 1, proves: 1, alsoIn: 1, label: 1, vspace: 1, hspace: 1, index: 1, enlargethispage: 1, pagenumbering: 1, markright: 1, markboth: 2, addcontentsline: 3, setlength: 2, addtolength: 2, linespread: 1, hypersetup: 1, bibliographystyle: 1, bibliography: 1, nocite: 1, addbibresource: 1 };
 const TEXT_CHARS: Record<string, string> = { '%': '%', '&': '&', '$': '$', '#': '#', '_': '_', '{': '{', '}': '}', ',': ' ', ' ': ' ', '\\': ' ' };
 const ACCENTS: Record<string, string> = { "'": '\u0301', '`': '\u0300', '^': '\u0302', '"': '\u0308', '~': '\u0303', '=': '\u0304', '.': '\u0307' };
-const TEXT_WORDS: Record<string, string> = { ldots: '…', dots: '…', LaTeX: 'LaTeX', TeX: 'TeX', S: '§', textbackslash: '\\', quad: ' ', qquad: '  ' };
+const TEXT_WORDS: Record<string, string> = { ldots: '…', dots: '…', LaTeX: 'LaTeX', TeX: 'TeX', LaTeXe: 'LaTeX2ε', BibTeX: 'BibTeX', S: '§', P: '¶', textbackslash: '\\', quad: ' ', qquad: '  ',
+  ss: 'ß', o: 'ø', O: 'Ø', aa: 'å', AA: 'Å', ae: 'æ', AE: 'Æ', oe: 'œ', OE: 'Œ', l: 'ł', L: 'Ł', i: 'ı', j: 'ȷ', dag: '†', ddag: '‡',
+  copyright: '©', textcopyright: '©', pounds: '£', textregistered: '®', texttrademark: '™', textdegree: '°', textemdash: '—', textendash: '–',
+  textbullet: '•', textperiodcentered: '·', textless: '<', textgreater: '>', textasciitilde: '~', textasciicircum: '^', textunderscore: '_',
+  textbar: '|', textquoteleft: '‘', textquoteright: '’', textquotedblleft: '“', textquotedblright: '”', guillemotleft: '«', guillemotright: '»',
+  textellipsis: '…', textdollar: '$', textsection: '§', textparagraph: '¶', textdagger: '†', textdaggerdbl: '‡', euro: '€', texteuro: '€',
+  textasteriskcentered: '∗', textbraceleft: '{', textbraceright: '}', textmu: 'µ', checkmark: '✓', textthreequarters: '¾', textonehalf: '½', textonequarter: '¼' };
+/** accents written as a letter command: \v{c} č, \c{c} ç, \H{o} ő */
+const LETTER_ACCENTS: Record<string, string> = { v: '\u030C', u: '\u0306', H: '\u030B', c: '\u0327', k: '\u0328', r: '\u030A', d: '\u0323', b: '\u0331', t: '\u0361' };
+/** a group's switches ({\small\ttfamily …}): its marks */
+const SWITCH: Record<string, { b?: true; i?: true; f?: 'tt' | 'sc' }> = { em: { i: true }, it: { i: true }, itshape: { i: true }, sl: { i: true }, slshape: { i: true },
+  bf: { b: true }, bfseries: { b: true }, tt: { f: 'tt' }, ttfamily: { f: 'tt' }, sc: { f: 'sc' }, scshape: { f: 'sc' } };
+/** \textbf{…} and the like: the marks of its words */
+const TEXT_MARKS: Record<string, { b?: true; i?: true; u?: true; f?: 'tt' | 'sc' }> = { textbf: { b: true }, emph: { i: true }, textit: { i: true }, textsl: { i: true },
+  underline: { u: true }, texttt: { f: 'tt' }, textsc: { f: 'sc' }, textrm: {}, textsf: {}, textup: {}, textnormal: {}, textmd: {}, mbox: {}, text: {} };
+
+const LOREM = 'Lorem ipsum dolor sit amet, consectetuer adipiscing elit. Ut purus elit, vestibulum ut, placerat ac, adipiscing vitae, felis. Curabitur dictum gravida mauris. Nam arcu libero, nonummy eget, consectetuer id, vulputate a, magna. Donec vehicula augue eu neque. Pellentesque habitant morbi tristique senectus et netus et malesuada fames ac turpis egestas. Mauris ut leo. Cras viverra metus rhoncus sem. Nulla et lectus vestibulum urna fringilla ultrices. Phasellus eu tellus sit amet tortor gravida placerat. Integer sapien est, iaculis in, pretium quis, viverra ac, nunc. Praesent eget sem vel leo ultrices bibendum. Aenean faucibus. Morbi dolor nulla, malesuada eu, pulvinar at, mollis ac, nulla.';
+
+/** commands the reading knows in words (the LaTeX view underlines the others: they draw nothing) */
+const STRUCTURE = new Set(['begin', 'end', 'part', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph', 'item', 'label', 'ref', 'eqref', 'autoref', 'cref', 'Cref', 'zcref', 'vref', 'Vref', 'nameref', 'labelcref', 'pageref',
+  'cite', 'citep', 'citet', 'citealp', 'citealt', 'citeauthor', 'citeyear', 'parencite', 'textcite', 'autocite', 'Cite', 'footnote', 'href', 'url', 'nolinkurl', 'caption', 'includegraphics', 'maketitle', 'title', 'author', 'date',
+  'thanks', 'address', 'email', 'curraddr', 'urladdr', 'keywords', 'subjclass', 'institute', 'affiliation', 'documentclass', 'usepackage', 'RequirePackage', 'appendix', 'bibitem', 'hline', 'input', 'include', 'today', 'verb', 'Verb',
+  'lstinline', 'texorpdfstring', 'ensuremath', 'and', 'newcommand', 'renewcommand', 'providecommand', 'def', 'gdef', 'edef', 'let', 'DeclareMathOperator', 'DeclarePairedDelimiter', 'newtheorem', 'theoremstyle',
+  'newenvironment', 'renewenvironment', 'numberwithin', 'newif', 'lipsum', 'alph', 'Alph', 'arabic', 'roman', 'Roman', 'fnsymbol', 'setcounter', 'addtocounter', 'stepcounter', 'pagestyle', 'thispagestyle', 'graphicspath', 'tableofcontents',
+  'multicolumn', 'toprule', 'midrule', 'bottomrule', 'cline', 'cmidrule', 'centering', 'textwidth', 'linewidth', 'columnwidth', 'fill']);
+export const textKnown = (name: string) => STRUCTURE.has(name) || DROP.has(name) || TEXT_WORDS[name] !== undefined || TEXT_MARKS[name] !== undefined || SWITCH[name] !== undefined || (name.length === 1 && LETTER_ACCENTS[name] !== undefined);
 
 /** the word a book writes before a \ref (Theorem~\ref{…}): the page's reference says it itself */
 const REF_WORD = /\b(?:Theorems?|Lemmas?|Corollary|Corollaries|Definitions?|Examples?|Exercises?|Propositions?|Figures?|Fig\.)[ ~]*$/;
@@ -150,7 +266,8 @@ let depth = 0;
 /** words written in LaTeX (a \thanks, an \address) as runs */
 export const wordsOf = (s: string): Run[] => inline(s, new Map());
 
-function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}, nested = false): Run[] {
+type Marks = { b?: true; i?: true; u?: true; f?: 'tt' | 'sc' };
+function inline(s: string, macros: Macros, marks: Marks = {}, nested = false): Run[] {
   const out: Run[] = [];
   let text = '';
   const push = () => { if (text) out.push({ t: 'text', s: text, ...marks } as TextRun); text = ''; };
@@ -166,9 +283,11 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}, n
     if (c === '{' ) {
       // {\em …} {\bf …} {\it …}: the switch for the group
       const [inside, e] = group(s, i);
-      const sw = /^\s*\\(em|it|itshape|bf|bfseries)\b\s*/.exec(inside);
+      // (any number of switches at its start, sizes among them: {\small\ttfamily …})
+      let k = 0, mk: Marks = marks;
+      for (let sw; (sw = /^\s*\\([a-zA-Z]+)(?![a-zA-Z])\s*/.exec(inside.slice(k))) && (SWITCH[sw[1]] || DROP.has(sw[1]) && !DROP_ARGS[sw[1]]);) { mk = { ...mk, ...SWITCH[sw[1]] }; k += sw[0].length; }
       push();
-      out.push(...inline(sw ? inside.slice(sw[0].length) : inside, macros, sw ? { ...marks, ...(sw[1].startsWith('b') ? { b: true as const } : { i: true as const }) } : marks, true));
+      out.push(...inline(inside.slice(k), macros, mk, true));
       i = e; continue;
     }
     if (c === '\\') {
@@ -185,12 +304,29 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}, n
         text += TEXT_CHARS[ch] ?? ch ?? ''; i += 2; continue;
       }
       let j = i + 1 + name.length;
-      if (name === 'textbf' || name === 'emph' || name === 'textit' || name === 'textsl' || name === 'underline') {
+      // \verb|…| (and \Verb, \lstinline): its characters as they are, in typewriter
+      if (name === 'verb' || name === 'Verb' || name === 'lstinline' || name === 'mintinline') {
+        if (s[j] === '*') j++;
+        if (name === 'mintinline' && s[j] === '{') j = group(s, j)[1];
+        const [, j2] = name === 'verb' ? [undefined, j] : optional(s, j); j = j2;
+        const d = s[j], end = d === '{' ? group(s, j)[1] - 1 : s.indexOf(d, j + 1);
+        if (d && end > j) { push(); out.push({ t: 'text', s: s.slice(j + 1, end), ...marks, f: 'tt' }); i = end + 1; continue; }
+      }
+      if (TEXT_MARKS[name]) {
         while (s[j] === ' ') j++;
-        if (s[j] === '{') { const [inside, e] = group(s, j); push(); out.push(...inline(inside, macros, { ...marks, ...(name === 'textbf' ? { b: true as const } : name === 'underline' ? { u: true as const } : { i: true as const }) }, true)); i = e; continue; }
+        if (s[j] === '{') { const [inside, e] = group(s, j); push(); out.push(...inline(inside, macros, { ...marks, ...TEXT_MARKS[name] }, true)); i = e; continue; }
+      }
+      // \v{c}, \c c: the letter with its accent
+      if (LETTER_ACCENTS[name] && name.length === 1) {
+        let k = j; while (s[k] === ' ') k++;
+        let letter = s[k];
+        if (letter === '{') { const [g, e] = group(s, k); letter = g.trim(); k = e; } else k++;
+        if (letter && /^\\?[a-zA-Z]$/.test(letter)) { text += (letter.replace('\\', '').replace(/^i$/, name === 'v' || name === 'u' ? 'ı' : 'i') + LETTER_ACCENTS[name]).normalize('NFC'); i = k; continue; }
       }
       if (TEXT_WORDS[name] !== undefined) { text += TEXT_WORDS[name]; i = j; while (s[i] === ' ' && name.length > 1) { i++; text += ' '; break; } continue; }
-      if (name === 'ref' || name === 'eqref' || name === 'autoref' || name === 'cref' || name === 'Cref') {
+      if (/^(?:ref|eqref|autoref|cref|Cref|zcref|vref|Vref|labelcref|nameref)$/.test(name)) {
+        if (s[j] === '*') j++;
+        j = optional(s, j)[1];
         while (s[j] === ' ') j++;
         if (s[j] === '{') {
           const [inside, e] = group(s, j);
@@ -209,7 +345,7 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}, n
         while (s[j] === ' ') j++;
         if (s[j] === '{') { const [inside, e] = group(s, j); push(); out.push({ t: 'note', runs: tidyRuns(inline(inside, macros, {})) }); i = e; continue; }
       }
-      if (name === 'href' || name === 'url') {
+      if (name === 'href' || name === 'url' || name === 'nolinkurl') {
         while (s[j] === ' ') j++;
         if (s[j] === '{') {
           const [url, e] = group(s, j);
@@ -217,18 +353,20 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}, n
           if (name === 'href') { while (s[k] === ' ') k++; if (s[k] === '{') { const g = group(s, k); words = g[0]; k = g[1]; } }
           push();
           const href = url.trim().replace(/\\([%#_&])/g, '$1');
+          // (a \url is set as written, in typewriter, as hyperref sets it)
+          if (name !== 'href') { out.push({ t: 'text', s: href, ...marks, f: 'tt', ...(name === 'url' ? { href } : {}) }); i = k; continue; }
           for (const r of inline(words, macros, marks)) out.push(r.t === 'text' ? { ...r, href } : r);
           i = k; continue;
         }
       }
-      if (/^(cite|citep|citet|pageref)$/.test(name)) {
+      if (/^(cite|citep|citet|citealp|citealt|citeauthor|citeyear|parencite|textcite|autocite|Cite|pageref)$/.test(name)) {
         // \cite[p.~3]{a,b}: the numbers the bibliography gives them, as LaTeX sets [1, 3, p. 3]
         const [note, j2] = optional(s, j); j = j2;
         while (s[j] === ' ') j++;
         if (s[j] === '{') {
           const [inside, e] = group(s, j);
           const nums = inside.split(',').map(k => CITES.get(k.trim()) ?? k.trim()).join(', ');
-          text += name === 'pageref' ? `(${inside})` : `[${nums}${note ? ', ' + note.replace(/~/g, ' ') : ''}]`;
+          text += name === 'pageref' ? `(${inside})` : `[${nums}${note ? ', ' + inline(note, macros).map(r => (r.t === 'text' ? r.s : '')).join('') : ''}]`;
           i = e; continue;
         }
       }
@@ -239,13 +377,22 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}, n
         i = k; continue;
       }
       if (DROP.has(name)) {
-        // and the {…} they take
-        let k = j; while (s[k] === ' ') k++;
-        if ((name === 'label' || name === 'vspace' || name === 'hspace' || name === 'index') && s[k] === '{') j = group(s, k)[1];
-        i = j; continue;
+        // and the {…} they take (\hspace*{\fill}), or the length or number after them (\vskip 1em, \penalty-100)
+        let k = j; if (s[k] === '*') k++;
+        if (!DROP_ARGS[name] && /^\[[^\]\n]*=/.test(s.slice(k))) k = optional(s, k)[1];
+        for (let a = 0; a < (DROP_ARGS[name] ?? 0); a++) { while (/\s/.test(s[k] ?? '')) k++; if (s[k] === '[') k = optional(s, k)[1]; while (/\s/.test(s[k] ?? '')) k++; if (s[k] === '{') k = group(s, k)[1]; }
+        if (/^(?:vskip|hskip|kern|penalty)$/.test(name)) k += /^\s*=?\s*-?[\d.]*\s*(?:\\[a-zA-Z]+|[a-z]{2})?(?:\s*(?:plus|minus)\s*-?[\d.]*\s*(?:\\[a-zA-Z]+|[a-z]{2}))*/.exec(s.slice(k))![0].length;
+        if (/^(?:baselineskip|parindent|parskip)$/.test(name)) k += /^\s*=?\s*-?[\d.]*\s*(?:\\[a-zA-Z]+|[a-z]{2})?/.exec(s.slice(k))![0].length;
+        i = DROP_ARGS[name] || /skip$|kern|penalty|indent/.test(name) || k > j + 1 ? k : j; continue;
       }
       const m = macros.get(name);
       if (m && !m.n && !/\\/.test(m.body)) { text += m.body; i = j; continue; }
+      // one that programs TeX, used in words: maths for KaTeX's expander to read (with the groups after it)
+      if (m && PROGRAM.test(m.body)) {
+        let k = j;
+        for (let a = 0; a < m.n; a++) { while (s[k] === ' ') k++; if (s[k] !== '{') break; k = group(s, k)[1]; }
+        math(s.slice(i, k)); i = k; continue;
+      }
       // a macro of the file's own used in words (\Coq, \defeq): what it stands for, read as words
       if (m && depth < 4) {
         let k = j;
@@ -262,10 +409,19 @@ function inline(s: string, macros: Macros, marks: { b?: true; i?: true } = {}, n
       }
       if (name === 'texorpdfstring') { let k = j; while (s[k] === ' ') k++; if (s[k] === '{') { const [g, e] = group(s, k); let k2 = e; while (s[k2] === ' ') k2++; push(); out.push(...inline(g, macros, marks, true)); i = s[k2] === '{' ? group(s, k2)[1] : e; continue; } }
       if (name === 'ensuremath') { let k = j; while (s[k] === ' ') k++; if (s[k] === '{') { const [g, e] = group(s, k); math(g); i = e; continue; } }
-      // anything else that takes a {…}: its text
-      let k = j; while (s[k] === ' ') k++;
+      // \keywords{a \and b}: Keywords: a, b
+      if (name === 'keywords' || name === 'subjclass') {
+        let k = j; if (s[k] === '[') k = optional(s, k)[1]; while (s[k] === ' ') k++;
+        if (s[k] === '{') { const [g, e] = group(s, k); push(); out.push({ t: 'text', s: name === 'keywords' ? 'Keywords: ' : 'Subject classification: ', i: true }, ...inline(g.replace(/\\and\b/g, ','), macros, marks, true)); i = e; continue; }
+      }
+      // lipsum's dummy text
+      if (name === 'lipsum') { const [n, e] = optional(s, j); const [a, b] = (n ?? '1-7').split('-').map(Number); text += Array(Math.max(1, Math.min(7, (b || a) - a + 1))).fill(LOREM).join(' '); i = e; continue; }
+      // anything else that takes a {…} (after its [options], when it has them): its text
+      let k = j; if (s[k] === '[' && !m) k = optional(s, k)[1]; while (s[k] === ' ') k++;
       if (s[k] === '{') { const [inside, e] = group(s, k); push(); out.push(...inline(inside, macros, marks, true)); i = e; continue; }
-      text += '\\' + name; i = j; continue;
+      // a command nobody defines here (from a file or package that didn't come with the paste): it draws
+      // nothing; the words go on
+      i = j; if (s[i] === ' ' && /\S/.test(text.slice(-1))) i++; continue;
     }
     if (c === '~') { text += ' '; i++; continue; }
     if (c === '`' && s[i + 1] === '`') { text += '“'; i += 2; continue; }
@@ -444,9 +600,16 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
         math(/^multline/.test(env) && list.length > 1 ? [{ latex: list.map(r => r.latex).join(' '), rule: '' }] : list, starred ? undefined : { label: labelIn(inner), tag, each: /^(?:align|gather|flalign|alignat|eqnarray)$/.test(env) });
         i = after; continue;
       }
-      if (/^figure\*?$/.test(env)) {
+      if (/^(?:figure|marginfigure|wrapfigure|SCfigure|floatingfigure)\*?$/.test(env)) {
         const inner = s.slice(inner0, end);
         const g = /\\includegraphics\s*(\[[^\]]*\])?\s*\{([^}]*)\}/.exec(inner);
+        // a figure drawn in TikZ (or pgfplots): its place on the page, its source kept to go out as it came
+        const tz = /\\begin\{tikzpicture\}[\s\S]*?\\end\{tikzpicture\}|\\begin\{tikzcd\}[\s\S]*?\\end\{tikzcd\}|\\input\s*\{[^}]*\.(?:tikz|pgf|tex)\}/.exec(inner);
+        if (!g && tz && !/^\\begin\{tikzcd\}/.test(tz[0])) {
+          const c = /\\caption\s*(?:\[[^\]]*\])?\s*\{/.exec(inner), label = labelIn(inner);
+          out.push({ id: blockId(), k: 'img', src: '', file: '', w: 0.6, ar: 0.5, caption: c ? inline(group(inner, c.index + c[0].length - 1)[0], macros) : [], tex: tz[0], ...(label ? { label } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
+          i = after; continue;
+        }
         if (g) {
           const w = /width\s*=\s*([\d.]*)\s*\\(?:textwidth|linewidth|columnwidth)/.exec(g[1] ?? '');
           const c = /\\caption\s*(?:\[[^\]]*\])?\s*\{/.exec(inner);
@@ -472,15 +635,15 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
       }
       // a list inside a list's item goes one deeper (its own labels and margin)
       if (LIST_ENVS[env]) {
-        // (the item's own words before the inner list are its paragraph)
+        // (the item's own words before the inner list are its paragraph; enumitem's [label=…] is the list's)
         if (item) para('');
-        blocks(s.slice(inner0, end), { ...ctx, list: LIST_ENVS[env], depth: ctx.list ? (ctx.depth ?? 1) + 1 : 1 }, macros, out);
+        blocks(s.slice(optional(s, inner0)[1], end), { ...ctx, list: LIST_ENVS[env], depth: ctx.list ? (ctx.depth ?? 1) + 1 : 1 }, macros, out);
         i = after; continue;
       }
       // a table: kept as its source (the page draws it as an array, and it goes out as it came in)
       if (/^tabular\*?$/.test(env)) { math([{ latex: expand(s.slice(at, after), macros), rule: '' }]); i = after; continue; }
       // verbatim: its lines as they are, each a line of the box (kept raw before comments were taken out)
-      if (env === 'verbatim' || env === 'lstlisting' || env === 'Verbatim') {
+      if (/^(?:verbatim\*?|lstlisting|Verbatim|minted|BVerbatim|alltt)$/.test(env)) {
         const id = blockId(), raw = VERB[Number(/\x00(\d+)\x00/.exec(s.slice(inner0, end))?.[1] ?? -1)] ?? s.slice(inner0, end);
         out.push({ id, k: 'box', kind: 'verbatim', title: '', box: id });
         for (const line of raw.replace(/^[ \t]*\n|\n[ \t]*$/g, '').split('\n')) out.push({ id: blockId(), k: 'p', runs: line ? [{ t: 'text', s: line }] : [], box: id });
@@ -499,7 +662,32 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
         }
         i = after; continue;
       }
+      // a TikZ picture on its own: its place, its source kept
+      if (env === 'tikzpicture') { out.push({ id: blockId(), k: 'img', src: '', file: '', w: 0.5, ar: 0.5, caption: [], tex: s.slice(at, after), bare: true, ...(ctx.box ? { box: ctx.box } : {}) }); i = after; continue; }
       if (PLAIN_ENVS.test(env) || /^(figure|table|tikzpicture)\*?$/.test(env)) { if (!/^(figure|table|tikzpicture)/.test(env)) blocks(s.slice(inner0, end), env === 'center' ? { ...ctx, center: true } : ctx, macros, out); i = after; continue; }
+      // an environment that isn't a theorem (one the file never declares with \newtheorem and that has no
+      // theorem's name): its insides, as they are (a list if it is one: compactitem, inparaenum)
+      if (!isTheorem(env)) {
+        if (env === 'comment') { i = after; continue; }
+        const list = /enum|^(?:compact|aspara|inpara)?enumerate/.test(env) ? 'ol' as const : /item|list$/.test(env) ? 'ul' as const : /desc/.test(env) ? 'dl' as const : undefined;
+        let k = inner0;
+        // (its own arguments first: adjustbox's {max width=…}, a minipage's width)
+        for (let a = 0; a < 3; a++) {
+          let j = k; while (s[j] === ' ' || s[j] === '\t') j++;
+          const [arg, e] = s[j] === '[' ? optional(s, j) : s[j] === '{' ? group(s, j) : [undefined, j];
+          if (arg === undefined || !/=|\\(?:text|line|column)width|^\s*[\d.]+\s*(?:cm|mm|pt|em|in|ex)\s*$|^[tbcmlrhHp!]+$/.test(arg)) break;
+          k = e;
+        }
+        // (one with a column spec and rows, \begin{ctab}{lll} a & b \\: a table)
+        const spec = /^\s*\{([lcrpmbX|@{}\s\d.*]+)\}/.exec(s.slice(inner0, end));
+        if (spec && !list && /&/.test(s.slice(inner0, end)) && /\\\\/.test(s.slice(inner0, end))) {
+          math([{ latex: expand(`\\begin{tabular}{${spec[1]}}${s.slice(inner0 + spec[0].length, end)}\\end{tabular}`, macros), rule: '' }]);
+          i = after; continue;
+        }
+        if (list) { if (item) para(''); blocks(s.slice(k, end), { ...ctx, list, depth: ctx.list ? (ctx.depth ?? 1) + 1 : 1 }, macros, out); }
+        else blocks(s.slice(k, end), ctx, macros, out);
+        i = after; continue;
+      }
       // a theorem-like environment: a box
       const [title, e2] = optional(s, inner0);
       const id = blockId();
@@ -518,19 +706,148 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
   }
 }
 
+/** definitions written in the body (\newcommand, \def, \newtheorem…): cut out, to go with the preamble
+ *  (drawn as nothing, as TeX draws them, and written out there again) */
+const DEF_CMD = /\\(?:(?:re|provide)?newcommand|(?:g|e|x)?def|let|DeclareMathOperator|DeclarePairedDelimiter|newtheorem|theoremstyle|(?:re)?newenvironment|numberwithin|newif|newcounter|newlength|makeatletter|makeatother)(?![a-zA-Z@])\*?/g;
+export function takeDefs(body: string): [string, string[]] {
+  let out = '', from = 0;
+  const defs: string[] = [];
+  DEF_CMD.lastIndex = 0;
+  for (let m: RegExpExecArray | null; (m = DEF_CMD.exec(body));) {
+    const cmd = m[0].replace(/^\\|\*$/g, '');
+    let i = m.index + m[0].length;
+    const sp = () => { while (/\s/.test(body[i] ?? '')) i++; };
+    const grp = () => { sp(); if (body[i] === '{') i = group(body, i)[1]; };
+    const opt = () => { sp(); if (body[i] === '[') i = optional(body, i)[1]; };
+    const cs = () => { sp(); const t = /^\\(?:[a-zA-Z@]+|.)/.exec(body.slice(i, i + 80)); if (t) i += t[0].length; else grp(); };
+    if (/^(?:makeat)/.test(cmd)) { /* nothing more */ }
+    else if (cmd === 'let') { cs(); sp(); if (body[i] === '=') i++; cs(); }
+    else if (/def$/.test(cmd)) { cs(); const k = body.indexOf('{', i); if (k < 0 || k - i > 60) continue; i = group(body, k)[1]; }
+    else if (/newcommand$/.test(cmd)) { cs(); opt(); opt(); grp(); }
+    else if (cmd === 'DeclareMathOperator' || cmd === 'newif' || cmd === 'newlength') { cs(); if (cmd === 'DeclareMathOperator') grp(); }
+    else if (cmd === 'DeclarePairedDelimiter') { cs(); grp(); grp(); }
+    else if (cmd === 'newtheorem') { grp(); opt(); grp(); opt(); }
+    else if (/newenvironment$/.test(cmd)) { grp(); opt(); opt(); grp(); grp(); }
+    else if (cmd === 'numberwithin') { grp(); grp(); }
+    else if (cmd === 'newcounter') { grp(); opt(); }
+    else grp();
+    out += body.slice(from, m.index);
+    defs.push(body.slice(m.index, i));
+    from = i; DEF_CMD.lastIndex = i;
+  }
+  return [out + body.slice(from), defs];
+}
+
+/** \if…\fi in the body, decided as pdflatex decides them: \iffalse and a flag nobody set (\newif's are
+ *  false) take the \else part; \iftrue, \ifpdf and a flag set true (\drafttrue) the first; one that tests
+ *  (\ifx, \ifdefined…) its first part */
+export function conditionals(body: string, pre = ''): string {
+  const set = new Map<string, boolean>();
+  for (const m of (pre + body).matchAll(/\\([a-zA-Z]+)(true|false)(?![a-zA-Z])/g)) if (new RegExp(`\\\\newif\\s*\\\\if${m[1]}(?![a-zA-Z])`).test(pre + body)) set.set(m[1], m[2] === 'true');
+  const IF = /\\(if[a-zA-Z]*|else|fi|or)(?![a-zA-Z])/g;
+  // (only those that stand outside definitions: the body has none left, takeDefs took them)
+  const known = (name: string): boolean | 'test' | null => {
+    if (name === 'iffalse') return false;
+    if (name === 'iftrue' || name === 'ifpdf') return true;
+    if (/^if(?:luatex|xetex|vtex|ptex|uptex|ltxcmds)$/.test(name)) return false;
+    if (/^if(?:x|defined|csname|num|dim|odd|vmode|hmode|mmode|inner|cat|void|case|eof|incsname)$/.test(name) || name === 'if') return 'test';
+    const flag = name.slice(2);
+    return set.has(flag) ? set.get(flag)! : /^if/.test(name) && new RegExp(`\\\\newif\\s*\\\\${name}(?![a-zA-Z])`).test(pre + body) ? false : null;
+  };
+  let out = '', i = 0;
+  const stack: { keep: boolean; was: boolean }[] = [];
+  const live = () => stack.every(f => f.keep);
+  IF.lastIndex = 0;
+  for (let m: RegExpExecArray | null; (m = IF.exec(body));) {
+    const w = m[1];
+    if (w.startsWith('if')) {
+      const k = known(w);
+      if (k === null) { continue; }
+      if (live()) out += body.slice(i, m.index);
+      let e = m.index + m[0].length;
+      // the test's tokens: \ifx\a\b, \ifdefined\a, \ifnum\a>0
+      if (k === 'test') { const t = /^\s*(?:\\[a-zA-Z@]+|.)\s*(?:(?:\\[a-zA-Z@]+|[^\s\\])\s*)?/.exec(body.slice(e)); if (t && w !== 'ifdefined' && w !== 'ifcsname') e += t[0].length; else if (t) e += /^\s*(?:\\[a-zA-Z@]+|.)/.exec(body.slice(e))![0].length; }
+      stack.push({ keep: k !== false, was: k !== false });
+      i = e; IF.lastIndex = e;
+    } else if (stack.length) {
+      if (live()) out += body.slice(i, m.index);
+      const top = stack[stack.length - 1];
+      if (w === 'fi') stack.pop(); else top.keep = !top.was;
+      i = m.index + m[0].length;
+    }
+  }
+  return out + body.slice(i);
+}
+
+/** environments the file makes itself (\newenvironment{ctab}{\begin{center}\begin{tabular}}{\end{tabular}\end{center}}):
+ *  each use written out as what it stands for, as TeX reads it */
+export function ownEnvironments(body: string, defs: string): string {
+  const envs = new Map<string, { n: number; opt?: string; begin: string; end: string }>();
+  const re = /\\(?:re)?newenvironment\*?\s*\{([^}]+)\}\s*(?:\[(\d)\])?\s*(?:\[([^\]]*)\])?\s*\{/g;
+  for (let m: RegExpExecArray | null; (m = re.exec(defs));) {
+    const [begin, e1] = group(defs, re.lastIndex - 1);
+    let k = e1; while (/\s/.test(defs[k] ?? '')) k++;
+    if (defs[k] !== '{') continue;
+    const [end] = group(defs, k);
+    // (one that programs TeX or captures its body, a tcolorbox listing: left as an environment of its own)
+    if (PROGRAM.test(begin + end) || /\\(?:tcb|lst|Verbatim|begingroup|numexpr|BODY|NewEnviron)/.test(begin + end)) continue;
+    envs.set(m[1].trim(), { n: Number(m[2] ?? 0), ...(m[3] !== undefined ? { opt: m[3] } : {}), begin, end });
+  }
+  if (!envs.size) return body;
+  let s = body;
+  for (let round = 0; round < 3; round++) {
+    let changed = false;
+    s = s.replace(/\\(begin|end)\s*\{([^}]+)\}/g, (all, be: string, name: string, at: number) => {
+      const e = envs.get(name.trim());
+      if (!e) return all;
+      changed = true;
+      if (be === 'end') return e.end;
+      // (its arguments are read after: marked here, put in below)
+      return `\u0001${name.trim()}\u0001`;
+    });
+    // \begin{name}[opt]{a}{b}: the arguments into the begin code
+    s = s.replace(/\u0001([^\u0001]+)\u0001/g, (_, name: string) => `\u0001${name}\u0002`);
+    for (let at; (at = s.indexOf('\u0001')) >= 0;) {
+      const close = s.indexOf('\u0002', at), name = s.slice(at + 1, close), e = envs.get(name)!;
+      let j = close + 1;
+      const args: string[] = [];
+      if (e.opt !== undefined) { const [o, j2] = optional(s, j); args.push(o ?? e.opt); j = j2; }
+      for (let a = args.length; a < e.n; a++) { while (/\s/.test(s[j] ?? '')) j++; if (s[j] === '{') { const [g, j2] = group(s, j); args.push(g); j = j2; } else args.push(''); }
+      s = s.slice(0, at) + e.begin.replace(/#(\d)/g, (_, d) => args[Number(d) - 1] ?? '') + s.slice(j);
+    }
+    if (!changed) break;
+  }
+  return s;
+}
+
+/** the environments the file declares as theorems (\newtheorem{lem}{Lemma}, \declaretheorem, \spnewtheorem) */
+let THEOREMS_HERE = new Set<string>();
+export function theoremKinds(pre: string): Set<string> {
+  return new Set([...pre.matchAll(/\\(?:newtheorem|spnewtheorem|declaretheorem|newmdtheoremenv|newtcbtheorem|newaliascnt)\*?\s*(?:\[[^\]]*\]\s*)?\{([^}]+)\}/g)].map(m => m[1].trim()));
+}
+/** a theorem's name, written by any paper: a box on the page */
+const THEOREM_NAMES = /^(?:theorem|lemma|corollary|proposition|definition|example|examples|exercise|exercises|remark|remarks|note|claim|conjecture|fact|observation|problem|question|solution|answer|notation|assumption|assumptions|hypothesis|axiom|proof|abstract|case|property|criterion|construction|convention|warning|summary|conclusion|acknowledgement|acknowledgements|acks|thm|lem|cor|prop|defn|def|defi|dfn|ex|exa|eg|exer|rem|rmk|conj|obs|claimproof|proofsketch|sketch|principle|postulate|condition|quote|quotation|verse)$/;
+const isTheorem = (env: string) => THEOREMS_HERE.has(env) || THEOREMS_HERE.has(env.replace(/\*$/, '')) || THEOREM_NAMES.test(env.replace(/\*$/, ''));
+
 /** the insides of the file's verbatim environments, as written (a % there is not a comment) */
 let VERB: string[] = [];
 
 /** a .tex file (or a piece of one) as a page */
 export function readLatex(src: string, name = 'Untitled'): Doc {
   VERB = [];
-  src = src.replace(/(\\begin\{(verbatim|lstlisting|Verbatim)\}(?:\[[^\]]*\])?)([\s\S]*?)(\\end\{\2\})/g, (_, a: string, _e: string, body: string, z: string) => `${a}\x00${VERB.push(body) - 1}\x00${z}`);
+  src = src.replace(/(\\begin\{(verbatim\*?|lstlisting|Verbatim|minted|BVerbatim|alltt)\}(?:\[[^\]]*\])?(?:\{[^}]*\})?)([\s\S]*?)(\\end\{\2\})/g, (_, a: string, _e: string, body: string, z: string) => `${a}\x00${VERB.push(body) - 1}\x00${z}`);
+  // (\begin{math}…\end{math} is \(…\))
+  src = src.replace(/\\begin\{math\}/g, '\\(').replace(/\\end\{math\}/g, '\\)');
   const clean = uncomment(src.replace(/\r\n?/g, '\n'));
   const b = clean.indexOf('\\begin{document}');
   const preamble = b >= 0 ? src.replace(/\r\n?/g, '\n').slice(0, src.replace(/\r\n?/g, '\n').indexOf('\\begin{document}')).trimEnd() : undefined;
   let body = b >= 0 ? clean.slice(b + '\\begin{document}'.length) : clean;
   const e = body.lastIndexOf('\\end{document}');
   if (e >= 0) body = body.slice(0, e);
+  // definitions written in the body go with the preamble; \if…\fi decided
+  const [rest, bodyDefs] = takeDefs(body);
+  body = ownEnvironments(conditionals(rest, b >= 0 ? clean.slice(0, b) : ''), (b >= 0 ? clean.slice(0, b) : '') + bodyDefs.join('\n'));
+  THEOREMS_HERE = theoremKinds((b >= 0 ? clean.slice(0, b) : '') + bodyDefs.join('\n'));
   const macros = readMacros(clean);
   // the title page's commands written after \begin{document} (as many books do, before \maketitle) go
   // with the preamble: read from there, and written out there again
@@ -538,7 +855,7 @@ export function readLatex(src: string, name = 'Untitled'): Doc {
   if (b >= 0) {
     const stop = body.search(/\\maketitle\b|\\(?:sub)*section\*?\s*[[{]|\\chapter\b|\\begin\{abstract\}/);
     let head = stop < 0 ? '' : body.slice(0, stop);
-    const FRONT = /\\(title|author|date|address|curraddr|email|urladdr|thanks|dedicatory|subjclass|keywords|translator)\b\*?/g;
+    const FRONT = /\\(title|author|date|address|curraddr|email|urladdr|thanks|dedicatory|subjclass|keywords|translator|institute|affiliation|affil|orcid|authorrunning|titlerunning)\b\*?/g;
     let m: RegExpExecArray | null, cut = '';
     let from = 0;
     while ((m = FRONT.exec(head))) {
@@ -553,12 +870,15 @@ export function readLatex(src: string, name = 'Untitled'): Doc {
     head = cut + head.slice(from);
     if (front) body = head + body.slice(stop);
   }
+  front += bodyDefs.map(d => d + '\n').join('');
   const pre = (b >= 0 ? clean.slice(0, b) : '') + '\n' + front;
   // (\title[short]{long}: the long one is the title)
   const field = (k: string) => { const m = new RegExp(`\\\\${k}\\s*(?:\\[[^\\]]*\\]\\s*)?\\{`).exec(pre); return m ? group(pre, m.index + m[0].length - 1)[0].replace(/\\\\/g, ' ').replace(/\s+/g, ' ').trim() : undefined; };
-  const title = field('title') ?? name;
+  // (as words: \anon{A. Name} is the name, \textbf{x} is x; \and between authors stays)
+  const words = (f: string | undefined) => f === undefined ? undefined : f.split(/\\and\b/).map(x => inline(x, macros).map(r => (r.t === 'text' ? r.s : r.t === 'math' ? `$${r.latex}$` : '')).join('').replace(/\s+/g, ' ').trim()).join(' \\and ');
+  const title = words(field('title')) ?? name;
   // the author and date \maketitle sets, and the class and size the page is drawn in (article or amsart)
-  const author = field('author'), date = field('date');
+  const author = words(field('author')), date = /\\today/.test(field('date') ?? '') ? field('date') : words(field('date'));
   const dc = /\\documentclass\s*(?:\[([^\]]*)\])?\s*\{\s*(article|amsart)\s*\}/.exec(b >= 0 ? clean.slice(0, b) : '');
   const size = dc?.[1]?.match(/\b(10|11|12)pt\b/)?.[1];
   const paper = dc ? { cls: dc[2] as 'article' | 'amsart', pt: (size ? +size : 10) as 10 | 11 | 12 } : undefined;
