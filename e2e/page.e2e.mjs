@@ -680,9 +680,10 @@ See Appendix~\ref{p}.
     await load('2x + 3 = 7');
     await p.evaluate(() => { const pg = window.algebrix.pagePort.page; pg.doc.title = 'Notes'; pg.doc.blocks = [{ id: 'a', k: 'p', runs: [{ t: 'text', s: 'Take ' }, { t: 'math', latex: 'x^{2}' }, { t: 'text', s: ' here.' }] }]; pg.render(); });
     const m = await steady(p.locator('.tx-pages .tx-m').first());
-    await p.evaluate(() => { globalThis.__caretAtLog = []; });
-    // clicked at its right end: the caret goes there (a click puts the caret where it lands)
-    await p.mouse.click(m.x + m.width - 1, m.y + m.height * 0.7);
+    // clicked at its right end: the caret goes there (a click puts the caret at the nearest place).
+    // Not 1px in: the browser floors the point to whole pixels, and with GitHub's font hinting that
+    // landed in the middle of the 2, as near the x's edge as the 2's
+    await p.mouse.click(m.x + m.width - 0.25, m.y + m.height * 0.7);
     await wait(400);
     // written in place: the caret is inside the set formula, which is tinted; no box over it
     const c = await p.locator('.tx-pages #tx-caret, .tx-pages #tx-caret-e').boundingBox(), at = await p.locator('.tx-pages .tx-m').first().boundingBox();
@@ -690,7 +691,7 @@ See Appendix~\ref{p}.
     assert(await p.locator('.tx-pages .tx-m.tx-writing').count() === 1, 'the formula is tinted while it is written');
     await write(p, '+1');
     let d = await doc(p);
-    assert(d.blocks[0].runs[1].latex === 'x^2+1', `writes into it live: ${JSON.stringify(d.blocks[0].runs)} (clicked ${JSON.stringify({ x: m.x + m.width - 1, y: m.y + m.height * 0.7 })} on ${JSON.stringify(m)}; caret ${JSON.stringify(c)}; caretAt ${JSON.stringify(await p.evaluate(() => globalThis.__caretAtLog))})`);
+    assert(d.blocks[0].runs[1].latex === 'x^2+1', `writes into it live: ${JSON.stringify(d.blocks[0].runs)} (clicked ${JSON.stringify({ x: m.x + m.width - 1, y: m.y + m.height * 0.7 })} on ${JSON.stringify(m)}; caret ${JSON.stringify(c)})`);
     await key('Escape');
     assert(await p.evaluate(() => !document.querySelector('.tx-paper.tx-maths') && document.activeElement?.classList.contains('tx-input')), 'Esc leaves the formula, the caret stays on the paper');
     await key('ArrowRight', 'ArrowLeft', 'ArrowLeft');
