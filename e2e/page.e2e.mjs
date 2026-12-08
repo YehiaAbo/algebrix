@@ -690,7 +690,7 @@ See Appendix~\ref{p}.
     assert(await p.locator('.tx-pages .tx-m.tx-writing').count() === 1, 'the formula is tinted while it is written');
     await write(p, '+1');
     let d = await doc(p);
-    assert(d.blocks[0].runs[1].latex === 'x^2+1', `writes into it live: ${JSON.stringify(d.blocks[0].runs)}`);
+    assert(d.blocks[0].runs[1].latex === 'x^2+1', `writes into it live: ${JSON.stringify(d.blocks[0].runs)} (clicked ${JSON.stringify({ x: m.x + m.width - 1, y: m.y + m.height * 0.7 })} on ${JSON.stringify(m)}; caret ${JSON.stringify(c)})`);
     await key('Escape');
     assert(await p.evaluate(() => !document.querySelector('.tx-paper.tx-maths') && document.activeElement?.classList.contains('tx-input')), 'Esc leaves the formula, the caret stays on the paper');
     await key('ArrowRight', 'ArrowLeft', 'ArrowLeft');

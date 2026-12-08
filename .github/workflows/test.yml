@@ -6,6 +6,11 @@ on:
     branches: [main, 'claude/**']
     paths-ignore: ['**.md', 'docs/**', 'desktop/**', '.claude/**']
   workflow_dispatch:
+    inputs:
+      e2e:
+        description: 'Only the e2e files (and tests) whose names contain this, e.g. "page"'
+        required: false
+        default: ''
 
 concurrency:
   group: tests-${{ github.ref }}
@@ -35,5 +40,6 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e
+      - run: npm run e2e -- "$E2E"
+        env: { E2E: '${{ inputs.e2e }}' }
       - run: npm run build && npm run chaos
