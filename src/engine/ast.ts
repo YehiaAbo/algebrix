@@ -13,7 +13,7 @@ export interface Pow extends Base { k: 'pow'; base: Node; exp: Node }
 export interface Sqrt extends Base { k: 'sqrt'; arg: Node }
 /** how a function name is written */
 export const FN_TEXT: Record<string, string> = { asin: 'sin⁻¹', acos: 'cos⁻¹', atan: 'tan⁻¹' };
-export type FnName = 'sin' | 'cos' | 'tan' | 'asin' | 'acos' | 'atan' | 'ln' | 'log' | 'abs' | 'fact';
+export type FnName = 'sin' | 'cos' | 'tan' | 'asin' | 'acos' | 'atan' | 'ln' | 'log' | 'abs' | 'fact' | 'det' | 'tr';
 export interface Fn extends Base { k: 'fn'; name: FnName; arg: Node }
 /** a named function you defined, like f(x + 1) */
 export interface Call extends Base { k: 'call'; name: string; arg: Node }
@@ -30,13 +30,18 @@ export interface At extends Base { k: 'at'; v: string; arg: Node; lo: Node; hi: 
 export interface Sum extends Base { k: 'sum'; v: string; lo: Node; hi: Node; arg: Node; prod?: boolean; dots?: boolean }
 /** a vector ⟨a, b, c⟩ */
 export interface Vec extends Base { k: 'vec'; items: Node[] }
+/** one row of a matrix (a piece of its own to aim at: a row operation acts on it) */
+export interface Row extends Base { k: 'row'; items: Node[] }
+/** a matrix. bar: an augmented one, the line drawn before this column. vars: the letters its columns
+ *  stand for (a system written as a matrix), drawn over them */
+export interface Mat extends Base { k: 'mat'; rows: Row[]; bar?: number; vars?: string[] }
 /** ∇f: the vector of partial derivatives along vars. With op, ∇·F (divergence) or ∇×F (curl) of a field ⟨…⟩ */
 export interface Grad extends Base { k: 'grad'; arg: Node; vars: string[]; op?: 'div' | 'curl' }
 /** How the two sides relate. 'expr' is a lone expression (the right side is an unused 0);
  *  '≟' is an identity to prove: each side may only be rewritten into an equal form. */
 export type Rel = '=' | '<' | '>' | '≤' | '≥' | 'expr' | '≟' | 'def';
 export interface Eq extends Base { k: 'eq'; lhs: Node; rhs: Node; rel?: Rel }
-export type Node = Num | Sym | Add | Mul | Neg | Frac | Pow | Sqrt | Fn | Call | Deriv | Lim | Int | At | Sum | Vec | Grad | Eq;
+export type Node = Num | Sym | Add | Mul | Neg | Frac | Pow | Sqrt | Fn | Call | Deriv | Lim | Int | At | Sum | Vec | Row | Mat | Grad | Eq;
 
 /** Named constants: they look like symbols but are never variables. */
 export const CONSTS: Record<string, number> = { e: Math.E, π: Math.PI, '∞': Infinity };
@@ -49,6 +54,7 @@ export function bumpIds(root: Node) {
   walk(root, n => {
     const m = /^n([0-9a-z]+)$/.exec(n.id);
     if (m) counter = Math.max(counter, parseInt(m[1], 36));
+    if (n.k === 'mat') MATS.on = true;
   });
 }
 
@@ -66,6 +72,14 @@ export const deriv = (v: string, arg: Node, dep?: string[], id = newId()): Deriv
 /** ∂/∂v: other variables held constant */
 export const partial = (v: string, arg: Node, id = newId()): Deriv => ({ k: 'deriv', id, v, arg, partial: true });
 export const vec = (items: Node[], id = newId()): Vec => ({ k: 'vec', id, items });
+export const rowOf = (items: Node[], id = newId()): Row => ({ k: 'row', id, items });
+/** a matrix from its entries, row by row */
+export const mat = (rows: (Node[] | Row)[], opts: { bar?: number; vars?: string[] } = {}, id = newId()): Mat => {
+  MATS.on = true;
+  return { k: 'mat', id, rows: rows.map(r => (Array.isArray(r) ? rowOf(r) : r)), ...(opts.bar ? { bar: opts.bar } : {}), ...(opts.vars ? { vars: opts.vars } : {}) };
+};
+/** rows × columns */
+export const shape = (m: Mat): [number, number] => [m.rows.length, m.rows[0]?.items.length ?? 0];
 export const grad = (arg: Node, vars: string[], id = newId(), op?: 'div' | 'curl'): Grad => (op ? { k: 'grad', id, arg, vars, op } : { k: 'grad', id, arg, vars });
 /** ∇·F or ∇×F, the letters x, y, z as many as F has entries */
 export const fieldOp = (op: 'div' | 'curl', F: Node, id = newId()): Grad => grad(F, ['x', 'y', 'z'].slice(0, F.k === 'vec' ? F.items.length : 3), id, op);
@@ -200,7 +214,8 @@ export function children(n: Node): Node[] {
     case 'add': return n.terms;
     case 'mul': return n.factors;
     case 'neg': case 'sqrt': case 'fn': case 'call': case 'deriv': case 'grad': return [n.arg];
-    case 'vec': return n.items;
+    case 'vec': case 'row': return n.items;
+    case 'mat': return n.rows;
     case 'lim': return [n.to, n.arg];
     case 'int': return n.lo && n.hi ? [n.lo, n.hi, n.arg] : [n.arg];
     case 'at': return [n.arg, n.lo, n.hi];
@@ -218,7 +233,8 @@ export function withChildren<T extends Node>(n: T, kids: Node[]): T {
     case 'add': return { ...n, terms: kids };
     case 'mul': return { ...n, factors: kids };
     case 'neg': case 'sqrt': case 'fn': case 'call': case 'deriv': case 'grad': return { ...n, arg: kids[0] };
-    case 'vec': return { ...n, items: kids };
+    case 'vec': case 'row': return { ...n, items: kids };
+    case 'mat': return { ...n, rows: kids as Row[] };
     case 'lim': return { ...n, to: kids[0], arg: kids[1] };
     case 'int': return n.lo && n.hi ? { ...n, lo: kids[0], hi: kids[1], arg: kids[2] } : { ...n, arg: kids[0] };
     case 'at': return { ...n, arg: kids[0], lo: kids[1], hi: kids[2] };
@@ -289,6 +305,8 @@ function keyOf(n: Node): string {
     case 'call': return '(call ' + n.name + ' ' + key(n.arg) + ')';
     case 'deriv': return '(' + (n.partial ? '∂' : 'd') + '/d' + n.v + (n.dep ? '[' + n.dep.join(',') + ']' : '') + ' ' + key(n.arg) + ')';
     case 'vec': return '(vec ' + n.items.map(key).join(' ') + ')';
+    case 'row': return '(row ' + n.items.map(key).join(' ') + ')';
+    case 'mat': return '(mat' + (n.bar ?? '') + ' ' + n.rows.map(key).join(' ') + ')';
     case 'grad': return '(' + (n.op ?? 'grad') + ' ' + n.vars.join(',') + ' ' + key(n.arg) + ')';
     case 'lim': return '(lim ' + n.v + ' ' + key(n.to) + (n.side ?? '') + ' ' + key(n.arg) + ')';
     case 'int': return '(int ' + n.v + (n.lo && n.hi ? ' ' + key(n.lo) + ' ' + key(n.hi) : '') + ' ' + key(n.arg) + ')';
@@ -300,6 +318,8 @@ function keyOf(n: Node): string {
 
 export type Env = Record<string, number>;
 export function evaluate(n: Node, env: Env): number {
+  // a matrix is checked like a vector, through one mix of its entries
+  if (MATS.on && MATRIX_KINDS.has(n.k) && isMatrix(n)) { const M = matrixValue(n, env); return M ? project(M.flat()) : NaN; }
   switch (n.k) {
     case 'num': return n.v;
     case 'sym': return n.name in env ? env[n.name] : n.name in CONSTS ? CONSTS[n.name] : NaN;
@@ -331,6 +351,7 @@ export function evaluate(n: Node, env: Env): number {
     }
     case 'sqrt': return Math.sqrt(evaluate(n.arg, env));
     case 'fn': {
+      if (n.name === 'det' || n.name === 'tr') { const M = matrixValue(n.arg, env); return !M || M.length !== M[0].length ? NaN : n.name === 'det' ? determinant(M) : M.reduce((s, r, i) => s + r[i], 0); }
       const a = evaluate(n.arg, env);
       switch (n.name) {
         case 'sin': return Math.sin(a);
@@ -377,6 +398,8 @@ export function evaluate(n: Node, env: Env): number {
     // falls through
     case 'vec': { const v = vectorValue(n, env); return v ? project(v) : NaN; }
     case 'eq': return evaluate(n.lhs, env) - evaluate(n.rhs, env);
+    // a row by itself, and a matrix (handled above): no number of their own
+    case 'row': case 'mat': return NaN;
   }
 }
 
@@ -385,6 +408,7 @@ export function symbols(n: Node): string[] {
   const s = new Set<string>();
   const visit = (m: Node, bound: Set<string>) => {
     if (m.k === 'sym') { if (!(m.name in CONSTS) && !bound.has(m.name)) s.add(m.name); return; }
+    if (isTransposed(m)) { visit((m as Pow).base, bound); return; }
     if (m.k === 'lim') { visit(m.to, bound); visit(m.arg, new Set([...bound, ...m.v.split(',')])); return; }
     if ((m.k === 'int' && m.lo && m.hi) || m.k === 'at' || m.k === 'sum') { children(m).forEach(c => visit(c, c === m.arg ? new Set([...bound, m.v]) : bound)); return; }
     if (m.k === 'deriv' && m.dep) { const inner = new Set<string>(); walk(m.arg, q => { if (q.k === 'sym') inner.add(q.name); }); m.dep.forEach(w => { if (inner.has(w) && !bound.has(w)) s.add(primed(w)); }); }
@@ -410,8 +434,105 @@ export const CALC: {
 const WEIGHTS = [1, Math.SQRT2, Math.sqrt(3), Math.sqrt(5), Math.sqrt(7), Math.sqrt(11)];
 const project = (v: number[]) => v.reduce((s, x, i) => s + x * WEIGHTS[i % WEIGHTS.length] * (1 + Math.floor(i / WEIGHTS.length)), 0);
 
+/** letters that stand for a matrix (A, when an equation says A = […]): the app keeps this in sync, so
+ *  A B is a product in that order, not two numbers. Clear the cache with it (matrixLetters) */
+export const MATRICES = new Map<string, Node>();
+/** on once there is any matrix at all: until then nothing pays for asking */
+export const MATS = { on: false };
+const MATRIX_KINDS = new Set(['mat', 'sym', 'neg', 'add', 'mul', 'pow', 'frac']);
+let known = new WeakMap<Node, boolean>();
+export function matrixLetters(ms: Iterable<[string, Node]>) {
+  MATRICES.clear();
+  for (const [a, m] of ms) MATRICES.set(a, m);
+  if (MATRICES.size) MATS.on = true;
+  known = new WeakMap();
+}
+/** Aᵀ: a matrix to the "power" T */
+export const isTransposed = (n: Node): boolean => MATS.on && n.k === 'pow' && n.exp.k === 'sym' && n.exp.name === 'T' && isMatrix(n.base);
+/** is this piece a matrix (so its products keep their order)? */
+export function isMatrix(n: Node): boolean {
+  if (!MATS.on) return false;
+  if (n.k === 'mat') return true;
+  if (n.k === 'sym') return MATRICES.has(n.name);
+  const hit = known.get(n);
+  if (hit !== undefined) return hit;
+  const is = n.k === 'neg' ? isMatrix(n.arg) : n.k === 'mul' ? n.factors.some(isMatrix) : n.k === 'add' ? n.terms.some(isMatrix)
+    : n.k === 'pow' ? isMatrix(n.base) : n.k === 'frac' ? isMatrix(n.num) : false;
+  known.set(n, is);
+  return is;
+}
+
+/** a × b, or null when the inner sizes don't fit */
+export function timesMatrix(a: number[][], b: number[][]): number[][] | null {
+  if (a[0].length !== b.length) return null;
+  return a.map(r => b[0].map((_, j) => r.reduce((s, x, k) => s + x * b[k][j], 0)));
+}
+/** elimination with the largest pivot: the determinant, and the inverse beside it */
+function eliminateAll(m: number[][]): { det: number; inv: number[][] | null } {
+  const n = m.length, a = m.map((r, i) => [...r, ...r.map((_, j) => (i === j ? 1 : 0))]);
+  let det = 1;
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let i = c + 1; i < n; i++) if (Math.abs(a[i][c]) > Math.abs(a[p][c])) p = i;
+    if (!Number.isFinite(a[p][c])) return { det: NaN, inv: null };
+    if (Math.abs(a[p][c]) < 1e-12 * (1 + Math.max(...m.flat().map(Math.abs)))) return { det: 0, inv: null };
+    if (p !== c) { [a[p], a[c]] = [a[c], a[p]]; det = -det; }
+    det *= a[c][c];
+    const k = a[c][c];
+    a[c] = a[c].map(x => x / k);
+    for (let i = 0; i < n; i++) if (i !== c && a[i][c]) { const f = a[i][c]; a[i] = a[i].map((x, j) => x - f * a[c][j]); }
+  }
+  return { det, inv: a.map(r => r.slice(n)) };
+}
+export const determinant = (m: number[][]): number => eliminateAll(m).det;
+
+/** a matrix's entries as numbers; a vector ⟨…⟩ beside one is a column. Null when the sizes don't fit */
+export function matrixValue(n: Node, env: Env): number[][] | null {
+  switch (n.k) {
+    case 'mat': {
+      const m = n.rows.map(r => (r.k === 'row' ? r.items.map(x => evaluate(x, env)) : []));
+      return m[0]?.length && m.every(r => r.length === m[0].length) ? m : null;
+    }
+    case 'sym': { const d = MATRICES.get(n.name); return d ? matrixValue(d, env) : null; }
+    case 'vec': return n.items.map(x => [evaluate(x, env)]);
+    case 'neg': { const a = matrixValue(n.arg, env); return a && a.map(r => r.map(x => -x)); }
+    case 'frac': { const a = matrixValue(n.num, env), k = evaluate(n.den, env); return isMatrix(n.den) ? null : a && a.map(r => r.map(x => x / k)); }
+    case 'add': {
+      const ms = n.terms.map(t => matrixValue(t, env)), a = ms[0];
+      if (!a || ms.some(m => !m || m.length !== a.length || m[0].length !== a[0].length)) return null;
+      return a.map((r, i) => r.map((_, j) => ms.reduce((s, m) => s + m![i][j], 0)));
+    }
+    case 'mul': {
+      let k = 1, cur: number[][] | null = null;
+      for (const f of n.factors) {
+        if (!isMatrix(f) && !isVector(f)) { k *= evaluate(f, env); continue; }
+        const m = matrixValue(f, env) ?? (isVector(f) ? vectorValue(f, env)?.map(x => [x]) ?? null : null);
+        if (!m) return null;
+        // ⟨a, b⟩ before a matrix is a row
+        cur = !cur ? m : timesMatrix(cur, m) ?? (cur[0].length === 1 && cur.length === m.length ? timesMatrix([cur.map(r => r[0])], m) : null);
+        if (!cur) return null;
+      }
+      return cur && cur.map(r => r.map(x => x * k));
+    }
+    case 'pow': {
+      const a = matrixValue(n.base, env);
+      if (!a) return null;
+      if (isTransposed(n)) return a[0].map((_, j) => a.map(r => r[j]));
+      const p = evaluate(n.exp, env);
+      if (!Number.isInteger(p) || Math.abs(p) > 60 || a.length !== a[0].length) return null;
+      const base = p < 0 ? eliminateAll(a).inv : a;
+      if (!base) return null;
+      let out: number[][] = a.map((_, i) => a.map((_, j) => (i === j ? 1 : 0)));
+      for (let i = 0; i < Math.abs(p); i++) out = timesMatrix(out, base)!;
+      return out;
+    }
+    default: return null;
+  }
+}
+
 /** is this piece a vector (so a product of two is a dot product)? */
 export function isVector(n: Node): boolean {
+  if (MATS.on && isMatrix(n)) return false;
   switch (n.k) {
     case 'vec': return true;
     case 'grad': return n.op === 'div' ? false : n.op === 'curl' ? n.vars.length === 3 : true;

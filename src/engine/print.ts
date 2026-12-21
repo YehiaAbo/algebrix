@@ -53,11 +53,14 @@ export function toText(n: Node, ascii = false): string {
       if (isLeibniz2(n)) return `${toText(n.num, ascii)}/${toText(n.den, ascii)}`;
       return `${p(n.num, !simple(n.num))}/${p(n.den, !(n.den.k === 'num' && n.den.v >= 0 || n.den.k === 'sym' || n.den.k === 'fn' || n.den.k === 'sqrt'))}`;
     }
-    case 'pow': return `${p(n.base, (n.base.k !== 'num' && n.base.k !== 'sym' && (n.base.k !== 'fn' || /\|$/.test(toText(n.base, ascii)) && n.base.name !== 'abs') || isNeg(n.base)) && !/^(?:[a-zA-Zα-ωπ]|\d+)$/.test(toText(n.base, ascii)))}^${p(n.exp, !(n.exp.k === 'num' && n.exp.v >= 0 || n.exp.k === 'sym'))}`;
+    case 'pow': return `${p(n.base, (n.base.k !== 'num' && n.base.k !== 'sym' && n.base.k !== 'mat' && (n.base.k !== 'fn' || /\|$/.test(toText(n.base, ascii)) && n.base.name !== 'abs') || isNeg(n.base)) && !/^(?:[a-zA-Zα-ωπ]|\d+)$/.test(toText(n.base, ascii)))}^${p(n.exp, !(n.exp.k === 'num' && n.exp.v >= 0 || n.exp.k === 'sym'))}`;
     case 'sqrt': return `sqrt(${toText(n.arg, ascii)})`;
     case 'call': return `${n.name}(${n.arg.k === 'vec' ? n.arg.items.map(i => toText(i, ascii)).join(', ') : toText(n.arg, ascii)})`;
     case 'deriv': return n.partial ? `∂/∂${n.v}(${toText(n.arg, ascii)})` : `d/d${n.v}(${toText(n.arg, ascii)})`;
     case 'vec': return `⟨${n.items.map(i => toText(i, ascii)).join(', ')}⟩`;
+    // [1, 2; 3, 4], a line before the last column of an augmented one, and a lone row ends in ;
+    case 'row': return n.items.map(i => toText(i, ascii)).join(', ');
+    case 'mat': return `[${n.rows.map(r => (r.k === 'row' ? r.items.map((x, j) => (j ? (j === n.bar ? ' ¦ ' : ', ') : '') + toText(x, ascii)).join('') : toText(r, ascii))).join('; ')}${n.rows.length === 1 ? ';' : ''}]`;
     case 'grad': return `∇${n.op === 'div' ? '·' : n.op === 'curl' ? '×' : ''}${p(n.arg, !(n.arg.k === 'sym' || n.arg.k === 'call' || (!!n.op && n.arg.k === 'vec')))}`;
     case 'int': {
       const b = n.lo && n.hi ? `_{${toText(n.lo, ascii)}}^{${toText(n.hi, ascii)}}` : '';
@@ -73,6 +76,7 @@ export function toText(n: Node, ascii = false): string {
     }
     case 'fn': if (n.name === 'fact') return `${p(n.arg, !(n.arg.k === 'num' && n.arg.v >= 0 || n.arg.k === 'sym'))}!`;
       if (n.name === 'abs') return `|${toText(n.arg, ascii)}|`;
+      if ((n.name === 'det' || n.name === 'tr') && n.arg.k === 'mat') return `${n.name}${toText(n.arg, ascii)}`;
       // ln|x − 1|: the bars hold it already
       return `${(ascii ? FN_TEXT[n.name]?.replace('⁻¹', '^-1') : FN_TEXT[n.name]) ?? n.name}${n.arg.k === 'fn' && n.arg.name === 'abs' && (n.name === 'ln' || n.name === 'log') ? toText(n.arg, ascii) : `(${toText(n.arg, ascii)})`}`;
   }

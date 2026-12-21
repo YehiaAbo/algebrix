@@ -234,7 +234,7 @@ export class Stage {
 
 function sig(g: Glyph): string {
   if (g.kind === 'text') return `t${g.italic ? 'i' : ''}:${g.text}`;
-  if (g.kind === 'paren') return g.straight ? 'p|' : g.right ? 'p)' : 'p(';
+  if (g.kind === 'paren') return g.straight ? 'p|' : g.square ? (g.right ? 'p]' : 'p[') : g.right ? 'p)' : 'p(';
   return g.kind;
 }
 
@@ -291,6 +291,7 @@ function place(el: HTMLElement | SVGSVGElement, g: Glyph) {
   const st = el.style;
   st.setProperty('--s', g.s + 'px');
   el.classList.toggle('dim', !!g.dim);
+  el.classList.toggle('soft', !!g.soft);
   if (g.kind === 'text') {
     if (el.textContent !== g.text) el.textContent = g.text!;
     st.fontSize = g.s + 'px';
@@ -321,6 +322,9 @@ function place(el: HTMLElement | SVGSVGElement, g: Glyph) {
       path.setAttribute('d', big.d);
     } else if (g.kind === 'paren' && g.straight) {
       path.setAttribute('d', `M ${g.w / 2} ${sw} L ${g.w / 2} ${g.h - sw}`);
+    } else if (g.kind === 'paren' && g.square) {
+      const x0 = g.right ? sw / 2 : g.w - sw / 2, x1 = g.right ? g.w * 0.72 : g.w * 0.28;
+      path.setAttribute('d', `M ${x0} ${sw / 2} L ${x1} ${sw / 2} L ${x1} ${g.h - sw / 2} L ${x0} ${g.h - sw / 2}`);
     } else if (g.kind === 'paren') {
       const w = g.w, h = g.h, x0 = g.right ? w * 0.25 : w * 0.75, x1 = g.right ? w * 0.72 : w * 0.28;
       path.setAttribute('d', `M ${x0} ${sw} Q ${x1 + (g.right ? 1 : -1) * w * 0.12} ${h / 2} ${x0} ${h - sw}`);

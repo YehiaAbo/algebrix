@@ -4,12 +4,14 @@ import {
   Node, Eq, Mul, find, findPath, replace, cloneFresh, num, add, mul, frac, eq,
   evaluate, Env, symbols, hasSymbols, allIds, key, Rel, relOf, flipRel, holds, walk, neg,
   isDiff, linkedTo, deriv, partial, pow, sqrt, fn, children, withChildren, EVAL,
-  LIMITS,
+  LIMITS, MATS,
 } from './ast';
 import { negate, isNeg, coefOf } from './terms';
 import { simplify, newHints, Hints } from './simplify';
 import { derivative, substitute } from './calculus';
 import { distributeNode, factorize } from './rewrite';
+import { factorFully } from './polytools';
+import { openUp } from './matrix';
 import { toText } from './print';
 import { parseExpr } from './parse';
 import { foldBack } from './series';
@@ -33,6 +35,9 @@ export interface MoveOk {
   auto?: boolean;
   /** which rule this step used (a move name, a form, a technique) */
   rule?: string;
+  /** a matrix step that turns an expression into what it says (a reduced matrix into the values of its
+   *  letters), so the relation changes; only with its own `check` */
+  becomes?: Rel;
   /** a final answer that isn't an equation, like x ∈ (−∞, 2) ∪ (3, ∞) */
   answer?: string;
   /** checked as if these letters stood for these expressions: u = x² when x² was just named u */
@@ -167,6 +172,9 @@ export function multiplyBoth(e: Eq, sel: string | null): MoveResult {
 
 /* ---------- distribute / split a fraction ---------- */
 function distribute(e: Eq, sel: string | null): MoveResult {
+  // matrices: rows times columns, a number into every entry, ad − bc
+  const M = MATS.on ? openUp(e, sel) : null;
+  if (M) return M;
   let n = sel && sel !== 'eq' ? find(e, sel) : null;
   // aimed at the bracket of −(5 − x): the minus goes through it
   const up = n && n.k === 'add' ? findPath(e, n.id)?.slice(-2)[0] : null;
@@ -205,7 +213,7 @@ function factorMove(e: Eq, sel: string | null): MoveResult {
   // nothing aimed (or the whole equation): factor each side that factors
   if (!sel || sel === 'eq') {
     const h = newHints();
-    const fl = factorize(e.lhs, h), fr = relOf(e) === 'expr' ? null : factorize(e.rhs, h);
+    const fl = factorize(e.lhs, h) ?? factorFully(e.lhs, h), fr = relOf(e) === 'expr' ? null : factorize(e.rhs, h) ?? factorFully(e.rhs, h);
     if (!fl && !fr) return { error: 'Nothing here factors over whole numbers. Aim at a sum, like x² + 5x + 6.' };
     return { eq: eq(fl ?? e.lhs, fr ?? e.rhs, e.rel), label: 'factor', hints: h, factor: one, select: null };
   }
@@ -215,7 +223,7 @@ function factorMove(e: Eq, sel: string | null): MoveResult {
     const n = path[i];
     if (n.k !== 'add' && n.k !== 'mul') continue;
     const h = newHints();
-    const out = factorize(n, h);
+    const out = factorize(n, h) ?? factorFully(n, h);
     if (out) return { eq: replace(e, n.id, out), label: `factor`, hints: h, factor: one, select: out.id };
   }
   const n = find(e, sel);
@@ -680,6 +688,7 @@ export function sampleIn(name: string, i: number): number {
  *  expression may only be rewritten, and a proof goal may only rewrite each side into an equal form. */
 export function relAfter(before: Eq, r: MoveOk): Rel | { error: string } {
   const rel = relOf(before);
+  if (r.becomes && r.check) return r.becomes;
   if (rel === '=') return '=';
   const vars = symbols(eq(before.lhs, add([before.rhs, r.eq.lhs, r.eq.rhs])));
   const envs: Env[] = [];

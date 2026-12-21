@@ -17,6 +17,10 @@ export interface Glyph {
   right?: boolean;
   /** a straight bar (absolute value) instead of a curved paren */
   straight?: boolean;
+  /** a square bracket (a matrix) */
+  square?: boolean;
+  /** a 0 in a matrix, drawn softer so the shape of what is left stands out */
+  soft?: boolean;
   /** the line through something crossed out (a bar glyph), and the glyphs it crosses */
   strike?: boolean;
   dim?: boolean;
@@ -129,6 +133,49 @@ function struck(b: Box, id: string, owners: string[], s: number): Box {
   const pad = 0.06 * s;
   const line: Glyph = { key: `x${id}`, kind: 'bar', strike: true, x: -pad, y: -b.asc, w: b.w + 2 * pad, h: b.asc + b.desc, s, owners };
   return { ...b, gs: [...b.gs.map(g => ({ ...g, dim: true })), line] };
+}
+
+/** a matrix's entries on a grid, each column centred, between brackets (or bars, for a determinant).
+ *  me: what owns the brackets. The rows own their entries, so a row can be aimed at */
+function grid(n: Extract<Node, { k: 'mat' }>, s: number, me: string[], c: Ctx, id: string, from: string | undefined, straight: boolean): Box {
+  const own = me.includes(n.id) ? me : [...me, n.id];
+  const cells = n.rows.map(r => (r.k === 'row' ? r.items : [r]).map(x => {
+    const b = termBox(x, L(x, s, [...own, r.id], c), s, [...own, r.id], c);
+    const zero = x.k === 'num' && x.v === 0;
+    return zero ? { ...b, gs: b.gs.map(g => ({ ...g, soft: true })) } : b;
+  }));
+  const cols = Math.max(...cells.map(r => r.length)), small = s / c.base;
+  const widths = Array.from({ length: cols }, (_, j) => Math.max(0.5 * s, ...cells.map(r => r[j]?.w ?? 0)));
+  const gapX = 0.86 * s, barAt = n.bar, heads = n.vars && small > 0.9 ? n.vars : null;
+  const xs: number[] = [];
+  let x = 0.2 * s;
+  widths.forEach((w, j) => { if (j) x += gapX + (j === barAt ? 0.24 * s : 0); xs.push(x); x += w; });
+  const wide = x + 0.2 * s;
+  // rows a line apart, further when an entry is tall
+  const ascs = cells.map(r => Math.max(ASC * s, ...r.map(b => b.asc))), descs = cells.map(r => Math.max(DESC * s, ...r.map(b => b.desc)));
+  const ys: number[] = [];
+  let y = 0;
+  cells.forEach((_, i) => { if (i) y += Math.max(1.34 * s, descs[i - 1] + 0.32 * s + ascs[i]); ys.push(y); });
+  const top0 = -ascs[0], bot0 = y + descs[descs.length - 1], pad = 0.16 * s;
+  // centred on the maths axis, like a fraction
+  const mid = (top0 + bot0) / 2, lift = -AXIS * s - mid;
+  const gs: Glyph[] = [];
+  cells.forEach((r, i) => r.forEach((b, j) => gs.push(...shift(b, xs[j] + (widths[j] - b.w) / 2, ys[i] + lift))));
+  const top = -(top0 + lift) + pad, bot = bot0 + lift + pad;
+  const bw = (straight ? 0.2 : 0.22) * s;
+  const edge = (right: boolean): Box => ({ w: bw, asc: top, desc: bot, gs: [{ key: `${right ? ')' : '('}${id}`, from: from && `${right ? ')' : '('}${from}`, kind: 'paren', right, straight, square: !straight, x: 0, y: -top, w: bw, h: top + bot, s, owners: me }] });
+  if (barAt && barAt < cols) gs.push({ key: `mb${n.id}`, from: n.from && `mb${n.from}`, kind: 'paren', straight: true, soft: true, x: xs[barAt] - gapX / 2 - 0.22 * s, y: -top + 0.02 * s, w: 0.2 * s, h: top + bot - 0.04 * s, s, owners: own });
+  let asc = top;
+  // the letters the columns stand for, small and faint over them
+  if (heads) {
+    const hs = 0.56 * s;
+    heads.slice(0, cols).forEach((v, j) => {
+      const b = L({ k: 'sym', id: `${n.id}v${j}`, name: v }, hs, own, c);
+      gs.push(...shift(b, xs[j] + (widths[j] - b.w) / 2, -top - 0.2 * s).map(g => ({ ...g, soft: true })));
+    });
+    asc = top + 0.2 * s + 0.75 * hs;
+  }
+  return { ...row([edge(false), { w: wide, asc: top, desc: bot, gs }, edge(true)]), asc };
 }
 
 function L(n: Node, s: number, own: string[], c: Ctx): Box {
@@ -288,6 +335,8 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
       parts.push(0.06 * s, text('⟩', s, `vr${n.id}`, me, false, from && `vr${from}`));
       return row(parts);
     }
+    case 'row': return row(n.items.flatMap((it, i) => (i ? [0.86 * s, L(it, s, me, c)] : [L(it, s, me, c)])));
+    case 'mat': return grid(n, s, me, c, n.id, from, false);
     case 'grad': {
       const a = L(n.arg, s, me, c);
       const bare = n.arg.k === 'sym' || n.arg.k === 'call' || (!!n.op && n.arg.k === 'vec');
@@ -355,7 +404,7 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
         return simple ? row([head, 0.12 * s, a]) : row([head, 0.04 * s, parens(a, s, fb.id, fme, ffrom)]);
       }
       let b = L(n.base, s, me, c);
-      if (!(n.base.k === 'sym' || (n.base.k === 'num' && n.base.v >= 0) || n.base.k === 'sqrt' || (n.base.k === 'fn' && (n.base.name === 'abs' || n.base.name === 'fact')))) b = parens(b, s, n.base.id, me);
+      if (!(n.base.k === 'sym' || (n.base.k === 'num' && n.base.v >= 0) || n.base.k === 'sqrt' || n.base.k === 'mat' || (n.base.k === 'fn' && (n.base.name === 'abs' || n.base.name === 'fact')))) b = parens(b, s, n.base.id, me);
       const es = Math.max(s * 0.62, c.base * 0.36);
       const e = L(n.exp, es, me, c);
       const rise = Math.max(0.44 * s, b.asc - 0.5 * es * ASC);
@@ -383,6 +432,8 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
       if (!bare) c = { base: c.base };
       const a = L(n.arg, s, me, c);
       if (n.name === 'abs') return parens(a, s, n.id, me, from, true);
+      // the determinant of a matrix written out: its entries between bars
+      if (n.name === 'det' && n.arg.k === 'mat') return grid(n.arg, s, me, c, n.id, from, true);
       if (n.name === 'fact') {
         const simple = n.arg.k === 'sym' || (n.arg.k === 'num' && n.arg.v >= 0);
         return row([simple ? a : parens(a, s, n.id, me, from), 0.02 * s, text('!', s, `f${n.id}`, me, false, from && `f${from}`)]);
@@ -391,15 +442,14 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
       const simple = bare && (n.arg.k === 'sym' || (n.arg.k === 'num' && n.arg.v >= 0));
       // ln|x − 1|: the bars already hold it, so no brackets around them
       const barred = n.arg.k === 'fn' && n.arg.name === 'abs';
-      return simple ? row([name, 0.12 * s, a]) : barred ? row([name, 0.06 * s, a]) : row([name, 0.04 * s, parens(a, s, n.id, me, from)]);
+      return simple ? row([name, 0.12 * s, a]) : barred || n.arg.k === 'mat' ? row([name, 0.06 * s, a]) : row([name, 0.04 * s, parens(a, s, n.id, me, from)]);
     }
   }
 }
 
 /** A side of the equation is laid out like a one-term sum: a negative side gets a leading sign. */
-function termBox(n: Node, laid: Box, s: number, own: string[]): Box {
+function termBox(n: Node, laid: Box, s: number, own: string[], c: Ctx = { base: s }): Box {
   if (n.k === 'add' || !isNeg(n)) return laid;
-  const c: Ctx = { base: s };
   const tOwn = n.k === 'neg' ? [...own, n.id] : own;
   const body = L(absOf(n), s, tOwn, c);
   return row([sign(true, s, `sg${signKey(n)}`, [...own, n.id]), 0.04 * s, body]);

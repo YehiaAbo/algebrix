@@ -1,12 +1,13 @@
 // Equivalent forms of the aimed expression (or the whole equation), for the
 // forms strip. Every candidate goes through the same numeric check as a move.
-import { Node, Eq, find, replace, eq, num, neg, add, mul, frac, pow, sqrt, fn, walk, key, Env, relOf, findPath, evaluate, isLeibniz2, symbols, cloneFresh, deriv } from './ast';
+import { MATS, Node, Eq, find, replace, eq, num, neg, add, mul, frac, pow, sqrt, fn, walk, key, Env, relOf, findPath, evaluate, isLeibniz2, symbols, cloneFresh, deriv } from './ast';
 import { dependsOn, derivative } from './calculus';
 import { quick } from './integrate';
 import { negate } from './terms';
 import { simplify, newHints, Hints } from './simplify';
 import { distributeNode, expandAll, combineFractions, standardOrder, hasExpandable } from './rewrite';
 import { strictly, Checked, CheckedResult, MoveOk, relAfter, isErr, neverZero } from './moves';
+import { matrixForms } from './matrix';
 import { toText } from './print';
 import { isLeibniz, toLeibniz, toPrime, toDifferentials, letters } from './leibniz';
 import { gcd } from './terms';
@@ -33,7 +34,7 @@ export function formsFor(e: Eq, sel: string | null): Form[] {
   const out: Form[] = [];
   const sides = (q: Eq) => key(q.lhs) + '|' + key(q.rhs);
   const seen = new Set<string>([sides(e)]);
-  const push = (name: string, next: Eq, h: Hints, factor: (env: Env) => number = one, select: string | null = sel, range?: Range, pieces?: [Node, Node]) => {
+  const push = (name: string, next: Eq, h: Hints, factor: (env: Env) => number = one, select: string | null = sel, range?: Range, pieces?: [Node, Node], own?: Pick<MoveOk, 'becomes' | 'check'>) => {
     if (seen.has(sides(next))) return;
     const f: MoveOk & { name: string; chord: string } = { name, chord: CHORDS[name] ?? (name.startsWith('clear') ? 'd' : ''), eq: next, label: name, hints: h, factor, select: select && find(next, select) ? select : null };
     if (range) {
@@ -43,6 +44,7 @@ export function formsFor(e: Eq, sel: string | null): Form[] {
       const [a, b] = pieces ?? [next, e];
       f.check = env => { const u = evaluate(range.u, env); return u >= range.lo && u <= range.hi ? [[evaluate(b, env), evaluate(a, env)]] : [[NaN, NaN]]; };
     }
+    if (own?.check) { f.check = own.check; f.becomes = own.becomes; }
     const passed = strictly(e, f);
     if (!passed) return;
     // cancelling a bottom away (x²−1)/(x−1) → x + 1 keeps x − 1 ≠ 0 from the original
@@ -54,6 +56,13 @@ export function formsFor(e: Eq, sel: string | null): Form[] {
     seen.add(sides(next));
     out.push({ ...passed, name, chord: f.chord });
   };
+
+  // matrices: their own forms first, so d and the names of the rules stay theirs
+  if (MATS.on) for (const f of matrixForms(e, sel)) {
+    const n = out.length;
+    push(f.name, f.next, newHints(), one, f.select ?? null, undefined, undefined, f);
+    if (out.length > n) out[n].chord = f.chord;
+  }
 
   // the slope's other spellings: y′ ↔ dy/dx, and dy = … dx (already checked with dy = y′·dx)
   const slope = (name: string, r: CheckedResult) => {

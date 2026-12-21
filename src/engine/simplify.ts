@@ -1,7 +1,7 @@
 // Local simplification: arithmetic, like terms, cancellation. Each rule keeps the
 // ids of what survives and reports what got absorbed into what, so the renderer
 // can fly the absorbed pieces into their target instead of just deleting them.
-import { Node, children, withChildren, num, sym, add, mul, neg, frac, pow, sqrt, fn, key, evaluate, hasSymbols, symbols, isDiff, DEFS, cloneFresh, oneToOne, LIMITS } from './ast';
+import { MATS, isMatrix, Node, children, withChildren, num, sym, add, mul, neg, frac, pow, sqrt, fn, key, evaluate, hasSymbols, symbols, isDiff, DEFS, cloneFresh, oneToOne, LIMITS } from './ast';
 import { negate, coefOf, termInfo, buildTerm, gcd, rat, radd, rdiv, safe } from './terms';
 
 export interface Hints {
@@ -11,6 +11,9 @@ export interface Hints {
   flights: { from: string; to: string }[];
 }
 export const newHints = (): Hints => ({ absorbs: new Map(), flights: [] });
+
+/** matrices worked out (engine/matrix.ts puts it here: it needs simplify itself for the entries) */
+export const MATRIX: { step: ((n: Node, h: Hints) => Node | null) | null } = { step: null };
 
 export function simplify(n: Node, h: Hints): Node {
   let cur = n;
@@ -34,6 +37,8 @@ function pass(n: Node, h: Hints): Node {
   // a written-out Σ or ∏ shows a pattern: its terms are not added up or reordered, and its ⋯ stays a ⋯
   // (s folds it back into the Σ instead, in moves.ts)
   if (writtenOut(m)) return m;
+  // a product of matrices keeps its order, so none of the rules for numbers may touch it
+  if (MATS.on && (isMatrix(m) || (m.k === 'fn' && (m.name === 'det' || m.name === 'tr')))) return MATRIX.step?.(m, h) ?? m;
   return rule(m, h) ?? m;
 }
 const writtenOut = (n: Node) => (n.k === 'sum' && n.dots) || ((n.k === 'add' || n.k === 'mul') && children(n).some(c => c.k === 'sum' && c.dots));

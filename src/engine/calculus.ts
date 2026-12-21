@@ -3,7 +3,7 @@
 // differentiation, kept apart from the step-by-step rules in calcmoves.ts (and fuzzed against
 // finite differences in the tests), so a slip in one is caught by the other. Limits are
 // estimated numerically, and give NaN (can't check) when the estimate isn't clean.
-import { Node, Deriv, Lim, Int, Sum, Env, num, sym, add, mul, neg, frac, pow, fn, sqrt, call, sum, vec, int, evaluate, CALC, DEFS, primed, children, withChildren, cloneFresh, walk, key, symbols } from './ast';
+import { mat, Node, Deriv, Lim, Int, Sum, Env, num, sym, add, mul, neg, frac, pow, fn, sqrt, call, sum, vec, int, evaluate, CALC, DEFS, primed, children, withChildren, cloneFresh, walk, key, symbols } from './ast';
 
 /** does n change with v (directly, or through a variable that depends on v)? */
 export function dependsOn(n: Node, v: string, dep: string[] = []): boolean {
@@ -111,7 +111,9 @@ export function derivative(n: Node, v: string, dep: string[] = []): Node | null 
       return a && sum(n.v, n.lo, n.hi, a);
     }
     case 'vec': { const ds = n.items.map(d); return ds.every(Boolean) ? vec(ds as Node[]) : null; }
-    case 'num': case 'lim': case 'grad': case 'eq': return null;
+    // a matrix, entry by entry
+    case 'mat': { const rs = n.rows.map(r => r.items.map(d)); return rs.flat().every(Boolean) ? mat(rs as Node[][]) : null; }
+    case 'row': case 'num': case 'lim': case 'grad': case 'eq': return null;
   }
 }
 

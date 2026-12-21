@@ -1,8 +1,9 @@
 // Functions on both sides: apply one (√, ln, sin⁻¹, your own), peel the outer one off a side, and
 // move anything across "=" (m). The f menu's list of them is in ui/fntabs.ts.
-import { Node, Eq, logBase, children, withChildren, findPath, cloneFresh, num, sym, add, frac, pow, sqrt, fn, eq, evaluate, Env, symbols, hasSymbols, walk, key, relOf, call, DEFS, oneToOne } from './ast';
+import { MATS, Node, Eq, logBase, children, withChildren, findPath, cloneFresh, num, sym, add, frac, pow, sqrt, fn, eq, evaluate, Env, symbols, hasSymbols, walk, key, relOf, call, DEFS, oneToOne } from './ast';
 import { parseExpr } from './parse';
 import { simplify, newHints, nonneg as isNonneg } from './simplify';
+import { acrossInverse } from './matrix';
 import { toText } from './print';
 import { MoveOk, MoveResult, CheckedResult, isErr, moveAcross, divideBoth, multiplyBoth, checked, neverZero } from './moves';
 
@@ -260,6 +261,9 @@ function moveAnyRaw(e: Eq, sel: string | null): MoveResult {
   const path = findPath(e, sel);
   if (!path) return { error: 'Aim at a piece first.' };
   const node = path[path.length - 1], parent = path[path.length - 2], root = path[1];
+  // a matrix in a product crosses on the side it stands: M x = b is x = M⁻¹ b
+  const over = MATS.on ? acrossInverse(e, sel) : null;
+  if (over) return over;
   // m is always "move it across", a whole side too (x² = … leaves 0 there); f + i undoes an outer function
   const a = moveAcross(e, sel);
   if (!isErr(a)) return a.select || node !== root ? a : holdSide(e, root, a);

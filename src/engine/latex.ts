@@ -108,13 +108,18 @@ export function toLatex(n: Node): string {
     case 'pow': {
       if (n.base.k === 'fn' && POWERED.includes(n.base.name) && n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v > 1)
         return `\\${n.base.name}^{${n.exp.v}}${paren(L(n.base.arg))}`;
-      const atomBase = (n.base.k === 'num' && n.base.v >= 0 && Number.isInteger(n.base.v)) || n.base.k === 'sym' || n.base.k === 'call' || (n.base.k === 'fn' && (n.base.name === 'abs'));
+      const atomBase = (n.base.k === 'num' && n.base.v >= 0 && Number.isInteger(n.base.v)) || n.base.k === 'sym' || n.base.k === 'mat' || n.base.k === 'call' || (n.base.k === 'fn' && (n.base.name === 'abs'));
       return `${wrapIf(n.base, !atomBase)}^{${L(n.exp)}}`;
     }
     case 'sqrt': return `\\sqrt{${L(n.arg)}}`;
     case 'call': return `${name(n.name)}${paren(n.arg.k === 'vec' ? n.arg.items.map(L).join(',') : L(n.arg))}`;
     case 'deriv': return n.partial ? `\\frac{\\partial}{\\partial ${name(n.v)}}${paren(L(n.arg))}` : `\\frac{d}{d${name(n.v)}}${paren(L(n.arg))}`;
     case 'vec': return `\\left\\langle ${n.items.map(L).join(',')}\\right\\rangle `;
+    case 'row': return n.items.map(L).join('&');
+    case 'mat': {
+      const body = n.rows.map(L).join('\\\\'), cols = n.rows[0]?.items.length ?? 1;
+      return n.bar ? `\\left[\\begin{array}{${'c'.repeat(n.bar)}|${'c'.repeat(cols - n.bar)}}${body}\\end{array}\\right]` : `\\begin{bmatrix}${body}\\end{bmatrix}`;
+    }
     case 'grad': {
       const op = n.op === 'div' ? '\\cdot ' : n.op === 'curl' ? '\\times ' : '';
       return `\\nabla ${op}${wrapIf(n.arg, !(n.arg.k === 'sym' || n.arg.k === 'call' || (!!n.op && n.arg.k === 'vec')))}`;
@@ -135,6 +140,8 @@ export function toLatex(n: Node): string {
     case 'fn': {
       if (n.name === 'fact') return `${wrapIf(n.arg, !((n.arg.k === 'num' && n.arg.v >= 0) || n.arg.k === 'sym'))}!`;
       if (n.name === 'abs') return `\\left|${L(n.arg)}\\right|`;
+      if (n.name === 'det' && n.arg.k === 'mat') return `\\begin{vmatrix}${n.arg.rows.map(L).join('\\\\')}\\end{vmatrix}`;
+      if (n.name === 'tr') return `\\operatorname{tr}${n.arg.k === 'mat' ? L(n.arg) : paren(L(n.arg))}`;
       const head = FN_TEXT[n.name] ? `\\${n.name.slice(1)}^{-1}` : `\\${n.name}`;
       return `${head}${n.arg.k === 'fn' && n.arg.name === 'abs' && (n.name === 'ln' || n.name === 'log') ? L(n.arg) : paren(L(n.arg))}`;
     }
@@ -166,13 +173,38 @@ function lex(src: string): Tok[] {
   return read(false);
 }
 
-const WORDS = ['sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'sinh', 'cosh', 'tanh', 'ln', 'log', 'exp', 'arcsin', 'arccos', 'arctan', 'lim'];
+const WORDS = ['det', 'tr', 'sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'sinh', 'cosh', 'tanh', 'ln', 'log', 'exp', 'arcsin', 'arccos', 'arctan', 'lim'];
 const CMD_TEXT: Record<string, string> = {
   infty: '∞', to: '->', rightarrow: '->', le: '<=', leq: '<=', ge: '>=', geq: '>=', ne: '!=', neq: '!=',
   cdots: ' … ', ldots: ' … ', dots: ' … ', cdot: '*', times: '*', div: '/', partial: '∂', nabla: '∇', int: 'int', iint: 'int int', iiint: 'int int int', sum: 'sum', prod: 'prod',
   langle: '⟨', rangle: '⟩', lt: '<', gt: '>', square: '□', '{': '{', '}': '}', '%': '%', '#': '#',
   ' ': ' ', ',': ' ', ';': ' ', ':': ' ', '!': '', quad: ' ', qquad: ' ',
 };
+
+/** the body of \\begin{…} from ts[from], as rows of cells, and where its \\end{…} is */
+function cells(ts: Tok[], from: number): { rows: Tok[][][]; end: number } | null {
+  const rows: Tok[][][] = [[[]]];
+  let depth = 0;
+  for (let i = from; i < ts.length; i++) {
+    const t = ts[i];
+    if ('cmd' in t && t.cmd === 'begin') depth++;
+    if ('cmd' in t && t.cmd === 'end') {
+      if (!depth) {
+        const last = rows[rows.length - 1];
+        if (rows.length > 1 && last.length === 1 && !last[0].some(x => !('ch' in x) || x.ch.trim())) rows.pop();
+        return { rows, end: i + 1 };
+      }
+      depth--;
+    }
+    if (!depth && 'cmd' in t && t.cmd === '\\') { rows.push([[]]); continue; }
+    if (!depth && 'cmd' in t && t.cmd === 'hline') continue;
+    const row = rows[rows.length - 1];
+    if (!depth && 'ch' in t && t.ch === '&') { row.push([]); continue; }
+    row[row.length - 1].push(t);
+  }
+  return null;
+}
+const MATRIX_ENVS = /^(?:[bBpvV]?matrix|smallmatrix|array)$/;
 
 /** the text of a group: an empty one is a slot still to fill, □ */
 function slot(ts: Tok[]): string {
@@ -224,6 +256,30 @@ function conv(ts: Tok[]): string {
       push(`((${a})/(${b}))`);
       continue;
     }
+    // \\begin{bmatrix} a & b \\\\ c & d \\end{bmatrix}: [a, b; c, d], and |…| around one is its determinant
+    if (c === 'begin') {
+      const g = ts[i + 1], env = g && 'group' in g ? g.group.map(x => ('ch' in x ? x.ch : '')).join('') : '';
+      let from = i + 2, bar = 0;
+      const spec = ts[from];
+      if (env === 'array' && spec && 'group' in spec) {
+        const s = spec.group.map(x => ('ch' in x ? x.ch : '')).join('').replace(/\s/g, '');
+        if (s.includes('|')) bar = s.slice(0, s.indexOf('|')).length;
+        from++;
+      }
+      const m = MATRIX_ENVS.test(env) ? cells(ts, from) : null;
+      if (m) {
+        const wide = Math.max(...m.rows.map(r => r.length));
+        const body = `[${m.rows.map(r => Array.from({ length: wide }, (_, j) => (j ? (j === bar ? ' ¦ ' : ', ') : '') + (r[j] ? slot(r[j]) : '□')).join('')).join('; ')}${m.rows.length === 1 ? ';' : ''}]`;
+        // \\left[ … \\right] or ( … ) around the array is its own bracket, and | … | its determinant
+        const open = /[[(|]$/.exec(out)?.[0], a = ts[m.end + 1], b = ts[m.end + 2];
+        const shut = open && a && 'cmd' in a && a.cmd === 'right' && b && 'ch' in b && b.ch === ({ '[': ']', '(': ')', '|': '|' } as Record<string, string>)[open];
+        i = m.end;
+        if (shut) { out = out.slice(0, -1); i += 2; }
+        push((env === 'vmatrix' || (shut && open === '|') ? ' det' : '') + body);
+        continue;
+      }
+    }
+    if (c === 'top' || c === 'intercal') { push('T'); continue; }
     if (c === 'binom' || c === 'dbinom' || c === 'tbinom') {
       const a = slot(group(i + 1)), b = slot(group(i + 2)); i += 2;
       push(` C(${a}, ${b}) `);

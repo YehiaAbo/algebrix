@@ -5,6 +5,7 @@ import { Node, Frac, Eq, num, sym, add, mul, frac, pow, fn, cloneFresh, key, fin
 import { rat, Rat, rmul, radd, rdiv, negate, coefOf, gcd, safe, isNeg } from './terms';
 import { simplify, newHints, Hints } from './simplify';
 import { expandAll, polyOf, factorize } from './rewrite';
+import { factorMany } from './multipoly';
 import { parseExpr } from './parse';
 import { toText } from './print';
 
@@ -545,7 +546,8 @@ export function factorQuartic(n: Node): Node | null {
 export function factorFully(n: Node, h: Hints): Node | null {
   const rest = (f: Node): Node | null => {
     const a = factorByRoots(f);
-    if (!a) return factorByQuadratics(f);
+    // several letters (a³ + b³ + c³ − 3abc, x⁴ + 4y⁴): exactly, one letter at a time
+    if (!a) return factorByQuadratics(f) ?? (symbolsOf(f).length > 1 ? factorMany(f) : null);
     if (a.k !== 'mul') return a;
     const fs = a.factors.flatMap(g => { const q = g.k === 'add' ? factorByQuadratics(g) : null; return q ? (q.k === 'mul' ? q.factors : [q]) : [g]; });
     return fs.length > a.factors.length ? mul(fs, a.id) : a;

@@ -2,7 +2,7 @@
 // ("\frac{x+1}{2}=3x^{2}") into the tree. Juxtaposition binds tighter than "/",
 // like Desmos: 1/2x is 1/(2x).
 import { fromDots } from './series';
-import { Node, Eq, num, sym, add, mul, neg, frac, pow, sqrt, fn, eq, FnName, Rel, call, FUNC_NAMES, DEFS, deriv, lim, int, at, sum, symbols, partial, grad, vec, varOrder, fieldOp, key as keyOf, cloneFresh, children as childrenOf, withChildren as withKids } from './ast';
+import { mat, Mat, newId, Node, Eq, num, sym, add, mul, neg, frac, pow, sqrt, fn, eq, FnName, Rel, call, FUNC_NAMES, DEFS, deriv, lim, int, at, sum, symbols, partial, grad, vec, varOrder, fieldOp, key as keyOf, cloneFresh, children as childrenOf, withChildren as withKids } from './ast';
 
 /** f, g, h, and any function you named (b, then I(t)) read as calls when a bracket follows */
 /** a letter this equation defines as a function (I in I(t) = …), while it is being read */
@@ -13,7 +13,7 @@ import { simplify, newHints } from './simplify';
 
 type Tok = ({ t: 'num'; v: string } | { t: 'id'; v: string } | { t: 'op'; v: string } | { t: 'cmd'; v: string }) & { space?: boolean };
 
-const FNS = ['sqrt', 'cbrt', 'arcsin', 'arccos', 'arctan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'abs', 'exp', 'ln', 'log'];
+const FNS = ['det', 'sqrt', 'cbrt', 'arcsin', 'arccos', 'arctan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'abs', 'exp', 'ln', 'log'];
 /** functions that take a power before their argument: sin^2 x, ln² x */
 const POWERED = ['sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'sinh', 'cosh', 'tanh', 'ln', 'log'];
 /** Greek letters typed as words (two-letter ones like mu stay letters, so m u is still m·u) */
@@ -72,7 +72,7 @@ function tokenize(src: string): Tok[] {
     if ((vop || cop) && (!prevLetter || /^[∇\\]/.test(rest))) { out.push({ t: 'cmd', v: vop ? 'div' : 'curl' }); i += (vop ?? cop)![0].length; continue; }
     const nab = /^(?:∇|\\nabla(?![a-zA-Z])|grad(?![a-zA-Z]))/.exec(rest);
     if (nab && (nab[0] === '∇' || !prevLetter)) { out.push({ t: 'cmd', v: 'grad' }); i += nab[0].length; continue; }
-    if (c === '⟨' || c === '⟩' || c === ',') { out.push({ t: 'op', v: c }); i++; continue; }
+    if (c === '⟨' || c === '⟩' || c === ',' || c === ';' || c === '¦') { out.push({ t: 'op', v: c }); i++; continue; }
     // □: a hole the live preview puts where something is still to come
     if (c === '□') { out.push({ t: 'id', v: '□' }); i++; continue; }
     // … ⋯ \cdots: the terms carry on in the pattern of the ones before (to ∞, or to the term after)
@@ -145,6 +145,9 @@ function tokenize(src: string): Tok[] {
     if (c === '≠' || (c === '!' && s[i + 1] === '=')) throw new ParseError('“≠” isn\'t something I can solve yet. Solve the “=” version, then leave that answer out.', true);
     const nope = prevLetter ? null : NOT_YET.exec(rest);
     if (nope) throw new ParseError(`${nope[1]} isn't built in yet.`, true);
+    // tr(A), tr[…] and trace: the trace (t r on its own is still t times r)
+    const tr = prevLetter ? null : /^(?:trace(?![a-zA-Z])|tr(?=\s*[([]))/.exec(rest);
+    if (tr) { out.push({ t: 'cmd', v: 'tr' }); i += tr[0].length; continue; }
     const word = FNS.find(f => s.startsWith(f, i));
     if (word) {
       i += word.length;
@@ -348,8 +351,11 @@ class Parser {
       const e = this.expr();
       this.abs = outer;
       this.eat('|');
+      // |A| of a matrix is its determinant
+      if (e.k === 'mat') return fn('det', e);
       return fn('abs', e);
     }
+    if (t.v === '[') { const M = this.matrix(); if (M) return M; }
     const close = ({ '(': ')', '{': '}', '[': ']', '⟨': '⟩' } as Record<string, string>)[t.v];
     if (close) {
       const outer = this.abs; this.abs = 0; const e = this.expr();
@@ -372,6 +378,7 @@ class Parser {
   named(name: string): Node {
     if (['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'ln'].includes(name)) return fn(name as FnName, this.wideArg());
     if (name === 'abs') return fn('abs', this.fnArg());
+    if (name === 'det' || name === 'tr') return fn(name, this.fnArg());
     if (name === 'log') {
       // log_b x is ln x / ln b (log_10 is log, log_e is ln)
       if (!this.isOp('_')) return fn('log', this.wideArg());
@@ -389,6 +396,83 @@ class Parser {
       return frac(name === 'sinh' ? add([ep(), negate(em())]) : add([ep(), em()]), num(2));
     }
     throw new ParseError(`\\${name} isn't supported yet.`);
+  }
+
+  /** just after a [: the matrix it opens, or null when it is a plain bracket or a vector.
+   *  [1, 2; 3, 4], [1 2; 3 4] (spaces, as you would read it out), [[1, 2], [3, 4]], and [1 2 | 3; …]
+   *  with a line before the last column */
+  matrix(): Mat | null {
+    const from = this.i, toks = this.toks;
+    let depth = 0, to = -1;
+    for (let j = from; j < toks.length && to < 0; j++) {
+      const t = toks[j];
+      if (t.t !== 'op') continue;
+      if ('([{⟨'.includes(t.v)) depth++;
+      else if (')]}⟩'.includes(t.v)) { if (!depth) to = t.v === ']' ? j : -2; depth--; }
+      if (to === -2) return null;
+    }
+    // [F]_a^b is what F is worth between two bounds
+    if (to < 0 || toks[to + 1]?.v === '_') return null;
+    const split = (a: number, b: number, at: (j: number) => boolean): [number, number][] => {
+      const parts: [number, number][] = [];
+      let d = 0, start = a;
+      for (let j = a; j < b; j++) {
+        const t = toks[j];
+        if (t.t === 'op') { if ('([{⟨'.includes(t.v)) d++; else if (')]}⟩'.includes(t.v)) d--; }
+        if (!d && at(j)) { parts.push([start, j]); start = j + 1; }
+      }
+      return [...parts, [start, b]];
+    };
+    const op = (v: string) => (j: number) => toks[j].t === 'op' && toks[j].v === v;
+    let rows = split(from, to, op(';'));
+    const semi = rows.length > 1;
+    if (semi && rows[rows.length - 1][0] === rows[rows.length - 1][1]) rows.pop();
+    if (!semi) {
+      // [[1, 2], [3, 4]], as code writes one
+      const lists = split(from, to, op(','));
+      const inner = lists.every(([a, b]) => b - a > 2 && op('[')(a) && op(']')(b - 1));
+      if (inner && lists.length) rows = lists.map(([a, b]) => [a + 1, b - 1]);
+      else if (lists.length > 1 || from === to) return null;
+    }
+    // a space between two whole entries starts the next one: 1 2, x -1, but not x - 1
+    const ends = (j: number) => { const t = toks[j]; return t.t === 'num' || t.t === 'id' || (t.t === 'op' && ')]}⟩!|'.includes(t.v)); };
+    const gap = (j: number) => {
+      const a = toks[j - 1], b = toks[j];
+      if (!a?.space || !ends(j - 1)) return false;
+      if (b.t !== 'op' || '([{⟨|'.includes(b.v)) return true;
+      return '+-'.includes(b.v) && !b.space;
+    };
+    let bar: number | undefined;
+    const out = rows.map(([a, b]) => {
+      const lines = split(a, b, op('¦')).length > 1 ? split(a, b, op('¦')) : split(a, b, op('|')).length === 2 ? split(a, b, op('|')) : [[a, b] as [number, number]];
+      const row: Node[] = [];
+      lines.forEach(([p, q], k) => {
+        if (k) { if (bar !== undefined && bar !== row.length) throw new ParseError('The line has to be in the same place in every row.'); bar = row.length; }
+        let parts = split(p, q, op(','));
+        if (parts.length === 1) {
+          const cuts: number[] = [];
+          let d = 0;
+          for (let j = p; j < q; j++) {
+            if (j > p && !d && gap(j)) cuts.push(j);
+            const t = toks[j];
+            if (t.t === 'op') { if ('([{⟨'.includes(t.v)) d++; else if (')]}⟩'.includes(t.v)) d--; }
+          }
+          parts = [p, ...cuts].map((c, i) => [c, cuts[i] ?? q]);
+        }
+        for (const [c, d] of parts) {
+          if (c === d) throw new ParseError('Unfinished: an entry of the matrix is empty.');
+          const sub = new Parser(toks.slice(c, d), this.greedyBars), e = sub.expr();
+          if (sub.peek()) throw new ParseError(`Unexpected “${sub.peek()!.v}”.`);
+          row.push(e);
+        }
+      });
+      return row;
+    });
+    if (!semi && out.length === 1 && out[0].length === 1 && !op('[')(from)) return null;
+    const wide = out[0].length, short = out.findIndex(r => r.length !== wide);
+    if (short >= 0) throw new ParseError(`Row ${short + 1} has ${out[short].length} ${out[short].length === 1 ? 'entry' : 'entries'} and row 1 has ${wide}.`);
+    this.i = to + 1;
+    return mat(out, bar && bar < wide ? { bar } : {});
   }
 
   /** lim x→a f, lim_{x→a} f, lim_(x→0+) f: the variable, where it goes, from which side, then f */
@@ -543,8 +627,23 @@ function parseExprRaw(src: string): Node {
     if (!p.peek()) throw new ParseError('Empty.');
     const e = p.expr();
     if (p.peek()) throw new ParseError(`Unexpected “${(p.peek() as Tok).v}”.`);
-    return e;
+    return identities(e);
   }) as Node;
+}
+
+/** I beside a square matrix is the identity of its size: [2 1; 1 2] − λI, and I₃ says its own */
+function identities<T extends Node>(n: T): T {
+  let size = 0;
+  walkNode(n, m => { if (m.k === 'mat' && !size && m.rows.length === m.rows[0].items.length) size = m.rows.length; });
+  const has = (m: Node): boolean => m.k === 'mat' || childrenOf(m).some(has);
+  if (!has(n)) return n;
+  const put = (m: Node): Node => {
+    const s = m.k === 'sym' ? /^I(?:_([2-6]))?$/.exec(m.name) : null, k = s ? Number(s[1] ?? size) : 0;
+    if (k > 1) return mat(Array.from({ length: k }, (_, i) => Array.from({ length: k }, (_, j) => num(i === j ? 1 : 0))), {}, newId());
+    const ks = childrenOf(m);
+    return ks.length ? withKids(m, ks.map(put)) : m;
+  };
+  return put(n) as T;
 }
 
 const RELS = ['=', '<', '>', '≤', '≥'];
@@ -599,7 +698,8 @@ export function parseEquation(src: string, allowExpr = false): Eq {
     if (!p.peek()) throw new ParseError('The right side is empty.');
     const r = p.expr();
     if (p.peek()) throw new ParseError(`Unexpected “${(p.peek() as Tok).v}”.`);
-    return [l, r];
+    const e = identities(eq(l, r));
+    return [e.lhs, e.rhs];
   });
   // f(x) = … defines f, when f is new. Once f means something, f(a) = 10 or f(x) = 7 is an
   // equation about it (to solve), not a second definition
