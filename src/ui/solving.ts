@@ -41,6 +41,8 @@ export function solveFor(this: App, v: string) {
   // true for every value of v (I′(t) = 1/(t + 1) when I is defined): a fact about a function, not
   // an equation that picks out some v, so there is nothing to solve
   if (rel === '=' && sameEverywhere(this.eq, v)) { const c = callName(this.eq); this.refuse(c ? `This holds for every ${v}: it says what ${c} is, so there is no ${v} to solve for. p puts in a value; C i integrates both sides.` : `This holds for every ${v} (both sides are the same), so every ${v} works.`); return; }
+  // the line's answer is a set, said under it (x ∈ [1, 2]): there is no x = to go on to
+  if (this.step?.answer?.startsWith(`${v} ∈`)) { this.refuse(`Already solved: ${this.step.answer}.`); return; }
   if (isIneq(this.eq)) {
     const Q = polyOf(add([this.eq.lhs, negate(this.eq.rhs)]));
     const linear = symbols(this.eq).length === 1 && !!Q && Q.c.length <= 2;
@@ -82,6 +84,7 @@ const ownC = (app: App) => symbols(app.slot?.origin ?? app.steps[0].eq).includes
 
 /** after isolating: split into cases and solve each one, or say where it got stuck */
 export function afterSolve(this: App, v: string, why?: string) {
+  if (this.step?.answer?.startsWith(`${v} ∈`)) return;
   // solving means a finished answer: take what simplifies at the end
   if (solvedFor(this.eq) === v) {
     // 2C is just C; an exponential bottom over a sum reads better shared out: e^x/3 + Ce^(−2x)

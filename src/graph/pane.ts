@@ -13,7 +13,7 @@ import { GraphList, RowView, Slider } from './list';
 import { niceStep } from './numbers';
 import { matrixPicture } from './matrix';
 import { addRow, pointNode, putColumn, putRow, readPoint, readRow, rowEquation } from './rows';
-import { Line, Plan, isFree, joins, lettersOf, lone, planFor, plane, shapeOf, slidersFor } from './scene';
+import { Line, Plan, isFree, joins, lettersOf, lone, planFor, plane, rootOf, shapeOf, slidersFor } from './scene';
 import { vennPicture } from './venn';
 
 /** what the pane needs from the app */
@@ -36,8 +36,8 @@ export interface PaneHost {
 interface Own { id: string; text: string; eq: Eq | null; hue: number; on: boolean }
 export interface GraphData { own: { text: string; hue: number; on: boolean }[]; sliders: Record<string, Slider>; off: string[] }
 
-/** the equation shown, where it is on the sheet, and its neighbours */
-export interface Around { id: string; slot: number; others: { eq: Eq; slot: number }[] }
+/** the equation shown, where it is on the sheet, its neighbours, and the problem it came from */
+export interface Around { id: string; slot: number; others: { eq: Eq; slot: number }[]; from?: Eq }
 
 export class GraphPane {
   private graph: Graph;
@@ -110,7 +110,8 @@ export class GraphPane {
   private scene(shown: Eq): Scene {
     // dy/dx and dy = … dx draw like y′: the same slope field
     const main = asPrime(shown), { others, id } = this.around, given = this.given();
-    const mainLine: Line = { id: 'main', eq: main, hue: this.around.slot, main: true };
+    const root = rootOf(main, this.around.from);
+    const mainLine: Line = { id: 'main', eq: root === null ? main : this.around.from!, hue: this.around.slot, main: true, ...(root === null ? {} : { root }) };
     // letters inside a matrix are chosen with sliders, the unknowns beside it are not
     const inside = matrixLetters(main), values: Record<string, number> = {};
     for (const v of inside) values[v] = given.get(v) ?? this.value(v).v;

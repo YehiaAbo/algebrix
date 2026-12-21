@@ -210,7 +210,8 @@ export class App {
     if (lay.w > W - 2 * pad) ox = (W - lay.w) / 2;
     if (this.room && $('forms').hidden && $('op').hidden) this.room = 0;
     // in a short stage a tall line (a matrix) moves up rather than under the bar below
-    const tall = lay.asc + lay.desc, low = Math.max(8, H - tall - (this.step?.answer ? 48 : 12));
+    const all = !this.preview && !this.peek ? this.allAnswers() : null;
+    const tall = lay.asc + lay.desc, low = Math.max(8, H - tall - (all || this.step?.answer ? 62 : 12));
     const oy = Math.round(Math.min(low, Math.max(H * 0.56 - tall / 2, Math.min(230, H * 0.4)))) + this.room;
     this.stage.show(lay, Math.round(ox), oy, tr);
     this.pagePort?.stageMoved(tr);
@@ -219,7 +220,6 @@ export class App {
     // an answer that came from a one-way step (squaring) and fails the original: never shown as solved
     const wrong = !this.preview && !this.peek && !!this.slot?.bad && !!solvedFor(eq);
     host.classList.toggle('extraneous', wrong);
-    const all = !this.preview && !this.peek ? this.allAnswers() : null;
     const text = wrong ? `✗ not a solution: it fails the original equation${all ? ` (the answer is ${all.replace(/<sup>([^<]*)<\/sup>/g, '^$1').replace(/<[^>]+>/g, '')})` : ''}` : !this.preview && !this.peek && !all?.startsWith('every') ? this.step?.answer : undefined;
     const proved = !this.preview && !this.peek && relOf(eq) === '≟' && isProved(eq);
     ans.hidden = !text && !proved && !all;

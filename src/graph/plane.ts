@@ -4,7 +4,7 @@
 import { Eq, Node, evaluate, key, relOf, isIneq, oneToOne } from '../engine/ast';
 import { compile } from '../engine/compile';
 import { Pt } from './frame';
-import { values, where } from './answers';
+import { stretches, together, values, where } from './answers';
 import { point, say } from './numbers';
 import { Pen, css, hue } from './paint';
 import { Patient } from './patient';
@@ -104,7 +104,8 @@ function inverse(P: Plane, l: Line, f: Fn1, out: Drawn) {
   out.facts.set(l.id, `its mirror image is ${name === base ? `${base}⁻¹` : base}`);
 }
 
-/** an equation in one letter: each side a curve, and the letter's value under every crossing */
+/** an equation in one letter: each side a curve, the letter's value under every crossing, and a band
+ *  where the sides run together. One value solved for is the one named; the others are quiet */
 function drawSides(P: Plane, l: Line, s: Shape & { k: 'sides' }, out: Drawn) {
   const { pen } = P, F = pen.F, h = P.plan.axes[0], L = pieces(P, s.l), R = pieces(P, s.r), colors = [hue(0), hue(1)];
   if (!L || !R) return;
@@ -114,15 +115,17 @@ function drawSides(P: Plane, l: Line, s: Shape & { k: 'sides' }, out: Drawn) {
     pen.pieces(on ? curve(on, F) : g!.ps, color, { width: width(P, l) });
   };
   const xs = Array.from({ length: 301 }, (_, i) => F.x0 + (F.x1 - F.x0) * i / 300), f = (x: number) => L.f(x) - R.f(x), side = sideOf(l.eq);
-  const { roots, says } = P.work.keep(`sides ${key(l.eq)} ${sigOf(P.values)}${P.sig} ${F.x0} ${F.x1}`, () => {
+  const { roots, parts, says } = P.work.keep(`sides ${key(l.eq)} ${l.root ?? ''} ${sigOf(P.values)}${P.sig} ${F.x0} ${F.x1}`, () => {
     const a = xs.map(L.f), b = xs.map(R.f), both = xs.filter((_, i) => Number.isFinite(a[i]) && Number.isFinite(b[i])).length;
     const same = both > 20 && a.filter((y, i) => Math.abs(y - b[i]) <= 1e-6 * (1 + Math.abs(y))).length >= 0.9 * both;
-    const real = (x: number) => L.real(x) - R.real(x), roots = same ? [] : zeros(real, xs, a.map((y, i) => y - b[i]));
+    const real = (x: number) => L.real(x) - R.real(x), parts = same || side || !L.quick || !R.quick ? [] : together(real, xs);
+    const roots = same ? [] : zeros(real, xs, a.map((y, i) => y - b[i])).filter(x => !parts.some(p => x > p.lo - 1e-6 && x < p.hi + 1e-6));
     const blank = a.every(y => !Number.isFinite(y)) ? 'left' : b.every(y => !Number.isFinite(y)) ? 'right' : '';
     const says = relOf(l.eq) === '≟' || same ? 'both sides are one curve' : blank ? `the ${blank} side has no value: it diverges`
       : side ? (L.quick && R.quick && where(h, real, side, strict(l.eq), roots, F.x0, F.x1)) || 'shaded where it holds'
+      : l.root !== undefined ? values(h, real, [l.root]) : parts.length ? stretches(h, parts, roots)
       : roots.length ? values(h, real, roots) : 'the sides do not meet in view';
-    return { roots, says };
+    return { roots, parts, says };
   });
   if (side) {
     // shaded where it holds
@@ -131,11 +134,17 @@ function drawSides(P: Plane, l: Line, s: Shape & { k: 'sides' }, out: Drawn) {
   draw(R, W?.r, colors[1]); draw(L, W?.l, colors[0]);
   if (from && from.t < 1) return;
   for (const g of [{ f: L.f, color: colors[0] }, { f: R.f, color: colors[1] }]) out.tracks.push({ line: l.id, color: g.color, at: px => { const x = F.ux(px), y = g.f(x); return Number.isFinite(y) ? [x, y] : null; } });
+  for (const p of parts) {
+    const lo = Math.max(p.lo, F.x0), hi = Math.min(p.hi, F.x1), run = Array.from({ length: 121 }, (_, i): Pt => { const x = lo + (hi - lo) * i / 120; return [F.X(x), F.Y(L.f(x))]; });
+    pen.pieces([run.filter(q => Number.isFinite(q[1]))], css('--ink'), { width: 4.5 });
+    for (const [x, on] of [[p.lo, p.from], [p.hi, p.to]] as const) if (Number.isFinite(x)) pen.dot(F.X(x), F.Y(L.f(on ? x : (lo + hi) / 2)), css('--ink'), { ring: !on });
+  }
   const pts = roots.map(x => [x, L.f(x)] as Pt).filter(p => Number.isFinite(p[1]));
   for (const [x, y] of pts) {
+    if (l.root !== undefined && Math.abs(x - l.root) > 1e-6 * (1 + Math.abs(x))) { pen.dot(F.X(x), F.Y(y), css('--faint')); spot(out, l, [x, y]); continue; }
     if (pts.length <= 4) pen.pieces([[[F.X(x), F.Y(y)], [F.X(x), F.Y(0)]]], css('--ink'), { width: 1.25, alpha: 0.45, dash: [4, 4] });
     pen.dot(F.X(x), F.Y(y), css('--ink'));
-    if (pts.length <= 4 && !side) pen.tag(F.X(x), F.Y(y), `${h} = ${say(x)}`);
+    if ((pts.length <= 4 || l.root !== undefined) && !side) pen.tag(F.X(x), F.Y(y), `${h} = ${say(x)}`);
     spot(out, l, [x, y]);
   }
   out.facts.set(l.id, says);

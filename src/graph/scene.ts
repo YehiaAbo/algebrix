@@ -3,8 +3,9 @@
 import { Eq, Node, Int, Lim, DEFS, symbols, walk, relOf, isIneq, isMatrix, evaluate, holds, paramsOf, sym, eq as mkEq } from '../engine/ast';
 import { toText } from '../engine/print';
 
-/** one line of the graph: an equation on the stage, or a plot of your own. hue: which colour (0…5) */
-export interface Line { id: string; eq: Eq; hue: number; main?: boolean; own?: boolean }
+/** one line of the graph: an equation on the stage, or a plot of your own. hue: which colour (0…5).
+ *  root: the value solved for, when eq is the problem it answers */
+export interface Line { id: string; eq: Eq; hue: number; main?: boolean; own?: boolean; root?: number }
 
 /** none: nothing to draw, and why. fixed: the letters are not free to choose (a slope field, a definition) */
 export interface Plan { kind: 'plane' | 'space' | 'area' | 'limit' | 'slopes' | 'none'; axes: string[]; /** the main line has one letter: each side is its own curve */ sides?: boolean; why?: string }
@@ -37,6 +38,15 @@ export function lone(e: Eq): string | null {
   if (relOf(e) !== '=') return null;
   for (const [a, b] of [[e.lhs, e.rhs], [e.rhs, e.lhs]]) if (a.k === 'sym' && !symbols(b).includes(a.name) && symbols(a).length) return a.name;
   return null;
+}
+
+/** x = 1.53 says little by itself: the problem it answers is drawn, with that crossing marked. The
+ *  value when e is an answer to from, null when it isn't one */
+export function rootOf(e: Eq, from?: Eq): number | null {
+  const v = lone(e), L = from ? lettersOf(from) : [];
+  if (!v || !from || relOf(from) !== '=' || L.length !== 1 || L[0] !== v || lone(from) || slopeLetters(L)) return null;
+  const x = evaluate(e.lhs.k === 'sym' && e.lhs.name === v ? e.rhs : e.lhs, {}), l = evaluate(from.lhs, { [v]: x }), r = evaluate(from.rhs, { [v]: x });
+  return Number.isFinite(l) && Math.abs(l - r) <= 1e-7 * (1 + Math.abs(l)) ? x : null;
 }
 
 /** the axes for an equation in these letters: x, y and z when they are there, else the letter it is

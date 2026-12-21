@@ -36,7 +36,33 @@ export function values(h: string, f: Fn1, roots: number[]): string {
   return `${h} = ${nearest.map(say).join(', ')}${roots.length > 4 ? ' …' : ''}`;
 }
 
+/** an interval, and whether each end is in it */
 interface Part { lo: number; hi: number; from: boolean; to: boolean }
+/** where something that holds at one of a and b, and not at the other, changes */
+const edge = (holds: (x: number) => boolean, a: number, b: number) => {
+  for (let k = 0; k < 60; k++) { const m = (a + b) / 2; if (holds(m) === holds(a)) a = m; else b = m; }
+  const r = Math.round(a * 1e6) / 1e6;
+  return Math.abs(a - r) < 1e-9 * (1 + Math.abs(a)) ? r : a;
+};
+/** the stretches of xs where f stays zero, for sides that run together a while: √x² = x from 0 on.
+ *  One that reaches an end of xs is taken to go on */
+export function together(f: Fn1, xs: number[]): Part[] {
+  const zero = (x: number) => Math.abs(f(x)) <= 1e-9 * (1 + Math.abs(x)), on = xs.map(zero), out: Part[] = [];
+  for (let i = 0; i < xs.length; i++) {
+    if (!on[i]) continue;
+    let j = i;
+    while (on[j + 1]) j++;
+    if (j - i > 2) {
+      const lo = i ? edge(zero, xs[i - 1], xs[i]) : -Infinity, hi = j < xs.length - 1 ? edge(zero, xs[j], xs[j + 1]) : Infinity;
+      out.push({ lo, hi, from: i > 0 && zero(lo), to: j < xs.length - 1 && zero(hi) });
+    }
+    i = j;
+  }
+  return out;
+}
+/** 1 ≤ x ≤ 2 or x = 5 */
+export const stretches = (h: string, parts: Part[], roots: number[]) => [...parts.map(p => between(h, p)), ...(roots.length ? [`${h} = ${roots.map(say).join(', ')}`] : [])].join(' or ');
+
 /** Where f is < 0 or > 0 (side; or zero, unless strict), as intervals: "−1 < x < 3", "x ≤ 0 or x > 2",
  *  "x ≠ 1". Worked out from its zeros and wherever that changes between lo and hi; null when it takes
  *  more than three pieces to say, or goes on changing out of view */
@@ -46,10 +72,7 @@ export function where(h: string, f: Fn1, side: -1 | 1, strict: boolean, roots: n
   const n = 400, xs = Array.from({ length: n + 1 }, (_, i) => lo + (hi - lo) * (i + 0.371) / (n + 1)), cuts = [...roots];
   for (let i = 1; i <= n; i++) {
     if (holds(xs[i]) === holds(xs[i - 1]) || roots.some(r => r >= xs[i - 1] && r <= xs[i])) continue;
-    let a = xs[i - 1], b = xs[i];
-    for (let k = 0; k < 60; k++) { const m = (a + b) / 2; if (holds(m) === holds(a)) a = m; else b = m; }
-    const r = Math.round(a * 1e6) / 1e6;
-    cuts.push(Math.abs(a - r) < 1e-9 * (1 + Math.abs(a)) ? r : a);
+    cuts.push(edge(holds, xs[i - 1], xs[i]));
   }
   cuts.sort((a, b) => a - b);
   const at = [-Infinity, ...cuts, Infinity], mid = (i: number) => (i === 0 ? Math.min(lo, cuts[0] ?? lo) - 1 : i === cuts.length ? Math.max(hi, cuts[cuts.length - 1] ?? hi) + 1 : (at[i] + at[i + 1]) / 2);

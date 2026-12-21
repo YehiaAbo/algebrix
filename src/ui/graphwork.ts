@@ -14,7 +14,7 @@ import type { App } from './app';
 function around(app: App): Around {
   const { slot, cur } = app, start = slot?.steps[0];
   return {
-    id: `${slot?.uid}|${start?.id}`, slot: Math.max(0, cur),
+    id: `${slot?.uid}|${start?.id}`, slot: Math.max(0, cur), from: slot?.focus ? undefined : slot?.origin ?? start?.eq,
     others: slot?.focus ? [] : app.slots.flatMap((s, i) => (i === cur || s.focus ? [] : [{ eq: app.eqOf(i), slot: i }])),
   };
 }

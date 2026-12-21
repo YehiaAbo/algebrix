@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { key } from '../src/engine/ast';
 import { parseEquation } from '../src/engine/parse';
 import { toText } from '../src/engine/print';
-import { period, values, where } from '../src/graph/answers';
+import { period, stretches, together, values, where } from '../src/graph/answers';
 import { addRow, putColumn, putRow, readPoint, readRow, rowEquation } from '../src/graph/rows';
-import { Line, planFor, shapeOf, slidersFor } from '../src/graph/scene';
+import { Line, planFor, rootOf, shapeOf, slidersFor } from '../src/graph/scene';
 import { clip, facing, EYE } from '../src/graph/space';
 
 const eq = (s: string) => parseEquation(s, true);
@@ -103,4 +103,29 @@ describe('the box', () => {
     expect(facing([n])).not.toBe(EYE.yaw);
     expect(facing([[0, 0, 1]])).toBe(EYE.yaw);
   });
+});
+
+describe('an answer is drawn on the problem it came from', () => {
+  const cubic = parseEquation('x^3 - 3x + 1 = 0');
+  it('knows a root of the problem', () => {
+    expect(rootOf(parseEquation('x = 2cos(2π/9)'), cubic)).toBeCloseTo(1.532, 3);
+    expect(rootOf(parseEquation('2cos(4π/9) = x'), cubic)).toBeCloseTo(0.347, 3);
+  });
+  it('is only for a value that works, in the same one letter', () => {
+    expect(rootOf(parseEquation('x = 5'), cubic)).toBeNull();
+    expect(rootOf(parseEquation('x = 5'), parseEquation('x = 5'))).toBeNull();
+    expect(rootOf(parseEquation('x = 2'), parseEquation('x + y = 5'))).toBeNull();
+    expect(rootOf(parseEquation('2x = 4'), parseEquation('3x = 6'))).toBeNull();
+  });
+});
+
+describe('sides that run together a while', () => {
+  const xs = Array.from({ length: 301 }, (_, i) => -10 + i / 15);
+  it('gives the stretch with exact ends', () => {
+    const f = (x: number) => Math.abs(x - 1) + Math.abs(x - 2) - 1;
+    expect(stretches('x', together(f, xs), [])).toBe('1 ≤ x ≤ 2');
+    expect(stretches('x', together(x => Math.abs(x) - x, xs), [])).toBe('x ≥ 0');
+    expect(stretches('x', together(x => (x < 3 ? 0 : x - 3), xs), [7])).toBe('x ≤ 3 or x = 7');
+  });
+  it('a crossing is not a stretch', () => expect(together(x => x * x - 2, xs)).toEqual([]));
 });
