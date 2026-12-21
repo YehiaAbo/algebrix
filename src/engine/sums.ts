@@ -10,6 +10,7 @@ import { simplify, newHints } from './simplify';
 import { toText } from './print';
 import { geometric, pSeries } from './integrate';
 import { telescopeOf, spreadOf } from './series';
+import { summandForms } from './summation';
 
 const one = () => 1;
 const fresh = <T extends Node>(n: T): T => cloneFresh(n);
@@ -46,6 +47,9 @@ export function sumForms(n: Node): SumForm[] {
   }
   if (n.k !== 'sum') return out;
   const S = n, v = S.v, a = S.arg;
+  // what makes it telescope (n/2ⁿ as a difference, 1/(√k + √(k + 1)) rationalized, 1 − 1/k² factored)
+  const tel = telescoping(S);
+  if (tel) out.push({ name: `telescopes: ${tel.name}`, node: sumLike(S, fresh(S.lo), fresh(S.hi), tel.node) });
   // split: Σ(a + b) = Σa + Σb; ∏(ab) = ∏a·∏b
   if (!S.prod && a.k === 'add') out.push({ name: 'split the sum', node: add(a.terms.map(t => sum(v, fresh(S.lo), fresh(S.hi), fresh(t)))) });
   if (S.prod && a.k === 'mul') out.push({ name: 'split the product', node: mul(a.factors.map(f => sum(v, fresh(S.lo), fresh(S.hi), fresh(f), undefined, true))) });
@@ -83,6 +87,12 @@ export function sumForms(n: Node): SumForm[] {
   return out;
 }
 
+/** the summand rewritten so that the Σ telescopes, when it doesn't as it stands */
+export function telescoping(S: Sum): { name: string; node: Node } | null {
+  if (telescopeOf(S) || spreadOf(S)) return null;
+  return summandForms(S).find(f => { const T = { ...S, arg: f.node }; return !!telescopeOf(T) || !!spreadOf(T); }) ?? null;
+}
+
 /* ---------- known sums (facts) ---------- */
 
 function target(e: Eq, sel: string | null): Sum | null {
@@ -99,12 +109,22 @@ function powerOfIndex(a: Node, v: string): number | null {
   return null;
 }
 
+/** an infinite telescoping sum whose terms have no trusted numeric total (ln(n − 1) + ln(n + 1) − 2 ln n):
+ *  the same formula is checked on 30 terms instead, and what is left at ∞ is written as its limit */
+function bySums(S: Sum): { check?: () => [number, number][] } {
+  if (!isInf(S.hi) || symbols(S).some(s => s !== S.v && s !== '∞' && s !== 'e' && s !== 'π') || Number.isFinite(evaluate(S, {})) || !(telescopeOf(S) || spreadOf(S))) return {};
+  const lo = evaluate(S.lo, {});
+  if (!Number.isInteger(lo)) return {};
+  const some = { ...S, hi: num(lo + 29) }, r = knownSum({ k: 'eq', id: 'part', lhs: some, rhs: num(0), rel: 'expr' }, some.id);
+  return isErr(r) ? {} : { check: () => [[evaluate(r.eq.lhs, {}), evaluate(some, {})]] };
+}
+
 /** C + k on a Σ or ∏: the known value, when one fits */
 export function knownSum(e: Eq, sel: string | null): CheckedResult {
   const S = target(e, sel);
   if (!S) return { error: 'No sum here.' };
   const v = S.v, a = S.arg;
-  const done = (node: Node, label: string, conditions: string[] = []) => checked(e, { eq: replace(e, S.id, node), label, hints: newHints(), factor: one, select: null, rule: 'known sum', conditions });
+  const done = (node: Node, label: string, conditions: string[] = []) => checked(e, { eq: replace(e, S.id, node), label, hints: newHints(), factor: one, select: null, rule: 'known sum', conditions, ...bySums(S) });
   // telescoping, any step d: Σ (g(k) − g(k + d)) leaves d terms at each end; ∏ g(k + d)/g(k) too
   const tel = telescopeOf(S);
   if (tel) {
@@ -125,6 +145,7 @@ export function knownSum(e: Eq, sel: string | null): CheckedResult {
     const ups: Node[] = [], downs: Node[] = [];
     // in a ∏ the same factor's powers add up (n on top, n² underneath leaves n underneath); 1s go
     const pows = new Map<string, [Node, number]>();
+    const tails: [number, Node][] = [];
     const put = (c: number, x: Node) => {
       if (!S.prod) { ups.push(tidy(c === 1 ? x : c === -1 ? neg(x) : mul([num(c), x]))); return; }
       if (x.k === 'num' && x.v === 1) return;
@@ -139,7 +160,16 @@ export function knownSum(e: Eq, sel: string | null): CheckedResult {
         if (!isInf(S.hi)) for (let j = m + 1; j <= s; j++) put(c, G(plus1(S.hi, j)));
       }
       const atInf = cs.reduce((t, [c, s]) => t + c * (s - m), 0);
-      if (isInf(S.hi) && atInf) put(atInf, lim(v, sym('∞'), fresh(g)));
+      if (isInf(S.hi) && atInf) tails.push([atInf, fresh(g)]);
+    }
+    // what is left at ∞ is one limit: apart, n²·(1/n)² would be ∞·0
+    if (tails.length && S.prod) {
+      const side = (s: 1 | -1) => tails.filter(([c]) => Math.sign(c) === s).map(([c, g]) => (Math.abs(c) === 1 ? g : pow(g, num(Math.abs(c)))));
+      const up = side(1), down = side(-1), one = (xs: Node[]) => (!xs.length ? num(1) : xs.length === 1 ? xs[0] : mul(xs));
+      put(1, lim(v, sym('∞'), down.length ? frac(one(up), one(down)) : one(up)));
+    } else if (tails.length) {
+      const ts = tails.map(([c, g]) => (c === 1 ? g : c === -1 ? neg(g) : mul([num(c), g])));
+      put(1, lim(v, sym('∞'), ts.length === 1 ? ts[0] : add(ts)));
     }
     for (const [x, c] of pows.values()) if (c) (c > 0 ? ups : downs).push(Math.abs(c) === 1 ? x : pow(x, num(Math.abs(c))));
     const one_ = (xs: Node[]) => (!xs.length ? num(1) : xs.length === 1 ? xs[0] : mul(xs));

@@ -2,17 +2,18 @@
 // limits (plug in, L'Hôpital), differentiating both sides, and the definition of the
 // derivative. Every step goes through the same numeric check as an algebra move: the kernel
 // in calculus.ts says what a derivative or limit is worth.
-import { Node, Eq, Deriv, Lim, num, sym, add, mul, neg, frac, pow, sqrt, fn, call, deriv, lim, eq, int, sum, find, findPath, replace, walk, cloneFresh, evaluate, symbols, relOf, primed, Env, children, withChildren, partial, vec, grad, varOrder, isVector, vectorValue, Grad, key } from './ast';
+import { newId, Node, Eq, Deriv, Lim, num, sym, add, mul, neg, frac, pow, sqrt, fn, call, deriv, lim, eq, int, sum, find, findPath, replace, walk, cloneFresh, evaluate, symbols, relOf, primed, Env, children, withChildren, partial, vec, grad, varOrder, isVector, vectorValue, Grad, key } from './ast';
 import { dependsOn, derivative, limit2, substitute } from './calculus';
 import { checked, CheckedResult, Checked, isErr, indefiniteVars } from './moves';
 import { gcd } from './terms';
 import { newHints, simplify } from './simplify';
-import { intStep, uSub, byParts, plugBounds, geometric, writeOut, finiteTerms, backSub, ratNode, pSeries, trigRewrite, trigSub } from './integrate';
+import { intStep, uSub, byParts, plugBounds, geometric, writeOut, finiteTerms, backSub, ratNode, pSeries, trigRewrite, trigSub, halfAngle } from './integrate';
 import { toText } from './print';
 import { timesOne } from './general';
-import { distributeNode, expandAll, combineFractions } from './rewrite';
+import { distributeNode, expandAll, combineFractions, hasExpandable, polyOf } from './rewrite';
 import { rationalizeTop, partialFractions } from './polytools';
-import { knownSum } from './sums';
+import { telescoping, knownSum } from './sums';
+import { averaged, knownIntegral } from './symmetry';
 
 const one = () => 1;
 const fresh = cloneFresh;
@@ -273,7 +274,9 @@ function piecesAtInf(n: Node, v: string, to: Node): Node | null {
   if (!dependsOn(n, v)) return cloneFresh(n);
   if (!symbols(n).some(w => w !== v && w !== '∞')) {
     const x = evaluate(lim(v, cloneFresh(to), cloneFresh(n)), {});
-    return Number.isFinite(x) ? knownNumber(x) : null;
+    const k = Number.isFinite(x) ? knownNumber(x) : null;
+    // no name for the whole (2 tan⁻¹(u√3/3)/√3): its pieces may have one
+    if (k || !Number.isFinite(x) || !children(n).length || (n.k === 'fn' && dependsOn(n, v))) return k;
   }
   const kids: Node[] = [];
   for (const c of children(n)) { const k = piecesAtInf(c, v, to); if (!k) return null; kids.push(k); }
@@ -300,6 +303,11 @@ export function plugIn(e: Eq, sel: string | null): CheckedResult {
     }
     const val = symbols(L).length ? NaN : evaluate(L, {});
     const n = Math.abs(val) === Infinity ? (val > 0 ? sym('∞') : neg(sym('∞'))) : knownNumber(val);
+    if (!n && !symbols(L).some(w => w !== L.v && w !== '∞' && w !== 'π' && w !== 'e')) {
+      // 2 tan⁻¹(u√3/3)/√3: the piece with u in it goes to π/2, the rest stays as written
+      const p = piecesAtInf(L.arg, L.v, L.to);
+      if (p) return checked(e, { eq: replace(e, L.id, simplify(p, newHints())), label: `${L.v} → ${fmt(a)}`, hints: newHints(), factor: one, select: null, rule: 'limit at infinity' });
+    }
     if (!n) return { error: `You can't plug in ${fmt(a)} here. Try L'Hôpital (C + l), or divide top and bottom by the highest power (C + h).` };
     if (n.k !== 'num' && Math.abs(val) === Infinity) return checked(e, { eq: replace(e, L.id, n), label: `${L.v} → ${fmt(a)}: it grows without bound`, hints: newHints(), factor: one, select: null, rule: 'limit at infinity' });
     return checked(e, { eq: replace(e, L.id, n), label: `${L.v} → ${fmt(a)}`, hints: newHints(), factor: one, select: null, rule: 'limit at infinity' });
@@ -329,6 +337,24 @@ function splitSummand(e: Eq, t: Node): Checked | null {
   const p = partialFractions(t.arg);
   if (!p || key(p) === key(t.arg)) return null;
   const r = checked(e, { eq: replace(e, t.arg.id, p), label: 'partial fractions', hints: newHints(), factor: one, select: null, rule: 'partial fractions' });
+  return isErr(r) ? null : r;
+}
+
+/** Σ n/2ⁿ, ∏ (1 − 1/k²): the term rewritten so that it telescopes */
+function telescopeSummand(e: Eq, t: Node): Checked | null {
+  if (t.k !== 'sum') return null;
+  const f = telescoping(t);
+  if (!f) return null;
+  const r = checked(e, { eq: replace(e, t.arg.id, f.node), label: f.name, hints: newHints(), factor: one, select: null, rule: f.name });
+  return isErr(r) ? null : r;
+}
+
+/** tan⁻¹ x + x/(x + 1): when every term has a limit of its own, the limit is taken term by term */
+function limitOfEach(e: Eq, L: Node): Checked | null {
+  if (L.k !== 'lim' || L.arg.k !== 'add' || symbols(L).some(w => w !== L.v && w !== '∞' && w !== 'e' && w !== 'π')) return null;
+  const each = L.arg.terms.map(t => (dependsOn(t, L.v) ? { ...L, id: newId(), to: cloneFresh(L.to), arg: t } as Node : t));
+  if (each.some(t => !Number.isFinite(evaluate(t, {})))) return null;
+  const r = checked(e, { eq: replace(e, L.id, add(each)), label: 'the limit of each term', hints: newHints(), factor: one, select: null, rule: 'limit of each term' });
   return isErr(r) ? null : r;
 }
 
@@ -378,12 +404,25 @@ export function divideHighest(e: Eq, sel: string | null): CheckedResult {
     if (t.k === 'neg') return neg(over(t.arg, p));
     // √A/xᵖ = √(A/x²ᵖ) when xᵖ > 0; toward −∞ an odd power is negative, so a minus comes out
     if (t.k === 'sqrt') { const inner = over(t.arg, 2 * p); return s < 0 && p % 2 === 1 ? neg(sqrt(inner)) : sqrt(inner); }
+    // (x³ + x²)^(1/3)/x is (1 + 1/x)^(1/3): the same for any root
+    if (t.k === 'pow' && t.exp.k === 'frac' && !symbols(t.exp).length && dependsOn(t.base, v)) {
+      const q = p / evaluate(t.exp, {});
+      if (q > 0 && Math.abs(q * 2 - Math.round(q * 2)) < 1e-9) return pow(over(t.base, Math.round(q * 2) / 2), fresh(t.exp));
+    }
+    if (t.k === 'mul' && t.factors.some(f => f.k === 'pow' && f.exp.k === 'frac' && dependsOn(f, v)) && t.factors.filter(f => dependsOn(f, v)).length === 2) {
+      // x·(x³ + x²)^(1/3) over x²: x over x, and the root over the rest
+      const r = t.factors.find(f => f.k === 'pow' && f.exp.k === 'frac' && dependsOn(f, v))!, m = t.factors.find(f => f !== r && dependsOn(f, v))!;
+      const pm = m.k === 'sym' ? 1 : m.k === 'pow' && m.base.k === 'sym' && m.exp.k === 'num' ? m.exp.v : 0;
+      if (pm > 0 && p > pm) return mul([...t.factors.filter(f => f !== r && f !== m).map(fresh), over(r, p - pm)]);
+    }
     if (t.k === 'mul' && t.factors.filter(f => dependsOn(f, v)).length === 1 && t.factors.some(f => f.k === 'sqrt' && dependsOn(f, v))) {
       return mul(t.factors.map(f => (dependsOn(f, v) ? over(f, p) : cloneFresh(f))));
     }
     return simplify(frac(cloneFresh(t), X(p)), h);
   };
-  const next = simplify(frac(over(F.num, k), over(F.den, k)), h);
+  // (n² + n + 1)/(n − 1)²: a product of polynomials is multiplied out first, so every term is a power
+  const flat = (n: Node): Node => { const P = hasExpandable(n) && !symbols(n).some(w => w !== v) ? polyOf(expandAll(n, h)) : null; return P ? expandAll(n, h) : n; };
+  const next = simplify(frac(over(flat(F.num), k), over(flat(F.den), k)), h);
   if (key(next) === key(F)) return { error: 'Already divided through: plug in now (C, then p).' };
   return checked(e, { eq: replace(e, F.id, next), label: `top and bottom ÷ ${toText(X(k))}`, hints: h, factor: one, select: null, rule: 'divide by the highest power' });
 }
@@ -431,7 +470,9 @@ function formAtInf(L: Lim, env: Env, sgn: 1 | -1): { what: string; at: string; h
       if (gs.includes('zero') && gs.some(big)) found = { what: '0·∞', at, hint: 'Write it as a fraction first (C, then q), then L\'Hôpital.' };
     } else if (n.k === 'add') {
       const gs = n.terms.map(goes);
-      if (gs.includes('inf') && gs.includes('-inf')) found = { what: '∞ − ∞', at, hint: 'Combine it into one fraction, or times the conjugate over itself (C, then j), first.' };
+      // a polynomial goes where its highest power goes: n² − n is not a form to work on
+      const P = polyOf(n);
+      if (!(P && P.v === L.v) && gs.includes('inf') && gs.includes('-inf')) found = { what: '∞ − ∞', at, hint: 'Combine it into one fraction, or times the conjugate over itself (C, then j), first.' };
     } else if (n.k === 'pow') {
       const b = goes(n.base), x = goes(n.exp);
       if (b === 'one' && big(x)) found = { what: '1^∞', at, hint: 'Bring the power down first: e^(g ln f) (C, then g).' };
@@ -449,6 +490,8 @@ export function knownNumber(x: number): Node | null {
   if (r) return r;
   const small = (y: number): Node | null => { for (let q = 1; q <= 12; q++) { const p = Math.round(y * q); if (p && Math.abs(p / q - y) < 1e-8 * (1 + Math.abs(y))) return ratNode(p / q); } return null; };
   const times = (c: Node, k: Node): Node => (c.k === 'num' && c.v === 1 ? k : c.k === 'num' && c.v === -1 ? neg(k) : c.k === 'neg' ? neg(times(c.arg, k)) : c.k === 'frac' ? frac(times(c.num, k), c.den) : mul([c, k]));
+  const whole = small(x);
+  if (whole) return whole;
   const pi = small(x / Math.PI);
   if (pi) return times(pi, sym('π'));
   const E = small(x / Math.E);
@@ -582,6 +625,7 @@ export function finishCalc(e: Eq, subs: Record<string, Node> = {}): { steps: Che
     }
     else if (t.k === 'lim') {
       r = plugIn(cur, t.id);
+      if (isErr(r)) { const h = limitOfEach(cur, t); if (h) r = h; }
       if (isErr(r) && /∞ − ∞/.test(r.error)) { const h = conjugateLim(cur, t.id); if (!isErr(h)) r = h; }
       if (isErr(r) && /∞\/∞/.test(r.error)) { const h = divideHighest(cur, t.id); if (!isErr(h)) r = h; }
       // 1/x − 1/sin x: a difference of fractions blowing up goes into one fraction first
@@ -594,7 +638,7 @@ export function finishCalc(e: Eq, subs: Record<string, Node> = {}): { steps: Che
       r = typeof finiteTerms(t) === 'string' ? geometric(cur, t.id) : writeOut(cur, t.id);
       if (isErr(r) && /^Not geometric/.test(r.error)) { const q = pSeries(cur, t.id); if (!isErr(q) || q.error !== 'Not a p-series.') r = q; }
       // a known sum (telescoping), else a fraction of polynomials split first: Σ 1/(n(n + 1)) = Σ (1/n − 1/(n + 1))
-      if (isErr(r)) { const k = knownSum(cur, t.id); if (!isErr(k)) r = k; else { const pf = splitSummand(cur, t); if (pf) r = pf; } }
+      if (isErr(r)) { const k = knownSum(cur, t.id); if (!isErr(k)) r = k; else { const pf = telescopeSummand(cur, t) ?? (t.prod ? null : splitSummand(cur, t)); if (pf) r = pf; } }
     }
     else if (t.k === 'grad') r = gradStep(cur, t.id);
     else if (t.k === 'mul') r = dotStep(cur, t.id);
@@ -603,9 +647,11 @@ export function finishCalc(e: Eq, subs: Record<string, Node> = {}): { steps: Che
       r = back ?? intStep(cur, t.id);
       // an indefinite one inside a definite one: nothing else will fix that, it needs bounds
       if (isErr(r) && /has no bounds/.test(r.error)) return { steps, stuck: r.error };
+      if (isErr(r)) { const k = t.k === 'int' ? knownIntegral(cur, t.id) ?? tanFirst(cur, t) : null; if (k) r = k; }
       if (isErr(r)) {
         const s = uSub(cur, t.id);
         if (!isErr(s.move) && s.u && s.g) { r = s.move; if (s.side) active[s.u] = s.g; }
+        else if (t.k === 'int' && symmetric(cur, t)) r = symmetric(cur, t)!;
         else if (t.k === 'int' && expOver(cur, t)) r = expOver(cur, t)!;
         else if (!isErr(trigRewrite(cur, t.id)) && trigs++ < 4) r = trigRewrite(cur, t.id);
         else if (t.k === 'int' && tsubs < 1 && !isErr(trigSub(cur, t.id).move)) { const ts = trigSub(cur, t.id); r = ts.move; tsubs++; if (ts.u && ts.g && !t.lo) active[ts.u] = ts.g; }
@@ -628,6 +674,7 @@ export function finishCalc(e: Eq, subs: Record<string, Node> = {}): { steps: Che
             r = b;
           } else { const x = expandInside(cur, t); if (x) r = x; }
         }
+        if (isErr(r) && t.k === 'int') { const w = halfAngle(cur, t.id); if (!isErr(w.move)) { r = w.move; if (w.u && w.g && !t.lo) active[w.u] = w.g; } }
         // stuck only because the sign of a letter decides where u ends up: say that, not "no rule"
         if (isErr(r)) { const s2 = uSub(cur, t.id).move; if (isErr(s2) && /depending on the sign/.test(s2.error)) r = s2; }
       }
@@ -676,6 +723,24 @@ function cameBack(e: Eq, o: { side: 'lhs' | 'rhs'; f: Node; v: string; m: number
 const inInt = (e: Eq) => { let f = false; walk(e, n => { if (n.k === 'int' && !hasCalc(n.arg)) f = true; }); return f; };
 /** a limit whose inside has no derivatives left to take */
 const inLim = (e: Eq) => { let f = false; walk(e, n => { if (n.k === 'lim' && !hasCalc(n.arg)) f = true; }); return f; };
+
+/** ∫₀¹ ln(1 + x)/(1 + x²) dx: x = tan θ first, when the integral in θ is the kind its reflection finishes */
+function tanFirst(e: Eq, t: Node): Checked | null {
+  if (t.k !== 'int' || !t.lo || !t.hi) return null;
+  let quad = false;
+  walk(t.arg, n => { if (n.k === 'frac' && dependsOn(n.den, t.v)) quad = true; });
+  if (!quad || !isErr(averaged(e, t.id)) && averaged(e, t.id).constant) return null;
+  const s = trigSub(e, t.id, true).move;
+  if (isErr(s)) return null;
+  const a = averaged(s.eq, null);
+  return !isErr(a) && a.constant ? s : null;
+}
+
+/** averaged with its reflection, when that leaves a number or takes the bare x away */
+function symmetric(e: Eq, t: Node): Checked | null {
+  const r = averaged(e, t.id);
+  return isErr(r) || !(r.constant || r.simpler) ? null : r;
+}
 
 /** ∫ 1/(1 + eˣ): × e⁻ˣ/e⁻ˣ (Tab m), when that lets u-substitution in */
 function expOver(e: Eq, t: Node): Checked | null {

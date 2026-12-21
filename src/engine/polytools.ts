@@ -1,8 +1,8 @@
 // Rewrites for rational expressions and trig: polynomial long division, partial
 // fractions, rationalizing a denominator, and a pack of trig identities. Each returns
 // an equivalent expression (or null); the forms strip checks every one numerically.
-import { Node, Frac, Eq, num, sym, add, mul, frac, pow, fn, cloneFresh, key, find, symbols as symbolsOf, sqrt as sqrtN, evaluate as evaluateNode } from './ast';
-import { rat, Rat, rmul, radd, rdiv, negate, coefOf, gcd, safe } from './terms';
+import { Node, Frac, Eq, num, sym, add, mul, frac, pow, fn, cloneFresh, key, find, walk, symbols as symbolsOf, sqrt as sqrtN, evaluate as evaluateNode } from './ast';
+import { rat, Rat, rmul, radd, rdiv, negate, coefOf, gcd, safe, isNeg } from './terms';
 import { simplify, newHints, Hints } from './simplify';
 import { expandAll, polyOf, factorize } from './rewrite';
 import { parseExpr } from './parse';
@@ -12,7 +12,7 @@ const hints = () => newHints();
 const isZero = (r: Rat) => r.p === 0;
 
 /** coefficients, lowest power first, of a polynomial in one variable (after expanding) */
-function poly(n: Node): { v: string; c: Rat[] } | null {
+export function poly(n: Node): { v: string; c: Rat[] } | null {
   const P = polyOf(expandAll(n, hints()));
   if (P) return P;
   const s = simplify(n, hints());
@@ -23,7 +23,7 @@ function poly(n: Node): { v: string; c: Rat[] } | null {
 const ratText = (r: Rat) => (r.q === 1 ? String(Math.abs(r.p)) : `(${Math.abs(r.p)}/${r.q})`);
 
 /** text of a polynomial, highest power first */
-function polyText(v: string, c: Rat[]): string {
+export function polyText(v: string, c: Rat[]): string {
   let out = '';
   for (let k = c.length - 1; k >= 0; k--) {
     const r = c[k];
@@ -35,7 +35,7 @@ function polyText(v: string, c: Rat[]): string {
   return out || '0';
 }
 
-function divide(N: Rat[], D: Rat[]): { q: Rat[]; r: Rat[] } {
+export function divide(N: Rat[], D: Rat[]): { q: Rat[]; r: Rat[] } {
   const r = [...N], q: Rat[] = Array.from({ length: Math.max(1, N.length - D.length + 1) }, () => rat(0));
   const lead = D[D.length - 1];
   for (let k = N.length - D.length; k >= 0; k--) {
@@ -68,7 +68,7 @@ export function longDivide(n: Node): Node | null {
 }
 
 /** rational roots of an integer-coefficient polynomial (rational root theorem) */
-function rationalRoots(c: Rat[]): Rat[] {
+export function rationalRoots(c: Rat[]): Rat[] {
   const L = c.reduce((m, r) => (m * r.q) / gcd(m, r.q), 1);
   const a = c.map(r => (r.p * L) / r.q);
   const roots: Rat[] = [];
@@ -261,6 +261,19 @@ export function rationalize(n: Node): Node | null {
  *  √(x² + x) − x → (x² + x − x²)/(√(x² + x) + x): times the conjugate over itself */
 export function rationalizeTop(n: Node): Node | null {
   const top = n.k === 'frac' ? n.num : n, bot = n.k === 'frac' ? n.den : null;
+  // ∛A − B → (A − B³)/(∛A² + B∛A + B²): a³ − b³ = (a − b)(a² + ab + b²)
+  if (top.k === 'add' && top.terms.length === 2) {
+    const third = (m: Node) => m.k === 'pow' && m.exp.k === 'frac' && m.exp.num.k === 'num' && m.exp.num.v === 1 && m.exp.den.k === 'num' && m.exp.den.v === 3;
+    const [p, q] = top.terms, minus = isNeg(q), q0 = minus ? negate(cloneFresh(q)) : cloneFresh(q);
+    if ((third(p) || third(q0)) && !isNeg(p)) {
+      const h = hints(), cube = (m: Node) => (third(m) ? cloneFresh((m as Extract<Node, { k: 'pow' }>).base) : simplify(pow(cloneFresh(m), num(3)), h));
+      const sq = (m: Node) => (third(m) ? pow(cloneFresh((m as Extract<Node, { k: 'pow' }>).base), frac(num(2), num(3))) : simplify(pow(cloneFresh(m), num(2)), h));
+      const ab = mul(third(q0) && !third(p) ? [cloneFresh(p), cloneFresh(q0)] : [cloneFresh(q0), cloneFresh(p)]);
+      const conj = add([sq(p), minus ? ab : negate(ab), sq(q0)]);
+      const t = simplify(expandAll(add([cube(p), minus ? negate(cube(q0)) : cube(q0)]), h), h);
+      return frac(t, bot ? mul([cloneFresh(bot), conj]) : conj, n.k === 'frac' ? n.id : undefined);
+    }
+  }
   if (top.k !== 'add' || top.terms.length !== 2 || !top.terms.some(hasSqrt)) return null;
   const h = hints();
   const i = top.terms.findIndex(hasSqrt);
@@ -602,3 +615,37 @@ export function polyTarget(e: Eq, sel: string | null): string | null {
   if (aimed) return ok(aimed) ? aimed.id : null;
   return ok(e.lhs) ? e.lhs.id : ok(e.rhs) ? e.rhs.id : null;
 }
+
+/** √(a ± √b) = √x ± √y with x + y = a, 4xy = b: when a² − b is a perfect square (√(n + √(n² − 1))
+ *  = √((n + 1)/2) + √((n − 1)/2), √(3 + 2√2) = √2 + 1) */
+export function denest(n: Node, h: Hints): Node | null {
+  if (n.k !== 'sqrt' || n.arg.k !== 'add' || n.arg.terms.length !== 2) return null;
+  const rootOf = (t: Node): { c: Node; b: Node; sign: 1 | -1 } | null => {
+    const neg_ = t.k === 'neg' ? t.arg : null;
+    const u = neg_ ?? t;
+    const sign: 1 | -1 = neg_ ? -1 : 1;
+    if (u.k === 'sqrt') return { c: num(1), b: u.arg, sign };
+    if (u.k === 'mul') {
+      const r = u.factors.filter(f => f.k === 'sqrt');
+      if (r.length !== 1) return null;
+      const rest = u.factors.filter(f => f !== r[0]);
+      const c = rest.length === 1 ? rest[0] : mul(rest.map(cloneFresh));
+      if (c.k === 'num' && c.v < 0) return { c: num(-c.v), b: (r[0] as Extract<Node, { k: 'sqrt' }>).arg, sign: (-sign) as 1 | -1 };
+      return { c, b: (r[0] as Extract<Node, { k: 'sqrt' }>).arg, sign };
+    }
+    return null;
+  };
+  const [t0, t1] = n.arg.terms;
+  const r1 = rootOf(t1), r = r1 ?? rootOf(t0);
+  if (!r) return null;
+  const A = r1 ? t0 : t1;
+  if (A.k === 'sqrt' || hasAnyRoot(A)) return null;
+  const B = mul([pow(cloneFresh(r.c), num(2)), cloneFresh(r.b)]);
+  const D = simplify(expandAll(add([pow(cloneFresh(A), num(2)), negate(B)]), h), h);
+  const s = simplify(sqrtN(D), h);
+  if (hasAnyRoot(s)) return null;
+  const x = simplify(frac(add([cloneFresh(A), cloneFresh(s)]), num(2)), h), y = simplify(frac(add([cloneFresh(A), negate(cloneFresh(s))]), num(2)), h);
+  const sx = simplify(sqrtN(x), h), sy = simplify(sqrtN(y), h);
+  return add([sx, r.sign < 0 ? negate(sy) : sy]);
+}
+export const hasAnyRoot = (n: Node) => { let f = false; walk(n, m => { if (m.k === 'sqrt' || (m.k === 'pow' && m.exp.k === 'num' && !Number.isInteger(m.exp.v))) f = true; }); return f; };

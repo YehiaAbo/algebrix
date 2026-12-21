@@ -12,7 +12,8 @@ import { formsFor } from '../engine/forms';
 import { asPrime, hasDifferentials, integrateDifferentials, toDifferentials, letters, slopeVar } from '../engine/leibniz';
 import { tidy } from '../engine/isolate';
 import { derivStep, plugIn, lhopital, expLog, asQuotient, divideHighest, conjugateLim, finishCalc, hasCalc, calcVar, derivativeOf, criticalOf, bothSides, definitionForm, calcVars, partialOf, gradStep, dotStep, gradientZero, lagrange, components } from '../engine/calcmoves';
-import { intStep, uSub, uCandidate, byParts, plugBounds, ratioTest, taylor } from '../engine/integrate';
+import { intStep, uSub, uCandidate, byParts, plugBounds, ratioTest, taylor, halfAngle } from '../engine/integrate';
+import { averaged, reflect, knownIntegral } from '../engine/symmetry';
 import { bothVar, differentialsBoth, integrateBoth } from '../engine/general';
 import { knownSum, sumForms } from '../engine/sums';
 import { writeOutDots, moreTerms, fewerTerms, foldBack, crossOut, foldTerms } from '../engine/series';
@@ -107,6 +108,14 @@ export function calcTechniques(this: App): Tech[] {
       const o = byParts(eq, f.id);
       if (!isErr(o) && (isErr(b) || key(o.eq) !== key(b.eq))) { const id = f.id; add('Integrals', { key: '', label: o.label, ok: true, move: o, run: () => this.apply(byParts(this.eq, id), 1.1) }); }
     }
+    // the symmetry of a definite integral, tan(x/2), and the ones known by name
+    const known = knownIntegral(eq, this.sel);
+    if (known) add('Integrals', { lead: true, key: 'k', label: known.label, ok: true, move: known, run: () => { const m = knownIntegral(this.eq, this.sel); if (m) this.apply(m, 1.1); } });
+    const avg = averaged(eq, this.sel), refl = reflect(eq, this.sel), half = halfAngle(eq, this.sel);
+    if (!isErr(avg)) add('Integrals', { lead: !!avg.constant || !!avg.simpler, key: 'v', label: avg.label, ok: true, move: avg, run: () => this.apply(averaged(this.eq, this.sel), 1.1) });
+    if (!isErr(refl)) add('Integrals', { key: 'r', label: refl.label, ok: true, move: refl, run: () => this.apply(reflect(this.eq, this.sel), 1.05) });
+    // only with bounds: without them the new letter would need a name of its own to go back to x
+    if (!isErr(half.move) && T?.lo) add('Integrals', { key: 'h', label: half.move.label.split(':')[0], ok: true, move: half.move, run: () => this.apply(halfAngle(this.eq, this.sel).move, 1.1) });
     add('Integrals', { key: 'u', label: u ? `u-substitution: u = ${toText(u)}` : 'u-substitution', shortcut: true, ok: !!u, why: u ? undefined : (() => { const m = uSub(eq, this.sel).move; return isErr(m) ? m.error : undefined; })(), run: () => this.uSubShortcut() });
   } else if (isEq && !diffs && bv) {
     const r = integrateBoth(eq, bv);

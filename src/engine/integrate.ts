@@ -9,7 +9,7 @@ import { checked, MoveOk, CheckedResult, isErr, indefiniteVars, sampleIn, domain
 import { newHints, simplify } from './simplify';
 import { times, plus, prettyDerivative, knownNumber } from './calcmoves';
 import { partialFractions, longDivide, slopeSplit } from './polytools';
-import { expandAll } from './rewrite';
+import { expandAll, combineFractions } from './rewrite';
 
 const one = () => 1;
 /** a letter raised, for labels: eˣ, eʸ, eᵗ */
@@ -288,6 +288,8 @@ export function intStep(e: Eq, sel: string | null): CheckedResult {
     next = times(...consts.map(fresh), piece(vars.length === 1 ? vars[0] : mul(vars)));
     label = 'constant multiple';
   } else if (u.k === 'frac' && !dependsOn(u.den, v)) { next = frac(piece(u.num), fresh(u.den)); label = 'constant multiple'; }
+  // π/(1 + sin x): a number with a letter in it (π) on top comes out like any constant
+  else if (u.k === 'frac' && !dependsOn(u.num, v) && u.num.k !== 'num' && u.num.k !== 'neg') { next = times(fresh(u.num), piece(frac(num(1), fresh(u.den)))); label = 'constant multiple'; }
   else if (key(tidy(u)) !== key(u) && quick(tidy(u), v)) {
     // (1/cos x)²: tidied, it is a rule (1/cos² x)
     return checked(e, { eq: replace(e, T.arg.id, tidy(u)), label: 'simplify the inside', hints: newHints(), factor: one, select: null, rule: 'simplify' });
@@ -597,7 +599,7 @@ function spread(x: Node): Node {
 /** √(k − m x²), √(k + m x²) or √(m x² − k) (or that to a half power): x = a sin θ, a tan θ or
  *  a sec θ, so the root is a cos θ, a sec θ or a tan θ, and dx comes along. One step that plays
  *  what b (x = 3 sin θ), C k and sub in do by hand. Returns θ and what it is in x, for going back. */
-export function trigSub(e: Eq, sel: string | null): { move: CheckedResult; u?: string; g?: Node } {
+export function trigSub(e: Eq, sel: string | null, bottoms = false): { move: CheckedResult; u?: string; g?: Node } {
   const T = target(e, sel, 'int');
   if (!T) return { move: { error: 'No integral here.' } };
   const v = T.v, f = T.arg;
@@ -607,7 +609,11 @@ export function trigSub(e: Eq, sel: string | null): { move: CheckedResult; u?: s
     const q = n.k === 'sqrt' ? n.arg : n.k === 'pow' && n.exp.k === 'frac' && isNum(n.exp.den, 2) && n.exp.num.k === 'num' ? n.base : null;
     if (q && dependsOn(q, v) && (quadK(q, v, -1) || quadK(q, v, 1) || quadK(neg(fresh(q)), v, -1))) R = n;
   });
+  // a bottom a² + x² beside a log or a root (∫₀¹ ln(1 + x)/(1 + x²) dx) opens the same way
+  const flat = !R && bottoms;
+  if (flat) walk(f, n => { if (!R && n.k === 'frac' && dependsOn(n.num, v)) for (const d of n.den.k === 'mul' ? n.den.factors : [n.den]) if (!R && d.k === 'add' && quadK(d, v, 1)) R = d; });
   if (!R) return { move: { error: 'No √(a² − x²), √(a² + x²) or √(x² − a²) here.' } };
+  if (flat) { const r2 = R as Node; R = sqrtN(r2, r2.id); }
   const r = R as Node;
   const q = r.k === 'sqrt' ? r.arg : (r as Extract<Node, { k: 'pow' }>).base;
   const half = r.k === 'sqrt' ? 1 : ((r as Extract<Node, { k: 'pow' }>).exp as Extract<Node, { k: 'frac' }>).num as Extract<Node, { k: 'num' }>;
@@ -623,7 +629,7 @@ export function trigSub(e: Eq, sel: string | null): { move: CheckedResult; u?: s
   const X = kind === 'sin' ? times(a, sin()) : kind === 'tan' ? times(a, tan()) : frac(fresh(a), cos());
   const root = kind === 'sin' ? times(rk, cos()) : kind === 'tan' ? frac(fresh(rk), cos()) : times(rk, tan());
   const dX = kind === 'sin' ? times(fresh(a), cos()) : kind === 'tan' ? frac(fresh(a), pow(cos(), num(2))) : frac(times(fresh(a), sin()), pow(cos(), num(2)));
-  const swap = (x: Node): Node => (x === r ? (n === 1 ? root : pow(fresh(root), num(n))) : x.k === 'sym' && x.name === v ? fresh(X) : withKids(x, swap));
+  const swap = (x: Node): Node => (flat && x.id === r.id ? pow(fresh(root), num(2)) : x === r ? (n === 1 ? root : pow(fresh(root), num(n))) : x.k === 'sym' && x.name === v ? fresh(X) : withKids(x, swap));
   const Q = tidy(spread(tidy(times(swap(f), dX))));
   if (dependsOn(Q, v)) return { move: { error: 'The substitution leaves some x behind.' } };
   // θ in x: sin⁻¹(x/a), tan⁻¹(x/a), and for sec, cos⁻¹(a/x) (x > a)
@@ -643,6 +649,58 @@ export function trigSub(e: Eq, sel: string | null): { move: CheckedResult; u?: s
 }
 
 /* ---------- trig rewrites ---------- */
+
+/** any fraction made of sin x and cos x: u = tan(x/2) makes it a fraction of polynomials in u, with
+ *  sin x = 2u/(1 + u²), cos x = (1 − u²)/(1 + u²) and dx = 2/(1 + u²) du */
+export function halfAngle(e: Eq, sel: string | null): { move: CheckedResult; u?: string; g?: Node } {
+  const T = target(e, sel, 'int');
+  if (!T) return { move: { error: 'No integral here.' } };
+  const v = T.v, f = T.arg;
+  let ok = true, trig = false;
+  const seen = (n: Node): void => {
+    if (!dependsOn(n, v)) return;
+    if (n.k === 'fn') { if (['sin', 'cos', 'tan'].includes(n.name) && n.arg.k === 'sym') trig = true; else ok = false; return; }
+    if (n.k === 'sym' || n.k === 'sqrt' || (n.k === 'pow' && !(n.exp.k === 'num' && Number.isInteger(n.exp.v)))) { ok = false; return; }
+    children(n).forEach(seen);
+  };
+  seen(f);
+  if (!ok || !trig) return { move: { error: 'u = tan(x/2) is for fractions made only of sin x and cos x.' } };
+  if (T.lo && T.hi) {
+    const [a, b] = [T.lo, T.hi].map(x => evaluate(x, {}));
+    if (!(Math.min(a, b) >= -Math.PI - 1e-12 && Math.max(a, b) <= Math.PI + 1e-12)) return { move: { error: 'tan(x/2) jumps at π, so the bounds must lie between −π and π. Split the integral first.' } };
+  }
+  const u = ['u', 'w', 's', 'q'].find(c => !symbols(e).includes(c))!, U = () => sym(u);
+  const one_ = () => add([num(1), pow(U(), num(2))]);
+  const put = (n: Node): Node => {
+    if (n.k === 'fn' && dependsOn(n, v)) {
+      const s = mul([num(2), U()]), c = add([num(1), neg(pow(U(), num(2)))]);
+      return n.name === 'sin' ? frac(s, one_()) : n.name === 'cos' ? frac(c, one_()) : frac(s, c);
+    }
+    const ks = children(n);
+    return ks.length ? withChildren(n, ks.map(put)) : fresh(n);
+  };
+  const h = newHints();
+  // one fraction of polynomials: the little (1 + u²)s cancel
+  const flat = (n: Node): Node => { const ks = children(n), m = ks.length ? withChildren(n, ks.map(flat)) : n; return m.k === 'add' ? combineFractions(m, h) ?? m : m.k === 'frac' ? unstack(m) : m; };
+  const Q = tidy(unstack(tidy(frac(mul([flat(put(f)), num(2)]), one_()))));
+  const g = fn('tan', frac(sym(v), num(2)));
+  const end = (b: Node) => (Math.abs(Math.abs(evaluate(b, {})) - Math.PI) < 1e-12 ? (evaluate(b, {}) > 0 ? sym('∞') : neg(sym('∞'))) : tidy(fn('tan', frac(fresh(b), num(2)))));
+  const def = !!(T.lo && T.hi);
+  const next = def ? int(u, Q, end(T.lo!), end(T.hi!)) : int(u, Q);
+  const dg = derivative(g, v)!;
+  const check = def ? undefined : (env: Env) => [[evaluate(Q, { ...env, [u]: evaluate(g, env) }) * evaluate(dg, env), evaluate(f, env)]] as [number, number][];
+  const move = checked(e, { eq: replace(e, T.id, next), label: `${u} = tan(${v}/2): sin ${v} = 2${u}/(1 + ${u}²), cos ${v} = (1 − ${u}²)/(1 + ${u}²)`, hints: h, factor: one, select: null, rule: 'half-angle substitution', check });
+  return isErr(move) ? { move } : { move, u, g };
+}
+/** (a/b)/(c/d) is ad/(bc), and what the top and bottom share cancels */
+function unstack(n: Node): Node {
+  if (n.k !== 'frac') return n;
+  const split = (m: Node): [Node[], Node[]] => (m.k === 'mul' ? m.factors.map(split).reduce<[Node[], Node[]]>(([a, b], [c, d]) => [[...a, ...c], [...b, ...d]], [[], []]) : m.k === 'frac' ? (() => { const [a, b] = split(m.num), [c, d] = split(m.den); return [[...a, ...d], [...b, ...c]] as [Node[], Node[]]; })() : [[m], []]);
+  let [ups, downs] = split(n);
+  for (const x of [...ups]) { const i = downs.findIndex(y => key(tidy(y)) === key(tidy(x))); if (i >= 0) { ups = ups.filter(y => y !== x); downs = downs.filter((_, j) => j !== i); } }
+  const all = (xs: Node[]) => (xs.length === 0 ? num(1) : xs.length === 1 ? xs[0] : mul(xs));
+  return downs.length ? frac(all(ups), all(downs)) : all(ups);
+}
 
 /** the identity a trig integral needs before a rule or u-substitution fits:
  *  tan = sin/cos (so sec x tan x is sin x/cos² x, a u = cos x), and an odd power keeps one
