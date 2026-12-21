@@ -8,6 +8,8 @@ import { Node, Eq, Lim, num, sym, add, mul, frac, pow, fn, lim, evaluate, symbol
 import { Rat, rat, radd, rmul, rdiv, negate, fresh } from './terms';
 import { simplify, newHints } from './simplify';
 import { toText } from './print';
+import { apart as factorsOf, rateOf, substitute } from './calculus';
+import { expandAll, polyOf } from './rewrite';
 import { CheckedResult, checked } from './moves';
 
 const tidy = (n: Node) => simplify(n, newHints());
@@ -260,5 +262,36 @@ export function leadingStep(e: Eq, L: Lim): CheckedResult {
   return checked(e, {
     eq: replace(e, L.id, lim(L.v, fresh(L.to), next, L.side, L.id)), label: `leading terms: ${both ? both.text : `${toText(L.arg)} is like ${toText(next)}`}`, hints: newHints(), factor: () => 1, select: null, rule: 'leading terms',
     check: () => [[Math.abs(nearest - 1) < 0.03 ? 1 : nearest, 1]],
+  });
+}
+
+/** p(n)/bⁿ with b > 1: 3ⁿ outgrows every power of n, so this goes to 0 */
+export function outgrown(n: Node, v: string): boolean {
+  if (n.k === 'neg') return outgrown(n.arg, v);
+  const b = n.k === 'frac' ? rateOf(n.den, v) : null;
+  return n.k === 'frac' && !!b && polyOf(expandAll(n.num, newHints()))?.v === v && evaluate(b, {}) > 1;
+}
+
+/** 2ⁿ/(3ⁿ − 2ⁿ) toward ∞: top and bottom ÷ the biggest power on the bottom, so every piece left is a
+ *  number or a power of something below 1. A power of n beside them stays: n²/2ⁿ still goes to 0 */
+export function biggestPower(e: Eq, L: Lim): CheckedResult {
+  const F = L.arg, v = L.v, no = { error: 'No power like 3ⁿ on the bottom to divide by.' };
+  if (F.k !== 'frac' || F.den.k !== 'add' || evaluate(L.to, {}) !== Infinity) return no;
+  const terms = (n: Node) => (n.k === 'add' ? n.terms : [n]);
+  const size = (t: Node) => { const b = rateOf(t, v); return b ? Math.abs(evaluate(b, {})) : NaN; };
+  // every term is c·bⁿ, or grows slower than any of them
+  const slow = (t: Node) => { const f = factorsOf(t, v); return !f.rest.length; };
+  const all = [...terms(F.num), ...terms(F.den)], below = terms(F.den).filter(t => !slow(t));
+  if (!below.length || !all.every(t => slow(t) || size(t) > 0)) return no;
+  const big = below.reduce((a, b) => (size(b) > size(a) ? b : a)), B = rateOf(big, v)!;
+  if (!(size(big) > 1)) return no;
+  const over = (t: Node): Node => {
+    if (slow(t)) return frac(fresh(t), pow(tidy(fresh(B)), sym(v)));
+    const c = tidy(substitute(fresh(t), v, num(0))), b = tidy(frac(fresh(rateOf(t, v)!), fresh(B)));
+    return b.k === 'num' && b.v === 1 ? c : mul([c, pow(b, sym(v))]);
+  };
+  const side = (n: Node) => { const ts = terms(n).map(over); return tidy(ts.length > 1 ? add(ts) : ts[0]); };
+  return checked(e, {
+    eq: replace(e, L.id, lim(v, fresh(L.to), frac(side(F.num), side(F.den)), L.side, L.id)), label: `top and bottom ÷ ${toText(pow(tidy(fresh(B)), sym(v)))}`, hints: newHints(), factor: () => 1, select: null, rule: 'divide by the biggest power',
   });
 }

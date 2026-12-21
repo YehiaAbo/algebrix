@@ -36,8 +36,25 @@ export function fmtNum(x: number): string {
     const p = Math.round((a / Math.PI) * q);
     if (p > 0 && p <= 8 * q && near((p * Math.PI) / q)) return `${sign}${p === 1 ? '' : p}π${q === 1 ? '' : '/' + q}`;
   }
+  const root = quadraticRoot(x);
+  if (root) return root;
   const r = Math.round(x * 1000) / 1000;
   return (r < 0 ? '−' : '') + Math.abs(r);
+}
+
+/** 1 − √31/8, (3 + √5)/2: a root of a quadratic with small whole numbers, by name */
+function quadraticRoot(x: number): string | null {
+  for (let q = 1; q <= 12; q++) for (let p = 0; p <= 10 * q; p++) for (const c of p ? [p, -p] : [0]) {
+    const m = (q * x - c) ** 2, M = Math.round(m);
+    if (M < 2 || M > 600 || Math.abs(m - M) > 1e-9 * (1 + m) || Number.isInteger(Math.sqrt(M))) continue;
+    // √M = s√t with t as small as it gets, over q
+    let s = Math.floor(Math.sqrt(M));
+    while (M % (s * s)) s--;
+    const g = (a: number, b: number): number => (b ? g(b, a % b) : a), sign = q * x > c ? '+' : '−', whole = c % q === 0, k = whole ? g(s, q) : 1;
+    const root = `${s / k === 1 ? '' : s / k}√${M / (s * s)}`, over = (n: string) => (q / k === 1 ? n : `${n}/${q / k}`), C = `${c < 0 ? '−' : ''}${Math.abs(whole ? c / q : c)}`;
+    return !c ? `${sign === '−' ? sign : ''}${over(root)}` : whole ? `${C} ${sign} ${over(root)}` : over(`(${C} ${sign} ${root})`);
+  }
+  return null;
 }
 
 const snap = (x: number) => {

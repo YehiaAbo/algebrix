@@ -3,6 +3,7 @@
 // the first space on. An operator after a space joins what it stands between (x + 1 is one entry),
 // and a minus stays with the number it touches (1 -2 is two). Only for mathfield.ts, which owns the
 // editor: this file is handed the few things of it that it needs.
+import { OPERATORS } from '../engine/parse';
 
 export interface Cell { parent: Cell; ctrlSeq?: string; ends: Record<number, Cell | 0>; latex(): string; [-1]: Cell | 0; [1]: Cell | 0 }
 export interface Grid extends Cell { env: string; spec: string; rows: number; cols: number; blocks: Cell[] }
@@ -19,7 +20,7 @@ export interface Editor {
 }
 
 /** what is typed isn't finished: an operator or a function's name is waiting for what comes next */
-const WAITS = /(?:[-+=*/,<>]|\\(?:cdot|times|div|pm|le|ge|to|sin|cos|tan|sec|csc|cot|sinh|cosh|tanh|ln|log|exp|arcsin|arccos|arctan|det|d|partial))\s*$/;
+const WAITS = new RegExp(`(?:[-+=*/,<>]|\\\\(?:cdot|times|div|pm|le|ge|to|d|partial|${OPERATORS.join('|')}))\\s*$`);
 const barOf = (g: Grid) => (g.env === 'array' && g.spec.includes('|') ? g.spec.slice(0, g.spec.indexOf('|')).replace(/[^a-z]/g, '').length : 0);
 /** a, b at the top level of a bracket's content */
 const commas = (s: string) => { const out = ['']; let d = 0; for (const c of s) { if ('{([⟨'.includes(c)) d++; else if ('})]⟩'.includes(c)) d--; if (c === ',' && !d) out.push(''); else out[out.length - 1] += c; } return out; };

@@ -53,7 +53,7 @@ export const WORDS: Record<string, Choice[]> = {
   cos: [['\\cos', 'cos'], ['\\cos^{-1}', 'inverse'], ['\\arccos', 'arccos']],
   tan: [['\\tan', 'tan'], ['\\tan^{-1}', 'inverse'], ['\\arctan', 'arctan']],
   sec: [['\\sec', 'sec']], csc: [['\\csc', 'csc']], cot: [['\\cot', 'cot']],
-  sinh: [['\\sinh', 'sinh']], cosh: [['\\cosh', 'cosh']], tanh: [['\\tanh', 'tanh']],
+  sinh: [['\\sinh', 'sinh']], cosh: [['\\cosh', 'cosh']], tanh: [['\\tanh', 'tanh']], coth: [['\\coth', 'coth']],
   arcsin: [['\\arcsin', 'arcsin']], arccos: [['\\arccos', 'arccos']], arctan: [['\\arctan', 'arctan']],
   det: [['\\det', 'det']], gcd: [['\\gcd', 'gcd']], deg: [['\\deg', 'deg']],
   alpha: greek('alpha'), beta: greek('beta'), gamma: greek('gamma', ['\\Gamma', 'Gamma']), delta: greek('delta', ['\\Delta', 'Delta']),

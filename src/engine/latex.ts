@@ -12,7 +12,7 @@ import { ungroup } from './select';
 import { toText } from './print';
 import { Node, Eq, FN_TEXT, isDiff2, isLeibniz2, logBase } from './ast';
 import { isNeg, absOf } from './terms';
-import { parseEquation } from './parse';
+import { OPERATORS, parseEquation } from './parse';
 
 const GREEK: Record<string, string> = {
   α: 'alpha', β: 'beta', γ: 'gamma', δ: 'delta', ε: 'epsilon', ζ: 'zeta', η: 'eta', θ: 'theta', ι: 'iota', κ: 'kappa',
@@ -181,7 +181,8 @@ function lex(src: string): Tok[] {
   return read(false);
 }
 
-const WORDS = ['det', 'tr', 'sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'sinh', 'cosh', 'tanh', 'ln', 'log', 'exp', 'arcsin', 'arccos', 'arctan', 'lim'];
+const WORDS = [...OPERATORS, 'tr', 'lim'];
+const ENDS_IN_WORD = new RegExp(`(?:^|[^a-zA-Z])(?:${[...OPERATORS, 'lim', 'int', 'sum', 'prod'].join('|')})$`);
 const CMD_TEXT: Record<string, string> = {
   cup: '∪', union: '∪', intersect: '∩', bigcup: '∪', cap: '∩', bigcap: '∩', setminus: '∖', smallsetminus: '∖', backslash: '∖', triangle: '△', bigtriangleup: '△', emptyset: '∅', varnothing: '∅', Omega: 'Ω', complement: 'ᶜ',
   infty: '∞', to: '->', rightarrow: '->', le: '<=', leq: '<=', ge: '>=', geq: '>=', ne: '!=', neq: '!=',
@@ -228,7 +229,7 @@ function conv(ts: Tok[]): string {
   let out = '';
   // a word (sin, lim, int) or ∂ glued to a letter after it reads as one word: keep a space
   const push = (s: string) => {
-    if (/[a-zA-Z]$/.test(out) && /^[a-zA-Z]/.test(s) && /(?:^|[^a-zA-Z])(?:sin|cos|tan|sec|csc|cot|sinh|cosh|tanh|ln|log|exp|lim|int|sum|prod|arcsin|arccos|arctan)$/.test(out)) out += ' ';
+    if (/[a-zA-Z]$/.test(out) && /^[a-zA-Z]/.test(s) && ENDS_IN_WORD.test(out)) out += ' ';
     out += s;
   };
   for (let i = 0; i < ts.length; i++) {

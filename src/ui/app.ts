@@ -1,6 +1,7 @@
 import { ALL, Eq, Node, find, findPath, children, symbols, relOf, key, isVector, evaluate, isDiff, defsSig, DEFS } from '../engine/ast';
 import { impossible } from '../engine/isolate';
 import { everySolution, ruleText } from '../engine/trig';
+import { exactTrigSteps } from '../engine/exacttrig';
 import { isIdentity, isProved } from '../engine/goals';
 import { Domain } from '../engine/moves';
 import { parseEquation, ParseError, setRedefining, SETS } from '../engine/parse';
@@ -935,7 +936,10 @@ export class App {
     if (inst) return this.solveFor(inst);
     if (odeKind(asPrime(this.eq), slopeVar(this.eq)) || hasDifferentials(this.eq)) return this.solveOde();
     if (relOf(this.eq) === 'expr') {
-      // nothing to solve in a lone expression: e tidies it as far as it goes instead
+      // nothing to solve in a lone expression: sines at fractions of a turn have a value, and anything
+      // else e tidies as far as it goes
+      const exact = exactTrigSteps(this.eq, this.sel);
+      if (exact) { this.flush(); return this.play(exact); }
       const f = formsFor(this.eq, null).find(x => x.name === 'simplified' || x.name === 'expanded');
       if (f) { this.flush(); return this.apply(f, 1.15); }
       return this.refuse('An expression has nothing to solve, and this one is already tidy. Tab shows its other forms.');

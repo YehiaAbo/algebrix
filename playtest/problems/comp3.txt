@@ -1,0 +1,109 @@
+# Competition problems, third set (2026-12-22): written from known contests to break the engine again,
+# in shapes the first two sets don't have. Answers are the published ones; each was checked by number.
+# id | kind | problem | answer | tags
+CX-01 | solve | x^4 - 10x^3 + 26x^2 - 10x + 1 = 0 | 2 + sqrt(3), 2 - sqrt(3), 3 + 2sqrt(2), 3 - 2sqrt(2) | reciprocal quartic
+CX-02 | solve | (x + 1)(x + 2)(x + 3)(x + 4) = 120 | 1, -6 | substitution
+CX-03 | solve | (x - 1)^4 + (x - 5)^4 = 82 | 2, 4 | shift to the middle
+CX-04 | solve | cbrt(x + 7) - cbrt(x) = 1 | 1, -8 | cube roots
+CX-05 | solve | cbrt(13x + 37) - cbrt(13x - 37) = cbrt(2) | 7, -7 | cube roots, HMMT
+CX-06 | solve | x^2 + x^2/(x + 1)^2 = 3 | (1 + sqrt(5))/2, (1 - sqrt(5))/2 | substitution
+CX-08 | solve | (8^x + 27^x)/(12^x + 18^x) = 7/6 | 1, -1 | powers, AIME
+CX-09 | solve | 4^x + 6^x = 9^x | ln((1 + sqrt(5))/2)/ln(3/2) | powers
+CX-10 | solve | ln(ln(x)/ln(8))/ln(2) = ln(ln(x)/ln(2))/ln(8) | 2^(3sqrt(3)) | logs, AIME 1988
+CX-11 | solve | sqrt(1995) x^(ln(x)/ln(1995)) = x^2 | 1995^(1 + sqrt(2)/2), 1995^(1 - sqrt(2)/2) | logs, AIME 1995
+CX-12 | solve | 1/(x^2 - 10x - 29) + 1/(x^2 - 10x - 45) - 2/(x^2 - 10x - 69) = 0 | 13, -3 | substitution, AIME 1990
+CX-13 | solve | 3/(x - 3) + 5/(x - 5) + 17/(x - 17) + 19/(x - 19) = x^2 - 11x - 4 | 0, 11, 11 + sqrt(52 + sqrt(200)), 11 - sqrt(52 + sqrt(200)), 11 + sqrt(52 - sqrt(200)), 11 - sqrt(52 - sqrt(200)) | symmetry, AIME 2014
+CX-14 | solve | x = sqrt(x - 1/x) + sqrt(1 - 1/x) | (1 + sqrt(5))/2 | radicals
+CX-15 | solve | x^2 + sqrt(x + 5) = 5 | (1 - sqrt(21))/2, (sqrt(17) - 1)/2 | radicals, quartic
+CX-17 | solve | sin(x)^10 + cos(x)^10 = 29/16 cos(2x)^4 | π/8, 3π/8, 5π/8, 7π/8, 9π/8, 11π/8, 13π/8, 15π/8 | trig, power reduction
+CX-18 | solve | sin(x) sin(2x) sin(3x) = sin(4x)/4 | 0, π/2, π, 3π/2, π/8, 3π/8, 5π/8, 7π/8, 9π/8, 11π/8, 13π/8, 15π/8 | trig
+CX-19 | solve | abs(x - abs(2x + 1)) = 3 | -4/3, 2 | bars, AMC
+CX-20 | solve | 4x^2/(1 - sqrt(1 + 2x))^2 < 2x + 9 | x ∈ [−1/2, 0) ∪ (0, 45/8) | inequality, IMO 1960
+CX-21 | solve | x^(x^3) = 3 | 3^(1/3) | tower
+CX-22 | solve | x^ln(x) = e^2 x | e^2, 1/e | logs
+CX-23 | solve | (6x + 5)^2 (3x + 2)(x + 1) = 35 | (-5 + sqrt(21))/6, (-5 - sqrt(21))/6 | substitution
+CX-24 | solve | 8x^3 - 3x^2 - 3x - 1 = 0 | (81^(1/3) + 9^(1/3) + 1)/8 | cubic, AIME 2013
+CX-25 | solve | x^4 - 4x - 1 = 0 | (sqrt(2) + sqrt(4sqrt(2) - 2))/2, (sqrt(2) - sqrt(4sqrt(2) - 2))/2 | general quartic
+CX-26 | solve | x^4 - 2x^3 + x = 132 | 4, -3 | hidden square
+CX-27 | solve | x^3 + 1/x^3 = 18 | (3 + sqrt(5))/2, (3 - sqrt(5))/2 | reciprocal
+CX-28 | solve | (x + 1)^5 = x^5 + 1 | 0, -1 | factoring
+CX-29 | solve | sqrt(x) + sqrt(x + 7) + 2sqrt(x^2 + 7x) = 35 - 2x | 841/144 | radicals
+CX-30 | solve | sqrt(4x^2 + 5x + 1) - 2sqrt(x^2 - x + 1) = 9x - 3 | 1/3 | radicals
+CX-31 | solve | tan(x) + tan(2x) + tan(3x) = 0 | 0, π/3, 2π/3, π, 4π/3, 5π/3, arctan(1/sqrt(2)), π - arctan(1/sqrt(2)), π + arctan(1/sqrt(2)), 2π - arctan(1/sqrt(2)) | trig
+CX-32 | solve | sqrt(x^2 - 3x + 2) > x + 3 | x ∈ (−∞, −7/9) | inequality
+CX-34 | solve | sin(x)^4 + cos(x)^4 = 7/8 | π/12, 5π/12, 7π/12, 11π/12, 13π/12, 17π/12, 19π/12, 23π/12 | trig
+CX-35 | solve | x^4 + x^3 - 10x^2 + x + 1 = 0 | (3 + sqrt(5))/2, (3 - sqrt(5))/2, -2 + sqrt(3), -2 - sqrt(3) | reciprocal quartic
+CX-36 | solve | x^4 - 6x^3 + 7x^2 + 6x - 8 = 0 | 1, -1, 2, 4 | quartic
+CX-37 | solve | (x^2 - 3x + 1)^2 - 3(x^2 - 3x + 1) + 1 = x | 2 + sqrt(3), 2 - sqrt(3), 1 + sqrt(2), 1 - sqrt(2) | iterated quadratic
+CX-38 | solve | sqrt(2 + sqrt(2 + sqrt(2 + x))) = x | 2 | nested radicals
+CX-40 | value | cbrt(26 + 15sqrt(3)) + cbrt(26 - 15sqrt(3)) | 4 | cube roots
+CX-41 | value | (52 + 6sqrt(43))^(3/2) - (52 - 6sqrt(43))^(3/2) | 828 | radicals, AIME 1990
+CX-42 | value | 10/tan(arctan(1/3) + arctan(1/7) + arctan(1/13) + arctan(1/21)) | 15 | inverse trig, AIME 1984
+CX-43 | value | sum_{k=1}^89 sin(k°)^2 | 89/2 | pairing
+CX-44 | value | sum_{k=1}^35 sin(5k°) | tan(35π/72) | telescoping, AIME 1999
+CX-45 | value | prod_{k=1}^44 (1 + tan(k°)) | 2^22 | pairing
+CX-46 | value | prod_{n=2}^∞ (n^3 - 1)/(n^3 + 1) | 2/3 | product
+CX-47 | value | sum_{n=1}^9999 1/((sqrt(n) + sqrt(n + 1))(n^(1/4) + (n + 1)^(1/4))) | 9 | telescoping, HMMT
+CX-48 | value | sum_{n=0}^∞ (-1)^n/(3n + 1) | (π/sqrt(3) + ln(2))/3 | series
+CX-49 | value | sum_{n=0}^∞ 1/((4n + 1)(4n + 2)(4n + 3)(4n + 4)) | ln(2)/4 - π/24 | series
+CX-50 | value | sum_{n=1}^∞ 1/(n^2 2^n) | π^2/12 - ln(2)^2/2 | dilogarithm
+CX-51 | value | sum_{n=0}^∞ binom(2n, n)/8^n | sqrt(2) | central binomials
+CX-52 | value | sum_{n=0}^∞ 1/(3n)! | (e + 2e^(-1/2) cos(sqrt(3)/2))/3 | roots of unity
+CX-53 | value | sum_{n=1}^∞ (n^2 + 1)/n! | 3e - 1 | series
+CX-54 | value | sum_{n=1}^∞ n/((n + 1)!) | 1 | telescoping
+CX-55 | value | sum_{n=1}^∞ (3n - 2)/(n(n + 1)(n + 2)) | 1 | partial fractions
+CX-56 | value | int_0^1 (x^2 - 1)/ln(x) dx | ln(3) | under the integral sign
+CX-57 | value | int_0^∞ e^(-x) sin(x)/x dx | π/4 | under the integral sign
+CX-58 | value | int_0^(π/2) x cot(x) dx | π ln(2)/2 | by parts
+CX-59 | value | int_0^π ln(5 - 4cos(x)) dx | 2π ln(2) | under the integral sign
+CX-60 | value | int_0^1 sqrt(-ln(x)) dx | sqrt(π)/2 | gamma
+CX-61 | value | int_0^∞ x/(e^x + 1) dx | π^2/12 | series
+CX-62 | value | int_0^∞ 1/(1 + x^5) dx | π/(5sin(π/5)) | reflection
+CX-63 | value | int_0^1 ((1 - x^7)^(1/3) - (1 - x^3)^(1/7)) dx | 0 | inverse functions, Putnam
+CX-64 | value | int_0^∞ e^(-x^2) cos(2x) dx | sqrt(π)/(2e) | gaussian
+CX-65 | value | int_0^π sin(x)^2/(5 - 4cos(x)) dx | π/8 | trig
+CX-66 | value | int_0^(π/2) sin(x)^6 dx | 5π/32 | powers of sine
+CX-67 | value | int_0^1 x^3 ln(1 - x) dx | -25/48 | by parts
+CX-68 | value | int_(-1)^1 1/((1 + e^x)(1 + x^2)) dx | π/4 | symmetry
+CX-69 | value | int_0^1 1/(1 + x^3) dx | ln(2)/3 + π/(3sqrt(3)) | partial fractions
+CX-70 | value | int_0^∞ (e^(-x) - e^(-3x))/x dx | ln(3) | Frullani
+CX-71 | value | int_0^(2π) 1/(2 + cos(x)) dx | 2π/sqrt(3) | half angle
+CX-72 | value | int_0^(π/4) tan(x)^5 dx | ln(2)/2 - 1/4 | powers of tangent
+CX-73 | value | int_0^∞ x^2 e^(-x^2) dx | sqrt(π)/4 | gaussian
+CX-80 | antideriv | int 1/(1 + sin(x) + cos(x)) dx | ln(abs(1 + tan(x/2))) | half angle
+CX-81 | antideriv | int x^x (1 + ln(x)) dx | x^x | reverse chain
+CX-82 | antideriv | int e^x (1 + x ln(x))/x dx | e^x ln(x) | e^x(f + f')
+CX-83 | antideriv | int x^2/(x sin(x) + cos(x))^2 dx | (sin(x) - x cos(x))/(x sin(x) + cos(x)) | quotient rule backwards
+CX-84 | antideriv | int arcsin(sqrt(x/(1 + x))) dx | (x + 1)arctan(sqrt(x)) - sqrt(x) | by parts
+CX-85 | antideriv | int sqrt(x + sqrt(x^2 + 1)) dx | (x + sqrt(x^2 + 1))^(3/2)/3 - (x + sqrt(x^2 + 1))^(-1/2) | substitution
+CX-86 | antideriv | int 1/(x^5 + x) dx | ln(abs(x)) - ln(x^4 + 1)/4 | partial fractions
+CX-87 | antideriv | int sin(x) cos(x)/(sin(x)^4 + cos(x)^4) dx | -arctan(cos(2x))/2 | trig
+CX-88 | antideriv | int cos(ln(x)) dx | x(cos(ln(x)) + sin(ln(x)))/2 | by parts
+CX-89 | antideriv | int e^x (x - 1)/x^2 dx | e^x/x | e^x(f + f')
+CX-90 | antideriv | int 1/(x sqrt(x^2 + x + 1)) dx | ? | Euler substitution
+CX-91 | antideriv | int sqrt((1 - x)/(1 + x)) dx | arcsin(x) + sqrt(1 - x^2) | conjugate
+CX-92 | antideriv | int 1/(sqrt(x) + x^(1/3)) dx | 2sqrt(x) - 3x^(1/3) + 6x^(1/6) - 6ln(x^(1/6) + 1) | sixth root
+CX-93 | antideriv | int ln(x + sqrt(x^2 + 1)) dx | x ln(x + sqrt(x^2 + 1)) - sqrt(x^2 + 1) | by parts
+CX-94 | antideriv | int (x^4 + 1)/(x^6 + 1) dx | arctan(x) + arctan(x^3)/3 | partial fractions
+CX-95 | antideriv | int sin(x)/(sin(x) + cos(x)) dx | x/2 - ln(abs(sin(x) + cos(x)))/2 | trig
+CX-100 | value | lim_{x->0} (sin(x)/x)^(1/x^2) | e^(-1/6) | 1^∞
+CX-101 | value | lim_{x->0} ((1 + x)^(1/x) - e)/x | -e/2 | series
+CX-102 | value | lim_{n->∞} (1 + 1/n)^(n^2)/e^n | e^(-1/2) | 1^∞
+CX-103 | value | lim_{n->∞} n(2^(1/n) - 1) | ln(2) | 0·∞
+CX-104 | value | lim_{n->∞} sum_{k=1}^n n/(n^2 + k^2) | π/4 | Riemann sum
+CX-105 | value | lim_{n->∞} (prod_{k=1}^n (1 + k^2/n^2))^(1/n) | 2e^((π - 4)/2) | Riemann sum of logs
+CX-106 | value | lim_{n->∞} sum_{k=1}^n 1/sqrt(n^2 + k) | 1 | squeeze
+CX-107 | value | lim_{x->0} (int_0^x sin(t^2) dt)/x^3 | 1/3 | fundamental theorem
+CX-108 | value | lim_{x->∞} ((x + 1)^(1 + 1/x) - x^(1 + 1/(x + 1))) | 1 | Putnam-like
+CX-109 | value | lim_{x->0} (tan(tan(x)) - sin(sin(x)))/(tan(x) - sin(x)) | 2 | series
+CX-120 | form | cbrt(26 + 15sqrt(3)) | 2 + sqrt(3) | cube roots
+CX-121 | form | 1/(sqrt(2) + sqrt(3) + sqrt(5)) | (3sqrt(2) + 2sqrt(3) - sqrt(30))/12 | rationalising
+CX-122 | form | (sin(x) + sin(3x) + sin(5x))/(cos(x) + cos(3x) + cos(5x)) | tan(3x) | trig identity
+CX-123 | form | sin(3x)/sin(x) - cos(3x)/cos(x) | 2 | trig identity
+CX-124 | form | sin(x)^6 + cos(x)^6 | 1 - 3sin(x)^2 cos(x)^2 | trig identity
+CX-125 | form | cos(x)^4 | (3 + 4cos(2x) + cos(4x))/8 | trig identity
+CX-126 | form | tan(π/4 + x) - tan(π/4 - x) | 2tan(2x) | trig identity
+CX-127 | form | a^3(b - c) + b^3(c - a) + c^3(a - b) | -(a - b)(b - c)(c - a)(a + b + c) | factoring by symmetry
+CX-128 | form | (x + y + z)^5 - x^5 - y^5 - z^5 | 5(x + y)(y + z)(z + x)(x^2 + y^2 + z^2 + x y + y z + z x) | factoring by symmetry
+CX-129 | form | x^12 - y^12 | (x - y)(x + y)(x^2 + y^2)(x^2 + x y + y^2)(x^2 - x y + y^2)(x^4 - x^2 y^2 + y^4) | factoring
+CX-130 | form | (1 + sin(x) - cos(x))/(1 + sin(x) + cos(x)) | tan(x/2) | half angle

@@ -81,6 +81,6 @@ BR-78 | value | cos(π/7) - cos(2π/7) + cos(3π/7) | 1/2 | IMO 1963 #5
 BR-79 | value | sin(10°) sin(50°) sin(70°) | 1/8 | product of sines
 BR-80 | value | cbrt(2 + sqrt(5)) + cbrt(2 - sqrt(5)) | 1 | denesting cube roots
 BR-81 | value | tan(π/12) | 2 - sqrt(3) | difference of angles
-BR-82 | same | (a + b + c)^3 - a^3 - b^3 - c^3 | 3(a + b)(b + c)(c + a) | factoring by symmetry
-BR-83 | same | a^3 + b^3 + c^3 - 3a b c | (a + b + c)(a^2 + b^2 + c^2 - a b - b c - c a) | factoring by symmetry
-BR-84 | same | x^4 + 4y^4 | (x^2 + 2x y + 2y^2)(x^2 - 2x y + 2y^2) | Sophie Germain
+BR-82 | form | (a + b + c)^3 - a^3 - b^3 - c^3 | 3(a + b)(b + c)(c + a) | factoring by symmetry
+BR-83 | form | a^3 + b^3 + c^3 - 3a b c | (a + b + c)(a^2 + b^2 + c^2 - a b - b c - c a) | factoring by symmetry
+BR-84 | form | x^4 + 4y^4 | (x^2 + 2x y + 2y^2)(x^2 - 2x y + 2y^2) | Sophie Germain

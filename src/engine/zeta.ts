@@ -1,9 +1,9 @@
 // Infinite sums of 1/(n + a)ʲ, whole or half steps, with or without a sign that alternates. Pure.
 // Σ 1/n² = π²/6 and its relatives, each started where the sum starts: Σ 1/(n(n + 1)²) comes apart
-// into 1/n − 1/(n + 1), which telescopes, and 1/(n + 1)², which is π²/6 − 1.
-import { Node, Eq, Sum, num, add, mul, neg, frac, pow, fn, sym, evaluate, replace, symbols } from './ast';
+// into 1/n − 1/(n + 1), which telescopes, and 1/(n + 1)², which is π²/6 − 1. And 1/(n² + a²).
+import { Node, Eq, Sum, num, add, mul, neg, frac, pow, sqrt, fn, sym, evaluate, replace, symbols } from './ast';
 import { CheckedResult, checked } from './moves';
-import { dependsOn } from './calculus';
+import { apart, dependsOn } from './calculus';
 import { simplify, newHints } from './simplify';
 import { partialFractions } from './polytools';
 import { polyOf } from './rewrite';
@@ -71,6 +71,21 @@ function put(V: Value, { c, alternates, a, j }: Term, lo: number): string | null
   return null;
 }
 
+/** Σ c·(±1)ⁿ/(n² + a²), from the poles of π cot(πz) (or π/sin(πz), when the sign alternates) */
+function overSquares(e: Eq, S: Sum, lo: number): CheckedResult | null {
+  const v = S.v, f = apart(tidy(S.arg), v), low = f.rest.find(r => !r.up && r.n.k === 'add'), sign = f.rest.find(r => r !== low), q = low ? polyOf(low.n) : null;
+  const flips = !!sign && evaluate(sign.n, { [v]: 2 }) === 1 && evaluate(sign.n, { [v]: 3 }) === -1;
+  if (!q || q.v !== v || q.c.length !== 3 || q.c[1].p || !(q.c[0].p * q.c[2].p > 0) || f.p || (sign && !flips) || lo < 0 || lo > 6) return null;
+  const b = rdiv(q.c[0], q.c[2]), B = () => (b.q === 1 ? num(b.p) : frac(num(b.p), num(b.q))), a = tidy(sqrt(B())), pa = tidy(mul([sym('π'), a])), E = (k: number) => pow(sym('e'), tidy(mul([num(k), fresh(pa)])));
+  // from every whole number, ±n alike and 0 once
+  const wave = flips ? frac(mul([num(2), E(1)]), add([E(2), num(-1)])) : frac(add([E(2), num(1)]), add([E(2), num(-1)]));
+  const all = frac(add([mul([fresh(pa), wave]), num(-1)]), tidy(mul([num(2), B()])));
+  const first = Array.from({ length: Math.abs(lo - 1) }, (_, i) => (lo ? i + 1 : 0)).map(n => tidy(frac(num(flips && n % 2 ? -1 : 1), add([num(n * n), B()])))), extra = first.map(x => (lo ? neg(x) : x));
+  const c = tidy(mul([...f.c, frac(num(1), q.c[2].q === 1 ? num(q.c[2].p) : frac(num(q.c[2].p), num(q.c[2].q)))]));
+  const whole = tidy(mul([c, extra.length ? add([all, ...extra]) : all]));
+  return checked(e, { eq: replace(e, S.id, whole), label: `known sum: Σ ${flips ? '(−1)ⁿ' : '1'}/(n² + a²) from 1 is (πa${flips ? '/sinh(πa)' : ' coth(πa)'} − 1)/(2a²)`, hints: newHints(), factor: () => 1, select: null, rule: 'known sum' });
+}
+
 /** a Σ to ∞ of such terms, worked out; null when it isn't one, or why it has no closed form */
 export function zetaSum(e: Eq, S: Sum): CheckedResult | null {
   const v = S.v, lo = evaluate(S.lo, {});
@@ -80,7 +95,7 @@ export function zetaSum(e: Eq, S: Sum): CheckedResult | null {
   const even = sign ? tidy(frac(fresh(A), fresh(sign))) : A, split = partialFractions(even) ?? even;
   const ts = (split.k === 'add' ? split.terms : [split]).map(t => read(sign ? mul([fresh(sign), t]) : t, v));
   const V: Value = { whole: rat(0), pi: new Map(), ln2: rat(0), facts: new Set() };
-  if (!ts.length || !ts.every(t => t)) return null;
+  if (!ts.length || !ts.every(t => t)) return overSquares(e, S, lo);
   const why = (ts as Term[]).map(t => put(V, t, lo)).find(w => w);
   if (why) return { error: why };
   // Σ c/(n + a) settles only when the cs add to 0

@@ -13,9 +13,12 @@ import { simplify, newHints } from './simplify';
 
 type Tok = ({ t: 'num'; v: string } | { t: 'id'; v: string } | { t: 'op'; v: string } | { t: 'cmd'; v: string }) & { space?: boolean };
 
-const FNS = ['det', 'sqrt', 'cbrt', 'arcsin', 'arccos', 'arctan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'abs', 'exp', 'ln', 'log'];
+/** functions written upright by name, the longer names first (sinh before sin) */
+export const OPERATORS = ['arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh', 'coth', 'sech', 'csch', 'sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'exp', 'ln', 'log', 'det'];
+/** … and the ones that are only typed: √x comes out of sqrt */
+export const FNS = [...OPERATORS, 'sqrt', 'cbrt', 'asin', 'acos', 'atan', 'abs'];
 /** functions that take a power before their argument: sin^2 x, ln² x */
-const POWERED = ['sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'sinh', 'cosh', 'tanh', 'ln', 'log'];
+const POWERED = OPERATORS.filter(f => !/^arc|^exp$|^det$/.test(f));
 /** Greek letters typed as words (two-letter ones like mu stay letters, so m u is still m·u) */
 const GREEK_WORDS = /^(alpha|beta|gamma|delta|theta|lambda|sigma|omega|epsilon|phi|rho|tau)(?![a-zA-Z])/;
 /** words people type that aren't functions here yet: say so instead of reading them as letters */
@@ -35,12 +38,19 @@ function plain(src: string): string {
     .replace(/[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, m => `^{${[...m].map(c => SUPER[c]).join('')}}`)
     .replace(/[₀₁₂₃₄₅₆₇₈₉]+/g, m => `_{${[...m].map(c => SUB[c]).join('')}}`)
     .replace(/[½⅓⅔¼¾⅕⅙⅛]/g, m => `(${VULGAR[m]})`)
+    // 50° is 5π/18
+    .replace(/(\d+(?:\.\d+)?|[a-zα-ω])\s*(?:°|\^\s*\{?\\circ\s*\}?|\\degree)/g, (_, d: string) => inRadians(d))
     .replace(/∛/g, 'cbrt').replace(/∜/g, '\\sqrt[4]')
     .replace(/\*\*/g, '^').replace(/[–—]/g, '-').replace(/∗/g, '*')
     // <1, 2, 3> is the vector ⟨1, 2, 3⟩ (a comma inside, so never a less-than), as is \langle … \rangle
     .replace(/\\langle\s*/g, '⟨').replace(/\s*\\rangle/g, '⟩')
     .replace(/<([^<>=]*,[^<>=]*)>/g, '⟨$1⟩')
     .replace(/=</g, '≤').replace(/=>/g, '≥');
+}
+
+function inRadians(d: string): string {
+  const x = Number(d), n = Number.isNaN(x) ? 0 : Math.round(x * 1000), q = 180000, g = (a: number, b: number): number => (b ? g(b, a % b) : a), k = g(n, q);
+  return Number.isNaN(x) ? `(${d}π/180)` : `(${n === k ? '' : n / k}π/${q / k})`;
 }
 
 const GREEK: Record<string, string> = {
@@ -442,12 +452,12 @@ class Parser {
       if (b.k === 'sym' && b.name === 'e') return fn('ln', a);
       return frac(fn('ln', a), fn('ln', b));
     }
-    // sec, csc and cot are one over cos, sin and tan; sinh, cosh, tanh are made of eˣ
+    // sec, csc and cot are one over cos, sin and tan; sinh, cosh and the rest are made of eˣ
     if (name === 'sec' || name === 'csc' || name === 'cot') return frac(num(1), fn(({ sec: 'cos', csc: 'sin', cot: 'tan' } as Record<string, FnName>)[name], this.wideArg()));
-    if (name === 'sinh' || name === 'cosh' || name === 'tanh') {
-      const a = this.wideArg(), ep = () => pow(sym('e'), a), em = () => pow(sym('e'), negate(a));
-      if (name === 'tanh') return frac(add([ep(), negate(em())]), add([ep(), em()]));
-      return frac(name === 'sinh' ? add([ep(), negate(em())]) : add([ep(), em()]), num(2));
+    if (/^(sin|cos|tan|cot|sec|csc)h$/.test(name)) {
+      const a = this.wideArg(), ep = () => pow(sym('e'), a), em = () => pow(sym('e'), negate(a)), s = () => add([ep(), negate(em())]), c = () => add([ep(), em()]);
+      const [top, under] = ({ sinh: [s, 2], cosh: [c, 2], tanh: [s, c], coth: [c, s], sech: [2, c], csch: [2, s] } as Record<string, (2 | (() => Node))[]>)[name].map(p => (p === 2 ? num(2) : p()));
+      return frac(top, under);
     }
     throw new ParseError(`\\${name} isn't supported yet.`);
   }

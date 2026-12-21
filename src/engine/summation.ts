@@ -12,6 +12,7 @@ import { combineFractions } from './rewrite';
 import { simplify, newHints } from './simplify';
 import { parseExpr } from './parse';
 import { dependsOn, substitute } from './calculus';
+import { disguised } from './disguise';
 
 const fresh = <T extends Node>(n: T): T => cloneFresh(n);
 const tidy = (n: Node) => simplify(n, newHints());
@@ -230,7 +231,8 @@ export interface SummandForm { name: string; node: Node }
 export function summandForms(S: Sum): SummandForm[] {
   const v = S.v, a = S.arg, out: SummandForm[] = [];
   const put = (name: string, n: Node | null | undefined) => { if (n && key(n) !== key(a) && !out.some(o => key(o.node) === key(n)) && same(a, n, v)) out.push({ name, node: n }); };
-  if (S.prod) { put('one fraction, factored', factoredFraction(a)); return out; }
+  const other = disguised(S);
+  if (S.prod) { put('one fraction, factored', factoredFraction(a)); if (other) put(other.name, other.node); return out; }
   const opened = openRoots(a);
   let roots = false;
   walk(a, n => { if (n.k === 'sqrt') roots = true; });
@@ -245,6 +247,7 @@ export function summandForms(S: Sum): SummandForm[] {
   if (a.k === 'frac' && a.den.k === 'add') { const f = factoredFraction(a); if (f) put('partial fractions', partialFractions(f)); }
   put('logs apart', logApart(a, v));
   put('a difference of tan⁻¹', arctans(a, v));
+  if (other) put(other.name, other.node);
   const g = antidifference(a, v) ?? letterPower(a, v);
   if (g) {
     const at1 = tidy(substitute(fresh(g), v, add([sym(v), num(1)])));

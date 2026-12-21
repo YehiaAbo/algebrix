@@ -6,6 +6,7 @@ import { quick } from './integrate';
 import { negate, gcd } from './terms';
 import { simplify, newHints, Hints } from './simplify';
 import { distributeNode, expandAll, combineFractions, standardOrder, hasExpandable, oneRoot } from './rewrite';
+import { exactTrig } from './exacttrig';
 import { asSquares } from './squares';
 import { strictly, Checked, CheckedResult, MoveOk, relAfter, isErr, neverZero } from './moves';
 import { matrixForms } from './matrix';
@@ -169,6 +170,7 @@ export function formsFor(e: Eq, sel: string | null): Form[] {
   at('powers combined', h => (target.k === 'pow' && target.base.k === 'pow' ? pow(target.base.base, simplify(mul([target.exp, target.base.exp]), h), target.id) : null));
   at('as roots', () => asRoots(target));
   at('denested', h => denest(target, h));
+  at('exact value', () => exactTrig(target)?.node ?? null);
   at('one root', h => oneRoot(target, h));
   at('sum of squares', () => asSquares(target));
   // after the named rules, so a rule that also simplifies (ln 2^x → x ln 2) keeps its own name and key

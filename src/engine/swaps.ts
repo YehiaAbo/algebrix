@@ -3,14 +3,14 @@
 //   transform of f: ∫₀^∞ sin(x)/x dx = ∫₀^∞ 1/(1 + s²) ds
 //   ln(1 ± x), 1/(1 ± x) and 1/(eˣ ∓ 1) are power series, taken term by term: ∫₀¹ ln(1 + x)/x dx
 //   a limit of Σ f(k, n) with k/n running over an interval is the integral over it (a Riemann sum)
-import { Node, Eq, Int, Lim, Sum, Env, num, add, mul, neg, frac, pow, fn, sym, sum, int, replace, walk, evaluate, symbols, key, children, withChildren } from './ast';
+import { Node, Eq, Int, Lim, Sum, Env, num, add, mul, neg, frac, pow, sym, sum, int, replace, walk, evaluate, symbols, children, withChildren } from './ast';
 import { Checked, CheckedResult, checked, isErr } from './moves';
-import { dependsOn, substitute } from './calculus';
+import { apart, dependsOn, substitute } from './calculus';
 import { simplify, newHints } from './simplify';
 import { expandAll } from './rewrite';
 import { reduced } from './multipoly';
-import { ratNode } from './integrate';
-import { fresh, isNeg } from './terms';
+import { oneWave } from './waves';
+import { fresh } from './terms';
 
 const one = () => 1;
 const tidy = (n: Node) => simplify(n, newHints());
@@ -21,22 +21,6 @@ const lettersIn = (T: Int) => symbols(T).filter(w => w !== T.v && !'πe∞'.incl
 /** a value for each other letter, all positive */
 const some = (names: string[], x: number): Env => Object.fromEntries(names.map((w, i) => [w, x + 0.4 * i]));
 
-/** a product taken apart: what doesn't hold v, the whole power of v, and everything else, with what is
- *  on the bottom marked */
-function apart(n: Node, v: string): { c: Node[]; p: number; rest: { n: Node; up: boolean }[] } {
-  const out = { c: [] as Node[], p: 0, rest: [] as { n: Node; up: boolean }[] };
-  const read = (m: Node, up: boolean): void => {
-    if (!dependsOn(m, v)) out.c.push(up ? fresh(m) : frac(num(1), fresh(m)));
-    else if (m.k === 'mul') m.factors.forEach(x => read(x, up));
-    else if (m.k === 'neg') { out.c.push(num(-1)); read(m.arg, up); }
-    else if (m.k === 'frac') { read(m.num, up); read(m.den, !up); }
-    else if (m.k === 'sym') out.p += up ? 1 : -1;
-    else if (m.k === 'pow' && m.base.k === 'sym' && m.base.name === v && m.exp.k === 'num' && Number.isInteger(m.exp.v)) out.p += up ? m.exp.v : -m.exp.v;
-    else out.rest.push({ n: m, up });
-  };
-  read(n, true);
-  return out;
-}
 /** r in e^(rx), with r free of x */
 const rate = (n: Node, v: string): Node | null => {
   if (n.k !== 'pow' || n.base.k !== 'sym' || n.base.name !== 'e') return null;
@@ -45,38 +29,6 @@ const rate = (n: Node, v: string): Node | null => {
 };
 
 /* ---------- 1/x as an integral ---------- */
-
-type Wave = { up: number; name: 'sin' | 'cos'; at: Node };
-/** a product of two waves is a sum of two: 2 sin a sin b = cos(a − b) − cos(a + b) */
-const twoWaves = (p: Wave, q: Wave): Wave[] => {
-  const less = tidy(add([fresh(p.at), neg(fresh(q.at))])), more = tidy(add([fresh(p.at), fresh(q.at)])), up = (p.up * q.up) / 2;
-  if (p.name === q.name) return [{ up, name: 'cos', at: less }, { up: p.name === 'sin' ? -up : up, name: 'cos', at: more }];
-  return [{ up, name: 'sin', at: more }, { up: p.name === 'sin' ? up : -up, name: 'sin', at: less }];
-};
-/** sin³ x, sin x cos 2x and the like as a sum of single waves, so every term holds one at most */
-function oneWave(n: Node): Node {
-  if (n.k === 'add') return add(n.terms.map(oneWave));
-  if (n.k === 'neg') return neg(oneWave(n.arg));
-  if (n.k === 'frac') return frac(oneWave(n.num), n.den);
-  const waves: Wave[] = [], rest: Node[] = [];
-  for (const f of n.k === 'mul' ? n.factors : [n]) {
-    const [b, k] = f.k === 'pow' && f.exp.k === 'num' ? [f.base, f.exp.v] : [f, 1];
-    if (b.k === 'fn' && (b.name === 'sin' || b.name === 'cos') && Number.isInteger(k) && k > 0 && k <= 6) for (let i = 0; i < k; i++) waves.push({ up: 1, name: b.name, at: b.arg });
-    else rest.push(f);
-  }
-  if (waves.length < 2) return n;
-  const sum = waves.slice(1).reduce<Wave[]>((ws, w) => ws.flatMap(x => twoWaves(x, w)), [waves[0]]);
-  // like waves together; one whose angle is gone is a number
-  const by = new Map<string, Wave>();
-  for (const w of sum) {
-    const turned = isNeg(w.at), at = turned ? tidy(neg(w.at)) : w.at, up = turned && w.name === 'sin' ? -w.up : w.up, k = w.name + key(at), was = by.get(k);
-    by.set(k, { ...w, at, up: up + (was?.up ?? 0) });
-  }
-  const ts = [...by.values()].flatMap(w => (Math.abs(w.up) < 1e-12 || (w.name === 'sin' && isZero(w.at)) ? [] : [isZero(w.at) ? ratNode(w.up)! : mul([ratNode(w.up)!, fn(w.name, fresh(w.at))])]));
-  const total = ts.length > 1 ? add(ts) : ts[0] ?? num(0);
-  return rest.length ? mul([...rest.map(fresh), total]) : total;
-}
-const isZero = (n: Node) => n.k === 'num' && n.v === 0;
 
 /** the Laplace transform of c·xᵏ, c·xᵏe^(−ax), c·sin(bx) or c·cos(bx), times e^(−ax) or not */
 function transform(t: { c: Node[]; rest: { n: Node; up: boolean }[] }, k: number, v: string, s: string): Node | null {

@@ -51,7 +51,7 @@ export function slotRow(a: Atom, s: Slot): Row {
 
 /** signs that end an operand going left (what / takes for its top) */
 /** signs that take what follows them: a space after one is a space, not the end of a slot */
-const ARG = /^\\(partial|nabla|sin|cos|tan|sec|csc|cot|sinh|cosh|tanh|arcsin|arccos|arctan|log|ln|exp|det|neg|lnot|Delta)$/;
+const ARG = /^\\(partial|nabla|sin|cos|tan|sec|csc|cot|sinh|cosh|tanh|coth|arcsin|arccos|arctan|log|ln|exp|det|neg|lnot|Delta)$/;
 const STOPS = new Set(['+', '-', '=', '<', '>', ',', ';', ':', '|', '!', '\\cdot', '\\times', '\\div', '\\pm', '\\mp', '\\to',
   '\\le', '\\ge', '\\leq', '\\geq', '\\ne', '\\neq', '\\in', '\\notin', '\\subset', '\\subseteq', '\\approx', '\\equiv',
   '\\sim', '\\cup', '\\cap', '\\setminus', '\\mapsto', '\\Rightarrow', '\\iff', '\\implies', '\\int', '\\iint', '\\iiint',

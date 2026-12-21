@@ -5,12 +5,14 @@
 // value, with the letters in the bounds put to whole numbers.
 import { Node, Eq, Sum, num, sym, add, neg, mul, frac, pow, fn, lim, sum, findPath, replace, walk, cloneFresh, evaluate, symbols, key, Env } from './ast';
 import { CheckedResult, checked, isErr } from './moves';
-import { dependsOn, substitute, derivative } from './calculus';
+import { apart, dependsOn, substitute, derivative, rateOf } from './calculus';
+import { expandAll, polyOf } from './rewrite';
 import { simplify, newHints } from './simplify';
 import { toText } from './print';
 import { geometric, pSeries } from './integrate';
 import { telescopeOf, spreadOf } from './series';
 import { summandForms } from './summation';
+import { waveSeries } from './waves';
 
 const one = () => 1;
 const fresh = <T extends Node>(n: T): T => cloneFresh(n);
@@ -196,6 +198,10 @@ export function knownSum(e: Eq, sel: string | null): CheckedResult {
     if (top.k === 'pow' && top.exp.k === 'sym' && top.exp.name === v && !dependsOn(top.base, v)) return done(pow(sym('e'), fresh(top.base)), `Σ xⁿ/n! = eˣ`);
     if (isNum(top, 1)) return done(sym('e'), `Σ 1/n! = e`);
   }
+  const B = binomialSum(S);
+  if (B) return done(B.value, B.label, B.conditions);
+  const W = waveSeries(S);
+  if (W) return done(W.value, W.label);
   // geometric: a ratio that doesn't change, finite or to ∞
   const r = ratioOf(S);
   if (r) {
@@ -208,6 +214,36 @@ export function knownSum(e: Eq, sel: string | null): CheckedResult {
   return { error: 'No known sum fits. Split it (Tab), take terms out, shift it, or see if it telescopes after partial fractions.' };
 }
 
+/** Σ C(n, k)·p(k)·xᵏ from 0 to n is the binomial theorem, with k(k − 1)…·C(n, k) = n(n − 1)…·C(n − j, k − j)
+ *  taking the powers of k; and Σ C(n, k)² = C(2n, n) */
+function binomialSum(S: Sum): { value: Node; label: string; conditions: string[] } | null {
+  const v = S.v, n = S.hi, f = apart(S.arg, v), facts = f.rest.filter(r => !r.up).flatMap(r => (r.n.k === 'pow' && r.n.exp.k === 'num' ? Array<Node>(r.n.exp.v).fill(r.n.base) : [r.n])), others = f.rest.filter(r => r.up);
+  const isFact = (m: Node, of: Node) => m.k === 'fn' && m.name === 'fact' && key(tidy(m.arg)) === key(tidy(of)), below = tidy(add([fresh(n), neg(sym(v))]));
+  const twice = facts.filter(m => isFact(m, sym(v))).length, rest = facts.filter(m => isFact(m, below)).length, lo = evaluate(S.lo, {});
+  if (isInf(n) || !twice || twice !== rest || facts.length !== twice + rest || (lo !== 0 && lo !== 1) || f.p < 0) return null;
+  const F = (m: Node) => fn('fact', m), outside = tidy(mul([...f.c.map(fresh), frac(num(1), pow(F(fresh(n)), num(twice)))]));
+  if (twice === 2 && !others.length && !f.p && lo === 0) return { value: tidy(mul([outside, frac(F(tidy(mul([num(2), fresh(n)]))), pow(F(fresh(n)), num(2)))])), label: 'Σ C(n, k)² = C(2n, n)', conditions: [] };
+  if (twice !== 1) return null;
+  // what is left: a polynomial in k, and x to the k
+  let x: Node = num(1), c: Node = outside, P: Node = f.p ? pow(sym(v), num(f.p)) : num(1);
+  for (const { n: o } of others) {
+    const d = o.k === 'pow' && !dependsOn(o.base, v) ? derivative(o.exp, v) : null;
+    if (o.k === 'pow' && d && !dependsOn(d, v)) { x = tidy(mul([x, pow(fresh(o.base), d)])); c = tidy(mul([c, pow(fresh(o.base), tidy(substitute(fresh(o.exp), v, num(0))))])); }
+    else P = mul([P, fresh(o)]);
+  }
+  const p = polyOf(expandAll(P, newHints())), at = (k: number) => evaluate(P, { [v]: k });
+  if ((dependsOn(P, v) && p?.v !== v) || (p && p.c.length > 5) || (lo === 1 && at(0) !== 0)) return null;
+  // p(k) in k, k(k − 1), …: the differences of p at 0
+  const deg = p ? p.c.length - 1 : 0, vals = Array.from({ length: deg + 1 }, (_, k) => at(k)), out: Node[] = [], X1 = tidy(add([num(1), fresh(x)])), gone = X1.k === 'num' && X1.v === 0;
+  for (let j = 0, row = vals, fact = 1; j <= deg; j++, fact *= j, row = row.slice(1).map((y, i) => y - row[i])) {
+    if (!row[0]) continue;
+    const falls = Array.from({ length: j }, (_, i) => plus1(n, -i)), s = tidy(frac(num(row[0]), num(fact)));
+    out.push(tidy(mul([s, ...falls, ...(j ? [pow(fresh(x), num(j))] : []), pow(fresh(X1), tidy(plus1(n, -j)))])));
+  }
+  const value = gone ? num(0) : tidy(mul([c, out.length > 1 ? add(out) : out[0] ?? num(0)]));
+  return { value, label: deg ? `k·C(n, k) = n·C(n − 1, k − 1), then the binomial theorem` : 'the binomial theorem: Σ C(n, k)xᵏ = (1 + x)ⁿ', conditions: gone ? [`${toText(n)} > ${deg}`] : [] };
+}
+
 /** the ratio between terms when it is the same every time */
 function ratioOf(S: Sum): Node | null {
   const env: Env = {};
@@ -217,16 +253,8 @@ function ratioOf(S: Sum): Node | null {
   if (!Number.isFinite(r0) || r0 === 1 || ![4, 6, 9].every(k => Math.abs(at(k + 1) / at(k) - r0) <= 1e-9 * (1 + Math.abs(r0)))) return null;
   const R = tidy(frac(substitute(fresh(S.arg), S.v, add([sym(S.v), num(1)])), fresh(S.arg)));
   if (!dependsOn(R, S.v)) return R;
-  // c·bᵐ with m stepping by d each term: the ratio is b^d (simplify keeps 2^(k + 1)/2^k as it is)
-  const fs = S.arg.k === 'mul' ? S.arg.factors : S.arg.k === 'frac' && !dependsOn(S.arg.den, S.v) ? [S.arg.num] : [S.arg];
-  const steps: Node[] = [];
-  for (const f of fs) {
-    if (!dependsOn(f, S.v)) continue;
-    if (f.k !== 'pow' || dependsOn(f.base, S.v)) return null;
-    const d = derivative(f.exp, S.v);
-    if (!d || dependsOn(d, S.v)) return null;
-    steps.push(pow(fresh(f.base), d));
-  }
-  return steps.length ? tidy(steps.length === 1 ? steps[0] : mul(steps)) : null;
+  // simplify keeps 2^(k + 1)/2^k as it is
+  const b = rateOf(S.arg, S.v);
+  return b && tidy(b);
 }
 

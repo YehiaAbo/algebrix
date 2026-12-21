@@ -17,6 +17,38 @@ export function dependsOn(n: Node, v: string, dep: string[] = []): boolean {
 const ONE = () => num(1);
 const ln = (a: Node) => fn('ln', a);
 
+/** a product taken apart: what doesn't hold v, the whole power of v, and everything else, with what is
+ *  on the bottom marked */
+export function apart(n: Node, v: string): { c: Node[]; p: number; rest: { n: Node; up: boolean }[] } {
+  const out = { c: [] as Node[], p: 0, rest: [] as { n: Node; up: boolean }[] };
+  const read = (m: Node, up: boolean): void => {
+    if (!dependsOn(m, v)) out.c.push(up ? cloneFresh(m) : frac(num(1), cloneFresh(m)));
+    else if (m.k === 'mul') m.factors.forEach(x => read(x, up));
+    else if (m.k === 'neg') { out.c.push(num(-1)); read(m.arg, up); }
+    else if (m.k === 'frac') { read(m.num, up); read(m.den, !up); }
+    else if (m.k === 'sym') out.p += up ? 1 : -1;
+    else if (m.k === 'pow' && m.base.k === 'sym' && m.base.name === v && m.exp.k === 'num' && Number.isInteger(m.exp.v)) out.p += up ? m.exp.v : -m.exp.v;
+    // (a/b)² is a²/b²
+    else if (m.k === 'pow' && m.exp.k === 'num' && Number.isInteger(m.exp.v) && (m.base.k === 'frac' || m.base.k === 'mul')) {
+      const b = m.base, to = m.exp, part = (x: Node, over = false) => read(pow(x, to), up !== over);
+      if (b.k === 'mul') b.factors.forEach(x => part(x)); else { part(b.num); part(b.den, true); }
+    }
+    else out.rest.push({ n: m, up });
+  };
+  read(n, true);
+  return out;
+}
+/** b, when n is c·bᵛ with no v in b: 2^(3n + 1)/5ⁿ is 2·(2³/5)ⁿ. As a plain tree, not tidied */
+export function rateOf(n: Node, v: string): Node | null {
+  const f = apart(n, v), steps: Node[] = [];
+  for (const { n: m, up } of f.rest) {
+    const d = m.k === 'pow' && !dependsOn(m.base, v) ? derivative(m.exp, v) : null;
+    if (m.k !== 'pow' || !d || dependsOn(d, v)) return null;
+    steps.push(pow(cloneFresh(m.base), up ? d : neg(d)));
+  }
+  return f.p || !steps.length ? null : steps.length > 1 ? mul(steps) : steps[0];
+}
+
 /** d/dv n, as a plain tree (not pretty: it is only ever evaluated). Null where there's no rule. */
 export function derivative(n: Node, v: string, dep: string[] = []): Node | null {
   if (!dependsOn(n, v, dep)) return num(0);

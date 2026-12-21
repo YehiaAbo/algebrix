@@ -2,7 +2,7 @@
 import type { MenuState } from './menu/model';
 import { Eq } from '../engine/ast';
 import { Domain, MoveResult } from '../engine/moves';
-import { parseEquation } from '../engine/parse';
+import { FNS, parseEquation } from '../engine/parse';
 import { MoveName } from '../engine/moves';
 import { Form } from '../engine/forms';
 import type { Flight } from '../engine/simplify';
@@ -62,7 +62,7 @@ export interface Tech {
 export interface Hub { forms: Form[]; techs: Tech[]; sticky: boolean; awaitVar: boolean; pending?: string; calc?: boolean; asking?: Tech; menu: MenuState; typing?: boolean; typed?: string }
 
 /** words that are on their way while you type them: their first letters shouldn't show as a·b */
-const WORDS = ['int', 'integral', 'iint', 'iiint', 'lim', 'sum', 'prod', 'sqrt', 'cbrt', 'arcsin', 'arccos', 'arctan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'abs', 'exp', 'ln', 'log', 'pi', 'grad', 'div', 'curl', 'inf',
+const WORDS = [...FNS, 'int', 'integral', 'iint', 'iiint', 'lim', 'sum', 'prod', 'pi', 'grad', 'div', 'curl', 'inf',
   'alpha', 'beta', 'gamma', 'delta', 'theta', 'lambda', 'sigma', 'omega', 'epsilon', 'phi', 'rho', 'tau'];
 
 /** What to show while typing. Unfinished input is completed with □ where something is still to

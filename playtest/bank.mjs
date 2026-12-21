@@ -15,6 +15,7 @@
 //   deriv      d/dx(…): answer the derivative, checked at many points
 //   antideriv  ∫ … dx: answer an antiderivative, checked up to a constant
 //   same       an expression to rewrite (simplify, a trig identity): answer an equal expression
+//   form       the same, by hand: the answer has to be a row of the Tab menu, or two rows deep
 // An answer of ? checks the engine against plain numbers instead of a key: a definite integral
 // by Simpson's rule, a limit by values closer and closer, an antiderivative by its slope (finite
 // differences), a derivative by finite differences of what was differentiated.
@@ -29,6 +30,9 @@ const load = p => server.ssrLoadModule(p);
 const { parseEquation, parseExpr } = await load('/src/engine/parse.ts');
 const { solveAll } = await load('/src/engine/solve.ts');
 const { finishCalc } = await load('/src/engine/calcmoves.ts');
+const { formsFor } = await load('/src/engine/forms.ts');
+const { simplify, newHints } = await load('/src/engine/simplify.ts');
+const { exactTrigSteps } = await load('/src/engine/exacttrig.ts');
 const { evaluate, symbols } = await load('/src/engine/ast.ts');
 const { toText } = await load('/src/engine/print.ts');
 
@@ -65,19 +69,21 @@ function tidy(src) {
 }
 const pts = [0.37, 0.83, 1.29, 1.71, 2.13, 2.9, -0.61, -1.37, 3.3, 4.1, 7.5, 0.11, 0.23, -0.17, -0.29];
 
-/** what e gives for an expression: the last line of the worked steps */
+/** what e gives for an expression: the last line of the worked steps. A value nothing was done to is
+ *  not an answer, however right its number is */
 function worked(src) {
   const e = parseEquation(tidy(src), true);
-  const r = finishCalc(e);
-  const last = r.steps.length ? r.steps[r.steps.length - 1].eq : e;
-  return { node: last.lhs, stuck: r.stuck, text: toText(last.lhs) };
+  const r = finishCalc(e), steps = r.steps.length ? r.steps : exactTrigSteps(e) ?? [];
+  const last = steps.length ? steps[steps.length - 1].eq : { ...e, lhs: simplify(e.lhs, newHints()) };
+  const idle = !steps.length && toText(last) === toText(e) && symbols(e).length === 0 && e.lhs.k !== 'num' && e.lhs.k !== 'frac';
+  return { node: last.lhs, stuck: r.stuck ?? (idle ? 'nothing to do' : undefined), text: toText(last.lhs) };
 }
 function sameAt(f, g, upToConst) {
-  const vs = [...new Set([...symbols(f), ...symbols(g)])];
+  const vs = [...new Set([...symbols(f), ...symbols(g)])].filter(v => v !== 'C');
   let k = null, n = 0;
   for (const [j, x] of pts.entries()) {
     // several letters: each its own number
-    const env = { C: 0, ...Object.fromEntries(vs.map((v, i) => [v, i ? pts[(j + 3 * i) % pts.length] : x])) };
+    const env = { ...Object.fromEntries(vs.map((v, i) => [v, i ? pts[(j + 3 * i) % pts.length] : x])), C: 0 };
     const a = evaluate(f, env), b = evaluate(g, env);
     if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
     n++;
@@ -132,6 +138,20 @@ function overOneTurn(rules) {
   return out;
 }
 
+/** the answer as a row of the Tab menu on the whole expression, or on a row of that menu */
+function byMenu(problem, want) {
+  const size = n => toText(n).length, neat = n => simplify(n, newHints()), goal = neat(want);
+  const there = n => { const t = neat(n), top = m => (m.k === 'neg' ? m.arg.k : m.k); return top(t) === top(goal) && size(t) <= 1.25 * size(goal) + 2 && sameAt(t, goal, false); };
+  let level = [parseEquation(tidy(problem), true)], seen = 0;
+  for (let depth = 0; depth < 2; depth++) {
+    const next = level.flatMap(e => formsFor(e, e.lhs.id).map(f => f.eq));
+    if (next.some(e => there(e.lhs))) return null;
+    seen += next.length;
+    level = next.slice(0, 12);
+  }
+  return `none of ${seen} forms is ${toText(goal)}`;
+}
+
 function run(kind, problem, answer) {
   const [k, v = 'x'] = kind.split(':');
   if (k === 'solve') {
@@ -143,6 +163,7 @@ function run(kind, problem, answer) {
     const got = (r.every ? overOneTurn(r.every.rules) : [...r.values]).sort((p, q) => p - q);
     return got.length === want.length && got.every((g, i) => close(g, want[i])) ? null : `gave ${got.map(x => +x.toFixed(6)).join(', ') || 'none'}, book: ${a}`;
   }
+  if (k === 'form') return byMenu(problem, parseExpr(tidy(answer.replace(/−/g, '-'))));
   const w = worked(problem);
   if (w.stuck) return `e stops: ${w.stuck} (at ${w.text})`;
   if (answer.trim() === '?') {

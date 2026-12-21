@@ -2,7 +2,7 @@
 // the stage draws it, "Σ k² = n(n + 1)(2n + 1)/6" all of it. Words stay words; any run that
 // doesn't read as maths stays as it was written. Every place that shows maths inside words (the bar,
 // messages, conditions, the graph's caption) goes through here, so none of it shows as typed code.
-import { parseEquation } from '../engine/parse';
+import { OPERATORS, parseEquation } from '../engine/parse';
 import { Node, find } from '../engine/ast';
 import { layout } from '../render/layout';
 import { Stage } from '../render/stage';
@@ -31,7 +31,7 @@ export function stepShown(r: { eq: Node; select?: string | null }, maxW = 118): 
 }
 
 /** names that are maths though they are words */
-const FN = new Set(['sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'ln', 'log', 'exp', 'sinh', 'cosh', 'tanh', 'arcsin', 'arccos', 'arctan', 'sqrt', 'lim', 'det', 'dx', 'dy', 'dt', 'du', 'dv']);
+const FN = new Set([...OPERATORS, 'sqrt', 'lim', 'dx', 'dy', 'dt', 'du', 'dv']);
 // a hyphenated word (u-substitution) is a word too
 const isWord = (t: string) => (/^[A-Za-z]{2,}[:,;.…]?$/.test(t) || /^[A-Za-z]+(-[A-Za-z]+)+[:,;.…]?$/.test(t)) && !FN.has(t.replace(/[:,;.…]$/, ''));
 const LEAD = /^([Σ∏∫÷×±√·])\s*/;

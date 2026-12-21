@@ -21,7 +21,7 @@ import { trick } from './definite';
 import { Sub } from './substitutions';
 import { bySeries, riemann, strips } from './swaps';
 import { reduced } from './multipoly';
-import { leading, leadingStep } from './leading';
+import { biggestPower, leading, leadingStep, outgrown } from './leading';
 
 const one = () => 1;
 const fresh = cloneFresh;
@@ -484,7 +484,8 @@ function formAtInf(L: Lim, env: Env, sgn: 1 | -1): { what: string; at: string; h
   let found: { what: string; at: string; hint: string } | null = null;
   const lh = "L'Hôpital (C, then l) or dividing top and bottom by the highest power (C, then h)";
   walk(L.arg, n => {
-    if (found || !dependsOn(n, L.v)) return;
+    // n²/3ⁿ beside other terms goes to 0: that is known, not a form to work on
+    if (found || !dependsOn(n, L.v) || (n !== L.arg && sgn > 0 && outgrown(n, L.v))) return;
     const at = toText(n);
     if (n.k === 'frac') {
       const t = goes(n.num), b = goes(n.den);
@@ -625,6 +626,13 @@ function limInside(e: Eq, L: Lim): CheckedResult {
 }
 const NAMES: Record<string, string> = { asin: 'sin⁻¹', acos: 'cos⁻¹', atan: 'tan⁻¹', abs: '| |' };
 
+/** n²/3ⁿ as a piece of a longer line (what is left of a telescoping sum): 0 at once, with the reason. As
+ *  the whole problem it is worked out by L'Hôpital */
+function outgrownStep(e: Eq, L: Lim): CheckedResult {
+  if (e.lhs.id === L.id || L.arg.k !== 'frac' || evaluate(L.to, {}) !== Infinity || !outgrown(L.arg, L.v)) return { error: 'No power like 3ⁿ under a polynomial here.' };
+  return checked(e, { eq: replace(e, L.id, num(0)), label: `${toText(L.arg.den)} outgrows ${toText(L.arg.num)}`, hints: newHints(), factor: one, select: null, rule: 'limit at infinity' });
+}
+
 /** the next step on a limit, as a course would take it: put the number in, else make it a form that
  *  L'Hôpital can take. After two rounds of that (or when the first would not do), leading terms */
 function limitStep(e: Eq, L: Lim, rounds: number): CheckedResult {
@@ -632,12 +640,14 @@ function limitStep(e: Eq, L: Lim, rounds: number): CheckedResult {
   if (!isErr(first)) return first;
   const deep = (): boolean => { const F = L.arg.k === 'frac' && !L.side ? [L.arg.num, L.arg.den].map(n => leading(n, L.v, L.to, 1)) : []; return F.length > 0 && F.every(l => l && l.k.p > 2 * l.k.q); };
   const tries: (() => CheckedResult | null)[] = [
+    () => outgrownStep(e, L),
     () => riemann(e, L),
     () => limitOfEach(e, L),
     () => (/∞ − ∞/.test(first.error) ? conjugateLim(e, L.id) : null),
     () => (/∞ − ∞/.test(first.error) && symbols(L.arg).length > 1 ? oneLogLim(e, L) : null),
     () => limInside(e, L),
     () => (/∞\/∞/.test(first.error) ? divideHighest(e, L.id) : null),
+    () => biggestPower(e, L),
     // 1/x − 1/sin x, or (1/(x + 1) − 1/x)·x²: one fraction, with what cancels gone
     () => oneFractionLim(e, L.id),
     () => (rounds >= 2 || deep() ? leadingStep(e, L) : null),
