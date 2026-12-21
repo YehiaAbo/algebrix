@@ -147,6 +147,8 @@ export function inverseOf(side: Node): { f: Wrap; arg?: Node } | null {
     if (base.k === 'sym' && base.name === 'e') return { f: 'ln' };
     if (base.k === 'num' && base.v === 10) return { f: 'log' };
     if (base.k === 'num' && base.v > 0 && base.v !== 1 && hasSymbols(exp)) return { f: 'logb', arg: num(base.v) };
+    // (3/2)^x: log base 3/2
+    if (base.k === 'frac' && !hasSymbols(base) && hasSymbols(exp) && evaluate(base, {}) > 0 && Math.abs(evaluate(base, {}) - 1) > 1e-12) return { f: 'logb', arg: fresh(base) };
     if (exp.k === 'frac' && exp.num.k === 'num' && exp.num.v === 1 && !hasSymbols(exp.den)) return key(exp.den) === '3' ? { f: 'cube' } : { f: 'power', arg: exp.den };
     // any other fraction: raise to its reciprocal, (x − 1)^(3/4) to the 4/3
     if (exp.k === 'frac' && exp.num.k === 'num' && exp.den.k === 'num' && Number.isInteger(exp.num.v) && Number.isInteger(exp.den.v) && exp.num.v !== 0) return { f: 'power', arg: frac(num(exp.den.v), num(exp.num.v)) };

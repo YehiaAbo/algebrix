@@ -1,7 +1,7 @@
 // Rewrites for rational expressions and trig: polynomial long division, partial
 // fractions, rationalizing a denominator, and a pack of trig identities. Each returns
 // an equivalent expression (or null); the forms strip checks every one numerically.
-import { Node, Frac, Eq, num, add, mul, frac, pow, fn, cloneFresh, key, find, symbols as symbolsOf, sqrt as sqrtN, evaluate as evaluateNode } from './ast';
+import { Node, Frac, Eq, num, sym, add, mul, frac, pow, fn, cloneFresh, key, find, symbols as symbolsOf, sqrt as sqrtN, evaluate as evaluateNode } from './ast';
 import { rat, Rat, rmul, radd, rdiv, negate, coefOf, gcd, safe } from './terms';
 import { simplify, newHints, Hints } from './simplify';
 import { expandAll, polyOf, factorize } from './rewrite';
@@ -447,13 +447,101 @@ export function factorByRoots(n: Node): Node | null {
 
 const evalNum = (m: Node, v: string, x: number) => evaluateNode(m, { [v]: x });
 
-/** factor as far as whole numbers allow, then take out any rational roots of what is left */
+/** x⁴ + x² + 1 → (x² + x + 1)(x² − x + 1): a polynomial with no rational root can still have a
+ *  factor of degree 2. a, c divide its first and last numbers, a + b + c divides P(1) and
+ *  a − b + c divides P(−1), which leaves a handful to try (Kronecker's method) */
+export function factorByQuadratics(n: Node): Node | null {
+  const P = poly(n);
+  if (!P || !P.v || P.c.length < 5 || P.c.length > 11) return null;
+  const L = P.c.reduce((m, r) => (m * r.q) / gcd(m, r.q), 1);
+  let c = P.c.map(r => (r.p * L) / r.q);
+  if (!c.every(k => Number.isSafeInteger(k) && Math.abs(k) < 1e6) || !c[0]) return null;
+  const at = (k: number[], x: number) => k.reduceRight((s, y) => s * x + y, 0);
+  const divisors = (m: number) => { const a = Math.abs(m), out: number[] = []; for (let d = 1; d * d <= a; d++) if (a % d === 0) { out.push(d); if (d * d !== a) out.push(a / d); } return out; };
+  const found: number[][] = [];
+  const next = (): number[] | null => {
+    const P1 = at(c, 1), Pm = at(c, -1);
+    if (!P1 || !Pm || c.length < 5) return null;
+    for (const a of divisors(c[c.length - 1])) for (const d of divisors(c[0])) for (const k of [d, -d]) for (const s of divisors(P1)) for (const one of [s, -s]) {
+      const b = one - a - k;
+      if ((a - b + k) === 0 || Pm % (a - b + k)) continue;
+      const { q, r } = divide(c.map(x => rat(x)), [rat(k), rat(b), rat(a)]);
+      if (!r.length && q.every(x => x.q === 1)) { c = q.map(x => x.p); return [k, b, a]; }
+    }
+    return null;
+  };
+  for (let f = next(); f; f = next()) found.push(f);
+  if (!found.length) return null;
+  const parts = [...(c.length > 1 ? [c] : []), ...found];
+  let k = c.length > 1 ? 1 : c[0];
+  const texts = parts.map(q => { if (q[q.length - 1] < 0) { k = -k; q = q.map(x => -x); } return parseExpr(polyText(P.v, q.map(x => rat(x)))); });
+  const lead = rat(k, L);
+  const fs = [...(lead.p === lead.q ? [] : [lead.q === 1 ? num(lead.p) : frac(num(lead.p), num(lead.q))]), ...same(texts)];
+  const out = fs.length === 1 ? fs[0] : mul(fs);
+  return [0.31, -1.7, 2.9].every(x => Math.abs(evalNum(out, P.v, x) - evalNum(n, P.v, x)) <= 1e-8 * (1 + Math.abs(evalNum(n, P.v, x)))) ? out : null;
+}
+/** a factor that comes out twice is a square */
+function same(fs: Node[]): Node[] {
+  const out: { f: Node; n: number }[] = [];
+  for (const f of fs) { const o = out.find(x => key(x.f) === key(f)); if (o) o.n++; else out.push({ f, n: 1 }); }
+  return out.map(o => (o.n === 1 ? o.f : pow(o.f, num(o.n))));
+}
+
+/** x⁴ − 4x − 1 → (x² − √2 x + 1 − √2)(x² + √2 x + 1 + √2): adding to both sides until each is a
+ *  square (Ferrari). Works when the number to add is rational, and gives one square root. */
+export function factorQuartic(n: Node): Node | null {
+  const P = poly(n);
+  if (!P || !P.v || P.c.length !== 5) return null;
+  const A = P.c[4], [e, d, c, b] = P.c.slice(0, 4).map(x => rdiv(x, A));
+  const R = (p: number, q = 1) => rat(p, q);
+  // x = y − b/4: y⁴ + p y² + q y + r
+  const b2 = rmul(b, b);
+  const p = radd(c, rmul(R(-3, 8), b2));
+  const q = radd(radd(d, rmul(R(-1, 2), rmul(b, c))), rmul(R(1, 8), rmul(b2, b)));
+  const r = radd(radd(e, rmul(R(-1, 4), rmul(b, d))), radd(rmul(R(1, 16), rmul(b2, c)), rmul(R(-3, 256), rmul(b2, b2))));
+  // z = α² with (y² + αy + β)(y² − αy + γ): z³ + 2p z² + (p² − 4r) z − q² = 0
+  const cubic = [rmul(R(-1), rmul(q, q)), radd(rmul(p, p), rmul(R(-4), r)), rmul(R(2), p), R(1)];
+  const den = cubic.reduce((m, x) => (m * x.q) / gcd(m, x.q), 1);
+  const whole = cubic.map(x => rat((x.p * den) / x.q));
+  if (whole.some(x => !Number.isSafeInteger(x.p) || Math.abs(x.p) > 1e9)) return null;
+  const zs = (whole[0].p === 0 ? [rat(0)] : []).concat(rationalRoots(whole)).filter(z => z.p > 0);
+  const h = newHints();
+  const RN = (x: Rat): Node => (x.q === 1 ? num(x.p) : frac(num(x.p), num(x.q)));
+  for (const z of zs) {
+    const alpha = simplify(sqrtN(RN(z)), h);
+    // β, γ = (p + z ∓ q/α)/2, and q/α = (q/z) α
+    const half = rmul(R(1, 2), radd(p, z)), tilt = rmul(R(1, 2), rdiv(q, z));
+    const shift = rmul(R(1, 4), b), v = () => sym(P.v);
+    const factor = (s: 1 | -1): Node => {
+      // y = x + b/4, multiplied out: x² + (b/2 + sα)x + b²/16 + sα b/4 + half − s·tilt·α
+      const sa = (k: Rat) => mul([RN(rmul(R(s), k)), cloneFresh(alpha)]);
+      const lin = simplify(add([RN(rmul(R(2), shift)), sa(R(1))]), h);
+      const con = simplify(add([RN(radd(rmul(shift, shift), half)), sa(radd(shift, rmul(R(-1), tilt)))]), h);
+      const zero = (m: Node) => m.k === 'num' && m.v === 0;
+      return add([pow(v(), num(2)), ...(zero(lin) ? [] : [lin.k === 'add' ? mul([lin, v()]) : simplify(mul([lin, v()]), h)]), ...(zero(con) ? [] : con.k === 'add' ? con.terms : [con])]);
+    };
+    const fs = [factor(1), factor(-1)];
+    const out = mul(A.p === A.q ? fs : [RN(A), ...fs]);
+    if ([0.31, -1.7, 2.9].every(x => Math.abs(evalNum(out, P.v, x) - evalNum(n, P.v, x)) <= 1e-8 * (1 + Math.abs(evalNum(n, P.v, x))))) return out;
+  }
+  return null;
+}
+
+/** factor as far as whole numbers allow, then take out any rational roots of what is left, then
+ *  any factors of degree 2 that have none */
 export function factorFully(n: Node, h: Hints): Node | null {
+  const rest = (f: Node): Node | null => {
+    const a = factorByRoots(f);
+    if (!a) return factorByQuadratics(f);
+    if (a.k !== 'mul') return a;
+    const fs = a.factors.flatMap(g => { const q = g.k === 'add' ? factorByQuadratics(g) : null; return q ? (q.k === 'mul' ? q.factors : [q]) : [g]; });
+    return fs.length > a.factors.length ? mul(fs, a.id) : a;
+  };
   const r = factorize(n, h);
-  if (!r) return factorByRoots(n);
+  if (!r) return rest(n);
   if (r.k !== 'mul') return r;
   let changed = false;
-  const fs = r.factors.flatMap(f => { const g = f.k === 'add' ? factorByRoots(f) : null; if (!g) return [f]; changed = true; return g.k === 'mul' ? g.factors : [g]; });
+  const fs = r.factors.flatMap(f => { const g = f.k === 'add' ? rest(f) : null; if (!g) return [f]; changed = true; return g.k === 'mul' ? g.factors : [g]; });
   return changed ? mul(fs, r.id) : r;
 }
 

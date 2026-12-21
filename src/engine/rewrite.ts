@@ -247,6 +247,8 @@ export function findExpandable(n: Node): Node | null {
   if (n.k === 'mul' && n.factors.some(f => f.k === 'add')) return n;
   if (n.k === 'neg' && n.arg.k === 'add') return n;
   if (n.k === 'pow' && n.base.k === 'add' && n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v >= 2 && n.exp.v <= 6) return n;
+  // ((x + 1)/2)²: the top multiplies out once it is a square over a square
+  if (n.k === 'pow' && n.base.k === 'frac' && n.base.num.k === 'add' && n.base.den.k === 'num' && n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v >= 2 && n.exp.v <= 6) return n;
   for (const c of children(n)) { const r = findExpandable(c); if (r) return r; }
   return null;
 }
@@ -262,7 +264,8 @@ export function expandAll(n: Node, h: Hints): Node {
     let rep: Node | null;
     if (t.k === 'pow') {
       const k = (t.exp as NumN).v;
-      rep = distributeNode(mul([t.base, ...Array.from({ length: k - 1 }, () => cloneFresh(t.base))], t.id), h);
+      if (t.base.k === 'frac') rep = frac(pow(t.base.num, t.exp, t.id), pow(t.base.den, num(k)), t.base.id);
+      else rep = distributeNode(mul([t.base, ...Array.from({ length: k - 1 }, () => cloneFresh(t.base))], t.id), h);
     } else rep = distributeNode(t, h);
     if (!rep) break;
     cur = simplify(replace(cur, t.id, rep), h);

@@ -1,0 +1,57 @@
+# Competition algebra: AMC, AIME, HMMT and Putnam style, and the classics every contest book has.
+# Scouted 2026-12-21; every answer checked with sympy or by numbers (scripts in the round's notes).
+CM-01 | solve | sqrt(x + sqrt(x + 11)) + sqrt(x - sqrt(x + 11)) = 4 | 5 | nested radical
+CM-02 | solve | (x + 1)(x + 2)(x + 3)(x + 4) = 120 | 1, -6 | pairing factors
+CM-03 | solve | x^4 + (x + 2)^4 = 82 | 1, -3 | centre the variable
+CM-04 | solve | x^2 + 18x + 30 = 2 sqrt(x^2 + 18x + 45) | -9 + sqrt(61), -9 - sqrt(61) | AIME 1983 #3
+CM-05 | solve | 1/(x^2 - 10x - 29) + 1/(x^2 - 10x - 45) - 2/(x^2 - 10x - 69) = 0 | 13, -3 | AIME 1990 #4
+CM-06 | solve | 2^x + 2^(3 - x) = 9 | 0, 3 | quadratic in 2^x
+CM-07 | solve | 4^x - 2^(x + 2) = 32 | 3 | quadratic in 2^x
+CM-08 | solve | log_2(x) + log_4(x) + log_8(x) = 11 | 64 | mixed bases
+CM-09 | solve | x^(ln(x)) = e^4 | e^2, e^(-2) | log both sides
+CM-10 | solve | x^2 + 1/x^2 + x + 1/x = 4 | 1, (-3 + sqrt(5))/2, (-3 - sqrt(5))/2 | t = x + 1/x
+CM-11 | solve | x^4 - 5x^3 + 8x^2 - 5x + 1 = 0 | 1, (3 + sqrt(5))/2, (3 - sqrt(5))/2 | palindrome
+CM-12 | solve | sqrt(3x^2 - 4x + 34) + sqrt(3x^2 - 4x - 11) = 9 | 3, -5/3 | conjugate radicals
+CM-13 | solve | cbrt(x + 1) + cbrt(x - 1) = cbrt(5x) | 0, sqrt(5)/2, -sqrt(5)/2 | cube both sides
+CM-14 | solve | cbrt(60 - x) + cbrt(x - 11) = cbrt(4) | -5/2, 147/2 | cube both sides
+CM-15 | solve | abs(x - 1) + abs(x - 2) = 3 | 0, 3 | absolute values
+CM-16 | solve | abs(abs(x) - 2) = 1 | -3, -1, 1, 3 | absolute values
+CM-17 | solve | (x - 7)(x - 3)(x + 5)(x + 1) = 1680 | 9, -7 | pairing factors
+CM-18 | solve | (8^x + 27^x)/(12^x + 18^x) = 7/6 | 1, -1 | AMC style exponentials
+CM-19 | solve | sqrt(5 - x) = 5 - x^2 | (sqrt(21) - 1)/2, (1 - sqrt(17))/2 | quartic in two quadratics
+CM-20 | solve | x^4 = 4x + 1 | (sqrt(2) + sqrt(4 sqrt(2) - 2))/2, (sqrt(2) - sqrt(4 sqrt(2) - 2))/2 | add to make squares
+CM-21 | solve | x + x/sqrt(x^2 - 1) = 35/12 | 5/3, 5/4 | square both sides
+CM-22 | solve | x^2 + x^2/(x + 1)^2 = 3 | (1 + sqrt(5))/2, (1 - sqrt(5))/2 | complete the square with fractions
+CM-23 | solve | (x + 1)^5 + (x - 1)^5 = 242x | 0, sqrt(sqrt(141) - 5), -sqrt(sqrt(141) - 5) | expand
+CM-24 | solve | 9^x + 6^x = 2^(2x + 1) | 0 | homogeneous exponentials
+CM-25 | solve | log_10(x^2) - (log_10(x))^2 = -3 | 1000, 1/10 | quadratic in log
+CM-26 | solve | x^3 + 6x^2 + 12x + 7 = 0 | -1 | almost a cube
+CM-27 | solve | (x^2 - 3x + 1)^2 - 3(x^2 - 3x + 1) + 1 = x | 2 - sqrt(3), 2 + sqrt(3), 1 + sqrt(2), 1 - sqrt(2) | f(f(x)) = x
+CM-28 | solve | abs(x^2 - 12x + 34) = 2 | 4, 6, 8 | absolute values, a double root
+CM-29 | solve | sqrt(x) + sqrt(x + 7) + 2 sqrt(x^2 + 7x) = 35 - 2x | 841/144 | t = sum of roots
+CM-30 | solve | 5^(x + 1) + 5^(1 - x) = 26 | 1, -1 | quadratic in 5^x
+CM-31 | value | sum_{k=1}^99 1/(sqrt(k) + sqrt(k + 1)) | 9 | telescoping
+CM-32 | value | prod_{k=2}^100 (1 - 1/k^2) | 101/200 | telescoping
+CM-33 | value | sum_{n=1}^∞ n/2^n | 2 | arithmetico-geometric
+CM-34 | value | sum_{n=1}^∞ n^2/2^n | 6 | arithmetico-geometric
+CM-35 | value | sum_{n=1}^∞ 1/(n^2 + 3n + 2) | 1/2 | telescoping
+CM-36 | value | sum_{n=1}^∞ n/(n + 1)! | 1 | telescoping factorials
+CM-37 | value | sum_{n=2}^∞ ln(1 - 1/n^2) | -ln(2) | telescoping logs
+CM-38 | value | prod_{n=2}^∞ (n^3 - 1)/(n^3 + 1) | 2/3 | Putnam 1977 B1
+CM-39 | value | sum_{n=1}^∞ n/(n^4 + n^2 + 1) | 1/2 | Sophie Germain style split
+CM-40 | same | sum_{k=1}^n k 2^k | (n - 1) 2^(n + 1) + 2 | arithmetico-geometric
+CM-41 | same | sum_{k=1}^n 1/(k(k + 2)) | 3/4 - 1/(2(n + 1)) - 1/(2(n + 2)) | telescoping by two
+CM-42 | value | int_0^(π/2) 1/(1 + tan(x)^sqrt(2)) dx | π/4 | Putnam 1980 A3, king's rule
+CM-43 | value | int_0^1 ln(x + 1)/(x^2 + 1) dx | π ln(2)/8 | Putnam 2005 A5
+CM-44 | value | int_2^4 sqrt(ln(9 - x))/(sqrt(ln(9 - x)) + sqrt(ln(x + 3))) dx | 1 | Putnam 1987 B1, king's rule
+CM-45 | value | int_0^1 x^4 (1 - x)^4/(1 + x^2) dx | 22/7 - π | Putnam 1968 A1
+CM-46 | value | int_0^π x sin(x)/(1 + cos(x)^2) dx | π^2/4 | king's rule
+CM-47 | value | int_0^(π/2) ln(sin(x)) dx | -π ln(2)/2 | king's rule and double angle
+CM-48 | value | lim x->0 (tan(x) - sin(x))/x^3 | 1/2 | limits
+CM-49 | value | lim x->0 cos(x)^(1/x^2) | e^(-1/2) | 1^inf
+CM-50 | value | lim x->0 (sqrt(1 + x) - 1 - x/2)/x^2 | -1/8 | limits
+CM-51 | value | int_0^(π/2) sin(x)^3/(sin(x)^3 + cos(x)^3) dx | π/4 | king's rule
+CM-52 | value | int_0^1 (x^2 - 1)/ln(x) dx | ln(3) | Feynman
+CM-53 | value | int_(-1)^1 1/(1 + e^x) dx | 1 | odd plus constant
+CM-54 | value | int_0^∞ 1/(1 + x^4) dx | π/(2 sqrt(2)) | symmetric substitution
+CM-55 | value | lim x->inf (cbrt(x^3 + x^2) - x) | 1/3 | limits

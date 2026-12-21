@@ -7,9 +7,10 @@ import { simplify, newHints, nonneg as isNonneg } from './simplify';
 import { expandAll, hasExpandable, findExpandable, factorCommon, factorize, polyOf, standardOrder } from './rewrite';
 import { toText } from './print';
 import { MoveOk, MoveResult, Checked, isErr, moveAcross, divideBoth, multiplyBoth, swapSides, checked, solvedFor } from './moves';
-import { factorFully } from './polytools';
+import { factorFully, factorQuartic } from './polytools';
 import { logRules } from './forms';
 import { inverseOf, peel, wrapBoth } from './wrap';
+import { seeThrough, backIn } from './hidden';
 
 const t = (n: Node) => toText(n);
 const one = () => 1;
@@ -152,8 +153,10 @@ function factorAll(e: Eq, v: string): Checked[] | null {
   if (P.c[P.c.length - 1].p < 0) { zero = simplify(expandAll(add([e.rhs, negate(fresh(e.lhs))]), h), h); P = polyOf(zero)!; flip = -1; }
   zero = standardOrder(zero) ?? zero;
   const hf = newHints();
-  const f = factorFully(zero, hf);
-  if (!f || f.k !== 'mul' || f.factors.filter(x => has(x, v)).length < 2) return null;
+  const pieces = (n: Node | null) => (n?.k === 'mul' ? n.factors.filter(x => has(x, v)).length : 0);
+  const fully = factorFully(zero, hf);
+  const f = pieces(fully) >= 2 ? fully : factorQuartic(zero);
+  if (!f || pieces(f) < 2) return null;
   const out: Checked[] = [];
   let cur = e;
   if (!(e.rhs.k === 'num' && e.rhs.v === 0 && key(zero) === key(e.lhs))) {
@@ -161,10 +164,86 @@ function factorAll(e: Eq, v: string): Checked[] | null {
     if (isErr(r)) return null;
     out.push(r); cur = r.eq;
   }
-  const r = checked(cur, { eq: eq(factorFully(cur.lhs, newHints()) ?? f, cur.rhs), label: 'factor', hints: hf, factor: one, select: null });
+  const whole = f === fully;
+  const r = checked(cur, { eq: eq(whole ? factorFully(cur.lhs, newHints()) ?? f : f, cur.rhs), label: whole ? 'factor' : 'factor into two quadratics', hints: hf, factor: one, select: null });
   if (isErr(r)) return null;
   out.push(r);
   return out;
+}
+
+/** x² − √2 x + 1 − √2 = 0: a quadratic whose numbers aren't fractions, by completing the square */
+function surdQuadratic(e: Eq, v: string): Checked | { none: true } | null {
+  if (symbols(e).some(s => s !== v)) return null;
+  const C = coeffsIn(add([fresh(e.lhs), negate(fresh(e.rhs))]), v);
+  if (!C || C.some(c => has(c, v))) return null;
+  const [c, b, a] = C.map(n => evaluate(n, {}));
+  if (![a, b, c].every(Number.isFinite) || Math.abs(a) < 1e-12) return null;
+  const D = b * b - 4 * a * c;
+  if (D < -1e-12) return { none: true };
+  const h = newHints(), S = (n: Node) => simplify(expandAll(simplify(n, h), h), h);
+  const half = S(frac(fresh(C[1]), S(mul([num(2), fresh(C[2])]))));
+  const right = S(frac(add([pow(fresh(C[1]), num(2)), negate(mul([num(4), fresh(C[2]), fresh(C[0])]))]), S(mul([num(4), pow(fresh(C[2]), num(2))]))));
+  const inner = half.k === 'num' && half.v === 0 ? sym(v) : add([sym(v), ...(half.k === 'add' ? half.terms : [half])]);
+  const r = checked(e, { eq: eq(pow(inner, num(2)), right), label: 'complete the square', hints: newHints(), factor: () => 1 / a, select: null });
+  return isErr(r) ? null : r;
+}
+
+/** ∛(x + 1) + ∛(x − 1) = ∛(5x): cubed, a³ + b³ + 3ab(a + b), and a + b is the other side, so only
+ *  one cube root is left. One-way: it can add an answer where a = b = −c, which the check drops. */
+function cubeRoots(e: Eq, v: string): MoveOk | null {
+  const third = (n: Node): Node | null => {
+    const m = n.k === 'neg' ? n.arg : n;
+    const inside = m.k === 'pow' && m.exp.k === 'frac' && m.exp.num.k === 'num' && m.exp.num.v === 1 && m.exp.den.k === 'num' && m.exp.den.v === 3 ? m.base : null;
+    return inside && (n.k === 'neg' ? negate(fresh(inside)) : fresh(inside));
+  };
+  for (const s of ['lhs', 'rhs'] as const) {
+    const S = e[s], O = e[s === 'lhs' ? 'rhs' : 'lhs'];
+    if (S.k !== 'add' || S.terms.length !== 2) continue;
+    const [A, B] = S.terms.map(third), o = third(O);
+    if (!A || !B || !(has(A, v) || has(B, v)) || (!o && has(O, v))) continue;
+    const cube = o ?? simplify(pow(fresh(O), num(3)), newHints());
+    const root = (n: Node) => pow(n, frac(num(1), num(3)));
+    // the product of the three roots under one root
+    const inside = simplify(expandAll(mul([fresh(A), fresh(B), ...(o ? [fresh(o)] : [])]), newHints()), newHints());
+    const three = mul([num(3), ...(o ? [] : [fresh(O)]), root(inside)]);
+    const h = newHints();
+    const rest = simplify(expandAll(add([fresh(cube), negate(fresh(A)), negate(fresh(B))]), h), h);
+    const a = S.terms[0], b = S.terms[1];
+    return {
+      eq: eq(simplify(three, h), rest), label: 'cube both sides: a³ + b³ + 3ab(a + b)', hints: h, select: null, implies: true,
+      conditions: ['cubing this way can add solutions: check the answers'],
+      factor: env => { const p = evaluate(a, env), q = evaluate(b, env), c = evaluate(O, env); return -(p * p + q * q + c * c - p * q + p * c + q * c) * -1; },
+    };
+  }
+  return null;
+}
+
+/** 9ˣ + 6ˣ = 2·4ˣ: exponentials of more than one base; ÷ one of them leaves powers of one ratio */
+function overOne(e: Eq, v: string): Checked | null {
+  const exps: Node[] = [];
+  walk(e, n => { if (n.k === 'pow' && !has(n.base, v) && has(n.exp, v) && !exps.some(x => key(x) === key(n))) exps.push(n); });
+  if (exps.length < 2) return null;
+  const ratioBase = (a: Node, b: Node) => simplify(frac(fresh(a), fresh(b)), newHints());
+  for (const d of [...exps].sort((a, b) => evaluate(a, { [v]: 1 }) - evaluate(b, { [v]: 1 }))) {
+    const side = (n: Node) => {
+      const ts = n.k === 'add' ? n.terms : [n];
+      const out = ts.map(x => {
+        const fs = x.k === 'mul' ? x.factors : [x], i = fs.findIndex(f => f.k === 'pow' && !has(f.base, v) && has(f.exp, v));
+        const f = i >= 0 ? fs[i] as Extract<Node, { k: 'pow' }> : null;
+        if (!f || d.k !== 'pow' || key(f.exp) !== key(d.exp)) return frac(fresh(x), fresh(d));
+        const same = key(f.base) === key(d.base);
+        const rest = fs.filter((_, j) => j !== i).map(fresh), p = same ? [] : [pow(ratioBase(f.base, d.base), fresh(d.exp))];
+        const all = [...rest, ...p];
+        return all.length === 0 ? num(1) : all.length === 1 ? all[0] : mul(all);
+      });
+      return out.length === 1 ? out[0] : add(out);
+    };
+    const zero = (n: Node) => n.k === 'num' && n.v === 0;
+    const next = eq(zero(e.lhs) ? num(0) : side(e.lhs), zero(e.rhs) ? num(0) : side(e.rhs));
+    const r = checked(e, { eq: next, label: `÷ ${toText(d)} both sides`, hints: newHints(), factor: env => 1 / evaluate(d, env), select: null });
+    if (!isErr(r) && seeThrough(r.eq, v).length) return r;
+  }
+  return null;
 }
 
 function quadratic(e: Eq, v: string): Checked[] | null {
@@ -224,7 +303,54 @@ export function impossible(e: Eq, v: string): string | null {
     if (!what || (what === 'never negative' ? c >= 0 : c > 0)) continue;
     return `${raised(toText(side))} is ${what}, so it can't be ${toText(other)}: no real ${v} works.`;
   }
+  for (const [side, other] of [[e.lhs, e.rhs], [e.rhs, e.lhs]] as const) {
+    if (!has(side, v) || symbols(other).length) continue;
+    const c = evaluate(other, {}), [lo, hi, open] = rangeOf(side, v), tol = 1e-9 * (1 + Math.abs(c));
+    if (!Number.isFinite(c) || !(c < lo - tol || c > hi + tol || (open && Math.abs(c - lo) <= tol))) continue;
+    const show = (x: number) => toText(rationalText(x));
+    const what = c > hi ? `at most ${show(hi)}` : lo === 0 ? (open ? 'always positive' : 'never negative') : `${open ? 'more than' : 'at least'} ${show(lo)}`;
+    return `${raised(toText(side))} is ${what}, so it can't be ${toText(other)}: no real ${v} works.`;
+  }
   return null;
+}
+const rationalText = (x: number): Node => { for (const q of [1, 2, 3, 4, 5, 6, 8, 10, 12, 16]) if (Math.abs(x * q - Math.round(x * q)) < 1e-9) return q === 1 ? num(Math.round(x)) : frac(num(Math.round(x * q)), num(q)); return num(Number(x.toFixed(4))); };
+
+/** the least and the most n can be over every real v (roots, squares, bars, exponentials, sin and cos,
+ *  a quadratic's lowest point); open: the least is never reached */
+export function rangeOf(n: Node, v: string): [number, number, boolean] {
+  const all: [number, number, boolean] = [-Infinity, Infinity, false];
+  if (!has(n, v)) { if (symbols(n).length) return all; const x = evaluate(n, {}); return Number.isFinite(x) ? [x, x, false] : all; }
+  switch (n.k) {
+    case 'neg': { const [a, b] = rangeOf(n.arg, v); return [-b, -a, false]; }
+    case 'add': {
+      const P = polyOf(n);
+      if (P && P.v === v && P.c.length === 3) { const [c, b, a] = P.c.map(r => r.p / r.q), y = c - (b * b) / (4 * a); return a > 0 ? [y, Infinity, false] : [-Infinity, y, false]; }
+      const rs = n.terms.map(t => rangeOf(t, v));
+      return [rs.reduce((s, r) => s + r[0], 0), rs.reduce((s, r) => s + r[1], 0), rs.some(r => r[2])];
+    }
+    case 'mul': {
+      let k = 1; const rest: Node[] = [];
+      for (const f of n.factors) if (!symbols(f).length) k *= evaluate(f, {}); else rest.push(f);
+      if (!Number.isFinite(k) || k === 0) return all;
+      const rs = rest.map(f => rangeOf(f, v));
+      if (rs.length > 1 && !rs.every(r => r[0] >= 0)) return all;
+      const lo = rs.reduce((p, r) => p * r[0], 1), hi = rs.reduce((p, r) => (r[1] === Infinity ? Infinity : p * r[1]), 1), open = rs.every(r => r[2] || r[0] > 0);
+      if (Number.isNaN(lo) || Number.isNaN(hi)) return all;
+      return k > 0 ? [k * lo, k * hi, open] : [k * hi, k * lo, false];
+    }
+    case 'sqrt': { const [a, b, o] = rangeOf(n.arg, v); return [Math.sqrt(Math.max(0, a)), b === Infinity ? Infinity : Math.sqrt(Math.max(0, b)), o && a >= 0]; }
+    case 'fn': {
+      if (n.name === 'sin' || n.name === 'cos') return [-1, 1, false];
+      if (n.name === 'abs') { const [a, b] = rangeOf(n.arg, v); return [a > 0 ? a : b < 0 ? -b : 0, Math.max(Math.abs(a), Math.abs(b)), false]; }
+      return all;
+    }
+    case 'pow': {
+      if (!symbols(n.base).filter(s => s !== 'e').length) { const b = evaluate(n.base, {}), [p, q] = rangeOf(n.exp, v); if (!(b > 0) || b === 1) return all; const [x, y] = [b ** p, b ** q]; return [Math.min(x, y), Math.max(x, y), p === -Infinity || q === Infinity]; }
+      if (n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v > 0 && n.exp.v % 2 === 0) { const [a, b] = rangeOf(n.base, v), lo = a > 0 ? a : b < 0 ? -b : 0; return [lo ** n.exp.v, Math.max(Math.abs(a), Math.abs(b)) ** n.exp.v, false]; }
+      return all;
+    }
+    default: return all;
+  }
 }
 
 /** the real roots of a polynomial (coefficients lowest first), found where it changes sign */
@@ -249,7 +375,50 @@ function noNiceFactors(cur: Eq, v: string, c: Rat[]): string {
   return `${zero} has no nice factors, so there is no exact step to take. ${rs.length ? `It crosses zero at ${rs.join(' and ')} (the graph shows it).` : 'It never crosses zero.'}`;
 }
 
-export function isolate(e: Eq, v: string): Checked[] | { error: string } {
+/** the letter alone on one side, or as far as it goes. A letter that shows up many times and won't come
+ *  loose may be hiding in one piece (2ˣ + 2^(3 − x) = 9 is t + 8/t = 9): name it, solve, put it back */
+export function isolate(e: Eq, v: string, depth = 0): Checked[] | { error: string } {
+  const r = isolateDirect(e, v);
+  const failed = !Array.isArray(r) ? r.error : (r as { stuck?: string }).stuck;
+  if (!failed || depth > 1 || /no real|cancel|Already solved|There is no/.test(failed)) return r;
+  const seen = bySeeing(e, v, depth);
+  if (seen) return seen;
+  if (relOf(e) !== '=' || symbols(e).some(s => s !== v)) return r;
+  const over = overOne(e, v), on = over && bySeeing(over.eq, v, depth);
+  if (over && on) return withStuck([over, ...on], on);
+  // x + x/√(x² − 1) = 35/12: squared, the cross term is the same piece again
+  const side = (['lhs', 'rhs'] as const).find(k => e[k].k === 'add' && has(e[k], v) && !has(e[k === 'lhs' ? 'rhs' : 'lhs'], v));
+  let barred = false;
+  walk(e, n => { if (n.k === 'fn' && n.name === 'abs') barred = true; });
+  if (side && !depth && !barred) {
+    const h = newHints(), sq = (n: Node) => simplify(expandAll(simplify(pow(fresh(n), num(2)), h), h), h);
+    const s = checked(e, { eq: eq(sq(e.lhs), sq(e.rhs)), label: 'square both sides', hints: h, factor: env => evaluate(e.lhs, env) + evaluate(e.rhs, env), select: null, implies: true, conditions: ['squaring can add solutions: check the answers'] });
+    const next = isErr(s) ? null : bySeeing(s.eq, v, depth);
+    if (!isErr(s) && next) return withStuck([s, ...next], next);
+  }
+  return r;
+}
+const withStuck = (a: Checked[], from: Checked[]) => { const s = (from as { stuck?: string }).stuck; return s ? Object.assign(a, { stuck: s }) : a; };
+
+function bySeeing(e: Eq, v: string, depth: number): Checked[] | null {
+  for (const s of seeThrough(e, v).slice(0, 8)) {
+    if (solvedFor(s.eq) === s.t) continue;
+    const r = splitCases(s.eq, s.t) ? [] : isolate(s.eq, s.t, depth + 1);
+    if (!Array.isArray(r) || (r as { stuck?: string }).stuck) continue;
+    const end = r.length ? r[r.length - 1].eq : s.eq;
+    if (solvedFor(end) !== s.t && !splitCases(end, s.t)) continue;
+    const back = backIn(end, s.t, s.g);
+    if (!back || key(back.eq) === key(e)) continue;
+    const steps = [{ ...s.step, side: eq(sym(s.t), fresh(s.g)) } as Checked, ...r, back];
+    if (splitCases(back.eq, v)) return steps;
+    const more = isolate(back.eq, v, depth + 1);
+    if (Array.isArray(more)) return Object.assign([...steps, ...more], (more as { stuck?: string }).stuck ? { stuck: (more as { stuck?: string }).stuck } : {});
+    return Object.assign(steps, { stuck: more.error });
+  }
+  return null;
+}
+
+function isolateDirect(e: Eq, v: string): Checked[] | { error: string } {
   if (!has(e, v)) return { error: `There is no ${v} in this equation.` };
   // |A| = |B| is two cases as it stands: A = B or A = −B
   const bars = (n: Node) => n.k === 'fn' && n.name === 'abs';
@@ -293,9 +462,25 @@ export function isolate(e: Eq, v: string): Checked[] | { error: string } {
     seen.add(key(cur));
     const hl = has(cur.lhs, v), hr = has(cur.rhs, v);
     if (!hl && !hr) return stuck(`${v} cancelled out.`);
+    // (x + 75 − 16√(x + 11))/16 = x − √(x + 11): a bottom left by squaring goes first
+    const rootOver = hl && hr && [[cur.lhs, cur.rhs], [cur.rhs, cur.lhs]].some(([S, O]) => O.k === 'add' && S.k === 'frac' && S.den.k === 'num' && S.num.k === 'add' && S.num.terms.some(t => { let r = false; walk(t, n => { if (n.k === 'sqrt' && has(n, v)) r = true; }); return r; }));
+    const cleared = rootOver ? clearFractions(cur, v) : null;
+    if (cleared) { take(cleared); tidyUp(); continue; }
+    // the same term on both sides (−16√(x + 11) = … − 16√(x + 11)) goes from both at once
+    if (hl && hr) {
+      const L = cur.lhs.k === 'add' ? cur.lhs.terms : [cur.lhs], R = new Set((cur.rhs.k === 'add' ? cur.rhs.terms : [cur.rhs]).map(key));
+      const twin = L.find(x => has(x, v) && R.has(key(x)));
+      if (twin && L.length > 1 && push(moveAcross(cur, twin.id))) continue;
+    }
     // one root left with the letter in it: get it alone on its side, so squaring removes it
-    const roots: Node[] = [];
-    walk(cur, n => { if (n.k === 'sqrt' && has(n, v)) roots.push(n); });
+    const roots: Node[] = [], barred: Node[] = [];
+    walk(cur, n => { if (n.k === 'sqrt' && has(n, v)) roots.push(n); if (n.k === 'fn' && n.name === 'abs' && has(n, v)) barred.push(n); });
+    // |x − 1| + |x − 2| = 3: one of them alone on its side, so it splits; the others wait their turn
+    if (barred.length && !roots.length) roots.push(barred[0]);
+    // √(x + 11) + 4√(x − √(x + 11)) = 8: the root with a root in it goes alone, so squaring opens it
+    const outer = roots.filter(r => !roots.some(o => o !== r && findPath(o, r.id)));
+    const deep = outer.filter(r => r.k === 'sqrt' && roots.some(o => o !== r && findPath(r, o.id)));
+    if (deep.length === 1 && roots.length > 1) roots.splice(0, roots.length, deep[0]);
     if (roots.length === 1) {
       const rs = (['lhs', 'rhs'] as const).find(k => cur[k].k === 'add' && findPath(cur[k], roots[0].id));
       const terms = rs ? (cur[rs] as Extract<Node, { k: 'add' }>).terms : [];
@@ -306,7 +491,9 @@ export function isolate(e: Eq, v: string): Checked[] | { error: string } {
       const c = ms ? (cur[ms] as Extract<Node, { k: 'mul' }>).factors.find(f => !has(f, v)) : null;
       if (c && push(divideBoth(cur, c.id))) continue;
     }
-    const poly = polyOf(expandAll(add([cur.lhs, negate(fresh(cur.rhs))]), newHints()));
+    const zeroed = add([cur.lhs, negate(fresh(cur.rhs))]);
+    // ((8 − x)/4)² multiplies out once its bottom is its own square
+    const poly = polyOf(expandAll(zeroed, newHints())) ?? polyOf(expandAll(simplify(zeroed, newHints()), newHints()));
     const lone = hl !== hr ? cur[hl ? 'lhs' : 'rhs'] : null;
     const peelable = !!lone && !!inverseOf(lone) && lone.k !== 'frac';
     // a x² + c = 0 with no x term and no nice roots (2x² = 1): isolate x² and take the root instead
@@ -316,6 +503,21 @@ export function isolate(e: Eq, v: string): Checked[] | { error: string } {
       const q = quadratic(cur, v);
       if (!q) return stuck(`This quadratic has no real solutions.`);
       q.forEach(take);
+      continue;
+    }
+    if (!poly && !peelable) {
+      const q = surdQuadratic(cur, v);
+      if (q && 'none' in q) return stuck('This quadratic has no real solutions.');
+      if (q && key(q.eq) !== key(cur)) { take(q); tidyUp(); continue; }
+    }
+    // two cube roots on a side: cubing keeps them, unless a + b is put back as the other side
+    const cr = relOf(cur) === '=' ? cubeRoots(cur, v) : null;
+    if (cr && push(cr)) continue;
+    // xˡⁿˣ = e⁴: the letter below and above, so ln of both sides brings the power down
+    const both = (['lhs', 'rhs'] as const).find(k => { const S = cur[k]; return S.k === 'pow' && has(S.base, v) && has(S.exp, v); });
+    if (both && push(wrapBoth(cur, 'ln'))) {
+      const lnOut = (n: Node) => { for (let j = 0; j < 4; j++) { const r = logRules(n); if (!r) break; n = simplify(r, newHints()); } return n; };
+      push({ eq: eq(lnOut(cur.lhs), lnOut(cur.rhs)), label: 'ln of a power', hints: newHints(), factor: one, select: null });
       continue;
     }
     // x³ = 4x: never take a cube root of one side; factor, and it splits into cases
@@ -351,6 +553,9 @@ export function isolate(e: Eq, v: string): Checked[] | { error: string } {
           continue;
         }
       }
+      // 3∛(5x³ − 5x) = 3x: the number in front goes first, so the root can be undone
+      const led = (['lhs', 'rhs'] as const).map(k => { const S = cur[k]; if (S.k !== 'mul') return null; const c = S.factors.filter(f => !has(f, v)), r = S.factors.filter(f => has(f, v)); return c.length === 1 && r.length === 1 && inverseOf(r[0]) && r[0].k !== 'frac' && !(r[0].k === 'pow' && r[0].exp.k === 'num') ? c[0] : null; }).find(Boolean);
+      if (led && push(divideBoth(cur, led.id))) continue;
       // undo an outer function first (√(x + 1) = x − 1 → square), else gather the v terms on the left
       const wrapped = (['lhs', 'rhs'] as const).find(k => inverseOf(cur[k]) && cur[k].k !== 'frac');
       if (wrapped && push(peel(cur, cur[wrapped].id))) {
@@ -493,7 +698,7 @@ export function splitCases(e: Eq, v?: string): Cases | null {
     return isErr(c) ? null : { first: c, rest: [other], why: 'two cases' };
   }
   for (const [, S, B] of sides) {
-    if (S.k === 'fn' && S.name === 'abs' && (!v || has(S, v)) && !(v && has(B, v))) {
+    if (S.k === 'fn' && S.name === 'abs' && (!v || has(S, v))) {
       if (B.k === 'num' && B.v <= 0) return null;
       const X = S.arg;
       const A = eq(X, B);

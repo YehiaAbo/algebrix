@@ -419,6 +419,22 @@ function divideContent(n: Node, g: number): Node {
   return buildTerm(rdiv(i.coef, rat(g)), i.mono, n);
 }
 
+/** k with A = B^k, for positive fractions A and B, checked with whole numbers; null when there is none */
+function logRatio(A: Node, B: Node): { p: number; q: number } | null {
+  const parts = (n: Node): [bigint, bigint] | null => (n.k === 'num' && Number.isInteger(n.v) && n.v > 0 ? [BigInt(n.v), 1n]
+    : n.k === 'frac' && n.num.k === 'num' && n.den.k === 'num' && Number.isInteger(n.num.v) && Number.isInteger(n.den.v) && n.num.v > 0 && n.den.v > 0 ? [BigInt(n.num.v), BigInt(n.den.v)] : null);
+  const a = parts(A), b = parts(B);
+  if (!a || !b || b[0] === b[1]) return null;
+  const x = Math.log(Number(a[0]) / Number(a[1])) / Math.log(Number(b[0]) / Number(b[1]));
+  for (let q = 1; q <= 12; q++) {
+    const p = Math.round(x * q);
+    if (Math.abs(x * q - p) > 1e-9 * (1 + Math.abs(p)) || Math.abs(p) > 60) continue;
+    const P = BigInt(Math.abs(p)), Q = BigInt(q), [u, v] = p >= 0 ? b : [b[1], b[0]];
+    return a[0] ** Q * v ** P === a[1] ** Q * u ** P ? { p, q } : null;
+  }
+  return null;
+}
+
 function fracRule(a: Node, d: Node, id: string, h: Hints): Node | null {
   if (a.k === 'num' && a.v === 0 && !(d.k === 'num' && d.v === 0)) return a;
   // log_b(b^E) = E, and log₂ 8 = 3 (log_b kept as ln/ln b)
@@ -428,6 +444,9 @@ function fracRule(a: Node, d: Node, id: string, h: Hints): Node | null {
     if (A.k === 'num' && A.v > 0) { const k = Math.round(Math.log(A.v) / Math.log(b)); if (Math.abs(k) <= 64 && b ** k === A.v) return num(k); }
     if (A.k === 'frac' && A.num.k === 'num' && A.num.v === 1 && A.den.k === 'num') { const k = Math.round(Math.log(A.den.v) / Math.log(b)); if (k > 0 && k <= 64 && b ** k === A.den.v) return num(-k); }
   }
+  // ln(2/3)/ln(3/2) = −1, ln 8/ln 4 = 3/2: two logs of powers of one number
+  if (a.k === 'fn' && a.name === 'ln' && d.k === 'fn' && d.name === 'ln' && a.arg.k === 'pow' && a.arg.base.k === 'frac' && !symbols(a.arg.base).length && key(a.arg.base) === key(d.arg)) return a.arg.exp;
+  if (a.k === 'fn' && a.name === 'ln' && d.k === 'fn' && d.name === 'ln') { const r = logRatio(a.arg, d.arg); if (r) return r.q === 1 ? num(r.p) : frac(num(r.p), num(r.q)); }
   // x² dx over y²: the differential comes out, x²/y² dx (once nothing on top cancels with it)
   const isD = (f: Node) => f.k === 'sym' && isDiff(f.name);
   if (a.k === 'mul' && a.factors.some(isD) && !a.factors.every(isD) && !symbols(d).some(isDiff)) {
