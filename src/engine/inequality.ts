@@ -75,7 +75,7 @@ export function solveInequality(e: Eq, v: string): IneqSolution | { error: strin
   let text: string;
   if (!pieces.length) text = 'no solution';
   else if (pieces.length === 1 && pieces[0].lo === -Infinity && pieces[0].hi === Infinity) text = `every real ${v}`;
-  else text = `${v} ∈ ${show(pieces)}`;
+  else text = `${v} ∈ ${showPieces(pieces)}`;
   void eq;
   return { v, pieces, text };
 }
@@ -83,7 +83,8 @@ export function solveInequality(e: Eq, v: string): IneqSolution | { error: strin
 /** a multiple of π a float step away is that multiple: 11π/6 − 2π is −π/6 */
 const snapPi = (x: number) => { for (let q = 1; q <= 12; q++) { const p = Math.round((x / Math.PI) * q); if (Math.abs((p * Math.PI) / q - x) < 1e-9) return (p * Math.PI) / q; } return x; };
 
-const show = (pieces: Piece[]) => pieces.map(p => p.lo === p.hi ? `{${fmtNum(p.lo)}}` : `${p.loIn ? '[' : '('}${fmtNum(p.lo)}, ${fmtNum(p.hi)}${p.hiIn ? ']' : ')'}`).join(' ∪ ');
+/** [1, 2) ∪ {3}, as a book writes a set of answers */
+export const showPieces = (pieces: Piece[]) => pieces.map(p => p.lo === p.hi ? `{${fmtNum(p.lo)}}` : `${p.loIn ? '[' : '('}${fmtNum(p.lo)}, ${fmtNum(p.hi)}${p.hiIn ? ']' : ')'}`).join(' ∪ ');
 
 /** the smallest period from π/2 to 8π that the difference of the sides repeats with, if it is made of sin, cos and tan */
 function period(e: Eq, f: (x: number) => number): number | null {

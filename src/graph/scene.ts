@@ -1,0 +1,151 @@
+// What a graph is of: which letters are its axes, which become sliders, and what each line looks like
+// there (a curve, the two sides of an equation, a region, a surface). Pure.
+import { Eq, Node, Int, Lim, DEFS, symbols, walk, relOf, isIneq, isMatrix, evaluate, holds, paramsOf, sym, eq as mkEq } from '../engine/ast';
+import { toText } from '../engine/print';
+
+/** one line of the graph: an equation on the stage, or a plot of your own. hue: which colour (0…5) */
+export interface Line { id: string; eq: Eq; hue: number; main?: boolean; own?: boolean }
+
+/** none: nothing to draw, and why. fixed: the letters are not free to choose (a slope field, a definition) */
+export interface Plan { kind: 'plane' | 'space' | 'area' | 'limit' | 'slopes' | 'none'; axes: string[]; /** the main line has one letter: each side is its own curve */ sides?: boolean; why?: string }
+
+/** + C and C₁, C₂: constants of integration, sliders with the family behind them */
+export const isFree = (v: string) => /^C(_\d+)?$/.test(v);
+
+/** every letter a line needs a value for: its own, and the ones inside functions it uses */
+export function lettersOf(e: Eq): string[] {
+  const out = new Set(symbols(e)), seen = new Set<string>();
+  const dig = (n: Node) => walk(n, m => {
+    const d = m.k === 'call' ? DEFS.get(m.name.replace(/⁻¹$/, '')) : undefined;
+    if (m.k !== 'call' || !d || seen.has(m.name)) return;
+    seen.add(m.name);
+    for (const v of symbols(d.body)) if (!paramsOf(d).includes(v)) out.add(v);
+    dig(d.body);
+  });
+  dig(e.lhs); dig(e.rhs);
+  return [...out];
+}
+
+/** letters that name a quantity to choose (a, b, k, x₀) rather than one that runs along an axis */
+const chosen = (v: string) => /^([a-dhkmnpqrA-DK-NP-R]|[α-ζκ-π])$/.test(v) || /_/.test(v);
+const RUNS = ['x', 't', 'θ', 'u', 's', 'v', 'w', 'y', 'z'];
+/** the letter that best runs from left to right */
+const across = (vs: string[]) => RUNS.find(v => vs.includes(v)) ?? vs.find(v => !chosen(v)) ?? [...vs].sort()[0];
+
+/** y in y = …, when the other side has no y */
+export function lone(e: Eq): string | null {
+  if (relOf(e) !== '=') return null;
+  for (const [a, b] of [[e.lhs, e.rhs], [e.rhs, e.lhs]]) if (a.k === 'sym' && !symbols(b).includes(a.name) && symbols(a).length) return a.name;
+  return null;
+}
+
+/** the axes for an equation in these letters: x, y and z when they are there, else the letter it is
+ *  solved for against the one that runs; what is left over is for sliders */
+export function axesFor(e: Eq, letters = lettersOf(e)): string[] {
+  const L = letters.filter(v => !isFree(v)), xyz = ['x', 'y', 'z'].filter(v => L.includes(v)), rest = L.filter(v => !xyz.includes(v)), up = lone(e);
+  if (L.length < 2) return L;
+  if (xyz.length > 1) return xyz;
+  if (xyz.length === 1) {
+    const v = xyz[0];
+    if (up && up !== v) return [v, up];
+    if (up === v) return [across(rest), v];
+    return rest.length === 1 && !chosen(rest[0]) ? [v, rest[0]] : [v];
+  }
+  const h = across(L.filter(v => v !== up));
+  return [h, up ?? across(L.filter(v => v !== h))];
+}
+
+/** y′ = f(x, y): the letter across, y and y′, when it is a first-order differential equation. y′ = ky
+ *  names no letter to run along, so x does, and k is for a slider */
+export function slopeLetters(L: string[]): string[] | null {
+  const p = L.find(v => v.endsWith('′')), y = p?.slice(0, -1);
+  if (!p || !y || L.some(v => v.endsWith('″') || (v.endsWith('′') && v !== p))) return null;
+  const rest = L.filter(v => v !== p && v !== y);
+  return [rest.find(v => RUNS.includes(v)) ?? rest.find(v => !chosen(v)) ?? (y === 'x' ? 't' : 'x'), y, p];
+}
+
+/** a number to picture: ∫ₐᵇ f dx as the area under f, lim x→a f as the point f heads for */
+export function numberPicture(e: Eq): Int | Lim | null {
+  if (relOf(e) !== 'expr') return null;
+  let pic: Int | Lim | null = null;
+  walk(e.lhs, n => {
+    if (pic || (n.k !== 'int' && n.k !== 'lim') || !symbols(n.arg).every(s => s === n.v)) return;
+    if (n.k === 'lim' || (n.lo && n.hi && !Number.isNaN(evaluate(n.lo, {})) && !Number.isNaN(evaluate(n.hi, {})))) pic = n;
+  });
+  return pic;
+}
+
+const some = (e: Eq, p: (n: Node) => boolean) => { let f = false; walk(e, n => { if (p(n)) f = true; }); return f; };
+const none = (why: string): Plan => ({ kind: 'none', axes: ['x', 'y'], why });
+
+/** how to picture the line on the stage. others: the equations beside it, whose axes it joins when
+ *  it has only one letter left (y = 2 beside x + y = 3). kept: the axes these letters had before, so
+ *  a step never turns the picture round */
+export function planFor(e: Eq, others: Eq[] = [], kept?: string[]): Plan {
+  const rel = relOf(e), all = lettersOf(e), L = all.filter(v => !isFree(v));
+  if (some(e, n => n.k === 'lim' && n.v.includes(','))) return none('A limit in two letters has no picture yet.');
+  if (some(e, n => n.k === 'vec' || n.k === 'grad' || n.k === 'mat') && !(rel === 'def' && e.lhs.k === 'call')) return none(isMatrix(e.lhs) || isMatrix(e.rhs) ? 'Matrices are drawn when they are 2 by 2, or a system in two or three letters.' : 'Split a vector into components (e) to see each one.');
+  if (L.some(v => v.endsWith('″'))) return none('Second order: solve it (e) to see its curves.');
+  const ode = slopeLetters(L);
+  if (ode) return { kind: 'slopes', axes: ode };
+  if (rel === 'def' && e.lhs.k === 'call') {
+    const ps = paramsOf({ param: e.lhs.arg.k === 'vec' ? e.lhs.arg.items.map(p => toText(p)).join() : toText(e.lhs.arg) });
+    return ps.length === 1 ? { kind: 'plane', axes: ps, sides: true } : ps.length === 2 ? { kind: 'space', axes: [...ps, 'z'] } : none(`${ps.length} letters are too many to draw.`);
+  }
+  if (!L.length) {
+    const pic = numberPicture(e);
+    if (pic) return { kind: pic.k === 'int' ? 'area' : 'limit', axes: [pic.v] };
+    const t = rel === 'expr' ? null : holds(e, {});
+    return none(t === null ? 'No letters, so nothing to draw.' : `${toText(e)} is ${t ? 'always' : 'never'} true.`);
+  }
+  const axes = kept?.every(v => L.includes(v)) ? kept : axesFor(e, all);
+  if (rel === 'expr' && axes.length === 2) return { kind: 'space', axes: [...axes, axes.includes('z') ? 'w' : 'z'] };
+  if (axes.length === 3) return { kind: 'space', axes };
+  if (axes.length === 1 && rel !== 'expr') {
+    const with2 = others.map(o => (relOf(o) === 'def' || relOf(o) === 'expr' ? [] : axesFor(o))).find(a => a.length === 2 && a.includes(axes[0]));
+    if (with2) return { kind: 'plane', axes: with2 };
+  }
+  return { kind: 'plane', axes, sides: axes.length === 1 };
+}
+
+/** the plane's two letters: one that is not named is y (or x, when y runs across) */
+export const plane = (axes: string[]): [string, string] => [axes[0], axes[1] ?? (axes[0] === 'y' ? 'x' : 'y')];
+
+/** How one line looks in the plane of h (across) and v (up): a curve v = f(h), one lying on its side
+ *  h = f(v), its two sides against h, a point, or the line where its sides balance. rel: the part it shades */
+export type Shape = { k: 'curve'; of: Node; swapped?: boolean } | { k: 'sides'; l: Node; r: Node } | { k: 'point'; at: Node[] } | { k: 'level' };
+
+export function shapeOf(line: Line, plan: Plan): Shape | null {
+  const { eq: e } = line, [h, v] = plane(plan.axes), has = (n: Node, w: string) => symbols(n).includes(w), rel = relOf(e);
+  if (e.lhs.k === 'vec' && rel === 'expr') return e.lhs.items.length === 2 && !has(e.lhs, h) && !has(e.lhs, v) ? { k: 'point', at: e.lhs.items } : null;
+  if (rel === 'expr') return has(e.lhs, v) ? null : { k: 'curve', of: e.lhs };
+  if (rel === 'def') return e.lhs.k === 'call' && e.lhs.arg.k !== 'vec' ? { k: 'curve', of: e.rhs } : null;
+  if (line.main && plan.sides) return { k: 'sides', l: e.lhs, r: e.rhs };
+  for (const [a, b] of [[e.lhs, e.rhs], [e.rhs, e.lhs]]) {
+    if (a.k !== 'sym') continue;
+    if (a.name === v && !has(b, v)) return { k: 'curve', of: b };
+    if (a.name === h && !has(b, h)) return { k: 'curve', of: b, swapped: true };
+  }
+  return has(e, h) || has(e, v) ? { k: 'level' } : null;
+}
+
+/** which way it shades: the sign lhs − rhs has where it holds; 0 for an equation */
+export const sideOf = (e: Eq): -1 | 0 | 1 => (!isIneq(e) ? 0 : relOf(e) === '<' || relOf(e) === '≤' ? -1 : 1);
+export const strict = (e: Eq) => relOf(e) === '<' || relOf(e) === '>';
+
+/** an expression or a definition of two letters as the height above them: z = f(x, y) */
+export function asSurface(e: Eq, axes: string[]): Eq {
+  return relOf(e) === 'expr' ? mkEq(sym(axes[2]), e.lhs) : relOf(e) === 'def' ? mkEq(sym(axes[2]), e.rhs) : e;
+}
+
+/** the letters that need a slider: what the drawn lines use beyond the axes */
+export function slidersFor(lines: Line[], axes: string[]): string[] {
+  const all = new Set(lines.flatMap(l => lettersOf(l.eq)));
+  return [...all].filter(v => !axes.includes(v) && !plane(axes).includes(v)).sort();
+}
+
+/** can this line join the picture: it says something about the axes, and needs no letter the others don't */
+export function joins(e: Eq, axes: string[], letters: string[]): boolean {
+  const L = lettersOf(e);
+  return relOf(e) !== 'def' && relOf(e) !== 'expr' && L.some(v => axes.includes(v)) && L.every(v => axes.includes(v) || letters.includes(v)) && !some(e, n => n.k === 'vec' || n.k === 'mat' || n.k === 'grad' || n.k === 'set');
+}

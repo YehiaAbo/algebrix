@@ -1,6 +1,6 @@
 // Node-level rewrites shared by single moves and the forms strip:
 // distribute, expand, factor, combine fractions, tidy order.
-import { Node, Add, Frac, num, add, mul, frac, pow, cloneFresh, children, replace, symbols, key, newId, evaluate } from './ast';
+import { Node, Add, Frac, num, add, mul, frac, pow, sqrt, cloneFresh, children, replace, symbols, key, newId, evaluate } from './ast';
 import { negate, isNeg, coefOf, termInfo, buildTerm, gcd, rat, rdiv, Rat } from './terms';
 import { simplify, newHints, Hints } from './simplify';
 import { parseExpr } from './parse';
@@ -93,8 +93,7 @@ export function factorCommon(n: Add, h: Hints): Node | null {
 
 /** Single-variable polynomial view, or null. */
 export function polyOf(n: Node): { v: string; c: Rat[] } | null {
-  const s = simplify(n, newHints());
-  const terms = s.k === 'add' ? s.terms : [s];
+  const terms = apart(simplify(n, newHints()));
   let v: string | null = null;
   const c: Rat[] = [];
   for (const t of terms) {
@@ -115,6 +114,14 @@ export function polyOf(n: Node): { v: string; c: Rat[] } | null {
   }
   while (c.length && c[c.length - 1].p === 0) c.pop();
   return v ? { v, c } : null;
+}
+
+/** the terms of a sum, those of a whole sum over a number too: (x² + 1)/4 is x²/4 and 1/4 */
+function apart(n: Node): Node[] {
+  if (n.k === 'add') return n.terms.flatMap(apart);
+  if (n.k === 'neg' && n.arg.k !== 'num') return apart(n.arg).map(negate);
+  if (n.k === 'frac' && n.num.k === 'add' && n.den.k === 'num') return n.num.terms.map(t => frac(t, n.den));
+  return [n];
 }
 
 const isqrt = (n: number) => { const r = Math.round(Math.sqrt(n)); return r * r === n ? r : -1; };
@@ -249,22 +256,31 @@ export function findExpandable(n: Node): Node | null {
   if (n.k === 'pow' && n.base.k === 'add' && n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v >= 2 && n.exp.v <= 6) return n;
   // ((x + 1)/2)²: the top multiplies out once it is a square over a square
   if (n.k === 'pow' && n.base.k === 'frac' && n.base.num.k === 'add' && n.base.den.k === 'num' && n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v >= 2 && n.exp.v <= 6) return n;
+  if (productPower(n)) return n;
   for (const c of children(n)) { const r = findExpandable(c); if (r) return r; }
   return null;
 }
+/** (2x)²: a number inside comes out as 4x² */
+const productPower = (n: Node) => n.k === 'pow' && n.base.k === 'mul' && n.base.factors.some(f => f.k === 'num') && n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v >= 2 && n.exp.v <= 6;
 
 export const hasExpandable = (n: Node) => findExpandable(n) !== null;
+
+/** a sum over a number standing as a term of a sum: x + (1 + 2x)/2 */
+const sumOver = (n: Node): Node | null => (n.k === 'add' ? n.terms.find(t => t.k === 'frac' && t.num.k === 'add' && t.den.k === 'num') ?? null : null);
 
 /** Multiply everything out and collect like terms. */
 export function expandAll(n: Node, h: Hints): Node {
   let cur = n;
+  // ½(1 + 2x) that multiplying out leaves is taken apart as well; one that was there to begin with stays
+  const whole = !sumOver(n);
   for (let i = 0; i < 80; i++) {
-    const t = findExpandable(cur);
+    const t = findExpandable(cur) ?? (whole && i ? sumOver(cur) : null);
     if (!t) break;
     let rep: Node | null;
     if (t.k === 'pow') {
       const k = (t.exp as NumN).v;
-      if (t.base.k === 'frac') rep = frac(pow(t.base.num, t.exp, t.id), pow(t.base.den, num(k)), t.base.id);
+      if (t.base.k === 'mul' && productPower(t)) rep = { ...t.base, factors: t.base.factors.map((f, j) => (f.k === 'num' ? num(f.v ** k, f.id) : pow(f, j ? num(k) : t.exp))) };
+      else if (t.base.k === 'frac') rep = frac(pow(t.base.num, t.exp, t.id), pow(t.base.den, num(k)), t.base.id);
       else rep = distributeNode(mul([t.base, ...Array.from({ length: k - 1 }, () => cloneFresh(t.base))], t.id), h);
     } else rep = distributeNode(t, h);
     if (!rep) break;
@@ -309,4 +325,16 @@ export function standardOrder(n: Node): Node | null {
   const sorted = n.terms.map((t, i) => ({ t, i, d: deg(t) })).sort((a, b) => b.d - a.d || a.i - b.i).map(x => x.t);
   if (sorted.every((t, i) => t === n.terms[i])) return null;
   return { ...n, terms: sorted };
+}
+
+/** √A·√B as √(AB), and √A/√B as √(A/B): one root for the roots multiplied or divided in n, or null */
+export function oneRoot(n: Node, h: Hints): Node | null {
+  if (n.k === 'mul') {
+    const roots = n.factors.filter((f): f is Extract<Node, { k: 'sqrt' }> => f.k === 'sqrt');
+    if (roots.length < 2) return null;
+    const one = sqrt(simplify(expandAll(mul(roots.map(r => r.arg)), h), h), roots[0].id), rest = n.factors.filter(f => f.k !== 'sqrt');
+    return rest.length ? { ...n, factors: [...rest, one] } : one;
+  }
+  if (n.k === 'frac' && n.num.k === 'sqrt' && n.den.k === 'sqrt') return sqrt(frac(n.num.arg, n.den.arg), n.id);
+  return null;
 }

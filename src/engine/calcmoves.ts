@@ -14,6 +14,8 @@ import { distributeNode, expandAll, combineFractions, hasExpandable, polyOf } fr
 import { rationalizeTop, partialFractions } from './polytools';
 import { telescoping, knownSum } from './sums';
 import { averaged, knownIntegral } from './symmetry';
+import { reduced } from './multipoly';
+import { leading, leadingStep } from './leading';
 
 const one = () => 1;
 const fresh = cloneFresh;
@@ -97,6 +99,11 @@ function quick(u: Node, c: Ctx): { d: Node; label: string } | null {
   if (u.k === 'pow' && u.base.k === 'sym' && u.base.name === 'e' && u.exp.k === 'sym' && u.exp.name === c.v) return { d: fresh(u), label: `d/d${c.v} e^${c.v} = e^${c.v}` };
   if (u.k === 'sqrt' && u.arg.k === 'sym' && u.arg.name === c.v) return { d: frac(num(1), mul([num(2), fresh(u)])), label: 'power rule' };
   if (u.k === 'fn' && u.arg.k === 'sym' && u.arg.name === c.v && u.name !== 'abs') return { d: outer(u.name, u.arg), label: `derivative of ${FN_NAME[u.name] ?? u.name}` };
+  // 1/x² is x⁻², so −2/x³
+  if (u.k === 'frac' && !dep(u.num, c) && ((u.den.k === 'sym' && u.den.name === c.v) || (u.den.k === 'pow' && u.den.base.k === 'sym' && u.den.base.name === c.v && u.den.exp.k === 'num'))) {
+    const n = u.den.k === 'pow' ? (u.den.exp as Extract<Node, { k: 'num' }>).v : 1;
+    return { d: times(num(-1), frac(times(num(n), fresh(u.num)), pow(sym(c.v), num(n + 1)))), label: 'power rule' };
+  }
   if (u.k === 'neg') { const q = quick(u.arg, c); return q && { d: times(num(-1), q.d), label: q.label }; }
   if (u.k === 'mul') {
     const consts = u.factors.filter(f => !dep(f, c)), vars = u.factors.filter(f => dep(f, c));
@@ -123,6 +130,9 @@ export function prettyDerivative(u: Node, v: string): Node {
 /** d/dv w as the next piece of a rule: worked out if it is simple, otherwise left to do */
 const inner = (w: Node, c: Ctx): Node => quick(w, c)?.d ?? (c.partial ? partial(c.v, fresh(w)) : deriv(c.v, fresh(w), c.dep));
 
+/** n², with a power's own exponent doubled: the bottom of (…)/(x²)² is x⁴ */
+const squared = (n: Node): Node => (n.k === 'pow' && n.exp.k === 'num' ? pow(fresh(n.base), num(2 * n.exp.v)) : n.k === 'sqrt' ? fresh(n.arg) : pow(fresh(n), num(2)));
+
 /** the one rule that fits the outside of u */
 function rule(u: Node, c: Ctx): { d: Node; label: string } | { error: string } {
   const q = quick(u, c);
@@ -139,7 +149,7 @@ function rule(u: Node, c: Ctx): { d: Node; label: string } | { error: string } {
     case 'frac': {
       if (!dep(u.den, c)) return { d: frac(inner(u.num, c), fresh(u.den)), label: 'constant multiple' };
       const top = plus(times(inner(u.num, c), fresh(u.den)), times(num(-1), fresh(u.num), inner(u.den, c)));
-      return { d: frac(top, pow(fresh(u.den), num(2))), label: 'quotient rule' };
+      return { d: frac(top, squared(u.den)), label: 'quotient rule' };
     }
     case 'pow': {
       const { base, exp } = u;
@@ -203,7 +213,7 @@ export function derivStep(e: Eq, sel: string | null): CheckedResult {
 
 /* ---------- limits ---------- */
 
-function limTarget(e: Eq, sel: string | null): Lim | null {
+export function limTarget(e: Eq, sel: string | null): Lim | null {
   const path = sel && sel !== 'eq' ? findPath(e, sel) : null;
   let L = path ? ([...path].reverse().find(n => n.k === 'lim') as Lim | undefined) ?? null : null;
   if (!L) walk(e, n => { if (!L && n.k === 'lim') L = n; });
@@ -361,10 +371,15 @@ function limitOfEach(e: Eq, L: Node): Checked | null {
 /** a limit of a sum with fractions in it, written as one fraction */
 function oneFractionLim(e: Eq, id: string): Checked | null {
   const L = find(e, id);
-  if (!L || L.k !== 'lim' || L.arg.k !== 'add' || !L.arg.terms.some(x => x.k === 'frac' || (x.k === 'neg' && x.arg.k === 'frac'))) return null;
-  const h = newHints();
-  const c = combineFractions(L.arg, h);
-  if (!c || key(c) === key(L.arg)) return null;
+  if (!L || L.k !== 'lim') return null;
+  const over = (n: Node) => n.k === 'frac' || (n.k === 'neg' && n.arg.k === 'frac'), h = newHints();
+  // a fraction of polynomials with others inside it: (1/(x + 1) − 1/x)·x² is −x/(x + 1). (ln x/(1/x) stays:
+  // that is the form L'Hôpital wants)
+  let nested = false, plain = true;
+  walk(L.arg, n => { if ((n.k === 'fn' || n.k === 'sqrt' || (n.k === 'pow' && n.exp.k !== 'num')) && dependsOn(n, L.v)) plain = false; });
+  if (plain) walk(L.arg, n => { if (n !== L.arg && n.k === 'add' && n.terms.some(over)) nested = true; if (n.k === 'frac' && (over(n.num) || over(n.den))) nested = true; });
+  const c = nested ? reduced(L.arg) : L.arg.k === 'add' && L.arg.terms.some(over) ? combineFractions(L.arg, h) : null;
+  if (!c || key(c) === key(L.arg) || (nested && toText(c).length > toText(L.arg).length)) return null;
   const r = checked(e, { eq: replace(e, L.arg.id, c), label: 'one fraction', hints: h, factor: one, select: null, rule: 'one fraction' });
   return isErr(r) ? null : r;
 }
@@ -582,6 +597,28 @@ export function asQuotient(e: Eq, sel: string | null): CheckedResult {
   return checked(e, { eq: replace(e, L.id, next), label: '0·∞: write it as a fraction', hints: newHints(), factor: one, select: null, rule: 'limit of a product' });
 }
 
+/** the next step on a limit, as a course would take it: put the number in, else make it a form that
+ *  L'Hôpital can take. After two rounds of that (or when the first would not do), leading terms */
+function limitStep(e: Eq, L: Lim, rounds: number): CheckedResult {
+  const first = plugIn(e, L.id);
+  if (!isErr(first)) return first;
+  const deep = (): boolean => { const F = L.arg.k === 'frac' && !L.side ? [L.arg.num, L.arg.den].map(n => leading(n, L.v, L.to, 1)) : []; return F.length > 0 && F.every(l => l && l.k.p > 2 * l.k.q); };
+  const tries: (() => CheckedResult | null)[] = [
+    () => limitOfEach(e, L),
+    () => (/∞ − ∞/.test(first.error) ? conjugateLim(e, L.id) : null),
+    () => (/∞\/∞/.test(first.error) ? divideHighest(e, L.id) : null),
+    // 1/x − 1/sin x, or (1/(x + 1) − 1/x)·x²: one fraction, with what cancels gone
+    () => oneFractionLim(e, L.id),
+    () => (rounds >= 2 || deep() ? leadingStep(e, L) : null),
+    () => lhopital(e, L.id),
+    () => expLog(e, L.id),
+    () => asQuotient(e, L.id),
+    () => leadingStep(e, L),
+  ];
+  for (const t of tries) { const r = t(); if (r && !isErr(r)) return r; }
+  return first;
+}
+
 /* ---------- e: finish all the calculus ---------- */
 
 /** derivatives, limits, integrals, bounds or sums still to work out */
@@ -600,6 +637,8 @@ function nextCalc(n: Node): Node | null {
   return CALC.includes(n.k) || isDot(n) ? n : null;
 }
 
+const ROUND = 'This keeps going round without finishing. Try another route by hand.';
+
 /** the steps that work out every derivative, limit and integral, in order; stops at the first
  *  one that won't go. subs: u-substitutions in force (u → what it stands for), to put back. */
 export function finishCalc(e: Eq, subs: Record<string, Node> = {}): { steps: Checked[]; stuck?: string } {
@@ -607,9 +646,13 @@ export function finishCalc(e: Eq, subs: Record<string, Node> = {}): { steps: Che
   const active = { ...subs };
   let cur = e;
   // by parts on a side that is one integral: if that integral comes back (eˣ sin x), solve for it
-  let origin: { side: 'lhs' | 'rhs'; f: Node; v: string; m: number; b: Node; ends: string } | null = null, parts = 0, trigs = 0, tsubs = 0;
+  let origin: { side: 'lhs' | 'rhs'; f: Node; v: string; m: number; b: Node; ends: string } | null = null, parts = 0, trigs = 0, tsubs = 0, rounds = 0;
+  const been = new Set<string>();
   for (let i = 0; i < 60; i++) {
     const t = nextCalc(cur);
+    // the same line again: the steps only go round from here
+    if (t && been.has(key(cur))) return { steps, stuck: ROUND };
+    been.add(key(cur));
     let r: CheckedResult;
     if (!t) {
       // all worked out: put any u back, the last one named first (w = 1 − u² before u = 2x)
@@ -624,15 +667,8 @@ export function finishCalc(e: Eq, subs: Record<string, Node> = {}): { steps: Che
       if (!isErr(r) && r.answer) { steps.push(r); return { steps }; }
     }
     else if (t.k === 'lim') {
-      r = plugIn(cur, t.id);
-      if (isErr(r)) { const h = limitOfEach(cur, t); if (h) r = h; }
-      if (isErr(r) && /∞ − ∞/.test(r.error)) { const h = conjugateLim(cur, t.id); if (!isErr(h)) r = h; }
-      if (isErr(r) && /∞\/∞/.test(r.error)) { const h = divideHighest(cur, t.id); if (!isErr(h)) r = h; }
-      // 1/x − 1/sin x: a difference of fractions blowing up goes into one fraction first
-      if (isErr(r)) { const h = oneFractionLim(cur, t.id); if (h) r = h; }
-      if (isErr(r)) { const h = lhopital(cur, t.id); if (!isErr(h)) r = h; }
-      if (isErr(r)) { const h = expLog(cur, t.id); if (!isErr(h)) r = h; }
-      if (isErr(r)) { const h = asQuotient(cur, t.id); if (!isErr(h)) r = h; }
+      r = limitStep(cur, t, rounds);
+      if (!isErr(r) && r.rule === "L'Hôpital") rounds++;
     } else if (t.k === 'at') r = plugBounds(cur, t.id);
     else if (t.k === 'sum') {
       r = typeof finiteTerms(t) === 'string' ? geometric(cur, t.id) : writeOut(cur, t.id);
@@ -689,7 +725,7 @@ export function finishCalc(e: Eq, subs: Record<string, Node> = {}): { steps: Che
     if (t?.k === 'at' || t?.k === 'int' || (t?.k === 'deriv' && (inLim(cur) || inInt(cur)))) { const s = tidyIntegrands(cur); if (s) { steps.push(s); cur = s.eq; } }
   }
   // out of turns with work left: that is going round, not done
-  if (nextCalc(cur)) return { steps, stuck: 'This keeps going round without finishing. Try another route by hand.' };
+  if (nextCalc(cur)) return { steps, stuck: ROUND };
   return { steps };
 }
 

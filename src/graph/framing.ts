@@ -1,0 +1,63 @@
+// The points a view should hold when a new problem comes up: where its sides meet, where curves cross
+// and turn, the corners of a closed curve, an area's ends. Looked for near zero first, then further out.
+import { Eq, evaluate, relOf } from '../engine/ast';
+import { compile } from '../engine/compile';
+import { Frame, HOME, Pt } from './frame';
+import { contour, meets, specials, zeros, Fn2 } from './sample';
+import { Line, Plan, numberPicture, plane, shapeOf } from './scene';
+import type { MatPic } from './matrix';
+
+interface ToFrame { main: Eq; lines: Line[]; plan: Plan; values: Record<string, number>; mat: MatPic | null }
+const REACH = [10, 100, 1000];
+const grid = (r: number, n = 400) => Array.from({ length: n + 1 }, (_, i) => -r + (2 * r * i) / n);
+
+export function spotsToFit(s: ToFrame, W: number, H: number): Pt[] {
+  if (s.mat) return s.mat.kind === 'map' ? [0, 1].flatMap(j => [1.7, -1.7].map((k): Pt => [k * Math.max(1, ...s.mat!.rows.flat().map(Math.abs)), k * s.mat!.rows[1][j]])) : s.mat.at ? [[s.mat.at[0], s.mat.at[1]]] : [];
+  const { plan, values } = s, line = s.lines.find(l => l.main) ?? s.lines[0];
+  if (!line) return [];
+  const pic = numberPicture(s.main);
+  if (plan.kind === 'area' && pic?.k === 'int') {
+    const a = evaluate(pic.lo!, {}), b = evaluate(pic.hi!, {}), f = compile(pic.arg, [pic.v]);
+    if (![a, b].every(Number.isFinite)) return [];
+    // the area fills the view: small ones are not lost in the usual 10 by 10
+    return Array.from({ length: 41 }, (_, i): Pt => { const x = a + (b - a) * i / 40; return [x, f(x)]; }).filter(p => Math.abs(p[1]) < 1e4);
+  }
+  if (plan.kind === 'limit' && pic?.k === 'lim') { const x = evaluate(pic.to, {}), y = evaluate(pic, {}); return [[x, y]]; }
+  if (plan.kind !== 'plane') return [];
+  const [h, v] = plane(plan.axes), shape = shapeOf(line, plan);
+  if (!shape || shape.k === 'point') return [];
+  if (shape.k === 'sides') {
+    const l = compile(shape.l, [h], values), r = compile(shape.r, [h], values);
+    for (const R of REACH) { const xs = zeros(x => l(x) - r(x), grid(R)); if (xs.length) { const near = xs.sort((a, b) => Math.abs(a) - Math.abs(b)).slice(0, 4); return near.map((x): Pt => [x, l(x)]); } }
+    return [];
+  }
+  // several equations: where they all meet
+  const others = s.lines.filter(l => l !== line && !l.own && relOf(l.eq) === '=');
+  if (others.length && relOf(line.eq) === '=') {
+    const f = (e: Eq): Fn2 => { const L = compile(e.lhs, [h, v], values), R = compile(e.rhs, [h, v], values); return (x, y) => L(x, y) - R(x, y); };
+    for (const span of [...REACH]) { const at = others.flatMap(o => meets(f(line.eq), f(o.eq), new Frame({ ...HOME, span, tall: W / H }, W, H))); if (at.length) return at.slice(0, 6); }
+  }
+  if (shape.k === 'curve') {
+    const f = compile(shape.of, [shape.swapped ? v : h], values);
+    for (const R of REACH) {
+      const at = specials(f, -R, R).filter(p => Math.abs(p.y) < 1e6), turns = at.filter(p => p.what !== 'start').sort((a, b) => Math.abs(a.x) - Math.abs(b.x)).slice(0, 5);
+      const pts = turns.length ? turns : at;
+      if (pts.length) return pts.map((p): Pt => (shape.swapped ? [p.y, p.x] : [p.x, p.y]));
+    }
+    return [];
+  }
+  const L = compile(line.eq.lhs, [h, v], values), R = compile(line.eq.rhs, [h, v], values);
+  for (const span of REACH) {
+    const F = new Frame({ ...HOME, span }, W, H), { line: seg } = contour((x, y) => L(x, y) - R(x, y), F);
+    if (!seg.length) continue;
+    // a closed curve is held whole; one that runs off the edge shows as well from here
+    const ps: Pt[] = [];
+    for (let i = 0; i < seg.length; i += 2) ps.push([seg[i], seg[i + 1]]);
+    const edge = ps.some(([x, y]) => x < 1 || y < 1 || x > W - 1 || y > H - 1);
+    if (edge && span === HOME.span) return [];
+    if (edge && span < 1000 && ps.length < 40) continue;
+    return corners(ps).map(([x, y]) => [F.ux(x), F.uy(y)]);
+  }
+  return [];
+}
+const corners = (ps: Pt[]): Pt[] => { const xs = ps.map(p => p[0]), ys = ps.map(p => p[1]), min = (a: number[]) => a.reduce((p, q) => Math.min(p, q)), max = (a: number[]) => a.reduce((p, q) => Math.max(p, q)); return [[min(xs), min(ys)], [max(xs), max(ys)]]; };

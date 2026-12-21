@@ -2,7 +2,8 @@
 // laws that fit; e proves an identity by named laws, or says when a line is true.
 const poll = async (p, f, what, ms = 6000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await f()) return; await p.waitForTimeout(60); } throw new Error('timed out waiting for ' + what); };
 const said = p => p.evaluate(() => window.algebrix.message?.text ?? '');
-const note = p => p.evaluate(() => window.said(document.getElementById('graph-note')));
+/** how many regions of the diagram are shaded */
+const shaded = p => p.evaluate(() => { let n = window.algebrix.graph.graph.scene?.venn?.shade ?? 0, k = 0; for (; n; n >>= 1) k += n & 1; return k; });
 
 export const tests = {
   async 'typed as words, a set identity becomes a proof, and e proves it by De Morgan'({ p, key, type, until }) {
@@ -21,12 +22,13 @@ export const tests = {
     await poll(p, async () => /Proved/.test(await said(p)), 'proved');
   },
 
-  async 'the aim shades its piece in the diagram, and Tab x distributes'({ p, load, key, hold, until }) {
+  async 'the aim shades its piece in the diagram, and Tab x distributes'({ p, load, key, hold, until, graphSays }) {
     await load('A cap (B cup C)');
-    await poll(p, async () => /A ∩ \(B ∪ C\) is shaded/.test(await note(p)), 'the whole set shaded');
+    await poll(p, async () => await shaded(p) === 3, 'the whole set shaded');
     await key('ArrowDown', 'ArrowDown', 'ArrowRight');
     await until(s => s.aim === 'B ∪ C', 'the union aimed');
-    await poll(p, async () => /^B ∪ C is shaded/.test(await note(p)), 'the piece shaded');
+    await graphSays('shaded: B ∪ C');
+    await poll(p, async () => await shaded(p) === 6, 'the piece shaded');
     await key('ArrowUp');
     await hold('Tab', 'x');
     await until(s => s.eq === '(A ∩ B) ∪ (A ∩ C)', 'distributed');
@@ -34,9 +36,9 @@ export const tests = {
     await until(s => s.eq === 'A ∩ (B ∪ C)', 'taken out again');
   },
 
-  async 'a line that is not always true says where it fails, and e says when it holds'({ p, load, key, until, assert }) {
+  async 'a line that is not always true says where it fails, and e says when it holds'({ p, load, key, until, assert, graphSays }) {
     await load('A cup B = A');
-    await poll(p, async () => /True only when the marked part is empty/.test(await note(p)), 'the diagram marks where they differ');
+    await graphSays('true unless there is an element in B but not in A');
     await key('e');
     await until(s => s.eq === 'B ∖ A = ∅', 'what must be empty');
     await poll(p, async () => /everything in B is in A/.test(await said(p)), 'in words');

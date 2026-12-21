@@ -7,7 +7,8 @@ import { toText } from '../src/engine/print';
 import { Eq, walk } from '../src/engine/ast';
 import { isErr, MoveOk, neverZero } from '../src/engine/moves';
 import { simplify, newHints } from '../src/engine/simplify';
-import { isolate, tidy, splitCases, everyTrigSolution } from '../src/engine/isolate';
+import { isolate, tidy, splitCases } from '../src/engine/isolate';
+import { solveAll } from '../src/engine/solve';
 import { finishCalc, plugIn } from '../src/engine/calcmoves';
 import { formsFor } from '../src/engine/forms';
 import { absorbConstant, renameConstant, shareExponential, generalSolution, odeKind, separate } from '../src/engine/ode';
@@ -157,14 +158,10 @@ describe('algebra walk', () => {
 });
 
 describe('every solution of a trig equation', () => {
-  const every = (src: string) => {
-    const r = isolate(P(src), 'x') as MoveOk[];
-    const peeled = r.find(s => /⁻¹ both sides$/.test(s.label))!;
-    return everyTrigSolution(peeled.eq, r[r.length - 1].eq, 'x');
-  };
+  const every = (src: string) => { const r = solveAll(P(src), 'x'); return 'error' in r ? r.error : r.every?.text; };
   it.each([
     ['sin(x) = 1/2', 'x = π/6 + 2kπ or x = 5π/6 + 2kπ'],
-    ['cos(x) = 1/2', 'x = π/3 + 2kπ or x = −π/3 + 2kπ'],
+    ['cos(x) = 1/2', 'x = ±π/3 + 2kπ'],
     ['tan(x) = 1', 'x = π/4 + kπ'],
     ['sin(2x) = 1/2', 'x = π/12 + kπ or x = 5π/12 + kπ'],
     ['cos(x) = 1', 'x = 2kπ'],

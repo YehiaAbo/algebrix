@@ -18,7 +18,7 @@ import { appearsIn } from '../engine/general';
 import { CALC_GROUPS } from './calc';
 import { calcForms } from './calcforms';
 import type { App } from './app';
-import { mathLabel, cardMath } from './mathlabel';
+import { mathLabel, cardMath, stepShown } from './mathlabel';
 import { crossOut } from '../engine/series';
 import { mathField, field } from './mathfield';
 import { doNothing, subIn } from '../engine/general';
@@ -412,7 +412,7 @@ const SHOWN = new WeakMap<Tech, { n: Node; note: string } | null>();
 function techShows(t: Tech): { n: Node; note: string } | null {
   if (SHOWN.has(t)) return SHOWN.get(t)!;
   let out: { n: Node; note: string } | null = null;
-  if (t.move && !isErr(t.move)) out = { n: t.move.eq, note: '' };
+  if (t.move && !isErr(t.move)) out = { n: stepShown(t.move), note: '' };
   else if (t.makes) {
     try { const e = t.makes(); if (e && !('error' in e)) out = { n: (e as Eq).rel === 'expr' ? (e as Eq).lhs : e as Eq, note: 'as a new one' }; } catch { out = null; }
   }
@@ -532,7 +532,7 @@ export function renderHub(this: App) {
       name.className = 'pal-name';
       name.append(mathLabel(c.label, 11));
       const tm = TECH.get(c)?.move;
-      if (!form && tm && !isErr(tm)) { card.append(cardMath(tm.eq, 15, 118, 44), name); return card; }
+      if (!form && tm && !isErr(tm)) { card.append(cardMath(stepShown(tm), 15, 118, 44), name); return card; }
       if (!form) { card.classList.add('tech'); card.append(mathLabel(c.label, 12)); return card; }
       const piece = form.select ? find(form.eq, form.select) : null;
       card.append(cardMath(piece ?? form.eq, 15, 118, 44), name);

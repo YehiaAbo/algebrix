@@ -14,6 +14,7 @@ import type { App } from './app';
 export function loadFresh(this: App, src: string) {
   this.drop();
   this.slots = []; this.cur = 0; this.writing = 'new'; this.kept.clear();
+  this.graph.data = undefined;
   // the old workspace's definitions go with it, or f(x) = … here would read as an equation about them
   this.syncDefs();
   this.commit(src, true);
@@ -32,7 +33,7 @@ export function restoreSlots(this: App, slots: Slot[], cur: number) {
 export function save(this: App) {
   if (this.noSave) return;
   if (!this.workId || !works.get(this.workId)) { this.workId = works.create<Slot>().id; this.pagePort?.workChanged(); }
-  works.save<Slot>(this.workId, { slots: this.slots, cur: this.cur, domains: this.domains });
+  works.save<Slot>(this.workId, { slots: this.slots, cur: this.cur, domains: this.domains, graph: this.graph.data });
 }
 
 /** open the workspace you were last in */
@@ -62,6 +63,7 @@ export function load(this: App, id: string): boolean {
     slots.forEach(sl => { linesOf(sl).forEach(l => l.forEach(st => bumpIds(st.eq))); sl.at = Math.min(sl.at, sl.steps.length - 1); sl.sel = null; });
     this.workId = id;
     works.setCurrent(id);
+    this.graph.data = w.graph;
     this.domains = { ...w.domains };
     setDomains(this.domains);
     this.slots = slots;
@@ -91,6 +93,7 @@ export function newWork(this: App) {
   this.workId = w.id;
   this.pagePort?.workChanged();
   this.slots = []; this.cur = 0; this.domains = {}; setDomains(this.domains);
+  this.graph.data = undefined;
   this.syncDefs();
   this.grouped = null; this.peek = null;
   this.stage.clear();

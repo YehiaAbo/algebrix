@@ -1,6 +1,7 @@
 // Functions on both sides: apply one (√, ln, sin⁻¹, your own), peel the outer one off a side, and
 // move anything across "=" (m). The f menu's list of them is in ui/fntabs.ts.
-import { MATS, Node, Eq, logBase, children, withChildren, findPath, cloneFresh, num, sym, add, frac, pow, sqrt, fn, eq, evaluate, Env, symbols, hasSymbols, walk, key, relOf, call, DEFS, oneToOne } from './ast';
+import { MATS, Node, Eq, logBase, children, withChildren, findPath, num, sym, add, frac, pow, sqrt, fn, eq, evaluate, Env, symbols, hasSymbols, key, relOf, call, DEFS, oneToOne } from './ast';
+import { fresh } from './terms';
 import { parseExpr } from './parse';
 import { simplify, newHints, nonneg as isNonneg } from './simplify';
 import { acrossInverse } from './matrix';
@@ -18,7 +19,6 @@ export type Wrap = 'square' | 'cube' | 'power' | 'recip' | 'sqrt' | 'cbrt' | 'ro
 
 const nonNeg = (n: Node) => (n.k === 'num' && n.v >= 0) || n.k === 'sqrt' || (n.k === 'fn' && n.name === 'abs') || (n.k === 'pow' && n.exp.k === 'num' && n.exp.v % 2 === 0) || (n.k === 'pow' && n.base.k === 'sym' && n.base.name === 'e');
 const positive = (n: Node) => (n.k === 'num' && n.v > 0) || (n.k === 'pow' && n.base.k === 'sym' && n.base.name === 'e') || (n.k === 'pow' && n.base.k === 'num' && n.base.v > 0);
-const fresh = (n: Node) => { const c = cloneFresh(n); walk(c, m => { m.from = undefined; }); return c; };
 
 export function wrapNode(s: Node, f: Wrap, arg: Node): Node {
   switch (f) {
@@ -234,7 +234,10 @@ export function peel(e: Eq, sel: string | null): MoveResult {
   if (isErr(r)) return r;
   // undoing means the function cancels on its own side; the other side is left for you to simplify
   const h = newHints();
-  return { ...r, eq: s === 'lhs' ? eq(simplify(r.eq.lhs, h), r.eq.rhs) : eq(r.eq.lhs, simplify(r.eq.rhs, h)) };
+  // cos⁻¹ u = 2π/9 has a value cos⁻¹ can take, so cos of both sides adds nothing
+  const c = evaluate(e[s === 'lhs' ? 'rhs' : 'lhs'], {}), half = Math.PI / 2;
+  const inRange = side.k === 'fn' && (side.name === 'acos' ? c >= 0 && c <= Math.PI : (side.name === 'asin' || side.name === 'atan') && Math.abs(c) <= half);
+  return { ...r, ...(inRange ? { conditions: r.conditions?.filter(x => !x.includes('add solutions')) } : {}), eq: s === 'lhs' ? eq(simplify(r.eq.lhs, h), r.eq.rhs) : eq(r.eq.lhs, simplify(r.eq.rhs, h)) };
 }
 
 /** "Move it across": the engine picks the inverse operation from what is aimed. */

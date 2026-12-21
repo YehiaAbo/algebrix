@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { parseEquation } from '../src/engine/parse';
 import { reduceStep } from '../src/engine/matrix';
-import { blend, crossLine, eigen, matrixCaption, matrixPicture, meet, planeFaces } from '../src/ui/matrixgraph';
+import { blend, crossLine, eigen, matrixFact, matrixPicture, meet, planeFaces } from '../src/graph/matrix';
 
 const pic = (s: string) => matrixPicture(parseEquation(s, true));
 const fmt = (n: number) => String(Math.round(n * 1000) / 1000);
@@ -20,12 +20,13 @@ describe('which picture a matrix gets', () => {
     for (const s of ['[a 2; 3 4]', '[1 2 3; 4 5 6]', '[1 2 3 4 | 5; 1 1 1 1 | 2]', 'x + 1 = 2']) expect(pic(s)).toBe(null);
   });
   it('says no solution, one point, a shared line, or all the same', () => {
-    expect(matrixCaption(pic('[1 2 | 5; 2 4 | 6]')!, fmt)).toContain('no solution');
-    expect(matrixCaption(pic('[1 2 | 5; 3 4 | 6]')!, fmt)).toContain('(-4, 4.5)');
-    expect(matrixCaption(pic('[1 1 1 | 3; 1 -1 2 | 2]')!, fmt)).toContain('share a whole line');
-    expect(matrixCaption(pic('[1 1 1 | 3; 2 2 2 | 6]')!, fmt)).toContain('all the same plane');
-    expect(matrixCaption(pic('[2 1; 1 2]')!, fmt)).toMatch(/= 3<.*by 3 and 1/);
-    expect(matrixCaption(pic('[0 1; 1 0]')!, fmt)).toContain('turned over');
+    const said = (m: string) => matrixFact(pic(m)!, fmt);
+    expect(said('[1 2 | 5; 2 4 | 6]')).toBe('no solution');
+    expect(said('[1 2 | 5; 3 4 | 6]')).toBe('meet at (-4, 4.5)');
+    expect(said('[1 1 1 | 3; 1 -1 2 | 2]')).toBe('share a whole line');
+    expect(said('[1 1 1 | 3; 2 2 2 | 6]')).toBe('every point of the plane');
+    expect(said('[2 1; 1 2]')).toBe('det = 3  ·  λ = 3, 1');
+    expect(said('[0 -1; 1 0]')).toBe('det = 1');
   });
 });
 

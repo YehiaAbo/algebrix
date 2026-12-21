@@ -4,22 +4,21 @@
 //     naming a piece names it everywhere it is hiding.
 //   seeThrough(e, v): the piece worth naming, when e asks for a letter that shows up many times. The
 //     steps it returns are the ones a person writes: let t = g, solve in t, put g back.
-import { Node, Eq, num, sym, add, mul, frac, pow, eq, fn, evaluate, symbols, walk, key, relOf, children, withChildren, cloneFresh } from './ast';
-import { negate } from './terms';
+import { Node, Eq, num, sym, add, mul, frac, pow, eq, fn, evaluate, symbols, walk, key, relOf, children, withChildren } from './ast';
+import { negate, fresh } from './terms';
 import { simplify, newHints } from './simplify';
 import { polyOf } from './rewrite';
 import { toText } from './print';
 import { Checked, MoveOk, checked, isErr } from './moves';
 
 const has = (n: Node, v: string) => symbols(n).includes(v);
-const fresh = (n: Node) => { const c = cloneFresh(n); walk(c, m => { m.from = undefined; }); return c; };
 const one = () => 1;
 
 /* ---------- numbers ---------- */
 const PTS = [0.37, 0.71, 1.13, 1.58, 2.21, 2.87, 3.4, 4.3, 5.7, 7.9, 9.6, 12.4, 31.7, -0.43, -1.27, -2.6, -3.9, -6.2, -14.3];
 
 /** x as a fraction with a small bottom, or null */
-function ratio(x: number, scale: number): { p: number; q: number } | null {
+export function ratio(x: number, scale: number): { p: number; q: number } | null {
   const tol = 1e-7 * (1 + scale);
   for (const q of [1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 16, 25, 27, 32]) {
     const p = Math.round(x * q);
@@ -29,7 +28,7 @@ function ratio(x: number, scale: number): { p: number; q: number } | null {
 }
 
 /** the numbers a_k with f = Σ a_k g^k for the powers given, from sample values; null when there are none */
-function fit(f: number[], g: number[], powers: number[]): number[] | null {
+export function fit(f: number[], g: number[], powers: number[]): number[] | null {
   const n = powers.length;
   if (f.length < n + 2) return null;
   // spread the points used over the values g takes, so the system is well conditioned

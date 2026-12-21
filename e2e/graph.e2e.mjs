@@ -1,0 +1,119 @@
+// The graph's section by keys and mouse: the list beside the picture is the same equation as the
+// stage, so a row typed over, a slider moved or a line dragged changes it there too, and u undoes it.
+const poll = async (p, f, what, ms = 6000) => { const t0 = Date.now(); let v; while (Date.now() - t0 < ms) { v = await f(); if (v === true) return; await p.waitForTimeout(60); } throw new Error(`timed out waiting for ${what}: ${JSON.stringify(v)}`); };
+/** each row: its id and the words under it */
+const facts = p => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#graph-list .gl-row')].map(r => [r.dataset.id, r.querySelector('.gl-fact')?.textContent ?? ''])));
+const fact = (p, id, want) => poll(p, async () => { const f = await facts(p); return f[id] === want || f; }, `${id} to say "${want}"`);
+/** the graph under the stage, wide enough for its list */
+const wide = async (p, wait) => { await p.locator('.graph-head button[data-at="below"]').click(); await wait(500); };
+const typeIn = async (p, text) => { await p.keyboard.press('Control+a'); await p.keyboard.type(text); await p.waitForTimeout(80); };
+/** where a point of the plane is on the page */
+const at = (p, x, y) => p.evaluate(([x, y]) => { const g = window.algebrix.graph.graph, r = document.querySelector('.side canvas').getBoundingClientRect(), F = g.F; return [r.left + F.X(x), r.top + F.Y(y)]; }, [x, y]);
+const drag = async (p, from, to) => { await p.mouse.move(...from); await p.mouse.down(); for (let i = 1; i <= 8; i++) await p.mouse.move(from[0] + (to[0] - from[0]) * i / 8, from[1] + (to[1] - from[1]) * i / 8); await p.mouse.up(); await p.waitForTimeout(150); };
+
+export const tests = {
+  async 'the picture says its answers exactly: values, a rule that repeats, an interval, an area, a limit'({ p, load }) {
+    for (const [s, want] of [['x^2 = 2x + 3', 'x = −1, 3'], ['x^2 = 2', 'x = −√2, √2'], ['sin(x) = 1/2', 'x = π/6 + 2πn, 5π/6 + 2πn'], ['x^2 - 2x < 3', '−1 < x < 3'], ['int_0^2 x^2 dx', 'area 8/3 ≈ 2.667'], ['lim_(x->0) sin(x)/x', 'heads for 1']]) { await load(s); await fact(p, 'main', want); }
+  },
+
+  async 'a row typed over changes the stage; Esc leaves it; u brings back what it was, with its steps'({ p, load, key, wait, until }) {
+    await wide(p, wait);
+    await load('x^2 = 2x + 3');
+    await key('ArrowRight', 'm');
+    const moved = (await until(s => s.eq !== 'x^2 = 2x + 3', 'a step first')).eq;
+    await p.locator('#graph-list .gl-row[data-id="main"] .gl-math').click();
+    await typeIn(p, 'x^2 = 4');
+    await fact(p, 'main', 'x = −2, 2');
+    await key('Enter');
+    await until(s => s.eq === 'x^2 = 4', 'the stage has the row');
+    await key('u');
+    await until(s => s.eq === moved, 'undone, with the step it had');
+    await key('u');
+    await until(s => s.eq === 'x^2 = 2x + 3', 'and before that');
+  },
+
+  async 'a row that cannot be read stays open and says why'({ p, load, key, wait, assert, until }) {
+    await wide(p, wait);
+    await load('[1 2 | 5; 3 4 | 6]');
+    await p.locator('#graph-list .gl-row[data-id="row0"] .gl-math').click();
+    await typeIn(p, 'x^2 + y = 5');
+    await key('Enter');
+    assert(await p.locator('#graph-list .gl-row.typing.bad').count() === 1, 'the row is still open');
+    assert(/no powers/.test((await facts(p)).row0), 'and says why');
+    await typeIn(p, 'x + y = 5');
+    await key('Enter');
+    await until(s => s.eq === '[1, 1 ¦ 5; 3, 4 ¦ 6]', 'the row went back into the matrix');
+  },
+
+  async 'a letter gets a slider: it moves the curve, takes a typed value, and goes into the stage'({ p, load, wait, until, assert }) {
+    await wide(p, wait);
+    await load('y = a*x^2');
+    const row = p.locator('#graph-list .gl-row[data-id="slider a"]'), val = row.locator('.val');
+    const box = await row.locator('input[type=range]').boundingBox();
+    await p.mouse.click(box.x + box.width * 0.9, box.y + box.height / 2);
+    await poll(p, async () => { const v = +(await val.inputValue()); return (v > 3.5 && v < 4.5) || v; }, 'the slider near its end');
+    await val.click(); await p.keyboard.press('Control+a'); await p.keyboard.type('12'); await p.keyboard.press('Enter');
+    assert(await row.locator('.hi').inputValue() === '12', 'a value past the end moves the end');
+    await row.locator('.gl-play').click(); await wait(400);
+    assert(await val.inputValue() !== '12', 'play runs it');
+    await row.locator('.gl-play').click();
+    await val.click(); await p.keyboard.press('Control+a'); await p.keyboard.type('1/2'); await p.keyboard.press('Enter');
+    await row.hover();
+    await row.locator('[data-act="in"]').click();
+    await until(s => /1\/2/.test(s.eq) && !/a/.test(s.eq), 'put in on the stage');
+  },
+
+  async 'Shift Y adds a curve of your own, from a hidden graph too; Backspace on an empty one removes it'({ p, load, key, wait, type, assert }) {
+    await load('y = x^2');
+    await p.locator('.graph-head button[data-at="hidden"]').click();
+    await key('Shift+Y');
+    await wait(400);
+    await type('y=2x');
+    await wait(150);
+    await key('Enter');
+    const own = () => p.locator('#graph-list .gl-row[data-id^="own"]').count();
+    assert(await own() === 2, 'Enter opens the next one');
+    await key('Backspace');
+    assert(await own() === 1, 'an empty one goes away');
+    await p.reload(); await p.waitForFunction(() => !!window.algebrix); await wait(500);
+    assert(await own() === 1, 'it is saved with the work');
+  },
+
+  async 'a line of a system is dragged, and so is the arrow of a matrix; the stage follows and u undoes'({ p, load, wait, key, until }) {
+    await wide(p, wait);
+    await load('[1 1 | 3; 1 -1 | 1]');
+    await fact(p, 'matrix', 'meet at (2, 1)');
+    await wait(700);
+    await drag(p, await at(p, 0, 3), await at(p, 0, 5));
+    await until(s => s.eq === '[1, 1 ¦ 5; 1, −1 ¦ 1]', 'x + y = 5 now');
+    await fact(p, 'matrix', 'meet at (3, 2)');
+    await key('u');
+    await until(s => s.eq === '[1, 1 ¦ 3; 1, −1 ¦ 1]', 'back');
+    await load('[2 1; 1 2]');
+    await wait(900);
+    await drag(p, await at(p, 1, 2), await at(p, 0, 3));
+    await until(s => s.eq === '[2, 0; 1, 3]', 'the second column goes to (0, 3)');
+    await fact(p, 'matrix', 'det = 6  ·  λ = 3, 2');
+  },
+
+  async 'a system takes one more equation, and other equations share the picture'({ p, load, key, wait, until }) {
+    await wide(p, wait);
+    await load('[1 1 | 3; 1 -1 | 1]');
+    await p.locator('#graph-list .gl-add').click();
+    await p.keyboard.type('x = 2'); await wait(80);
+    await key('Enter');
+    await until(s => s.eq === '[1, 1 ¦ 3; 1, −1 ¦ 1; 1, 0 ¦ 2]', 'a third row');
+    await fact(p, 'matrix', 'meet at (2, 1)');
+  },
+
+  async 'narrow, the list is a drawer over the picture'({ p, load, wait, assert }) {
+    await p.locator('.graph-head button[data-at="right"]').click();
+    await load('x^2 = 4');
+    await wait(500);
+    const side = p.locator('.side'), shown = () => p.locator('#graph-list').evaluate(e => { const r = e.getBoundingClientRect(), s = document.querySelector('.side').getBoundingClientRect(); return getComputedStyle(e).visibility !== 'hidden' && r.right > s.left + 40; });
+    if (!(await side.evaluate(e => e.classList.contains('narrow')))) return;
+    assert(!(await shown()), 'closed at first');
+    await p.locator('.gl-toggle').click(); await wait(350);
+    assert(await shown(), 'opened');
+  },
+};

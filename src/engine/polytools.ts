@@ -621,7 +621,7 @@ export function polyTarget(e: Eq, sel: string | null): string | null {
 /** √(a ± √b) = √x ± √y with x + y = a, 4xy = b: when a² − b is a perfect square (√(n + √(n² − 1))
  *  = √((n + 1)/2) + √((n − 1)/2), √(3 + 2√2) = √2 + 1) */
 export function denest(n: Node, h: Hints): Node | null {
-  if (n.k !== 'sqrt' || n.arg.k !== 'add' || n.arg.terms.length !== 2) return null;
+  if (n.k !== 'sqrt' || n.arg.k !== 'add') return null;
   const rootOf = (t: Node): { c: Node; b: Node; sign: 1 | -1 } | null => {
     const neg_ = t.k === 'neg' ? t.arg : null;
     const u = neg_ ?? t;
@@ -637,17 +637,24 @@ export function denest(n: Node, h: Hints): Node | null {
     }
     return null;
   };
-  const [t0, t1] = n.arg.terms;
-  const r1 = rootOf(t1), r = r1 ?? rootOf(t0);
-  if (!r) return null;
-  const A = r1 ? t0 : t1;
-  if (A.k === 'sqrt' || hasAnyRoot(A)) return null;
+  // the last root in it is √b; everything else is a
+  const at = n.arg.terms.map(rootOf).reduce((j, x, i) => (x ? i : j), -1);
+  if (at < 0) return null;
+  const r = rootOf(n.arg.terms[at])!, others = n.arg.terms.filter((_, i) => i !== at);
+  const A = others.length === 1 ? others[0] : add(others.map(cloneFresh));
+  if (hasAnyRoot(A)) return null;
   const B = mul([pow(cloneFresh(r.c), num(2)), cloneFresh(r.b)]);
   const D = simplify(expandAll(add([pow(cloneFresh(A), num(2)), negate(B)]), h), h);
-  const s = simplify(sqrtN(D), h);
+  const plain = simplify(sqrtN(D), h), f = hasAnyRoot(plain) ? factorFully(D, newHints()) : null;
+  const s = f ? simplify(sqrtN(f), h) : plain;
   if (hasAnyRoot(s)) return null;
-  const x = simplify(frac(add([cloneFresh(A), cloneFresh(s)]), num(2)), h), y = simplify(frac(add([cloneFresh(A), negate(cloneFresh(s))]), num(2)), h);
+  // √(x² − 4x + 4) is |x − 2|: either sign gives the same two roots, only their order is open
+  const open = s.k === 'fn' && s.name === 'abs', S = open ? s.arg : s;
+  const x = simplify(frac(add([cloneFresh(A), cloneFresh(S)]), num(2)), h), y = simplify(frac(add([cloneFresh(A), negate(cloneFresh(S))]), num(2)), h);
   const sx = simplify(sqrtN(x), h), sy = simplify(sqrtN(y), h);
-  return add([sx, r.sign < 0 ? negate(sy) : sy]);
+  // the root of the letter leads: √(x − 1) + 1
+  const [p, q] = symbolsOf(sx).length || !symbolsOf(sy).length ? [sx, sy] : [sy, sx];
+  if (r.sign > 0) return add([p, q]);
+  return open ? fn('abs', add([p, negate(q)])) : add([sx, negate(sy)]);
 }
 export const hasAnyRoot = (n: Node) => { let f = false; walk(n, m => { if (m.k === 'sqrt' || (m.k === 'pow' && m.exp.k === 'num' && !Number.isInteger(m.exp.v))) f = true; }); return f; };

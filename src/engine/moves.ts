@@ -43,6 +43,8 @@ export interface MoveOk {
   beside?: [string, string][];
   /** a final answer that isn't an equation, like x ∈ (−∞, 2) ∪ (3, ∞) */
   answer?: string;
+  /** the same answer as numbers, when it is only points: x = 0 or x = 4 */
+  points?: number[];
   /** checked as if these letters stood for these expressions: u = x² when x² was just named u */
   ties?: Record<string, Node>;
   /** text renamed in the conditions carried forward: 2C is called C from here on */

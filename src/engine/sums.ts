@@ -49,7 +49,7 @@ export function sumForms(n: Node): SumForm[] {
   const S = n, v = S.v, a = S.arg;
   // what makes it telescope (n/2ⁿ as a difference, 1/(√k + √(k + 1)) rationalized, 1 − 1/k² factored)
   const tel = telescoping(S);
-  if (tel) out.push({ name: `telescopes: ${tel.name}`, node: sumLike(S, fresh(S.lo), fresh(S.hi), tel.node) });
+  if (tel) out.push({ name: `telescopes, ${tel.name}`, node: sumLike(S, fresh(S.lo), fresh(S.hi), tel.node) });
   // split: Σ(a + b) = Σa + Σb; ∏(ab) = ∏a·∏b
   if (!S.prod && a.k === 'add') out.push({ name: 'split the sum', node: add(a.terms.map(t => sum(v, fresh(S.lo), fresh(S.hi), fresh(t)))) });
   if (S.prod && a.k === 'mul') out.push({ name: 'split the product', node: mul(a.factors.map(f => sum(v, fresh(S.lo), fresh(S.hi), fresh(f), undefined, true))) });

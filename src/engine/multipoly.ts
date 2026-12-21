@@ -303,6 +303,15 @@ export function reduced(n: Node, factor = false): Node | null {
   return isNeg(top) && top.k !== 'add' ? negate(frac(negate(top), show(b))) : frac(top, show(b));
 }
 
+/** a polynomial taken apart: each term's number and the power it has of every letter (or opaque piece) */
+export function monomials(n: Node): { atoms: Node[]; terms: { c: { p: number; q: number }; e: number[] }[] } | null {
+  const S = space(n), q = S && read(n, S);
+  if (!S || !q || !isConst(q.d) || q.n.size > 60 || !small(q.n)) return null;
+  const D = q.d.get(zeroKey(S.names.length))!;
+  const terms = [...q.n].map(([k, c]) => { const g = gcdInt(c, D) * (D < 0n ? -1n : 1n); return { c: { p: Number(c / g), q: Number(D / g) }, e: exps(k) }; });
+  return { atoms: S.names.map(m => S.atoms.get(m)!), terms };
+}
+
 /** a sum in several letters as a product, or null when it doesn't factor */
 export function factorMany(n: Node): Node | null {
   if (n.k !== 'add') return null;

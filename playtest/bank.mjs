@@ -9,7 +9,8 @@
 //   id | kind | problem | answer | tags
 // kinds:
 //   solve      an equation or inequality in x (solve:t for another letter). answer: values
-//              "−1, 6" (any expression: sqrt(2), pi/6), "none", or an interval "x ∈ [−2, 2)"
+//              "−1, 6" (any expression: sqrt(2), pi/6; for angles that repeat, those in [0, 2π)),
+//              "none", or an interval "x ∈ [−2, 2)"
 //   value      a limit, a definite integral, a sum: answer a number (or inf, -inf, dne)
 //   deriv      d/dx(…): answer the derivative, checked at many points
 //   antideriv  ∫ … dx: answer an antiderivative, checked up to a constant
@@ -71,10 +72,13 @@ function worked(src) {
   const last = r.steps.length ? r.steps[r.steps.length - 1].eq : e;
   return { node: last.lhs, stuck: r.stuck, text: toText(last.lhs) };
 }
-function sameAt(f, g, v, upToConst) {
+function sameAt(f, g, upToConst) {
+  const vs = [...new Set([...symbols(f), ...symbols(g)])];
   let k = null, n = 0;
-  for (const x of pts) {
-    const a = evaluate(f, { [v]: x, C: 0 }), b = evaluate(g, { [v]: x, C: 0 });
+  for (const [j, x] of pts.entries()) {
+    // several letters: each its own number
+    const env = { C: 0, ...Object.fromEntries(vs.map((v, i) => [v, i ? pts[(j + 3 * i) % pts.length] : x])) };
+    const a = evaluate(f, env), b = evaluate(g, env);
     if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
     n++;
     if (upToConst) { if (k === null) k = a - b; else if (Math.abs(a - b - k) > 1e-6 * (1 + Math.abs(a) + Math.abs(b))) return false; }
@@ -117,6 +121,17 @@ function byNumbers(k, problem, got) {
   return `no plain-number check for ${k} here`;
 }
 
+/** "x = ±π/3 + 2kπ" as the angles from 0 up to 2π */
+function overOneTurn(rules) {
+  const T = 2 * Math.PI, out = [];
+  for (const { at, turn } of rules) for (const a of at.startsWith('±') ? [at.slice(1), `-(${at.slice(1)})`] : [at]) {
+    const from = evaluate(parseExpr(a.replace(/−/g, '-')), {});
+    if (!turn) { out.push(from); continue; }
+    for (let k = -200; k <= 200; k++) { const x = from + k * turn * Math.PI; if (x > -1e-9 && x < T - 1e-9 && !out.some(y => Math.abs(x - y) < 1e-9)) out.push(x); }
+  }
+  return out;
+}
+
 function run(kind, problem, answer) {
   const [k, v = 'x'] = kind.split(':');
   if (k === 'solve') {
@@ -125,7 +140,7 @@ function run(kind, problem, answer) {
     const a = answer.trim();
     if (r.text !== undefined || /∈|no solution|all real/.test(a)) return r.text === a ? null : `gave "${r.text ?? r.values.join(', ')}", book: "${a}"`;
     const want = a === 'none' ? [] : a.split(/\s*[,;]\s*/).map(num).sort((p, q) => p - q);
-    const got = [...r.values].sort((p, q) => p - q);
+    const got = (r.every ? overOneTurn(r.every.rules) : [...r.values]).sort((p, q) => p - q);
     return got.length === want.length && got.every((g, i) => close(g, want[i])) ? null : `gave ${got.map(x => +x.toFixed(6)).join(', ') || 'none'}, book: ${a}`;
   }
   const w = worked(problem);
@@ -140,9 +155,8 @@ function run(kind, problem, answer) {
     return close(got, want) ? null : `gave ${w.text} = ${got}, book: ${answer}`;
   }
   const want = parseExpr(tidy(answer.replace(/−/g, '-')));
-  const vv = symbols(want)[0] ?? 'x';
-  if (k === 'deriv' || k === 'same') return sameAt(w.node, want, vv, false) ? null : `gave ${w.text}, book: ${answer}`;
-  if (k === 'antideriv') return sameAt(w.node, want, vv, true) ? null : `gave ${w.text}, book: ${answer} (+ C)`;
+  if (k === 'deriv' || k === 'same') return sameAt(w.node, want, false) ? null : `gave ${w.text}, book: ${answer}`;
+  if (k === 'antideriv') return sameAt(w.node, want, true) ? null : `gave ${w.text}, book: ${answer} (+ C)`;
   return `unknown kind ${kind}`;
 }
 

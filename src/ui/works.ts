@@ -1,6 +1,7 @@
 // Your work, kept as separate workspaces (shown as cards in the library, w).
 // Each one holds its equations with their full step history.
 import type { Domain } from '../engine/moves';
+import type { GraphData } from '../graph/pane';
 
 export interface Work<S = unknown> {
   id: string;
@@ -10,6 +11,8 @@ export interface Work<S = unknown> {
   slots: S[];
   cur: number;
   domains: Record<string, Domain>;
+  /** the graph's list: your own plots, sliders, what is hidden (graph/pane.ts) */
+  graph?: GraphData;
 }
 
 interface Store<S> { v: 1; current: string; list: Work<S>[] }
@@ -61,12 +64,12 @@ export const works = {
     write();
     return w;
   },
-  save<S>(id: string, data: Pick<Work<S>, 'slots' | 'cur' | 'domains'>) {
+  save<S>(id: string, data: Pick<Work<S>, 'slots' | 'cur' | 'domains' | 'graph'>) {
     const w = read().list.find(x => x.id === id);
     if (!w) return;
     const next = JSON.stringify(data.slots);
     if (JSON.stringify(w.slots) !== next || w.cur !== data.cur || JSON.stringify(w.domains) !== JSON.stringify(data.domains)) w.updated = Date.now();
-    Object.assign(w, { slots: JSON.parse(next), cur: data.cur, domains: { ...data.domains } });
+    Object.assign(w, { slots: JSON.parse(next), cur: data.cur, domains: { ...data.domains }, graph: data.graph });
     write();
   },
   rename(id: string, name: string) { const w = read().list.find(x => x.id === id); if (w && name.trim()) { w.name = name.trim(); write(); } },

@@ -1,0 +1,420 @@
+// The graph's canvas: the view and how it moves, the pointer, and what is drawn for the scene it is
+// given. The pictures are drawn next door (plane.ts, calculus.ts, space.ts, matrix.ts, venn.ts);
+// what the scene is of, its list and its sliders belong to pane.ts.
+// Drag pans (or turns, in 3D), scroll zooms at the pointer, Shift + drag stretches one axis, a double
+// click frames it again. Hover reads a curve or a point, a click keeps the point's label.
+import { Eq, key, walk } from '../engine/ast';
+import { Frame, HOME, Pt, View, between, clamp, fit, zoomAt } from './frame';
+import { point, say } from './numbers';
+import { Pen, css, drawGrid, hue, nameAxes, themeKey } from './paint';
+import { Patient } from './patient';
+import { Before, Drawn, Spot, drawPlane } from './plane';
+import { drawArea, drawLimit, drawSlopes, worth } from './calculus';
+import { EYE, Eye, Face, P3, drawSpace, facing, mix, rgb, surface } from './space';
+import { Line, Plan, asSurface, numberPicture, plane, shapeOf } from './scene';
+import { MatPic, blend, crossLine, drawLines, drawMap, matrixFact, planeFaces, rowAt, tipAt } from './matrix';
+import { VennPic, bitsOf, drawVenn } from './venn';
+import { spotsToFit } from './framing';
+
+export interface Scene {
+  /** the problem on the stage: another one frames the view again, a step of the same one doesn't */
+  id: string;
+  main: Eq; lines: Line[]; plan: Plan; values: Record<string, number>;
+  mat: MatPic | null; venn: VennPic | null;
+  /** functions the lines use, as text: a curve remembered under the old ones is worked out again */
+  sig: string;
+}
+
+/** what the graph tells its pane */
+export interface GraphHost {
+  /** what each line says now (where it meets, an area), and why there is no picture */
+  said(facts: Map<string, string>, why: string): void;
+  /** the pointer took hold of a line of a system or the tip of a matrix's arrow, and moved it here */
+  pull(what: 'row' | 'column', i: number, to: Pt, done: boolean): void;
+  /** the pointer is on this line (or none) */
+  over(line: string | null): void;
+}
+
+const ease = (t: number) => 1 - Math.pow(1 - t, 3);
+const MORPH = 320;
+
+export class Graph {
+  scene: Scene | null = null;
+  private c: CanvasRenderingContext2D;
+  private view: View = HOME;
+  private eye: Eye = { ...EYE };
+  private work = new Patient(() => this.render());
+  private fade = 1;
+  /** the line the list points at, drawn bolder */
+  hot: string | null = null;
+
+  constructor(private canvas: HTMLCanvasElement, private host: GraphHost) {
+    this.c = canvas.getContext('2d')!;
+    this.watchSize();
+    this.watchPointer();
+  }
+
+  /* ---------------- size ---------------- */
+
+  /** kept from the observer: reading clientWidth in a frame after the stage has changed would force
+   *  the whole page's layout right there. In device pixels too, so the drawing is sharp */
+  private box = { w: 0, h: 0, pw: 0, ph: 0 };
+  private watchSize() {
+    let raf = 0;
+    const ro = new ResizeObserver(es => {
+      const e = es[es.length - 1], d = e.devicePixelContentBoxSize?.[0], dpr = window.devicePixelRatio || 1, { width: w, height: h } = e.contentRect;
+      const first = !this.box.w && w > 0;
+      // (an emulated screen reports it in CSS pixels)
+      const real = d && Math.abs(d.inlineSize / (w * dpr) - 1) < 0.1;
+      this.box = { w, h, pw: real ? d.inlineSize : Math.round(w * dpr), ph: real ? d.blockSize : Math.round(h * dpr) };
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => { if (first && this.scene) this.view = this.framed(this.scene) ?? HOME; this.render(); });
+    });
+    try { ro.observe(this.canvas, { box: 'device-pixel-content-box' }); } catch { ro.observe(this.canvas); }
+    const watch = () => matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', () => { const d = window.devicePixelRatio; this.box = { ...this.box, pw: Math.round(this.box.w * d), ph: Math.round(this.box.h * d) }; this.render(); watch(); }, { once: true });
+    watch();
+  }
+  /** the step a dragged point snaps to: whole numbers unless you have zoomed in */
+  get grain() { const s = this.F.sx; return s < 9 ? 5 : s < 90 ? 1 : s < 260 ? 0.5 : 0.1; }
+  private get F() { return new Frame(this.view, this.box.w || 1, this.box.h || 1); }
+
+  /* ---------------- what is shown ---------------- */
+
+  /** a new scene. animate: a line that changed moves from what it was; else it is just drawn.
+   *  still: the change kept every solution, so a curve in two letters is where it was */
+  show(next: Scene, animate: boolean, still = false) {
+    const was = this.scene, sameKind = !!was && kindOf(was) === kindOf(next) && was.plan.axes.join() === next.plan.axes.join();
+    const other = !was || was.id !== next.id || !sameKind;
+    this.scene = next;
+    if (!was || was.sig !== next.sig || other) this.work.stop();
+    if (other) { this.pins = []; this.through = []; }
+    if (next.mat) return this.showMatrix(next.mat, sameKind ? was!.mat : null, animate, other);
+    if (next.venn) return this.showSets(next.venn, sameKind ? was!.venn : null, animate);
+    if (other && next.plan.kind === 'space') this.eye = { ...EYE };
+    this.before.clear();
+    if (animate && sameKind) for (const l of next.lines) {
+      const old = was!.lines.find(o => o.id === l.id), shape = old && shapeOf(old, was!.plan);
+      if (old && shape && key(old.eq) !== key(l.eq) && !(still && shape.k !== 'sides')) this.before.set(l.id, { shape, eq: old.eq, values: was!.values, t: 0 });
+    }
+    if (!sameKind) this.fade = 0;
+    if (other || !this.holds(next)) this.go(this.framed(next));
+    if (sameKind && !this.before.size) return this.render();
+    this.play(MORPH, t => { for (const b of this.before.values()) b.t = ease(t); if (!sameKind) this.fade = ease(t); }, () => this.before.clear());
+  }
+
+  private raf = 0;
+  private before = new Map<string, Before>();
+  /** draws every frame for `len` ms; step sets what changes with t (0 to 1) */
+  private play(len: number, step: (t: number) => void, end: () => void = () => {}) {
+    cancelAnimationFrame(this.raf);
+    const t0 = performance.now();
+    const tick = () => {
+      const t = Math.min(1, (performance.now() - t0) / len);
+      step(t);
+      if (t < 1) this.raf = requestAnimationFrame(tick); else end();
+      this.render();
+    };
+    tick();
+  }
+
+  /* ---------------- the view ---------------- */
+
+  private viewRaf = 0;
+  private go(to: View | null) {
+    if (!to || !this.box.w) return;
+    cancelAnimationFrame(this.viewRaf);
+    const from = this.view, t0 = performance.now();
+    if (from === to) return;
+    const tick = () => {
+      const t = Math.min(1, (performance.now() - t0) / 340);
+      this.view = t < 1 ? between(from, to, ease(t)) : to;
+      this.render();
+      if (t < 1) this.viewRaf = requestAnimationFrame(tick);
+    };
+    tick();
+  }
+  /** the view that shows what matters in this scene; null for a box or a diagram */
+  private framed(s: Scene): View | null {
+    if (s.venn || s.plan.kind === 'none' || is3d(s)) return null;
+    return fit(this.toFit(s), this.box.w, this.box.h);
+  }
+  private toFit(s: Scene): Pt[] { return this.work.keep(`fit ${s.lines.map(l => key(l.eq)).join()} ${JSON.stringify(s.values)} ${s.sig} ${this.box.w}|${this.box.h}`, () => spotsToFit(s, this.box.w, this.box.h)); }
+  /** after a step: are the points that matter still in view? (x² = 50 meets far above x² − 50 = 0) */
+  private holds(s: Scene): boolean {
+    if (this.moved || s.venn || s.mat || s.plan.kind !== 'plane' || is3d(s)) return true;
+    const F = this.F, ps = this.toFit(s);
+    return !ps.length || ps.some(([x, y]) => x > F.x0 && x < F.x1 && y > F.y0 && y < F.y1);
+  }
+  /** you moved the view yourself: steps leave it alone */
+  private moved = false;
+
+  zoom(f: number) {
+    this.moved = true;
+    if (is3d(this.scene)) return this.reach(f);
+    this.go(zoomAt(this.F, this.box.w / 2, this.box.h / 2, f));
+  }
+  private reach(f: number) { this.eye.r = clamp(this.eye.r * f, 0.5, 1000); this.meshes.clear(); this.render(); }
+
+  /** frame it again */
+  reset() {
+    this.moved = false;
+    if (!is3d(this.scene)) return this.go(this.scene ? this.framed(this.scene) : HOME);
+    const from = { ...this.eye }, to = this.scene!.mat ? this.eyeFor(this.scene!.mat) : EYE;
+    this.meshes.clear();
+    this.play(380, t => { const e = ease(t); this.eye = { yaw: from.yaw + (to.yaw - from.yaw) * e, pitch: from.pitch + (to.pitch - from.pitch) * e, r: to.r }; });
+  }
+
+  /* ---------------- the pointer ---------------- */
+
+  private mouse: Pt | null = null;
+  private pins: Spot[] = [];
+  /** the points of a slope field whose solutions are drawn */
+  private through: Pt[] = [];
+  private drawn: Drawn = { spots: [], tracks: [], facts: new Map() };
+
+  private watchPointer() {
+    const { canvas } = this;
+    let drag: { x: number; y: number; moved: boolean; pull: ReturnType<Graph['grabbed']>; axis?: 'x' | 'y' } | null = null;
+    const here = (e: { clientX: number; clientY: number }): Pt => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    canvas.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || !this.scene || this.scene.venn) return;
+      const [px, py] = here(e), F = this.F;
+      // Shift: the axis nearer the pointer stretches
+      const axis = e.shiftKey && !is3d(this.scene) ? (Math.abs(py - clamp(F.Y(0), 0, F.H)) < Math.abs(px - clamp(F.X(0), 0, F.W)) ? 'x' : 'y') : undefined;
+      drag = { x: e.clientX, y: e.clientY, moved: false, pull: axis ? null : this.grabbed(px, py), axis };
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', e => {
+      const [px, py] = this.mouse = here(e);
+      if (!drag) { this.look(px, py); return this.render(); }
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moved && Math.abs(dx) + Math.abs(dy) <= 3) return;
+      drag.moved = true; drag.x = e.clientX; drag.y = e.clientY;
+      canvas.style.cursor = 'grabbing';
+      const F = this.F;
+      if (drag.pull) return this.host.pull(drag.pull.what, drag.pull.i, [F.ux(px), F.uy(py)], false);
+      cancelAnimationFrame(this.viewRaf);
+      this.moved = true;
+      if (is3d(this.scene)) { this.eye.yaw -= dx * 0.008; this.eye.pitch = clamp(this.eye.pitch + dy * 0.008, -1.45, 1.45); }
+      else if (drag.axis) this.view = zoomAt(F, F.X(0), F.Y(0), Math.exp((drag.axis === 'x' ? -dx : dy) * 0.008), drag.axis);
+      else this.view = { ...this.view, cx: this.view.cx - dx / F.sx, cy: this.view.cy + dy / F.sy };
+      this.render();
+    });
+    const up = (e: PointerEvent) => {
+      if (!drag) return;
+      const { moved, pull } = drag, [px, py] = here(e);
+      drag = null;
+      canvas.style.cursor = '';
+      if (pull && moved) this.host.pull(pull.what, pull.i, [this.F.ux(px), this.F.uy(py)], true);
+      else if (!moved && e.type === 'pointerup') this.click(px, py);
+    };
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('pointerleave', () => { this.mouse = null; this.look(-99, -99); this.render(); });
+    canvas.addEventListener('wheel', e => {
+      if (!this.scene || this.scene.venn) return;
+      e.preventDefault();
+      this.moved = true;
+      // a pinch on a trackpad comes as a small wheel with Ctrl held
+      const f = Math.exp(clamp(e.deltaY || e.deltaX, -120, 120) * (e.ctrlKey ? 0.01 : 0.0018));
+      if (is3d(this.scene)) return this.reach(f);
+      cancelAnimationFrame(this.viewRaf);
+      this.view = zoomAt(this.F, ...here(e), f, e.shiftKey ? 'x' : e.altKey ? 'y' : undefined);
+      this.render();
+    }, { passive: false });
+    canvas.addEventListener('dblclick', () => this.reset());
+  }
+
+  /** the row or arrow under the pointer, which a drag would move */
+  private grabbed(px: number, py: number): { what: 'row' | 'column'; i: number } | null {
+    const M = this.scene?.mat;
+    if (!M || M.kind === 'planes') return null;
+    const i = M.kind === 'map' ? tipAt(M.rows, this.F, px, py) : rowAt(M.rows, this.F, px, py);
+    return i < 0 ? null : { what: M.kind === 'map' ? 'column' : 'row', i };
+  }
+  private hold = -1;
+  private look(px: number, py: number) {
+    const g = this.grabbed(px, py);
+    this.hold = g?.i ?? -1;
+    this.canvas.style.cursor = g ? 'move' : this.scene?.venn ? 'default' : '';
+    if (this.scene?.mat) this.host.over(g ? `${g.what}${g.i}` : null);
+  }
+  private near(px: number, py: number): Spot | null {
+    const F = this.F;
+    return this.drawn.spots.map(s => ({ s, d: Math.hypot(F.X(s.x) - px, F.Y(s.y) - py) })).filter(o => o.d < 14).sort((a, b) => a.d - b.d)[0]?.s ?? null;
+  }
+  private click(px: number, py: number) {
+    const F = this.F, same = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(F.X(a.x) - F.X(b.x), F.Y(a.y) - F.Y(b.y)) < 14;
+    if (this.scene?.plan.kind === 'slopes' && !this.scene.mat && !this.scene.venn) {
+      const p = { x: F.ux(px), y: F.uy(py) }, i = this.through.findIndex(([x, y]) => same(p, { x, y }));
+      // near a grid crossing, that crossing: y(0) = 1 is what one means
+      const snap = (v: number, s: number) => { const r = Math.round(v * 2) / 2; return Math.abs(r - v) * s < 9 ? r : Math.round(v * 100) / 100; };
+      if (i >= 0) this.through.splice(i, 1); else this.through.push([snap(p.x, F.sx), snap(p.y, F.sy)]);
+      return this.render();
+    }
+    const s = this.near(px, py);
+    if (!s) return;
+    const at = this.pins.findIndex(p => same(p, s));
+    if (at >= 0) this.pins.splice(at, 1); else this.pins.push(s);
+    this.render();
+  }
+
+  /* ---------------- drawing ---------------- */
+
+  private grids: { key: string; img: HTMLCanvasElement } | null = null;
+  /** the grid and its numbers stay the same from frame to frame while the view stands still: drawn
+   *  once on a canvas of their own and copied in */
+  private grid(pen: Pen, names: [string, string], angle: [boolean, boolean]) {
+    const { F } = pen, { pw, ph } = this.box, k = [F.key, pw, ph, angle, themeKey()].join('|');
+    if (this.grids?.key !== k) {
+      const img = this.grids?.img ?? document.createElement('canvas');
+      img.width = pw; img.height = ph;
+      const g = img.getContext('2d')!;
+      g.setTransform(pw / F.W, 0, 0, ph / F.H, 0, 0);
+      drawGrid(g, F, angle);
+      this.grids = { key: k, img };
+    }
+    const { c } = this;
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.grids.img, 0, 0); c.restore();
+    nameAxes(pen, names);
+  }
+
+  render() {
+    const s = this.scene, { w: W, h: H, pw, ph } = this.box, { canvas, c } = this;
+    if (!s || !W || !H) return;
+    if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+    c.setTransform(pw / W, 0, 0, ph / H, 0, 0);
+    c.clearRect(0, 0, W, H);
+    const F = this.F, pen = new Pen(c, F, this.fade);
+    this.drawn = s.mat ? this.drawMatrix(s.mat, pen) : s.venn ? this.drawSets(s.venn) : this.drawPlan(s, pen);
+    if (!is3d(s) && !s.venn) this.drawPointer(pen, s);
+    pen.flush();
+    this.host.said(this.drawn.facts, s.mat || s.venn ? '' : s.plan.why ?? '');
+  }
+
+  private drawPlan(s: Scene, pen: Pen): Drawn {
+    const { plan } = s, { F } = pen, out: Drawn = { spots: [], tracks: [], facts: new Map() };
+    if (plan.kind === 'space') return this.drawSurfaces(s);
+    const slopes = plan.kind === 'slopes', [h, v] = plane(plan.axes);
+    // the up axis has a name only when a line uses it as a letter
+    const named = plan.axes.length > 1 || s.lines.some(l => l.own && !l.main && has(l.eq, v));
+    this.grid(pen, [h, named ? v : ''], [anAngle(s, h), named && anAngle(s, v)]);
+    if (plan.kind === 'none') return out;
+    const pic = numberPicture(s.main);
+    if (plan.kind === 'area' && pic?.k === 'int') return drawArea(pen, pic, s.lines[0]?.id ?? '');
+    if (plan.kind === 'limit' && pic?.k === 'lim') return drawLimit(pen, pic, s.lines[0]?.id ?? '');
+    if (slopes) {
+      const over: Pt[] = this.mouse ? [[F.ux(this.mouse[0]), F.uy(this.mouse[1])]] : [];
+      drawSlopes(pen, s.main, plan.axes, s.values, [...this.through, ...over]);
+      out.facts.set(s.lines[0]?.id ?? '', this.through.length ? `through ${this.through.map(point).join(', ')}` : 'click a point for the solution through it');
+      return out;
+    }
+    return drawPlane({ pen, plan, lines: s.lines, values: s.values, work: this.work, sig: s.sig, hot: this.hot, before: id => this.before.get(id) ?? null });
+  }
+
+  private drawPointer(pen: Pen, s: Scene) {
+    const { F } = pen;
+    for (const p of this.pins) {
+      // a pinned point goes where its curve takes it
+      const now = this.drawn.spots.filter(q => q.line === p.line).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+      if (!now) continue;
+      Object.assign(p, now);
+      pen.dot(F.X(now.x), F.Y(now.y), css('--ink'));
+      pen.tag(F.X(now.x), F.Y(now.y), now.text, css('--ink'), true);
+    }
+    if (!this.mouse || s.plan.kind === 'slopes' || this.canvas.style.cursor === 'grabbing') return;
+    const [px, py] = this.mouse, spot = this.near(px, py);
+    const run = this.drawn.tracks.map(t => ({ t, p: t.at(px, py) })).filter((o): o is { t: typeof o.t; p: Pt } => !!o.p).map(o => ({ ...o, d: Math.hypot(F.X(o.p[0]) - px, F.Y(o.p[1]) - py) })).sort((a, b) => a.d - b.d)[0];
+    const on = spot || (run && run.d < 24);
+    // the points worth a look show on the curve you are on
+    for (const q of this.drawn.spots) if (on && q.line === (spot?.line ?? run?.t.line)) pen.dot(F.X(q.x), F.Y(q.y), css('--faint'), { r: 4 });
+    if (spot) { pen.dot(F.X(spot.x), F.Y(spot.y), css('--ink')); pen.tag(F.X(spot.x), F.Y(spot.y), spot.text, css('--ink'), true); }
+    else if (on) { pen.dot(F.X(run.p[0]), F.Y(run.p[1]), run.t.color, { ring: true }); pen.tag(F.X(run.p[0]), F.Y(run.p[1]), `(${say(+run.p[0].toPrecision(4))}, ${say(+run.p[1].toPrecision(4))})`, css('--ink'), true); }
+    if (!s.mat) this.host.over(on ? spot?.line ?? run.t.line : null);
+  }
+
+  /* ---------------- three letters ---------------- */
+
+  private meshes = new Map<string, Face[]>();
+  private drawSurfaces(s: Scene): Drawn {
+    const { axes } = s.plan, many = s.lines.length > 1, faces: Face[] = [], used = new Set<string>();
+    for (const l of s.lines) {
+      const e = l.main ? asSurface(l.eq, axes) : l.eq, k = `${key(e)} ${axes} ${JSON.stringify(s.values)} ${s.sig} ${this.eye.r}`;
+      used.add(k);
+      if (!this.meshes.has(k)) this.meshes.set(k, surface(e, axes, s.values, this.eye.r));
+      const col = many ? mix(rgb(hue(l.hue)), [255, 255, 255], 0.12) : undefined;
+      for (const f of this.meshes.get(k)!) faces.push(col ? { ...f, c: col } : f);
+    }
+    for (const k of [...this.meshes.keys()]) if (!used.has(k)) this.meshes.delete(k);
+    drawSpace(this.c, this.box.w, this.box.h, this.eye, axes, faces, this.fade);
+    return { spots: [], tracks: [], facts: new Map(faces.length ? [] : [[s.lines[0]?.id ?? '', 'none of it is in view']]) };
+  }
+
+  /* ---------------- a matrix ---------------- */
+
+  private turning: { rows: number[][]; t: number } | null = null;
+  private get rows() { const m = this.scene!.mat!; return this.turning ? blend(this.turning.rows, m.rows, this.turning.t, m.kind === 'map') : m.rows; }
+
+  /** a step of a matrix: from the picture there was, turning about the solution */
+  private showMatrix(m: MatPic, was: MatPic | null, animate: boolean, other: boolean) {
+    const kin = !!was && was.kind === m.kind && was.rows.length === m.rows.length, plain = m.kind === 'map' && !kin;
+    // typed fresh: a map starts from the plain grid, so you see what the matrix does to it
+    const from = kin && animate ? was!.rows : plain ? [[1, 0], [0, 1]] : null;
+    if (m.kind === 'planes') { if (other || !kin) this.eye = this.eyeFor(m); } else if (other) this.go(this.framed(this.scene!));
+    this.turning = from ? { rows: from, t: 0 } : null;
+    if (!kin) this.fade = 0;
+    if (!from && kin) return this.render();
+    this.play(plain ? 700 : 520, t => { if (this.turning) this.turning.t = t * t * (3 - 2 * t); this.fade = Math.max(this.fade, Math.min(1, t * 2)); }, () => { this.turning = null; });
+  }
+  /** where to stand for the planes of a system: far enough for the solution, and none of them edge on */
+  private eyeFor(m: MatPic): Eye { return { ...EYE, yaw: facing(m.rows), r: Math.max(EYE.r, Math.ceil(Math.max(...(m.at ?? [0]).map(Math.abs)) * 1.6)) }; }
+
+  private drawMatrix(m: MatPic, pen: Pen): Drawn {
+    const { rows } = this, facts = new Map([['matrix', matrixFact(m, m.kind === 'map' ? worthShort : say)]]);
+    if (m.kind === 'planes') {
+      const hot = this.hot?.startsWith('row') ? +this.hot.slice(3) : -1, R = this.eye.r;
+      const faces = rows.flatMap((r, i): Face[] => { const col = mix(rgb(hue(i)), [255, 255, 255], i === hot ? 0.35 : 0.12); return planeFaces(r, R).map(p => ({ p, n: r.slice(0, 3), c: col })); });
+      drawSpace(this.c, this.box.w, this.box.h, this.eye, m.names, faces, this.fade, at => {
+        for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) { const l = crossLine(rows[i], rows[j], R); if (l) pen.pieces([l.map((p): Pt => { const q = at(p); return [q.x, q.y]; })], css('--ink'), { width: 1.5, alpha: 0.75 }); }
+        if (!m.at) return;
+        const q = at(m.at as P3);
+        pen.dot(q.x, q.y, css('--ink'), { r: 5 });
+        pen.tag(q.x, q.y, point(m.at), css('--ink'), true);
+      });
+      return { spots: [], tracks: [], facts };
+    }
+    const hot = this.hold >= 0 ? this.hold : this.hot ? +this.hot.replace(/\D/g, '') : -1;
+    this.grid(pen, [m.names[0], m.names[1]], [false, false]);
+    if (m.kind === 'map') drawMap(rows, pen, hot); else drawLines(m, rows, pen, hot);
+    return { spots: [], tracks: [], facts };
+  }
+
+  /* ---------------- sets ---------------- */
+
+  /** how full each region is */
+  private poured: { fill: number[]; odd: number[] } | null = null;
+  private showSets(v: VennPic, was: VennPic | null, animate: boolean) {
+    const kin = !!was && was.letters.join() === v.letters.join(), n = v.letters.length, zero = bitsOf(0, n);
+    const from = kin && this.poured ? this.poured : { fill: zero, odd: zero }, to = { fill: bitsOf(v.shade, n), odd: bitsOf(v.odd, n) };
+    const still = kin && !animate && [...from.fill, ...from.odd].every((x, i) => x === [...to.fill, ...to.odd][i]);
+    const mixAll = (a: number[], b: number[], t: number) => a.map((x, i) => x + (b[i] - x) * t);
+    if (!kin) this.fade = 0;
+    this.play(still ? 1 : 340, t => { const s = ease(t); this.poured = { fill: mixAll(from.fill, to.fill, s), odd: mixAll(from.odd, to.odd, s) }; this.fade = Math.max(this.fade, Math.min(1, t * 2)); });
+  }
+  private drawSets(v: VennPic): Drawn {
+    const { fill, odd } = this.poured ?? { fill: bitsOf(v.shade, v.letters.length), odd: bitsOf(v.odd, v.letters.length) };
+    if (v.letters.length) drawVenn(this.c, v, this.box.w, this.box.h, fill, odd, { a: hue(v.odd ? 1 : 0), ink: css('--ink'), muted: css('--muted'), odd: css('--amber'), font: css('--math-font') }, this.fade);
+    return { spots: [], tracks: [], facts: new Map(v.fact ? [['sets', v.fact]] : []) };
+  }
+}
+
+const worthShort = (n: number) => { const t = worth(n); return t.length > 18 ? say(n) : t; };
+const kindOf = (s: Scene) => (s.mat ? s.mat.kind : s.venn ? 'sets' : s.plan.kind);
+export const is3d = (s: Scene | null) => !!s && !s.venn && (s.mat ? s.mat.kind === 'planes' : s.plan.kind === 'space');
+const has = (e: Eq, v: string) => { let f = false; walk(e, n => { if (n.k === 'sym' && n.name === v) f = true; }); return f; };
+/** is this letter an angle here: inside a sine, a cosine or a tangent by itself (sin x, cos 2x, not sin x²) */
+function anAngle(s: Scene, v: string): boolean {
+  let yes = false, no = false;
+  for (const l of s.lines) walk(l.eq, n => { if (n.k !== 'fn') return; const t = ['sin', 'cos', 'tan'].includes(n.name); if (t && (n.arg.k === 'sym' ? n.arg.name === v : n.arg.k === 'mul' && n.arg.factors.every(f => f.k === 'num' || (f.k === 'sym' && f.name === v)) && has(n as unknown as Eq, v))) yes = true; if (t && has(n as unknown as Eq, 'π')) no = true; });
+  return yes && !no;
+}

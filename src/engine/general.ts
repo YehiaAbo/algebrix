@@ -4,6 +4,7 @@
 // theorems) these are enough for u-substitution, trig substitution, separable and linear ODEs,
 // the Feynman technique, and the rest, one checked step at a time.
 import { Node, Eq, Int, num, sym, add, neg, mul, frac, call, deriv, int, eq, find, findPath, replace, walk, cloneFresh, evaluate, symbols, key, relOf, isDiff, children, withChildren, Env, LETS, DEFS, CONSTS, fn, lim, holds, CALC, pow } from './ast';
+import { fresh } from './terms';
 import { CheckedResult, Checked, introduced, checked, isErr, solvedFor, applyBothChecked, applyMove, sampleIn, neverZero } from './moves';
 import { derivative, dependsOn, substitute } from './calculus';
 import { newHints, simplify } from './simplify';
@@ -21,7 +22,6 @@ import { nonneg } from './simplify';
 
 const one = () => 1;
 const t = (n: Node) => toText(n);
-const fresh = <T extends Node>(n: T): T => { const c = cloneFresh(n); walk(c, m => { m.from = undefined; }); return c; };
 const tidy = (n: Node) => simplify(n, newHints());
 
 /** every place in n that reads the same as `what` (by shape, not by id) */

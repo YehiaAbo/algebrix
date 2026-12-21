@@ -1,7 +1,7 @@
 // Several equations: the form "v = …" of one, substituting it into another, eliminating a letter
 // with a multiple of another equation, and comparing coefficients (one equation per power).
 import { Node, Eq, cloneFresh, num, add, eq, evaluate, Env, symbols, walk, relOf } from './ast';
-import { termInfo, buildTerm } from './terms';
+import { termInfo, buildTerm, fresh } from './terms';
 import { simplify, newHints } from './simplify';
 import { expandAll } from './rewrite';
 import { toText } from './print';
@@ -11,7 +11,6 @@ import { isolate } from './isolate';
 const t = (n: Node) => toText(n);
 const one = () => 1;
 const has = (n: Node, v: string) => symbols(n).includes(v);
-const fresh = (n: Node) => { const c = cloneFresh(n); walk(c, m => { m.from = undefined; }); return c; };
 
 /* ---------- substitution between equations ---------- */
 

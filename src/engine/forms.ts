@@ -3,15 +3,15 @@
 import { MATS, Node, Eq, find, replace, eq, num, neg, add, mul, frac, pow, sqrt, fn, walk, key, Env, relOf, findPath, evaluate, isLeibniz2, symbols, cloneFresh, deriv } from './ast';
 import { dependsOn, derivative } from './calculus';
 import { quick } from './integrate';
-import { negate } from './terms';
+import { negate, gcd } from './terms';
 import { simplify, newHints, Hints } from './simplify';
-import { distributeNode, expandAll, combineFractions, standardOrder, hasExpandable } from './rewrite';
+import { distributeNode, expandAll, combineFractions, standardOrder, hasExpandable, oneRoot } from './rewrite';
+import { asSquares } from './squares';
 import { strictly, Checked, CheckedResult, MoveOk, relAfter, isErr, neverZero } from './moves';
 import { matrixForms } from './matrix';
 import { setForms, countLaws } from './sets';
 import { toText } from './print';
 import { isLeibniz, toLeibniz, toPrime, toDifferentials, letters } from './leibniz';
-import { gcd } from './terms';
 import { combineLogs } from './isolate';
 import { sumForms } from './sums';
 import { seriesForms } from './series';
@@ -169,6 +169,8 @@ export function formsFor(e: Eq, sel: string | null): Form[] {
   at('powers combined', h => (target.k === 'pow' && target.base.k === 'pow' ? pow(target.base.base, simplify(mul([target.exp, target.base.exp]), h), target.id) : null));
   at('as roots', () => asRoots(target));
   at('denested', h => denest(target, h));
+  at('one root', h => oneRoot(target, h));
+  at('sum of squares', () => asSquares(target));
   // after the named rules, so a rule that also simplifies (ln 2^x → x ln 2) keeps its own name and key
   at('simplified', h => { const r = simplify(target, h); return key(r) === key(target) ? null : r; });
   at('long division', () => longDivide(target));

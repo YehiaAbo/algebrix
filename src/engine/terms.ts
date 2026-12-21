@@ -1,5 +1,8 @@
 // Sign handling and the coefficient × monomial view of a term.
-import { Node, Mul, num, neg, mul, frac, key, newId, allIds } from './ast';
+import { Node, Mul, num, neg, mul, frac, key, newId, allIds, cloneFresh, walk } from './ast';
+
+/** a copy written anew: its own ids, and no memory of the pieces it came from */
+export const fresh = <T extends Node>(n: T): T => { const c = cloneFresh(n); walk(c, m => { m.from = undefined; }); return c; };
 
 export const gcd = (a: number, b: number): number => {
   a = Math.abs(a); b = Math.abs(b);

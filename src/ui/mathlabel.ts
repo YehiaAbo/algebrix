@@ -3,22 +3,31 @@
 // doesn't read as maths stays as it was written. Every place that shows maths inside words (the bar,
 // messages, conditions, the graph's caption) goes through here, so none of it shows as typed code.
 import { parseEquation } from '../engine/parse';
-import { Node } from '../engine/ast';
+import { Node, find } from '../engine/ast';
 import { layout } from '../render/layout';
 import { Stage } from '../render/stage';
 import { pretty } from './shared';
+
+/** the smallest maths on a card that can still be read, px */
+const SMALLEST = 8;
 
 /** math drawn small for a card, shrunk to fit its width */
 export function cardMath(n: Node, size = 15, maxW = 240, maxH = Infinity): HTMLElement {
   let lay = layout(n, size);
   const fit = Math.min(maxW / lay.w, maxH / (lay.asc + lay.desc));
-  if (fit < 1) lay = layout(n, Math.max(8, size * fit));
+  if (fit < 1) lay = layout(n, Math.max(SMALLEST, size * fit));
   const mini = document.createElement('div');
   mini.className = 'mini';
   mini.style.width = lay.w + 'px';
   mini.style.height = lay.asc + lay.desc + 'px';
   new Stage(mini).show(lay, 0, 0, null);
   return mini;
+}
+
+/** what a card draws of a step: the whole equation, or only the piece it changed when that won't fit */
+export function stepShown(r: { eq: Node; select?: string | null }, maxW = 118): Node {
+  const piece = r.select ? find(r.eq, r.select) : null;
+  return piece && layout(r.eq, SMALLEST).w > maxW ? piece : r.eq;
 }
 
 /** names that are maths though they are words */

@@ -1,0 +1,106 @@
+// What the graph makes of an equation: its axes and sliders, what each line looks like, the words
+// under it, and the rows of a system read back into its matrix.
+import { describe, expect, it } from 'vitest';
+import { key } from '../src/engine/ast';
+import { parseEquation } from '../src/engine/parse';
+import { toText } from '../src/engine/print';
+import { period, values, where } from '../src/graph/answers';
+import { addRow, putColumn, putRow, readPoint, readRow, rowEquation } from '../src/graph/rows';
+import { Line, planFor, shapeOf, slidersFor } from '../src/graph/scene';
+import { clip, facing, EYE } from '../src/graph/space';
+
+const eq = (s: string) => parseEquation(s, true);
+const line = (s: string): Line => ({ id: 'main', eq: eq(s), hue: 0, main: true });
+
+describe('axes and sliders', () => {
+  const see = (s: string) => { const p = planFor(eq(s)); return [p.kind, p.axes.join(''), slidersFor([line(s)], p.axes).join('')].join(' ').trim(); };
+  it('x, y and z are axes, a letter that names a number is a slider', () => {
+    expect(see('y = a x^2 + b')).toBe('plane xy ab');
+    expect(see('x^2 + y^2 = r^2')).toBe('plane xy r');
+    expect(see('s = v t + a t^2/2')).toBe('plane ts av');
+    expect(see('a x^2 + b x + c = 0')).toBe('plane x abc');
+    expect(see('z = x^2 - k y^2')).toBe('space xyz k');
+    expect(see('y = C e^x')).toBe('plane xy C');
+  });
+  it('a number has a picture, a slope its field, a wrong number a reason', () => {
+    expect(see('int_0^2 x^2 dx')).toBe('area x');
+    expect(see('lim_(x->0) sin(x)/x')).toBe('limit x');
+    expect(see("y' = k*y")).toBe('slopes xyy′ k');
+    expect(planFor(eq('2 = 3'))).toMatchObject({ kind: 'none', why: expect.stringContaining('never') });
+  });
+  it('one letter is two curves; two letters a curve, a sideways curve, or a level line', () => {
+    const shape = (s: string) => { const l = line(s); return shapeOf(l, planFor(l.eq)); };
+    expect(shape('x^2 = 2x + 3')).toMatchObject({ k: 'sides' });
+    expect(shape('y = x^2')).toMatchObject({ k: 'curve' });
+    expect(shape('x = y^2')).toMatchObject({ k: 'curve', swapped: true });
+    expect(shape('x^2 + y^2 = 4')).toEqual({ k: 'level' });
+  });
+});
+
+describe('what the picture answers', () => {
+  const PI = Math.PI, wave = (k: number, c: number) => (x: number) => Math.sin(k * x) - c;
+  it('values that repeat are given by their rule', () => {
+    const at = [-11 * PI / 6, -7 * PI / 6, PI / 6, 5 * PI / 6, 13 * PI / 6];
+    expect(period(wave(1, 0.5), at)).toBeCloseTo(2 * PI, 9);
+    expect(values('x', wave(1, 0.5), at)).toBe('x = π/6 + 2πn, 5π/6 + 2πn');
+    expect(values('x', wave(2, 0), [-PI / 2, 0, PI / 2, PI])).toBe('x = πn/2');
+    // three evenly spaced zeros of a cubic are not a wave
+    expect(values('x', x => x * (x - 1) * (x + 1), [-1, 0, 1])).toBe('x = −1, 0, 1');
+  });
+  it('an inequality is said as its intervals', () => {
+    const say = (f: (x: number) => number, side: -1 | 1, strict: boolean, roots: number[]) => where('x', f, side, strict, roots, -10, 10);
+    expect(say(x => x * x - 2 * x - 3, -1, true, [-1, 3])).toBe('−1 < x < 3');
+    expect(say(x => x * x - 4, 1, false, [-2, 2])).toBe('x ≤ −2 or x ≥ 2');
+    expect(say(x => (x - 1) ** 2, 1, true, [1])).toBe('x ≠ 1');
+    expect(say(x => (x - 1) ** 2, -1, false, [1])).toBe('x = 1');
+    expect(say(x => 1 / x - 2, 1, true, [0.5])).toBe('0 < x < 1/2');
+    expect(say(x => Math.sqrt(x) - 2, -1, true, [4])).toBe('0 ≤ x < 4');
+    expect(say(x => x * x + 1, 1, true, [])).toBe('for every x');
+    expect(say(x => x * x - 2, -1, false, [-Math.SQRT2, Math.SQRT2])).toBe('−√2 ≤ x ≤ √2');
+    expect(say(x => Math.sin(x) - 0.5, 1, true, [-7 * PI / 6, PI / 6, 5 * PI / 6])).toBe('π/6 < x < 5π/6, and every 2π');
+    // a root out of view: nothing is claimed
+    expect(say(x => x * x - 400, -1, true, [])).toBe(null);
+  });
+});
+
+describe('rows of a system', () => {
+  it('a row reads as an equation, and back into the same numbers', () => {
+    for (const r of [[2, 1, -1, 8], [0, -1, 0.5, 0], [1, 0, 0, Math.SQRT2], [0, 0, 0, 0]]) {
+      const e = rowEquation(r, ['x', 'y', 'z']), back = readRow(e, ['x', 'y', 'z']);
+      expect(Array.isArray(back), toText(e)).toBe(true);
+      (back as number[]).forEach((v, i) => expect(v).toBeCloseTo(r[i], 9));
+    }
+    expect(toText(rowEquation([2, 1, -1, 8], ['x', 'y', 'z']))).toBe('2x + y − z = 8');
+  });
+  it('typed out of order it is still the row; powers and strangers are refused with a reason', () => {
+    expect(readRow(eq('y = 3 - 2x'), ['x', 'y'])).toEqual([2, 1, 3]);
+    expect(readRow(eq('x^2 + y = 1'), ['x', 'y'])).toHaveProperty('error');
+    expect(readRow(eq('x + w = 1'), ['x', 'y'])).toHaveProperty('error');
+  });
+  it('a changed row goes back into the matrix, whichever way it is written, and the others keep their nodes', () => {
+    const m = eq('[1 2 | 5; 3 4 | 6]'), out = putRow(m, 1, [3, 4, 10])!;
+    expect(toText(out)).toBe('[1, 2 ¦ 5; 3, 4 ¦ 10]');
+    expect((out.lhs as { rows: unknown[] }).rows[0]).toBe((m.lhs as { rows: unknown[] }).rows[0]);
+    expect(toText(putRow(eq('[1 2; 3 4]*[x; y] = [5; 6]'), 0, [1, 0, 7])!)).toContain('7');
+    expect(toText(addRow(m, [1, 1, 1])!)).toBe('[1, 2 ¦ 5; 3, 4 ¦ 6; 1, 1 ¦ 1]');
+  });
+  it('a column is a point', () => {
+    expect(readPoint('(2, 1/2)')).toEqual([2, 0.5]);
+    expect(readPoint('2')).toHaveProperty('error');
+    expect(key(putColumn(eq('[2 1; 1 2]'), 1, [0, 5])!)).toBe(key(eq('[2 0; 1 5]')));
+  });
+});
+
+describe('the box', () => {
+  it('a polygon is cut at the top and the bottom', () => {
+    const p = clip([[0, 0, -9], [1, 0, 9], [1, 1, 9], [0, 1, -9]], 2, 5);
+    expect(p).toHaveLength(4);
+    expect(p.every(q => Math.abs(q[2]) <= 5 + 1e-9)).toBe(true);
+    expect(clip([[0, 0, 6], [1, 0, 7], [1, 1, 8]], 2, 5)).toEqual([]);
+  });
+  it('turns away from a plane it would see edge on', () => {
+    const n = [Math.cos(EYE.yaw), -Math.sin(EYE.yaw), 0];
+    expect(facing([n])).not.toBe(EYE.yaw);
+    expect(facing([[0, 0, 1]])).toBe(EYE.yaw);
+  });
+});

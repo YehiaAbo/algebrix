@@ -1,0 +1,86 @@
+# Chosen to break the engine (2026-12-21): contest problems whose trick is not one the engine was built
+# for. Every answer checked by numbers. A failure here is a finding, kept until the general tool exists.
+BR-01 | solve | sqrt(x + 2 sqrt(x - 1)) + sqrt(x - 2 sqrt(x - 1)) = 2 | x ∈ [1, 2] | nested radicals, IMO 1959 #2
+BR-02 | solve | sqrt(3 - x) - sqrt(x + 1) > 1/2 | x ∈ [−1, 1 − √31/8) | IMO 1962 #2
+BR-03 | solve | cos(x)^2 + cos(2x)^2 + cos(3x)^2 = 1 | π/6, π/4, π/2, 3π/4, 5π/6, 7π/6, 5π/4, 3π/2, 7π/4, 11π/6 | IMO 1962 #4
+BR-04 | solve | x^3 - 3x = sqrt(x + 2) | 2, -(1 + sqrt(5))/2, 2cos(4π/7) | trig substitution
+BR-05 | solve | x^2 + (9x/(x + 9))^2 = 40 | 1 + sqrt(19), 1 - sqrt(19) | complete the square with fractions
+BR-06 | solve | sqrt(x + 3 - 4 sqrt(x - 1)) + sqrt(x + 8 - 6 sqrt(x - 1)) = 1 | x ∈ [5, 10] | nested radicals
+BR-07 | solve | log_x(2) log_(2x)(2) = log_(4x)(2) | 2^sqrt(2), 2^(-sqrt(2)) | logs with x in the base
+BR-08 | solve | log_2(x) + log_x(2) = 5/2 | 4, sqrt(2) | logs with x in the base
+BR-09 | solve | x^(sqrt(x)) = sqrt(x)^x | 1, 4 | log both sides
+BR-10 | solve | (x^2 - 5x + 5)^(x^2 - 9x + 20) = 1 | 1, 2, 3, 4, 5 | base and exponent cases
+BR-11 | solve | x^6 - 6x^5 + 15x^4 - 20x^3 + 15x^2 - 6x = 0 | 0, 2 | binomial in disguise
+BR-12 | solve | x^4 + 4x^3 + 6x^2 + 4x - 15 = 0 | 1, -3 | binomial in disguise
+BR-13 | solve | (x^2 + 2)^2 + 8x^2 = 6x (x^2 + 2) | 2 + sqrt(2), 2 - sqrt(2) | homogeneous
+BR-14 | solve | x^4 - 97x^3 + 2012x^2 - 97x + 1 = 0 | 15 + sqrt(224), 15 - sqrt(224), (67 + sqrt(4485))/2, (67 - sqrt(4485))/2 | palindrome with big numbers
+BR-15 | solve | 2 x^4 + x^3 - 11x^2 + x + 2 = 0 | 2, 1/2, (-3 + sqrt(5))/2, (-3 - sqrt(5))/2 | palindrome
+BR-16 | solve | sqrt(x^2 + 1) - 2x + 1 = 0 | 4/3 | one radical
+BR-17 | solve | cbrt(x + 45) - cbrt(x - 16) = 1 | 80, -109 | cube roots
+BR-18 | solve | (x + 1)(x + 3)(x + 5)(x + 7) + 15 = 0 | -2, -6, -4 + sqrt(6), -4 - sqrt(6) | pairing
+BR-19 | solve | 4^x + 9^x + 25^x = 6^x + 10^x + 15^x | 0 | sum of squares
+BR-20 | solve | 3^(2x) - 34 * 15^(x - 1) + 25^x = 0 | 1, -1 | homogeneous exponentials
+BR-21 | solve | sin(x)^3 cos(x) - sin(x) cos(x)^3 = 1/4 | 3π/8, 7π/8, 11π/8, 15π/8 | double angles backwards
+BR-22 | solve | sin(x) + sin(2x) + sin(3x) = 0 | 0, π/2, 2π/3, 4π/3, π, 3π/2 | sum to product
+BR-23 | solve | tan(x) + sec(x) = 2 cos(x) | π/6, 5π/6 | clear cos
+BR-24 | solve | sin(x) + cos(x) = 1 | 0, π/2 | one wave
+BR-25 | solve | sin(x)^4 + cos(x)^4 = 5/8 | π/6, π/3, 2π/3, 5π/6, 7π/6, 4π/3, 5π/3, 11π/6 | half angles
+BR-26 | solve | tan(5x) = tan(3x) | 0, π | equal tangents, HMMT style
+BR-27 | solve | arctan(x) + arctan(2x) = π/4 | (-3 + sqrt(17))/4 | tangent of both sides
+BR-28 | solve | arcsin(x) + arcsin(2x) = π/3 | sqrt(3/28) | sine of both sides
+BR-29 | solve | abs(x^2 - 4x + 3) = x + 3 | 0, 5 | absolute value cases
+BR-30 | solve | abs(x + 1) - abs(x) + 3abs(x - 1) - 2abs(x - 2) = x + 2 | x ∈ {−2} ∪ [2, ∞) | many absolute values
+BR-31 | solve | (x - 1)^4 + (x - 5)^4 = 82 | 2, 4 | centre the variable
+BR-32 | solve | x^3 + 3x^2 + 3x - 1 = 0 | cbrt(2) - 1 | almost a cube
+BR-33 | solve | 8x^3 - 6x - 1 = 0 | cos(π/9), cos(7π/9), cos(5π/9) | three real roots of a cubic
+BR-34 | solve | x^3 - 3x + 1 = 0 | 2cos(2π/9), 2cos(4π/9), 2cos(8π/9) | three real roots of a cubic
+BR-35 | solve | x^5 + x^4 + x^3 + x^2 + x + 1 = 0 | -1 | geometric sum
+BR-36 | solve | sqrt(4x - 3) + sqrt(2x - 1) = x + 1 | 1, 7/3 + (928/27 + 16sqrt(78)/9)^(1/3) + (928/27 - 16sqrt(78)/9)^(1/3) | two radicals and a line
+BR-37 | solve | 1/x + 1/(x + 1) + 1/(x + 2) + 1/(x + 3) = 0 | -3/2, (-3 + sqrt(5))/2, (-3 - sqrt(5))/2 | symmetric poles
+BR-38 | solve | x^2 - 6x + 13 + sqrt(x^2 - 6x + 13) = 6 | 3 | t = the radical
+BR-39 | solve | (x^2 + x + 1)/(x^2 - x + 1) > 0 | every real x | always true
+BR-40 | solve | x^2 (x - 1)/((x + 2)(x - 3)) <= 0 | x ∈ (−∞, −2) ∪ {0} ∪ [1, 3) | sign chart
+BR-41 | value | sum_{n=1}^∞ arctan(1/(n^2 + n + 1)) | π/4 | telescoping arctan
+BR-42 | value | sum_{n=1}^∞ arctan(2/n^2) | 3π/4 | telescoping arctan by two
+BR-43 | value | sum_{n=1}^99 1/sqrt(n + sqrt(n^2 - 1)) | (sqrt(99) + 10 - 1)/sqrt(2) | denest then telescope
+BR-44 | value | sum_{n=0}^∞ cos(n)/2^n | (4 - 2cos(1))/(5 - 4cos(1)) | geometric in disguise
+BR-45 | value | sum_{n=1}^∞ 1/(n (n + 1)(n + 2)) | 1/4 | telescoping
+BR-46 | value | sum_{n=1}^∞ (2n + 1)/(n^2 (n + 1)^2) | 1 | telescoping
+BR-47 | value | sum_{n=1}^∞ 6^n/((3^(n + 1) - 2^(n + 1))(3^n - 2^n)) | 2 | Putnam 1984 A2
+BR-48 | value | sum_{n=1}^∞ 1/(n^2 + 1) | (π coth(π) - 1)/2 | needs complex analysis
+BR-49 | value | prod_{n=0}^∞ (1 + (1/2)^(2^n)) | 2 | telescoping product
+BR-50 | value | sum_{k=0}^10 binom(10, k)^2 | 184756 | Vandermonde
+BR-51 | same | sum_{k=0}^n binom(n, k) k | n 2^(n - 1) | binomial identity
+BR-52 | same | sum_{k=1}^n k * k! | (n + 1)! - 1 | telescoping factorials
+BR-53 | same | sum_{k=1}^n k^3 | (n (n + 1)/2)^2 | power sum
+BR-54 | same | sum_{k=1}^n sin(k x) | sin(n x/2) sin((n + 1)x/2)/sin(x/2) | multiply by 2 sin(x/2)
+BR-55 | value | int_0^(π/2) sqrt(tan(x)) dx | π/sqrt(2) | t = sqrt(tan x)
+BR-56 | value | int_0^∞ ln(x)/(1 + x^2) dx | 0 | x to 1/x
+BR-57 | value | int_0^∞ sin(x)/x dx | π/2 | Dirichlet
+BR-58 | value | int_0^1 ln(x) ln(1 - x) dx | 2 - π^2/6 | series
+BR-59 | value | int_0^1 ln(1 + x)/x dx | π^2/12 | series
+BR-60 | value | int_0^π ln(1 + cos(x)) dx | -π ln(2) | king's rule
+BR-61 | value | int_0^(π/4) ln(1 + tan(x)) dx | π ln(2)/8 | king's rule
+BR-62 | value | int_0^∞ e^(-x) sin(x)/x dx | π/4 | Feynman
+BR-63 | value | int_0^∞ (e^(-x) - e^(-3x))/x dx | ln(3) | Frullani
+BR-64 | value | int_0^1 (1 - x^2)^10 dx | 262144/969969 | Wallis
+BR-65 | value | int_0^(2π) 1/(2 + cos(x)) dx | 2π/sqrt(3) | half-angle tangent over a full turn
+BR-66 | value | int_(-π)^π sin(x)/(1 + x^2 + x^4) dx | 0 | odd
+BR-67 | value | int_0^∞ x^2/(1 + x^4) dx | π/(2 sqrt(2)) | x to 1/x
+BR-68 | value | int_1^e (1 - ln(x))/(x^2 + ln(x)^2)dx | arctan(1/e) | quotient rule in disguise
+BR-69 | value | int_0^∞ e^(-x^2) dx | sqrt(π)/2 | Gauss
+BR-70 | value | lim x->0 (1/sin(x)^2 - 1/x^2) | 1/3 | two poles
+BR-71 | value | lim x->0 (sin(tan(x)) - tan(sin(x)))/x^7 | -1/30 | high order series
+BR-72 | value | lim x->inf x (ln(x + 1) - ln(x)) | 1 | limits
+BR-73 | value | lim n->inf (1 + 1/n + 1/n^2)^n | e | 1^inf
+BR-74 | value | lim n->inf sum_{k=1}^n n/(n^2 + k^2) | π/4 | Riemann sum
+BR-75 | value | lim n->inf n!^(1/n)/n | 1/e | Stirling
+BR-76 | value | lim x->inf (sqrt(x + sqrt(x + sqrt(x))) - sqrt(x)) | 1/2 | nested radicals
+BR-77 | value | lim x->0 (e^x + x)^(1/x) | e^2 | 1^inf
+BR-78 | value | cos(π/7) - cos(2π/7) + cos(3π/7) | 1/2 | IMO 1963 #5
+BR-79 | value | sin(10°) sin(50°) sin(70°) | 1/8 | product of sines
+BR-80 | value | cbrt(2 + sqrt(5)) + cbrt(2 - sqrt(5)) | 1 | denesting cube roots
+BR-81 | value | tan(π/12) | 2 - sqrt(3) | difference of angles
+BR-82 | same | (a + b + c)^3 - a^3 - b^3 - c^3 | 3(a + b)(b + c)(c + a) | factoring by symmetry
+BR-83 | same | a^3 + b^3 + c^3 - 3a b c | (a + b + c)(a^2 + b^2 + c^2 - a b - b c - c a) | factoring by symmetry
+BR-84 | same | x^4 + 4y^4 | (x^2 + 2x y + 2y^2)(x^2 - 2x y + 2y^2) | Sophie Germain

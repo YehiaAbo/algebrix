@@ -87,10 +87,10 @@ export function initPanels() {
   applyPanels();
 }
 
-/** right → below → floating → hidden → right */
-export function cycleGraph() {
+/** right → below → floating → hidden → right, or straight to one of them */
+export function cycleGraph(to?: typeof prefs.graphAt) {
   const order: typeof prefs.graphAt[] = ['right', 'below', 'float', 'hidden'];
-  setPref('graphAt', order[(order.indexOf(prefs.graphAt) + 1) % order.length]);
+  setPref('graphAt', to ?? order[(order.indexOf(prefs.graphAt) + 1) % order.length]);
   applyPanels();
   return prefs.graphAt;
 }

@@ -13,16 +13,30 @@ export const MAX_EQUATIONS = 9;
 
 export const eqOf = (s: Sheet, i: number): Eq => { const sl = s.slots[i]; return sl.steps[sl.at].eq; };
 
+/** what an equation was before it was typed over (or changed in the graph's list), and what it became,
+ *  so undo goes back past its start. Beside the slots, not in them: it is not saved */
+const WAS = new WeakMap<Slot, Slot>(), THEN = new WeakMap<Slot, { slot: Slot; at: number }>();
+
 /** a typed equation: added as a new one, or replacing the current one. Null, or why not.
  *  from: the step it came out of, when a move made it (a derivative, a limit…) */
 export function place(s: Sheet, eq: Eq, asNew: boolean, from?: Link): string | null {
-  const fresh: Slot = { steps: [{ eq, label: 'start', conditions: [], id: newId() }], at: 0, sel: null, uid: newId(), ...(from ? { from } : {}) };
+  const fresh = start(eq, from);
   if (asNew || !s.slots.length) {
     if (s.slots.length >= MAX_EQUATIONS) return 'Nine equations is the limit for now.';
     s.slots.push(fresh);
     s.cur = s.slots.length - 1;
-  } else s.slots[s.cur] = fresh;
+  } else retype(s, s.cur, eq, fresh);
   return null;
+}
+
+const start = (eq: Eq, from?: Link): Slot => ({ steps: [{ eq, label: 'start', conditions: [], id: newId() }], at: 0, sel: null, uid: newId(), ...(from ? { from } : {}) });
+
+/** equation i becomes this one, from its start; undo brings the old one back with all its steps */
+export function retype(s: Sheet, i: number, eq: Eq, fresh = start(eq)): void {
+  const old = s.slots[i];
+  WAS.set(fresh, old);
+  THEN.set(old, { slot: fresh, at: old.at });
+  s.slots[i] = fresh;
 }
 
 /** take a move: conditions carry forward, and a one-variable inequality that is solved gets its
@@ -31,6 +45,7 @@ export function place(s: Sheet, eq: Eq, asNew: boolean, from?: Link): string | n
  *  (out.again) instead of copying it. link: the step in another equation the move used */
 export function addStep(s: Sheet, r: Checked, opts: { link?: Link | null; out?: { again: boolean; back?: number } } = {}): Step {
   const slot = s.slots[s.cur];
+  THEN.delete(slot);
   ensureIds(slot);
   const path = slot.steps.slice(0, slot.at + 1), k = key(r.eq);
   // back where you were a few steps ago (a reorder undone, x then ÷ x): go back to that step and
@@ -70,10 +85,11 @@ export function addStep(s: Sheet, r: Checked, opts: { link?: Link | null; out?: 
   return step;
 }
 
-/** back one step, past any automatic tidy steps. False at the original. */
+/** back one step, past any automatic tidy steps; from the original, to what it was typed over. False
+ *  when there is nothing before it */
 export function undo(s: Sheet): boolean {
   const slot = s.slots[s.cur];
-  if (slot.at === 0) return false;
+  if (slot.at === 0) { const old = WAS.get(slot); if (old) s.slots[s.cur] = old; return !!old; }
   while (slot.at > 1 && slot.steps[slot.at].auto) slot.at--;
   slot.at--;
   return true;
@@ -81,7 +97,8 @@ export function undo(s: Sheet): boolean {
 
 /** forward one step, through any automatic tidy steps that follow it. False at the end. */
 export function redo(s: Sheet): boolean {
-  const slot = s.slots[s.cur];
+  const slot = s.slots[s.cur], then = THEN.get(slot);
+  if (then && then.at === slot.at) { s.slots[s.cur] = then.slot; return true; }
   if (slot.at >= slot.steps.length - 1) return false;
   slot.at++;
   while (slot.at < slot.steps.length - 1 && slot.steps[slot.at + 1].auto) slot.at++;

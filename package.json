@@ -9,6 +9,7 @@
     "test": "vitest run",
     "e2e": "node e2e/run.mjs",
     "bank": "node playtest/bank.mjs",
+    "steps": "node playtest/steps.mjs",
     "stress": "node stress/stress.mjs",
     "chaos": "node stress/chaos.mjs",
     "player": "node playtest/player.mjs",

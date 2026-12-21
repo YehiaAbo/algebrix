@@ -1,4 +1,6 @@
 import { ALL, Eq, Node, find, findPath, children, symbols, relOf, key, isVector, evaluate, isDiff, defsSig, DEFS } from '../engine/ast';
+import { impossible } from '../engine/isolate';
+import { everySolution, ruleText } from '../engine/trig';
 import { isIdentity, isProved } from '../engine/goals';
 import { Domain } from '../engine/moves';
 import { parseEquation, ParseError, setRedefining, SETS } from '../engine/parse';
@@ -13,7 +15,7 @@ import type { MenuState } from './menu/model';
 import { simplifySpot, Spot } from '../engine/spot';
 import { layout, Rect } from '../render/layout';
 import { Stage, Transition, SMOOTH } from '../render/stage';
-import { Graph } from './graph';
+import { GraphPane } from '../graph/pane';
 import { Tour, toured } from './tour';
 import { group, ungroup } from '../engine/select';
 import { walk } from '../engine/ast';
@@ -51,6 +53,7 @@ import * as replayPart from './replay';
 import * as matrixPart from './matrixkeys';
 import { isSetEq } from '../engine/sets';
 import * as setPart from './setkeys';
+import * as graphPart from './graphwork';
 import { mathLabel, mathProse, mathMark, upgradeMath } from './mathlabel';
 import { PagePort } from './pageport';
 import { dropStruck } from '../engine/series';
@@ -63,7 +66,7 @@ export class App {
   mode: Mode = 'write';
   memory = new Map<string, string>(); // parent id → child we came up from
   stage: Stage;
-  graph: Graph;
+  graph: GraphPane;
   /** the page beside the stage, and the door to it (ui/pageport.ts) */
   pagePort!: PagePort;
   labels = new Map<string, string>();
@@ -120,7 +123,7 @@ export class App {
     this.tree = new TreeView($('tree'), { size: 16, strip: true, pick: (c, id) => this.goStep(c, id), open: (c, id) => this.openTree(c, id) });
     this.treeBig = new TreeBig((c, id) => this.goStep(c, id));
     onResize($('tree'), () => { if (!$('tree').hidden) this.renderTree(false); });
-    this.graph = new Graph($<HTMLCanvasElement>('graph'), $('graph-note'));
+    this.graph = new GraphPane(document.querySelector<HTMLElement>('.side')!, this.graphHost());
     this.pagePort = new PagePort(this, $('page'));
     this.bind();
     let size = '';
@@ -217,13 +220,13 @@ export class App {
     const wrong = !this.preview && !this.peek && !!this.slot?.bad && !!solvedFor(eq);
     host.classList.toggle('extraneous', wrong);
     const all = !this.preview && !this.peek ? this.allAnswers() : null;
-    const text = wrong ? `✗ not a solution: it fails the original equation${all ? ` (the answer is ${all.replace(/<sup>([^<]*)<\/sup>/g, '^$1').replace(/<[^>]+>/g, '')})` : ''}` : !this.preview && !this.peek ? this.step?.answer : undefined;
+    const text = wrong ? `✗ not a solution: it fails the original equation${all ? ` (the answer is ${all.replace(/<sup>([^<]*)<\/sup>/g, '^$1').replace(/<[^>]+>/g, '')})` : ''}` : !this.preview && !this.peek && !all?.startsWith('every') ? this.step?.answer : undefined;
     const proved = !this.preview && !this.peek && relOf(eq) === '≟' && isProved(eq);
     ans.hidden = !text && !proved && !all;
     ans.classList.toggle('bad', wrong);
     ans.classList.toggle('all', !text && !proved && !!all);
     if (!text && !proved && all) {
-      ans.innerHTML = all.startsWith('the only') ? all : `${(all.match(/<b>/g) ?? []).length > 2 ? 'all the answers' : 'both answers'}: ${all}`;
+      ans.innerHTML = /^(the only|every)/.test(all) ? all : `${(all.match(/<b>/g) ?? []).length > 2 ? 'all the answers' : 'both answers'}: ${all}`;
       upgradeMath(ans, 16);
       ans.style.top = `${Math.round(oy + lay.asc + lay.desc + 22)}px`;
     } else if (text || proved) {
@@ -264,15 +267,22 @@ export class App {
     if (!me?.origin || !v) return null;
     const at = key(me.origin);
     const kin = this.slots.map((s, i) => ({ s, e: this.eqOf(i) })).filter(({ s }) => s.origin && key(s.origin) === at);
-    if (kin.length < 2 || kin.some(({ e }) => solvedFor(e) !== v)) return null;
+    // a case with no answer (sin x + 2 = 0) has nothing to add
+    const live = kin.filter(({ e }) => solvedFor(e) === v);
+    if (kin.length < 2 || kin.some(({ e }) => solvedFor(e) !== v && !impossible(e, v))) return null;
+    // angles that repeat: the rules of every case, joined
+    const turns = live.map(({ s, e }) => solvingPart.familiesOf(s.steps.slice(0, s.at + 1), e, v));
+    const alone = live.filter(({ s }, i) => !turns[i] && !s.bad).map(({ e }) => (e.lhs.k === 'sym' ? e.rhs : e.lhs));
+    const every = turns.some(t => t) ? everySolution(me.origin, v, turns.flatMap(t => t ?? []), alone) : null;
+    if (every && !me.bad) return `every solution: ${every.rules.map(r => `<b>${mathMark(ruleText(v, r))}</b>`).join(' or ')}, for any whole number k`;
     // in order along the number line when they are numbers: x = −2, 0 or 2
-    const sides = kin.filter(({ s }) => !s.bad).map(({ e }) => (e.lhs.k === 'sym' ? e.rhs : e.lhs));
+    const sides = live.filter(({ s }) => !s.bad).map(({ e }) => (e.lhs.k === 'sym' ? e.rhs : e.lhs));
     const at0 = sides.map(n => evaluate(n, {}));
     const order = at0.every(Number.isFinite) ? sides.map((n, i) => i).sort((a, b) => at0[a] - at0[b]) : sides.map((n, i) => i);
     const uniq = [...new Set(order.map(i => toText(sides[i])))];
     if (!uniq.length) return null;
     // the one that works, here: say what the others were
-    const out = kin.filter(({ s }) => s.bad).map(({ e }) => toText(e.lhs.k === 'sym' ? e.rhs : e.lhs));
+    const out = live.filter(({ s }) => s.bad).map(({ e }) => toText(e.lhs.k === 'sym' ? e.rhs : e.lhs));
     if (uniq.length === 1 && !me.bad && out.length) return `the only answer: <b>${mathMark(`${v} = ${uniq[0]}`)}</b> (${out.map(o => mathMark(`${v} = ${o}`)).join(', ')} fails the original)`;
     if (uniq.length === 1) return me.bad ? `<b>${mathMark(`${v} = ${uniq[0]}`)}</b>` : null;
     // a system: another equation gives y from x (y = x + 1), so each answer is a point
@@ -388,19 +398,10 @@ export class App {
     this.renderOriginal();
     this.renderRail();
     this.renderHints();
-    this.graph.extra = this.slot?.bad && this.shown && solvedFor(this.shown) && !this.preview ? 'But this answer came from a one-way step (like squaring) and fails the original, so it is not a solution.' : '';
-    if (this.shown) this.drawGraphSoon(this.shown, graphAnim, this.slots.map((_, i) => i).filter(i => i !== this.cur && !this.slots[i].focus && !this.slot?.focus).map(i => this.eqOf(i)), sameSet && this.shown === this.eq);
+    this.graph.extra = this.slot?.bad && this.shown && solvedFor(this.shown) && !this.preview ? 'This answer came from a one-way step and fails the original: not a solution.' : '';
+    if (this.shown) this.drawGraph(graphAnim, sameSet && this.shown === this.eq);
     document.body.dataset.mode = this.mode;
     this.tour?.check();
-  }
-
-  /** the graph is drawn once the move has played, not in the key press: its sampling would
-   *  take the frames the move animates in (held m redraws it once, when you let go) */
-  private graphSoon = 0;
-  drawGraphSoon(eq: Eq, animate: boolean, others: Eq[], sameSet: boolean) {
-    clearTimeout(this.graphSoon);
-    if (animate || !this.graph.eq) { this.graph.draw(eq, animate, others, sameSet); return; }
-    this.graphSoon = window.setTimeout(() => this.graph.draw(eq, false, others, sameSet), ms(440));
   }
 
   /** the start of this equation, in the typing box (i types over it) */
@@ -672,15 +673,15 @@ export class App {
   }
 
   undo() {
-    const from = this.at;
+    const from = this.at, was = this.slot;
     if (!sheet.undo(this)) { this.refuse('Nothing to undo. This is the original.'); return; }
-    this.afterJump(this.played(this.at + 1, from, true));
+    this.afterJump(this.slot === was ? this.played(this.at + 1, from, true) : { quick: true });
   }
 
   redo() {
-    const from = this.at;
+    const from = this.at, was = this.slot;
     if (!sheet.redo(this)) { this.refuse('Nothing to redo.'); return; }
-    this.afterJump(this.played(from + 1, this.at, false));
+    this.afterJump(this.slot === was ? this.played(from + 1, this.at, false) : { quick: true });
   }
 
   /** the moves of steps a..b played again (redo), or backwards (undo): what merged comes back
@@ -1257,8 +1258,8 @@ function runOf(e: Eq, id: string | null): [string, string] | null {
   return ks.length > 1 ? [ks[0].id, ks[ks.length - 1].id] : null;
 }
 
-export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart>, Part<typeof setPart> {}
-for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, generalPart, replayPart, matrixPart, setPart]) Object.assign(App.prototype, part);
+export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart>, Part<typeof setPart>, Part<typeof graphPart> {}
+for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, generalPart, replayPart, matrixPart, setPart, graphPart]) Object.assign(App.prototype, part);
 
 /** solved for a letter, but what it equals has no finite value (∫₀¹ dx/x, a limit that doesn't exist) */
 const valueless = new Map<string, boolean>();

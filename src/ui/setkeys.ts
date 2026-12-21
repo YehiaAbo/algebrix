@@ -44,6 +44,7 @@ export function setWelcome(this: App): string | null {
 
 /** the bar while a piece of a set is aimed */
 export function setHints(this: App): string | null {
+  if (!this.slots.length) return null;
   const e = this.eq, node = this.sel && this.sel !== 'eq' ? find(e, this.sel) : null, at = setAt(e, this.sel);
   if (!at && !(isSetEq(e) && (!this.sel || this.sel === 'eq'))) return null;
   if (node && !isSet(node) && node.k !== 'sym') return null;

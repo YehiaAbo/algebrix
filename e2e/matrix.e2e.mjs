@@ -71,11 +71,11 @@ export const tests = {
     await until(s => s.eq === '[1, 0 ¦ −4; 0, 1 ¦ 9/2]', 'reduced', 12000);
   },
 
-  async 'the graph draws the rows as lines and says where they meet'({ p, load, until }) {
+  async 'the graph draws the rows as lines and says where they meet'({ load, until, graphSays }) {
     await load('[1 2 | 5; 3 4 | 6]');
-    await poll(p, () => p.evaluate(() => /meet at \(.4, 4\.5\)/.test(document.body.textContent)), 'the caption under the graph');
+    await graphSays('meet at (−4, 9/2)');
     await load('[2 1; 1 2]');
-    await poll(p, () => p.evaluate(() => /det\| = 3/.test(document.body.textContent)), 'the area for a 2×2');
+    await graphSays('det = 3  ·  λ = 3, 1');
     await until(s => s.eq === '[2, 1; 1, 2]', 'nothing changed on the stage');
   },
 };

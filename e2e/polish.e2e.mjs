@@ -68,18 +68,12 @@ export const tests = {
     assert(cols === 2, 'x + 4 = 0 is a column of the tree');
   },
 
-  async 'the graph pictures calculus: an area, and a slope field'({ load, p, assert, wait }) {
-    await load('int_0^2 x^2 dx'); await wait(500);
-    let note = await p.evaluate(() => said(document.getElementById('graph-note')));
-    assert(note.includes('shaded area') && note.includes('2.667'), `the area: ${note}`);
-    await load("y' = x y"); await wait(500);
-    note = await p.evaluate(() => said(document.getElementById('graph-note')));
-    assert(note.includes('slope field'), `a slope field: ${note}`);
+  async 'the graph pictures calculus: an area, and a slope field'({ load, graphSays }) {
+    await load('int_0^2 x^2 dx'); await graphSays('area 8/3 ≈ 2.667');
+    await load("y' = x y"); await graphSays('click a point for the solution through it');
   },
-  async 'a pole is not a crossing: the graph frames where the sides really meet'({ load, p, assert, wait }) {
-    await load('(2x + 3)/(x - 1) = 5'); await wait(900);
-    const note = await p.evaluate(() => said(document.getElementById('graph-note')));
-    assert(/x ≈ 2\.667\./.test(note), `only x ≈ 2.667, not the pole at 1: ${note}`);
+  async 'a pole is not a crossing: the graph frames where the sides really meet'({ load, graphSays }) {
+    await load('(2x + 3)/(x - 1) = 5'); await graphSays(/^x = 8\/3$/);
   },
   async "a function's power sits on its name, and brackets stay when more follows"({ load, p, assert, wait }) {
     await load('y = sin(x)^2 + sin(x) x^2'); await wait(400);

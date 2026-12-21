@@ -4,10 +4,9 @@
 import { Eq, Node, relOf, isSet, walk, ALL, EMPTY } from '../engine/ast';
 import { isSetEq, regionsOf, sameSet, counterexample, setAt, setLetters } from '../engine/sets';
 import { toText } from '../engine/print';
-import { mathMark } from './mathlabel';
 
 /** shade: the regions filled; odd: the regions only one side has (a line that isn't true for all sets) */
-export interface VennPic { letters: string[]; shade: number; odd: number; universe: boolean; what: string; note: string }
+export interface VennPic { letters: string[]; shade: number; odd: number; universe: boolean; /** what the picture says, in a few words */ fact: string }
 
 const mask = (n: Node, letters: string[]) => regionsOf(n, { letters, listed: [] }).reduce((s, b, i) => s | (b << i), 0);
 const plain = (n: Node) => { let ok = true; walk(n, m => { if (m.k === 'set' && m.op === '{}') ok = false; }); return ok; };
@@ -17,21 +16,19 @@ export function vennPicture(e: Eq, sel: string | null): VennPic | null {
   const letters = setLetters(e);
   const sets = isSetEq(e);
   if (!letters.length || (!sets && !has(e))) return null;
-  if (letters.length > 3 || !plain(e)) return { letters: [], shade: 0, odd: 0, universe: false, what: '', note: letters.length > 3 ? `A diagram of circles shows up to three sets, and this has ${letters.length}.` : 'Lists of elements are worked out with s or e; the diagram is for sets named by a letter.' };
+  if (letters.length > 3 || !plain(e)) return { letters: [], shade: 0, odd: 0, universe: false, fact: letters.length > 3 ? 'Circles show up to three sets.' : 'Lists of elements have no diagram.' };
   let universe = false;
   walk(e, n => { if ((n.k === 'set' && n.op === 'ᶜ') || (n.k === 'sym' && n.name === ALL)) universe = true; });
   const aimed = counted(e, sel) ?? setAt(e, sel);
-  const S = (n: Node) => mask(n, letters);
-  if (aimed) return { letters, universe, shade: S(aimed), odd: 0, what: toText(aimed), note: `${mathMark(toText(aimed))} is shaded. Aim at another piece to see it.` };
-  if (!sets) return { letters, universe, shade: 0, odd: 0, what: '', note: 'Aim at a piece between the bars to see what it counts.' };
-  if (relOf(e) === 'expr') return { letters, universe, shade: S(e.lhs), odd: 0, what: toText(e.lhs), note: `${mathMark(toText(e.lhs))} is shaded. Aim at a piece of it to see just that.` };
-  if (sameSet(e.lhs, e.rhs)) return { letters, universe, shade: S(e.lhs), odd: 0, what: toText(e.lhs), note: `Both sides are the same region: true for any ${letters.length > 1 ? 'sets' : 'set'} ${list(letters)}.` };
+  const S = (n: Node) => mask(n, letters), one = (n: Node, fact: string): VennPic => ({ letters, universe, shade: S(n), odd: 0, fact });
+  if (aimed) return one(aimed, `shaded: ${toText(aimed)}`);
+  if (!sets) return { letters, universe, shade: 0, odd: 0, fact: 'aim at a piece to shade it' };
+  if (relOf(e) === 'expr') return one(e.lhs, '');
+  if (sameSet(e.lhs, e.rhs)) return one(e.lhs, 'both sides are the same region');
   const a = S(e.lhs), b = S(e.rhs), c = counterexample(e.lhs, e.rhs);
-  const one = isEmptySide(e.rhs) ? `This says nothing is in the marked part.` : `True only when the marked part is empty: ${c!.text} is in just one side.`;
-  return { letters, universe, shade: a & b, odd: a ^ b, what: toText(e), note: one };
+  return { letters, universe, shade: a & b, odd: a ^ b, fact: isEmptySide(e.rhs) ? 'nothing is in the marked part' : `true unless there is ${c!.text}` };
 }
 const isEmptySide = (n: Node) => n.k === 'sym' && n.name === EMPTY;
-const list = (v: string[]) => (v.length < 2 ? v.join('') : `${v.slice(0, -1).join(', ')} and ${v[v.length - 1]}`);
 const has = (e: Eq) => { let h = false; walk(e, n => { if (n.k === 'fn' && n.name === 'card') h = true; }); return h; };
 /** |S| aimed at: what it counts */
 function counted(e: Eq, sel: string | null): Node | null {

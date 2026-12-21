@@ -56,9 +56,7 @@ export const tests = {
     await h.load('x^2 + y^2 = 25');
     await add(h, 'y = x + 1');
     await h.key('1'); await h.until(s => s.cur === 0, 'equation 1');
-    await h.wait(400);
-    const note = await h.p.evaluate(() => said(document.getElementById('graph-note')));
-    h.assert(note.includes('(−4, −3)') && note.includes('(3, 4)'), `the crossings: ${note}`);
+    await h.graphSays('meet at (−4, −3), (3, 4)');
     const bar = await h.p.evaluate(() => document.getElementById('hints').textContent);
     h.assert(!bar.includes('Equation 2'), `no stale message: ${bar}`);
   },

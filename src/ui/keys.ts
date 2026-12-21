@@ -221,6 +221,7 @@ export function key(this: App, e: KeyboardEvent) {
     case 'g': handled(); return this.tour.menu();
     case 'v': handled(); return this.openTree();
     case 'y': handled(); return this.pagePort.keep();
+    case 'Y': handled(); return this.addPlot();
     case 'q': handled(); return this.keepForm();
     case 'b': handled(); return this.openName();
     case 'p': handled(); return this.openValue();

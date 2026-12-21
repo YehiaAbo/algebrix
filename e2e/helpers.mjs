@@ -41,6 +41,13 @@ export async function helpers(p, url) {
   /** count refusals (the shake) from now on */
   const countRefusals = () => p.evaluate(() => { const a = window.algebrix; a.__refused = 0; const was = Object.getPrototypeOf(a).refuse; a.refuse = function (t) { a.__refused++; return was.call(this, t); }; });
   const refusals = () => p.evaluate(() => window.algebrix.__refused);
+  /** what the graph's list says under its rows, once it says what is wanted */
+  const graphSays = async want => {
+    const now = () => p.evaluate(() => [...document.querySelectorAll('#graph-list .gl-fact')].map(e => e.textContent).filter(Boolean).join(' | '));
+    let t = '';
+    for (let i = 0; i < 60; i++) { t = await now(); if (typeof want === 'string' ? t.includes(want) : want.test(t)) return t; await wait(100); }
+    throw new Error(`the graph should say ${want}; it says "${t}"`);
+  };
   const assert = (ok, msg) => { if (!ok) throw new Error(msg); };
   // a locator's box once it has stopped moving (the page lays out again when fonts arrive, which
   // takes longer on a slow machine): measure before clicking at a spot inside something
@@ -55,5 +62,5 @@ export async function helpers(p, url) {
       was = now;
     }
   };
-  return { p, wait, key, hold, type, state, text, until, expectEq, load, aim, countRefusals, refusals, assert, steady };
+  return { p, wait, key, hold, type, state, text, until, expectEq, load, aim, countRefusals, refusals, graphSays, assert, steady };
 }

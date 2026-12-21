@@ -143,11 +143,16 @@ export function commitValue(this: App) {
     if (t.holds) sound.commit(); else sound.refuse();
     return this.say(t.text, t.holds === false);
   }
-  const r = putValue(this.eq, this.valueOf!, text);
+  this.putIn(this.valueOf!, text);
+}
+
+/** the equation at this value of v, as an equation of its own (p, and a slider's button) */
+export function putIn(this: App, v: string, text: string) {
+  const r = putValue(this.eq, v, text);
   if ('error' in r) return this.refuse(r.error);
-  this.closeOp();
-  if (this.slots.length >= 9) return this.refuse('Nine equations is the limit for now.');
-  const parts = valueParts(text, this.valueOf!);
+  if (this.mode === 'op') this.closeOp();
+  if (this.slots.length >= sheet.MAX_EQUATIONS) return this.refuse('Nine equations is the limit for now.');
+  const parts = valueParts(text, v);
   const at = 'error' in parts ? text.trim() : parts.map(([w, t]) => `${w} = ${t.trim()}`).join(', ');
   this.slots.push({ steps: [{ eq: r, label: `at ${at}`, conditions: [], rule: 'put in a value', dir: '⇒' }], at: 0, sel: null, from: here(this.slot!) });
   this.cur = this.slots.length - 1;

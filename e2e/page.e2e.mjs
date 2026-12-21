@@ -369,7 +369,7 @@ See Appendix~\ref{p}.
     await until(s => s.eq === '5x = 10', 's simplifies on the stage again');
   },
 
-  async 'maths inside words is drawn as maths: the bar, conditions, the graph caption'(h) {
+  async 'maths inside words is drawn as maths: the bar, conditions, the graph'(h) {
     const { load, p, until, wait, assert } = h;
     await load('(int_(-inf)^inf e^(-x^2-y^2) dy)^(1/2)');
     await p.evaluate(() => { const a = window.algebrix; a.step.conditions.push('∫_{−∞}^{∞} e^{−x^2} dx ≥ 0', 'x ≠ 0'); a.renderAll(null); });
@@ -379,9 +379,7 @@ See Appendix~\ref{p}.
     const raw = await p.evaluate(() => document.querySelector('#conds').textContent);
     assert(!raw.includes('_{'), `no typed code left: ${raw}`);
     await load('x^2 + 2x');
-    let cap = 0;
-    for (let i = 0; i < 30 && !cap; i++) { await wait(100); cap = await p.evaluate(() => document.getElementById('graph-note').querySelectorAll('.mlabel .mini').length); }
-    assert(cap > 0, `the graph caption draws its maths: ${await p.evaluate(() => document.getElementById('graph-note').innerHTML)}`);
+    assert(await p.evaluate(() => !!document.querySelector('#graph-list .gl-math .mini')), 'a row of the graph draws its maths');
     await load('(int_(-inf)^inf e^(-x^2-y^2) dy)^(1/2)');
     await p.evaluate(() => { const a = window.algebrix; let id = null; const v = n => { if (!n || typeof n !== 'object') return; if (!id && n.k === 'add') id = n.id; for (const x of Object.values(n)) if (Array.isArray(x)) x.forEach(v); else if (x && typeof x === 'object' && x.k) v(x); }; v(a.eq); a.select(id); a.message = null; a.renderHints(); });
     const what = await p.evaluate(() => document.querySelector('#hints .what .mini') !== null);

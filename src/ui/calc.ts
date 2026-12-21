@@ -11,11 +11,12 @@ import { frac } from '../engine/ast';
 import { formsFor } from '../engine/forms';
 import { asPrime, hasDifferentials, integrateDifferentials, toDifferentials, letters, slopeVar } from '../engine/leibniz';
 import { tidy } from '../engine/isolate';
-import { derivStep, plugIn, lhopital, expLog, asQuotient, divideHighest, conjugateLim, finishCalc, hasCalc, calcVar, derivativeOf, criticalOf, bothSides, definitionForm, calcVars, partialOf, gradStep, dotStep, gradientZero, lagrange, components } from '../engine/calcmoves';
+import { derivStep, plugIn, lhopital, expLog, asQuotient, divideHighest, conjugateLim, finishCalc, hasCalc, calcVar, derivativeOf, criticalOf, bothSides, definitionForm, calcVars, partialOf, gradStep, dotStep, gradientZero, lagrange, components, limTarget } from '../engine/calcmoves';
 import { intStep, uSub, uCandidate, byParts, plugBounds, ratioTest, taylor, halfAngle } from '../engine/integrate';
 import { averaged, reflect, knownIntegral } from '../engine/symmetry';
 import { bothVar, differentialsBoth, integrateBoth } from '../engine/general';
 import { knownSum, sumForms } from '../engine/sums';
+import { leadingStep } from '../engine/leading';
 import { writeOutDots, moreTerms, fewerTerms, foldBack, crossOut, foldTerms } from '../engine/series';
 import { ms } from './prefs';
 import { sound } from './sound';
@@ -90,6 +91,8 @@ export function calcTechniques(this: App): Tech[] {
     add('Limits', { key: 'h', label: isErr(hp) ? '÷ highest power' : hp.label, ok: !isErr(hp), why: isErr(hp) ? hp.error : undefined, move: hp, run: () => this.apply(divideHighest(this.eq, this.sel), 1.1) });
     add('Limits', { key: 'j', label: 'times the conjugate', ok: !isErr(cj), why: isErr(cj) ? cj.error : undefined, move: cj, run: () => this.apply(conjugateLim(this.eq, this.sel), 1.1) });
     add('Limits', { key: 'q', label: '0·∞ as a fraction', ok: !isErr(q), why: isErr(q) ? q.error : undefined, move: q, run: () => this.apply(asQuotient(this.eq, this.sel), 1.1) });
+    const L = limTarget(eq, this.sel), lt: CheckedResult = L ? leadingStep(eq, L) : { error: 'No limit here.' };
+    add('Limits', { key: 't', label: 'leading terms', ok: !isErr(lt), why: isErr(lt) ? lt.error : undefined, move: lt, run: () => this.apply(leadingStep(this.eq, limTarget(this.eq, this.sel)!), 1.1) });
     add('Limits', { key: 'g', label: 'power down: e^(g ln f)', ok: !isErr(x), why: isErr(x) ? x.error : undefined, move: x, run: () => this.apply(expLog(this.eq, this.sel), 1.1) });
   } else if (fresh) {
     add('Limits', { key: 'l', label: `limit as ${v} →`, ok: true, run: () => {}, ask: { prompt: `${v} →`, hint: 'a number, or inf', run: text => this.addWork(limitOf(this.eq, v!, text), 'limit') } });
@@ -157,7 +160,7 @@ export function calcTechniques(this: App): Tech[] {
     const SK: Record<string, string> = { 'split the sum': 's', 'split the product': 's', 'constant out': 'n', 'first term out': 'f', 'first factor out': 'f', 'last term out': 'l', 'last factor out': 'l', 'as a limit of partial sums': 'm', 'one log of a product': 'g', 'a sum of logs': 'g', 'one sum': 'j' };
     const host = S0 && !S0.dots ? S0 : null;
     if (host) for (const f of sumForms(host)) {
-      const key = SK[f.name] ?? (f.name.includes('+') ? 'h' : f.name.startsWith('shift') ? 'H' : '');
+      const key = SK[f.name] ?? (f.name.startsWith('telescopes') ? 't' : !f.name.startsWith('shift') ? '' : f.name.includes('+') ? 'h' : 'H');
       if (!key) continue;
       const mk = (e2: Eq, sel2: string | null): CheckedResult => { const S = sumAt(e2, sel2); const g = S && sumForms(S).find(x => x.name === f.name); return S && g ? checked(e2, { eq: replace(e2, S.id, g.node), label: g.name, hints: newHints(), factor: () => 1, select: g.node.id, rule: g.name, conditions: g.conditions }) : { error: 'No sum here.' }; };
       const r = mk(eq, sel);

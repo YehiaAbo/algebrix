@@ -250,7 +250,7 @@ export function summandForms(S: Sum): SummandForm[] {
     const at1 = tidy(substitute(fresh(g), v, add([sym(v), num(1)])));
     // shrinking terms read g(k) − g(k + 1), growing ones g(k + 1) − g(k)
     const flip = g.k === 'neg';
-    put('as a difference g(k) − g(k + 1)', flip ? add([(g as Extract<Node, { k: 'neg' }>).arg, at1]) : add([at1, neg(g)]));
+    put('as a difference', flip ? add([(g as Extract<Node, { k: 'neg' }>).arg, at1]) : add([at1, neg(g)]));
   }
   return out;
 }

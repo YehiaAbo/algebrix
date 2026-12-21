@@ -11,7 +11,9 @@ import { isErr, solvedFor, checked, Checked, CheckedResult, introduced } from '.
 import { newHints } from '../engine/simplify';
 import { absorbConstant, shareExponential, renameConstant } from '../engine/ode';
 import { negate } from '../engine/terms';
-import { isolate, splitCases, tidy, Cases, impossible, leadPositive, everyTrigSolution } from '../engine/isolate';
+import { isolate, splitCases, tidy, Cases, impossible, leadPositive } from '../engine/isolate';
+import { worksIn } from '../engine/solve';
+import { Family, families, everySolution } from '../engine/trig';
 import { evaluate } from '../engine/ast';
 import { sound } from './sound';
 import { ms } from './prefs';
@@ -69,6 +71,12 @@ export function solveFor(this: App, v: string) {
   this.play([...pre, ...r], () => this.afterSolve(v, why));
 }
 
+/** the answers that repeat, from the step that took sin⁻¹: null when there was none */
+export function familiesOf(steps: { eq: Eq; label: string }[], answer: Eq, v: string): Family[] | null {
+  const peeled = steps.find(st => /^(sin|cos|tan)⁻¹ both sides$/.test(st.label));
+  return peeled ? families(peeled.eq, answer, v) : null;
+}
+
 /** a C the person typed is theirs, not a constant of integration to rename */
 const ownC = (app: App) => symbols(app.slot?.origin ?? app.steps[0].eq).includes('C');
 
@@ -86,8 +94,7 @@ export function afterSolve(this: App, v: string, why?: string) {
     take(tidy(cur), 'simplify');
     take(checked(cur, { eq: leadPositive(cur), label: 'simplify', hints: newHints(), factor: () => 1, select: null }));
     // sin x = 1/2: π/6 is one solution; say all of them
-    const peeled = this.steps.find(st => /^(sin|cos|tan)⁻¹ both sides$/.test(st.label));
-    const every = peeled ? everyTrigSolution(peeled.eq, cur, v) : null;
+    const turns = familiesOf(this.steps, cur, v), every = turns && everySolution(this.slot!.origin ?? this.steps[0].eq, v, turns)?.text;
     if (every) { if (steps.length) steps[steps.length - 1].answer = every; else steps.push(introduced({ eq: cur, label: 'every solution', hints: newHints(), factor: () => 1, select: null, answer: every }, 'an answer')); }
     if (steps.length) this.play(steps);
     return;
@@ -129,8 +136,7 @@ export function split(this: App, v?: string, cases?: Cases) {
       const w = solvedFor(end);
       if (w !== v || relOf(origin) !== '=' || symbols(origin).some(s => s !== v)) return true;
       const val = evaluate(end.lhs.k === 'sym' && end.lhs.name === v ? end.rhs : end.lhs, {});
-      const L = evaluate(origin.lhs, { [v]: val }), R = evaluate(origin.rhs, { [v]: val });
-      return Number.isFinite(L) && Number.isFinite(R) && Math.abs(L - R) <= 1e-7 * (1 + Math.abs(L) + Math.abs(R));
+      return worksIn(origin, v, val) === 'yes';
     };
     const good = c.rest.findIndex(works);
     if (good >= 0 && !works(c.first.eq)) { const e0 = c.first.eq; c.first.eq = c.rest[good]; c.rest[good] = e0; }
@@ -173,9 +179,9 @@ export function judge(this: App, i: number): string | null {
   const dom = this.domains[v];
   const outside = dom === 'positive' ? !(x > 0) : dom === 'nonneg' ? !(x >= 0) : dom === 'integer' ? Math.abs(x - Math.round(x)) > 1e-9 : false;
   if (outside) { slot.bad = `${v} = ${toText(rhs)} isn't ${DOMAIN_TEXT[dom!]}, so it is left out.`; return slot.bad; }
-  const L = evaluate(origin.lhs, { [v]: x }), R = evaluate(origin.rhs, { [v]: x });
-  if (Number.isFinite(L) && Number.isFinite(R) && Math.abs(L - R) <= 1e-7 * (1 + Math.abs(L) + Math.abs(R))) return null;
-  slot.bad = `${v} = ${toText(rhs)} doesn't work in the original ${toText(origin).replace(/sqrt\(/g, '√(')}${Number.isFinite(L) && Number.isFinite(R) ? '' : ' (it is undefined there)'}, so it is not a solution.`;
+  const works = worksIn(origin, v, x);
+  if (works === 'yes') return null;
+  slot.bad = `${v} = ${toText(rhs)} doesn't work in the original ${toText(origin).replace(/sqrt\(/g, '√(')}${works === 'undefined' ? ' (it is undefined there)' : ''}, so it is not a solution.`;
   return slot.bad;
 }
 

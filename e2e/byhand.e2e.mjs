@@ -265,7 +265,7 @@ export const tests = {
   },
 
   async 'your functions in the f menu: put a value in, i undoes one, - writes out its inverse, f⁻¹ cancels f'(h) {
-    const { load, key, type, until, p, assert } = h;
+    const { load, key, type, until, p, assert, graphSays } = h;
     await load('f(x) = 2x + 3');
     await key('f'); await key('1'); await type('4');
     await until(() => true, '');
@@ -306,9 +306,7 @@ export const tests = {
     await until(s => s.eq.startsWith('f(1, 2) = '), 'f(1, 2) as its own equation');
     await load('g(x) = 2x + 3');
     await until(() => true, '');
-    for (let i = 0; i < 20 && !(await p.evaluate(() => said(document.getElementById('graph-note')))).includes('mirror'); i++) await p.waitForTimeout(100);
-    const cap = await p.evaluate(() => said(document.getElementById('graph-note')));
-    assert(cap.includes('g⁻¹') && cap.includes('mirror'), `the graph draws g⁻¹ as the mirror image: ${cap}`);
+    await graphSays('its mirror image is g⁻¹');
     await load('x^2 = 4');
     await key('f'); await key('n'); await type('k + 1'); await key('Enter');
     await until(s => s.eq === '(x^2)^(k + 1) = 4^(k + 1)', 'power n takes anything algebraic, not only numbers');
