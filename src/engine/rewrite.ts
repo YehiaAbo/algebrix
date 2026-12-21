@@ -268,18 +268,43 @@ export const hasExpandable = (n: Node) => findExpandable(n) !== null;
 /** a sum over a number standing as a term of a sum: x + (1 + 2x)/2 */
 const sumOver = (n: Node): Node | null => (n.k === 'add' ? n.terms.find(t => t.k === 'frac' && t.num.k === 'add' && t.den.k === 'num') ?? null : null);
 
+/** (a + b)⁷ to (a + b)¹², which only multiplying everything out opens */
+function highPower(n: Node): (Node & { k: 'pow' }) | null {
+  if (n.k === 'pow' && n.base.k === 'add' && n.base.terms.length === 2 && n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v > 6 && n.exp.v <= 12) return n;
+  for (const c of children(n)) { const r = highPower(c); if (r) return r; }
+  return null;
+}
+/** aᵏ + k·aᵏ⁻¹b + …, by the binomial theorem */
+function binomial({ terms: [a, b] }: Add, k: number): Node {
+  // (−2x³)ᵐ = (−2)ᵐx³ᵐ
+  const raise = (x: Node, m: number): Node[] => {
+    if (!m) return [];
+    if (x.k === 'num') return [num(x.v ** m)];
+    if (x.k === 'neg') return [...(m % 2 ? [num(-1)] : []), ...raise(x.arg, m)];
+    if (x.k === 'mul') return x.factors.flatMap(f => raise(f, m));
+    if (x.k === 'pow' && x.exp.k === 'num') return [pow(cloneFresh(x.base), num(x.exp.v * m))];
+    return [m === 1 ? cloneFresh(x) : pow(cloneFresh(x), num(m))];
+  };
+  let c = 1;
+  return add(Array.from({ length: k + 1 }, (_, j) => {
+    if (j) c = c * (k - j + 1) / j;
+    return mul([num(c), ...raise(a, k - j), ...raise(b, j)]);
+  }));
+}
+
 /** Multiply everything out and collect like terms. */
 export function expandAll(n: Node, h: Hints): Node {
   let cur = n;
   // ½(1 + 2x) that multiplying out leaves is taken apart as well; one that was there to begin with stays
   const whole = !sumOver(n);
   for (let i = 0; i < 80; i++) {
-    const t = findExpandable(cur) ?? (whole && i ? sumOver(cur) : null);
+    const t = findExpandable(cur) ?? highPower(cur) ?? (whole && i ? sumOver(cur) : null);
     if (!t) break;
     let rep: Node | null;
     if (t.k === 'pow') {
       const k = (t.exp as NumN).v;
-      if (t.base.k === 'mul' && productPower(t)) rep = { ...t.base, factors: t.base.factors.map((f, j) => (f.k === 'num' ? num(f.v ** k, f.id) : pow(f, j ? num(k) : t.exp))) };
+      if (k > 6) rep = binomial(t.base as Add, k);
+      else if (t.base.k === 'mul' && productPower(t)) rep = { ...t.base, factors: t.base.factors.map((f, j) => (f.k === 'num' ? num(f.v ** k, f.id) : pow(f, j ? num(k) : t.exp))) };
       else if (t.base.k === 'frac') rep = frac(pow(t.base.num, t.exp, t.id), pow(t.base.den, num(k)), t.base.id);
       else rep = distributeNode(mul([t.base, ...Array.from({ length: k - 1 }, () => cloneFresh(t.base))], t.id), h);
     } else rep = distributeNode(t, h);

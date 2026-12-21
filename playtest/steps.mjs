@@ -17,7 +17,8 @@ const { evaluate, symbols, relOf } = await load('/src/engine/ast.ts');
 const { toText } = await load('/src/engine/print.ts');
 if (!process.env.V) console.error = () => {};
 
-const show = steps => { for (const s of steps) console.log(`    ${s.label.slice(0, 70).padEnd(42)} ${toText(relOf(s.eq) === 'expr' ? s.eq.lhs : s.eq)}`); };
+const MOST = 16, line = s => console.log(`    ${s.label.slice(0, 70).padEnd(42)} ${toText(relOf(s.eq) === 'expr' ? s.eq.lhs : s.eq)}`);
+const show = steps => { steps.slice(0, MOST).forEach(line); if (steps.length > MOST) console.log(`    … ${steps.length - MOST} more`); };
 for (const arg of process.argv.slice(2)) {
   const [src, v = 'x'] = arg.split('::'), e = parseEquation(src, true), t0 = performance.now();
   console.log(`\n${toText(relOf(e) === 'expr' ? e.lhs : e)}`);

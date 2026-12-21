@@ -10,10 +10,16 @@ import { newHints, simplify } from './simplify';
 import { intStep, uSub, byParts, plugBounds, geometric, writeOut, finiteTerms, backSub, ratNode, pSeries, trigRewrite, trigSub, halfAngle } from './integrate';
 import { toText } from './print';
 import { timesOne } from './general';
+import { combineLogs } from './isolate';
 import { distributeNode, expandAll, combineFractions, hasExpandable, polyOf } from './rewrite';
 import { rationalizeTop, partialFractions } from './polytools';
 import { telescoping, knownSum } from './sums';
-import { averaged, knownIntegral } from './symmetry';
+import { averaged } from './symmetry';
+import { knownIntegral } from './knownint';
+import { zetaSum } from './zeta';
+import { trick } from './definite';
+import { Sub } from './substitutions';
+import { bySeries, riemann, strips } from './swaps';
 import { reduced } from './multipoly';
 import { leading, leadingStep } from './leading';
 
@@ -287,6 +293,10 @@ function piecesAtInf(n: Node, v: string, to: Node): Node | null {
     const k = Number.isFinite(x) ? knownNumber(x) : null;
     // no name for the whole (2 tan⁻¹(u√3/3)/√3): its pieces may have one
     if (k || !Number.isFinite(x) || !children(n).length || (n.k === 'fn' && dependsOn(n, v))) return k;
+  } else {
+    // a/u goes to 0 whatever a is
+    const L = lim(v, cloneFresh(to), cloneFresh(n)), xs = [0, 1, 2].map(i => evaluate(L, Object.fromEntries(symbols(n).filter(w => w !== v).map((w, j) => [w, 0.7 + 0.9 * i + 0.4 * j]))));
+    if (xs.every(x => Math.abs(x) < 1e-9)) return num(0);
   }
   const kids: Node[] = [];
   for (const c of children(n)) { const k = piecesAtInf(c, v, to); if (!k) return null; kids.push(k); }
@@ -597,6 +607,24 @@ export function asQuotient(e: Eq, sel: string | null): CheckedResult {
   return checked(e, { eq: replace(e, L.id, next), label: '0·∞: write it as a fraction', hints: newHints(), factor: one, select: null, rule: 'limit of a product' });
 }
 
+const passed = (r: CheckedResult): Checked | null => (isErr(r) ? null : r);
+
+/** ln(s + a) − ln(s + b) as s → ∞ is ∞ − ∞ in two logs, and 1 inside one */
+function oneLogLim(e: Eq, L: Lim): CheckedResult {
+  const c = combineLogs(L.arg, L.v), bars = (n: Node) => (n.k === 'fn' && n.name === 'abs' ? n.arg : null);
+  // |A|/|B| is |A/B|
+  const one_ = (n: Node): Node => { const t = n.k === 'frac' && bars(n.num), b = n.k === 'frac' && bars(n.den); return t && b ? fn('abs', frac(t, b)) : children(n).length ? withChildren(n, children(n).map(one_)) : n; };
+  return c ? checked(e, { eq: replace(e, L.arg.id, one_(c.n)), label: c.label, hints: newHints(), factor: one, select: null, rule: 'log rules' }) : { error: 'No logs to join.' };
+}
+/** lim ln(g) = ln(lim g), and so for a root, a power of e, sine: the function is continuous there */
+function limInside(e: Eq, L: Lim): CheckedResult {
+  const { core, wrap } = peelConst(L.arg, L.v), g = core.k === 'fn' && core.name !== 'fact' ? core.arg : core.k === 'sqrt' ? core.arg : core.k === 'pow' && !dependsOn(core.base, L.v) ? core.exp : null;
+  if (!g || !dependsOn(g, L.v) || !Number.isFinite(tends(L)(g))) return { error: 'Not a continuous function of something with a limit.' };
+  const name = core.k === 'fn' ? NAMES[core.name] ?? core.name : core.k === 'sqrt' ? 'a root' : 'a power';
+  return checked(e, { eq: replace(e, L.id, wrap(withChildren(core, children(core).map(c => (c === g ? lim(L.v, fresh(L.to), g, L.side) : c))))), label: `${name} is continuous: the limit goes inside`, hints: newHints(), factor: one, select: null, rule: 'limit laws' });
+}
+const NAMES: Record<string, string> = { asin: 'sin⁻¹', acos: 'cos⁻¹', atan: 'tan⁻¹', abs: '| |' };
+
 /** the next step on a limit, as a course would take it: put the number in, else make it a form that
  *  L'Hôpital can take. After two rounds of that (or when the first would not do), leading terms */
 function limitStep(e: Eq, L: Lim, rounds: number): CheckedResult {
@@ -604,8 +632,11 @@ function limitStep(e: Eq, L: Lim, rounds: number): CheckedResult {
   if (!isErr(first)) return first;
   const deep = (): boolean => { const F = L.arg.k === 'frac' && !L.side ? [L.arg.num, L.arg.den].map(n => leading(n, L.v, L.to, 1)) : []; return F.length > 0 && F.every(l => l && l.k.p > 2 * l.k.q); };
   const tries: (() => CheckedResult | null)[] = [
+    () => riemann(e, L),
     () => limitOfEach(e, L),
     () => (/∞ − ∞/.test(first.error) ? conjugateLim(e, L.id) : null),
+    () => (/∞ − ∞/.test(first.error) && symbols(L.arg).length > 1 ? oneLogLim(e, L) : null),
+    () => limInside(e, L),
     () => (/∞\/∞/.test(first.error) ? divideHighest(e, L.id) : null),
     // 1/x − 1/sin x, or (1/(x + 1) − 1/x)·x²: one fraction, with what cancels gone
     () => oneFractionLim(e, L.id),
@@ -631,6 +662,8 @@ const CALC = ['deriv', 'lim', 'int', 'at', 'sum', 'grad'];
 function nextCalc(n: Node): Node | null {
   // d/dt of an integral with t inside: Leibniz first, so the integral that is left is the easier one
   if (n.k === 'deriv' && n.arg.k === 'int' && n.arg.v !== n.v && dependsOn(n.arg.arg, n.v, n.dep)) return n;
+  // a limit of sums that is an integral: before the Σ inside is tried by itself
+  if (n.k === 'lim' && strips(n)) return n;
   // ∫ d/dx(F) dx: the fundamental theorem gives F back, with no need to work the derivative out
   if (n.k === 'int' && !n.lo && n.arg.k === 'deriv' && n.arg.v === n.v && !n.arg.partial) return n;
   for (const c of children(n)) { const t = nextCalc(c); if (t) return t; }
@@ -674,7 +707,7 @@ export function finishCalc(e: Eq, subs: Record<string, Node> = {}): { steps: Che
       r = typeof finiteTerms(t) === 'string' ? geometric(cur, t.id) : writeOut(cur, t.id);
       if (isErr(r) && /^Not geometric/.test(r.error)) { const q = pSeries(cur, t.id); if (!isErr(q) || q.error !== 'Not a p-series.') r = q; }
       // a known sum (telescoping), else a fraction of polynomials split first: Σ 1/(n(n + 1)) = Σ (1/n − 1/(n + 1))
-      if (isErr(r)) { const k = knownSum(cur, t.id); if (!isErr(k)) r = k; else { const pf = telescopeSummand(cur, t) ?? (t.prod ? null : splitSummand(cur, t)); if (pf) r = pf; } }
+      if (isErr(r)) { const k = knownSum(cur, t.id); if (!isErr(k)) r = k; else { if (!/no simple closed form/.test(r.error)) r = telescopeSummand(cur, t) ?? (t.prod ? null : splitSummand(cur, t) ?? zetaSum(cur, t)) ?? r; } }
     }
     else if (t.k === 'grad') r = gradStep(cur, t.id);
     else if (t.k === 'mul') r = dotStep(cur, t.id);
@@ -683,11 +716,12 @@ export function finishCalc(e: Eq, subs: Record<string, Node> = {}): { steps: Che
       r = back ?? intStep(cur, t.id);
       // an indefinite one inside a definite one: nothing else will fix that, it needs bounds
       if (isErr(r) && /has no bounds/.test(r.error)) return { steps, stuck: r.error };
-      if (isErr(r)) { const k = t.k === 'int' ? knownIntegral(cur, t.id) ?? tanFirst(cur, t) : null; if (k) r = k; }
+      if (isErr(r) && t.k === 'int') { const k = knownIntegral(cur, t.id) ?? tanFirst(cur, t) ?? passed(bySeries(cur, t)); if (k) r = k; }
       if (isErr(r)) {
         const s = uSub(cur, t.id);
+        let odd: Sub | null;
         if (!isErr(s.move) && s.u && s.g) { r = s.move; if (s.side) active[s.u] = s.g; }
-        else if (t.k === 'int' && symmetric(cur, t)) r = symmetric(cur, t)!;
+        else if ((odd = trick(cur, t))) { r = odd.move; if (odd.side && odd.u && odd.g) active[odd.u] = odd.g; }
         else if (t.k === 'int' && expOver(cur, t)) r = expOver(cur, t)!;
         else if (!isErr(trigRewrite(cur, t.id)) && trigs++ < 4) r = trigRewrite(cur, t.id);
         else if (t.k === 'int' && tsubs < 1 && !isErr(trigSub(cur, t.id).move)) { const ts = trigSub(cur, t.id); r = ts.move; tsubs++; if (ts.u && ts.g && !t.lo) active[ts.u] = ts.g; }
@@ -770,12 +804,6 @@ function tanFirst(e: Eq, t: Node): Checked | null {
   if (isErr(s)) return null;
   const a = averaged(s.eq, null);
   return !isErr(a) && a.constant ? s : null;
-}
-
-/** averaged with its reflection, when that leaves a number or takes the bare x away */
-function symmetric(e: Eq, t: Node): Checked | null {
-  const r = averaged(e, t.id);
-  return isErr(r) || !(r.constant || r.simpler) ? null : r;
 }
 
 /** ∫ 1/(1 + eˣ): × e⁻ˣ/e⁻ˣ (Tab m), when that lets u-substitution in */

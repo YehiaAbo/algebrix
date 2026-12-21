@@ -13,7 +13,8 @@ import { asPrime, hasDifferentials, integrateDifferentials, toDifferentials, let
 import { tidy } from '../engine/isolate';
 import { derivStep, plugIn, lhopital, expLog, asQuotient, divideHighest, conjugateLim, finishCalc, hasCalc, calcVar, derivativeOf, criticalOf, bothSides, definitionForm, calcVars, partialOf, gradStep, dotStep, gradientZero, lagrange, components, limTarget } from '../engine/calcmoves';
 import { intStep, uSub, uCandidate, byParts, plugBounds, ratioTest, taylor, halfAngle } from '../engine/integrate';
-import { averaged, reflect, knownIntegral } from '../engine/symmetry';
+import { averaged, reflect } from '../engine/symmetry';
+import { knownIntegral } from '../engine/knownint';
 import { bothVar, differentialsBoth, integrateBoth } from '../engine/general';
 import { knownSum, sumForms } from '../engine/sums';
 import { leadingStep } from '../engine/leading';

@@ -70,6 +70,19 @@ function quadShift(n: Node, v: string, s: 1 | -1): { k: number; m: number; h: No
 }
 /** √q as an exact node: 2, 1/2, √3, √2/2 */
 const rootOf = (q: number): Node => tidy(sqrtN(ratNode(q) ?? num(q)));
+/** ∫ 1/(k − m x²), or 1/(m x² − k), where the roots are real but maybe not whole: the two halves of
+ *  its partial fractions, as one log */
+function halvesOf(d: Node, v: string): { F: Node; label: string } | null {
+  for (const s of [1, -1]) {
+    const D = s < 0 ? tidy(neg(fresh(d))) : d, plain = quadK(D, v, -1), moved = plain ? null : quadShift(D, v, -1), at = plain ?? moved;
+    // with roots that are fractions, partial fractions read better: 1/(x² − 1), 1/(x² + 3x + 2)
+    if (!at || (s < 0 && ratNode(Math.sqrt(at.k / at.m)))) continue;
+    const X = moved ? tidy(add([sym(v), moved.h])) : sym(v), q = lnRule(at.k, at.m, X, moved ? `(${toText(X)})` : v);
+    if (moved) q.label += ', the square completed';
+    return s < 0 ? { F: neg(q.F), label: `−${q.label}` } : q;
+  }
+  return null;
+}
 /** ∫ 1/(k + m x²) = tan⁻¹(x√(m/k))/√(km), ∫ 1/√(k − m x²) = sin⁻¹(x√(m/k))/√m */
 function arcRule(kind: 'atan' | 'asin', k: number, m: number, V: () => Node, v: string): { F: Node; label: string } {
   const inner = m === k ? V() : times(rootOf(m / k), V());
@@ -82,6 +95,9 @@ function arcRule(kind: 'atan' | 'asin', k: number, m: number, V: () => Node, v: 
 /** ∫ 1/(k − m X²) = ln|(√k + √m X)/(√k − √m X)|/(2√(km)): 1/(k − mX²) split into 1/(√k − √m X) and
  *  1/(√k + √m X), each a log */
 function lnRule(k: number, m: number, X: Node, shown: string): { F: Node; label: string } {
+  // 2 − 2x² is 2(1 − x²): nothing under a root that needn't be
+  const whole = ratNode(Math.sqrt(k / m));
+  if (whole && !Number.isInteger(Math.sqrt(k))) { const q = lnRule(k / m, 1, X, shown); return { ...q, F: tidy(times(ratNode(1 / m) ?? num(1 / m), q.F)) }; }
   const rk = () => rootOf(k), mX = () => (m === 1 ? cloneFresh(X) : times(rootOf(m), cloneFresh(X)));
   const F = frac(fn('ln', fn('abs', frac(add([rk(), mX()]), add([rk(), neg(mX())])))), times(num(2), rootOf(k * m)));
   const c = (x: number) => (Number.isInteger(x) ? String(x) : toText(ratNode(x) ?? num(x)));
@@ -169,9 +185,7 @@ export function quick(u: Node, v: string): { F: Node; label: string; conditions?
     else if (d.k === 'sqrt') q = powerOf(d.arg, -0.5);
     else if (quadK(d, v, 1)) { const { k, m } = quadK(d, v, 1)!; q = arcRule('atan', k, m, V, v); }
     else if (quadShift(d, v, 1)) { const { k, m, h } = quadShift(d, v, 1)!; q = arcRule('atan', k, m, () => tidy(add([V(), h])), `(${toText(tidy(add([V(), h])))})`); q.label += ', the square completed'; }
-    // k − x² below (the roots real, but maybe not whole): the two halves of its partial fractions, as one log
-    else if (quadK(d, v, -1)) { const { k, m } = quadK(d, v, -1)!; q = lnRule(k, m, V(), v); }
-    else if (quadShift(d, v, -1)) { const { k, m, h } = quadShift(d, v, -1)!; const X = tidy(add([V(), h])); q = lnRule(k, m, X, `(${toText(X)})`); q.label += ', the square completed'; }
+    else if (halvesOf(d, v)) q = halvesOf(d, v);
     else q = powerOf(d, -1);
     return q && { F: times(...c, q.F), label: q.label };
   }
@@ -455,7 +469,7 @@ export function uSub(e: Eq, sel: string | null): { move: CheckedResult; side?: E
 }
 
 /** where a new letter's end lands: g at the old end, and at ∞ the number it heads to (cos⁻¹(1/x) → π/2) */
-function endOf(g: Node, v: string, b: Node): Node {
+export function endOf(g: Node, v: string, b: Node): Node {
   const t = tidy(substitute(fresh(g), v, b));
   let inf = false;
   walk(t, n => { if (n.k === 'sym' && n.name === '∞') inf = true; });

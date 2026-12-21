@@ -1,19 +1,24 @@
 // The symmetry of a definite integral. Pure. ∫ₐᵇ f(x) dx is ∫ₐᵇ f(a + b − x) dx (the same area, read
 // from the other end), so it is also half of ∫ₐᵇ (f(x) + f(a + b − x)) dx, and the sum is often far
-// simpler: a number (√(tan x) families), or x sin x/(1 + cos² x) with its x gone.
-import { Node, Eq, Int, num, add, mul, neg, frac, int, findPath, replace, walk, cloneFresh, evaluate, symbols, key, sym, fn, sqrt, children as kids, withChildren as rebuild } from './ast';
-import { Checked, CheckedResult, checked, isErr } from './moves';
+// simpler: a number (√(tan x) families), or x sin x/(1 + cos² x) with its x gone. From 0 to ∞ the
+// other end is x → 1/x. One that is the same from both ends is twice its half, and one round a full
+// turn may start anywhere.
+import { Node, Eq, Int, num, add, mul, neg, frac, int, findPath, replace, walk, evaluate, symbols, key, sym, fn, pow, children as kids, withChildren as rebuild } from './ast';
+import { CheckedResult, checked, isErr } from './moves';
 import { substitute, dependsOn } from './calculus';
 import { simplify, newHints } from './simplify';
-import { expandAll, combineFractions, polyOf } from './rewrite';
+import { expandAll, combineFractions } from './rewrite';
 import { knownNumber } from './calcmoves';
+import { combineLogs } from './isolate';
+import { reduced } from './multipoly';
+import { fresh } from './terms';
 import { toText } from './print';
 
 const one = () => 1;
-const fresh = <T extends Node>(n: T): T => cloneFresh(n);
 const tidy = (n: Node) => simplify(n, newHints());
 
-function target(e: Eq, sel: string | null): Int | null {
+/** the integral aimed at, or the first one */
+export function target(e: Eq, sel: string | null): Int | null {
   const path = sel && sel !== 'eq' ? findPath(e, sel) : null;
   let T = path ? ([...path].reverse().find(n => n.k === 'int') as Int | undefined) : undefined;
   if (!T) walk(e, n => { if (!T && n.k === 'int') T = n; });
@@ -69,10 +74,24 @@ function paired(T: Int): { sum: Node; constant: boolean } | null {
   const ys = [0.13, 0.27, 0.41, 0.58, 0.72, 0.89].map(s => { const x = a + (b - a) * s; return evaluate(T.arg, { [T.v]: x }) + evaluate(T.arg, { [T.v]: a + b - x }); });
   if (!ys.every(Number.isFinite)) return null;
   if (ys.every(y => Math.abs(y - ys[0]) < 1e-10 * (1 + Math.abs(ys[0])))) { const c = Math.abs(ys[0]) < 1e-12 ? num(0) : knownNumber(ys[0]); return c ? { sum: c, constant: true } : null; }
-  const h = newHints(), both = add([fresh(T.arg), mirrored(T)]);
+  const h = newHints(), both = add([fresh(T.arg), mirrored(T)]), log = asOneLog(both, T);
+  if (log) return { sum: log, constant: false };
   const oneF = combineFractions(both, h) ?? both;
   const sum = oneF.k === 'frac' ? tidy(frac(expandAll(oneF.num, h), oneF.den)) : tidy(expandAll(oneF, h));
   return { sum, constant: false };
+}
+
+/** ln(1 + cos x) + ln(1 − cos x) is ln(1 − cos² x) = ln(sin² x), which is 2 ln(sin x) where sin x > 0 */
+function asOneLog(sum: Node, T: Int): Node | null {
+  const L = combineLogs(sum, T.v)?.n;
+  if (L?.k !== 'fn' || L.name !== 'ln') return null;
+  const P = tidy(expandAll(L.arg, newHints()));
+  const sq = P.k === 'add' && P.terms.length === 2 && P.terms.find(t => t.k === 'num' && t.v === 1) ? P.terms.find(t => t.k === 'neg') : null;
+  const p = sq?.k === 'neg' && sq.arg.k === 'pow' && sq.arg.exp.k === 'num' && sq.arg.exp.v === 2 && sq.arg.base.k === 'fn' ? sq.arg.base : null;
+  if (!p || (p.name !== 'cos' && p.name !== 'sin')) return P.k === 'add' ? null : tidy(fn('ln', P));
+  const other = fn(p.name === 'cos' ? 'sin' : 'cos', fresh(p.arg)), a = evaluate(T.lo!, {}), b = evaluate(T.hi!, {});
+  const positive = [0.13, 0.37, 0.61, 0.89].every(s => evaluate(other, { [T.v]: a + (b - a) * s }) > 0);
+  return mul([num(2), fn('ln', positive ? other : fn('abs', other))]);
 }
 
 /** half of f(x) + f(a + b − x): the integral averaged with its own reflection */
@@ -80,6 +99,8 @@ export function averaged(e: Eq, sel: string | null): CheckedResult & { constant?
   const T = target(e, sel);
   if (!T) return { error: 'No integral here.' };
   if (!finite(T)) return { error: 'This needs two bounds that are numbers.' };
+  const same = mirrored(T);
+  if (key(same) === key(T.arg)) return { error: `It is the same from both ends: ${T.v} → ${toText(mirror(T))} changes nothing.` };
   const p = paired(T);
   if (!p) return { error: 'This needs an integral between two numbers.' };
   const m = toText(mirror(T));
@@ -98,57 +119,44 @@ function bare(n: Node, v: string): boolean {
   return kids(n).some(c => bare(c, v));
 }
 
-/** ∫₀^∞ of something that swings forever: its waves (0 to π, π to 2π, …) summed, averaging the partial
- *  sums again and again so they settle */
-function waves(f: (x: number) => number): number {
-  const N = 24, S: number[] = [];
-  let total = 0;
-  for (let k = 0; k < N; k++) {
-    const a = k * Math.PI, n = 200, h = Math.PI / n;
-    for (let i = 0; i <= n; i++) { const x = a + i * h, y = x === 0 ? f(1e-9) : f(x); total += (y * h / 3) * (i === 0 || i === n ? 1 : i % 2 ? 4 : 2); }
-    S.push(total);
-  }
-  let row = S.slice(4);
-  while (row.length > 1) row = row.slice(1).map((y, i) => (y + row[i]) / 2);
-  return row[0];
+/** from 0 to ∞ the other end is x → 1/x, with dx → dx/x²: half of f(x) + f(1/x)/x² */
+export function flipped(e: Eq, sel: string | null): CheckedResult & { zero?: boolean } {
+  const T = target(e, sel);
+  if (!T || !T.lo || !T.hi) return { error: 'No definite integral here.' };
+  const a = evaluate(T.lo, {}), b = evaluate(T.hi, {}), v = T.v;
+  if (!(a >= 0) || !(a === 0 ? b === Infinity : Math.abs(a * b - 1) < 1e-12)) return { error: `${v} → 1/${v} turns 0 to ∞ (or 1/a to a) round, not these bounds.` };
+  const g = tidy(frac(tidy(substitute(fresh(T.arg), v, frac(num(1), sym(v)))), pow(sym(v), num(2)))), G = reduced(g) ?? g;
+  const at = (n: Node, x: number) => evaluate(n, { ...Object.fromEntries(symbols(T.arg).map((w, i) => [w, 0.7 + 0.3 * i])), [v]: x });
+  const xs = [1.3, 1.9, 2.7, 4.1].filter(x => x < b), ys = xs.map(x => [at(T.arg, x), at(G, x)]);
+  if (ys.some(([p, q]) => !Number.isFinite(p) || !Number.isFinite(q))) return { error: 'It has no value on part of the way.' };
+  if (ys.every(([p, q]) => Math.abs(p - q) < 1e-9 * (1 + Math.abs(p)))) return { error: `It is the same from both ends: ${v} → 1/${v} changes nothing.` };
+  const zero = ys.every(([p, q]) => Math.abs(p + q) < 1e-9 * (1 + Math.abs(p)));
+  const both = add([fresh(T.arg), G]), S = reduced(both) ?? tidy(both);
+  const next = zero ? num(0) : mul([frac(num(1), num(2)), int(v, S, fresh(T.lo), fresh(T.hi))]);
+  const label = `averaged with ${v} → 1/${v}${zero ? ': the two cancel' : ''}`;
+  return Object.assign(checked(e, { eq: replace(e, T.id, next), label, hints: newHints(), factor: one, select: null, rule: 'average with its reflection' }), { zero });
 }
 
-/** Definite integrals known by name, whose antiderivatives aren't ordinary functions. f is compared by
- *  value, so any way of writing it counts. */
-export function knownIntegral(e: Eq, sel: string | null): Checked | null {
+/** the same from both ends: twice the first half */
+export function halved(e: Eq, sel: string | null): CheckedResult {
   const T = target(e, sel);
-  if (!T || !T.lo || !T.hi || symbols(T).some(s => s !== T.v && !'πe∞'.includes(s))) return null;
-  const lo = evaluate(T.lo, {}), hi = evaluate(T.hi, {}), f = (x: number) => evaluate(T.arg, { [T.v]: x });
-  const at = (x: number, y: number) => Math.abs(x - y) < 1e-9 * (1 + Math.abs(y));
-  const like = (g: (x: number) => number, xs: number[]) => { const c = f(xs[0]) / g(xs[0]); return Number.isFinite(c) && c !== 0 && xs.every(x => at(f(x), c * g(x))) ? c : null; };
-  const done = (value: Node, c: number, name: string, by?: number): Checked | null => {
-    const k = Math.abs(c - 1) < 1e-9 ? null : knownNumber(c);
-    if (!k && Math.abs(c - 1) >= 1e-9) return null;
-    const r = checked(e, { eq: replace(e, T.id, k ? tidy(mul([k, value])) : value), label: `known integral: ${name}`, hints: newHints(), factor: one, select: null, rule: 'known integral', ...(by === undefined ? {} : { check: () => [[c * evaluate(value, {}), by]] as [number, number][] }) });
-    return isErr(r) ? null : r;
-  };
-  const pi = () => sym('π'), v = T.v;
-  if (at(lo, 0) && at(hi, Math.PI / 2)) for (const [g, name] of [[Math.sin, 'sin'], [Math.cos, 'cos']] as const) {
-    const c = like(x => Math.log(g(x)), [0.3, 0.7, 1.1, 1.4]);
-    if (c) return done(neg(frac(mul([pi(), fn('ln', num(2))]), num(2))), c, `∫ ln(${name} ${v}) from 0 to π/2 is −π ln(2)/2`);
-  }
-  // ∫₀¹ (x² − 1)/ln x: each xᵏ/ln x diverges, together they are Σ c·ln(k + 1)
-  if (at(lo, 0) && at(hi, 1) && T.arg.k === 'frac') {
-    const g = (x: number) => f(x) * Math.log(x), P = polyOf(expandAll(tidy(mul([fresh(T.arg), fn('ln', sym(v))])), newHints()));
-    if (P && P.v === v && P.c.every(c => c.q === 1) && Math.abs(P.c.reduce((s, c) => s + c.p, 0)) === 0 && [0.2, 0.5, 0.8].every(x => at(g(x), P.c.reduceRight((s, c) => s * x + c.p, 0)))) {
-      const ts = P.c.map((c, k) => ({ c: c.p, k })).filter(x => x.c && x.k).reverse().map(({ c, k }) => (c === 1 ? fn('ln', num(k + 1)) : c === -1 ? neg(fn('ln', num(k + 1))) : mul([num(c), fn('ln', num(k + 1))])));
-      return done(ts.length === 1 ? ts[0] : add(ts), 1, `∫ (${v}ᵃ − ${v}ᵇ)/ln(${v}) from 0 to 1 is ln((a + 1)/(b + 1))`);
-    }
-  }
-  if (hi === Infinity && (lo === 0 || lo === -Infinity)) {
-    const a = Math.log(f(1) / f(2)) / 3, half = lo === 0;
-    const A = a > 0 ? knownNumber(a) : null, c = A && like(x => Math.exp(-a * x * x), [0.4, 1, 1.7, 2.2]);
-    if (A && c) { const root = tidy(sqrt(frac(pi(), A))); return done(half ? frac(root, num(2)) : root, c, `e^(−a${v}²) from ${half ? '0' : '−∞'} to ∞ is ${half ? '√(π/a)/2' : '√(π/a)'}`); }
-    if (half) {
-      const s = like(x => Math.sin(x) / x, [0.4, 1, 1.7, 2.2]);
-      if (s) return done(frac(pi(), num(2)), s, `∫ sin(${v})/${v} from 0 to ∞ is π/2`, waves(f));
-      for (const n of [3, 4, 5, 6, 8]) { const c = like(x => 1 / (1 + x ** n), [0.4, 1, 1.7, 2.2]); if (c) return done(tidy(frac(pi(), mul([num(n), fn('sin', frac(pi(), num(n)))]))), c, `∫ 1/(1 + ${v}ⁿ) from 0 to ∞ is (π/n)/sin(π/n), n = ${n}`); }
-    }
-  }
-  return null;
+  if (!T || !T.lo || !T.hi) return { error: 'No definite integral here.' };
+  const a = evaluate(T.lo, {}), b = evaluate(T.hi, {}), all = a === -Infinity && b === Infinity, v = T.v;
+  if (!all && !(Number.isFinite(a) && Number.isFinite(b))) return { error: 'It needs two ends to be the same from.' };
+  const env = Object.fromEntries(symbols(T.arg).map((w, i) => [w, 0.7 + 0.3 * i])), f = (x: number) => evaluate(T.arg, { ...env, [v]: x });
+  const m = all ? 0 : (a + b) / 2, ds = all ? [0.4, 1.3, 2.9] : [0.13, 0.31, 0.77].map(s => s * (b - m));
+  if (!ds.every(d => Math.abs(f(m + d) - f(m - d)) < 1e-9 * (1 + Math.abs(f(m + d))))) return { error: 'It is not the same on both sides of its middle.' };
+  const mid = all ? num(0) : tidy(frac(add([fresh(T.lo), fresh(T.hi)]), num(2)));
+  const half = int(v, fresh(T.arg), all ? num(0) : fresh(T.lo), all ? fresh(T.hi) : mid);
+  return checked(e, { eq: replace(e, T.id, mul([num(2), half])), label: `the same on both sides of ${toText(mid)}: twice one half`, hints: newHints(), factor: one, select: null, rule: 'symmetry' });
+}
+
+/** all the way round, 0 to 2π, is the same as −π to π: a full turn may start anywhere */
+export function fullTurn(e: Eq, sel: string | null): CheckedResult {
+  const T = target(e, sel), turn = 2 * Math.PI;
+  if (!T || !T.lo || !T.hi || !finite(T)) return { error: 'No definite integral here.' };
+  const a = evaluate(T.lo, {}), f = (x: number) => evaluate(T.arg, { [T.v]: x });
+  if (Math.abs(evaluate(T.hi, {}) - a - turn) > 1e-12 || Math.abs(a + Math.PI) < 1e-12) return { error: 'Only for a full turn, 2π from end to end.' };
+  if (![0.3, 1.1, 2.3, 4.7].every(x => Math.abs(f(x + turn) - f(x)) < 1e-9 * (1 + Math.abs(f(x))))) return { error: `It doesn't repeat every 2π.` };
+  return checked(e, { eq: replace(e, T.id, int(T.v, fresh(T.arg), neg(sym('π')), sym('π'))), label: 'a full turn may start anywhere: from −π to π', hints: newHints(), factor: one, select: T.id, rule: 'symmetry' });
 }
