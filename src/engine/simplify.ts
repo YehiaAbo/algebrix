@@ -4,11 +4,18 @@
 import { MATS, isMatrix, Node, children, withChildren, num, sym, add, mul, neg, frac, pow, sqrt, fn, key, evaluate, hasSymbols, symbols, isDiff, DEFS, cloneFresh, oneToOne, LIMITS } from './ast';
 import { negate, coefOf, termInfo, buildTerm, gcd, rat, radd, rdiv, safe } from './terms';
 
+/** at: its place in a wave of numbers that change as something lands on them (a row operation): the
+ *  copy shows `carry` (−3 times the 2 it left), and what stood at `was` gives way when it arrives.
+ *  from = to: the number changes in its turn with nothing flying in (a row scaled) */
+export interface Flight { from: string; to: string; was?: string; carry?: Node; at?: number }
+
 export interface Hints {
   /** removed node id → id of the node it merged into */
   absorbs: Map<string, string>;
   /** a ghost copy of `from` (old tree) flies to `to` (new tree) */
-  flights: { from: string; to: string }[];
+  flights: Flight[];
+  /** two rows (or pieces) trading places: the first swings past on the left, the second on the right */
+  passes?: [string, string];
 }
 export const newHints = (): Hints => ({ absorbs: new Map(), flights: [] });
 

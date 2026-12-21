@@ -112,7 +112,7 @@ const same = (n: Node, v: number) => n.k === 'num' && n.v === v;
 const times = (k: Node, a: Node): Node => (same(k, 1) ? a : same(k, -1) ? negate(a) : mul([cloneFresh(k), a]));
 
 /** one operation on the rows. Entries keep their ids, so each number changes where it stands */
-function operate(rows: Row[], op: RowOp, h: Hints): Row[] {
+function operate(rows: Row[], op: RowOp, h: Hints, wave = 0): Row[] {
   const keepId = (n: Node, was: Node): Node => {
     if (n.id === was.id) return n;
     let inside = false;
@@ -120,15 +120,20 @@ function operate(rows: Row[], op: RowOp, h: Hints): Row[] {
     return inside ? n : { ...n, id: was.id };
   };
   switch (op.k) {
-    case 'swap': return rows.map((r, i) => (i === op.i ? rows[op.j] : i === op.j ? rows[op.i] : r));
-    case 'scale': return rows.map((r, i) => (i !== op.i ? r : { ...r, items: r.items.map(x => (isZero(x) ? x : keepId(tidyEntry(times(op.by, x)), x))) }));
+    case 'swap': h.passes = [rows[Math.min(op.i, op.j)].id, rows[Math.max(op.i, op.j)].id]; return rows.map((r, i) => (i === op.i ? rows[op.j] : i === op.j ? rows[op.i] : r));
+    case 'scale': return rows.map((r, i) => (i !== op.i ? r : { ...r, items: r.items.map((x, j) => {
+      if (isZero(x)) return x;
+      const n = keepId(tidyEntry(times(op.by, x)), x);
+      h.flights.push({ from: x.id, to: n.id, was: x.id, at: wave + j });
+      return n;
+    }) }));
     case 'add': {
       const from = rows[op.from];
       return rows.map((r, i) => (i !== op.to ? r : { ...r, items: r.items.map((x, j) => {
         const p = from.items[j];
         if (isZero(p)) return x;
         const n = keepId(tidyEntry(add([x, times(op.by, cloneFresh(p))])), x);
-        h.flights.push({ from: p.id, to: n.id });
+        h.flights.push({ from: p.id, to: n.id, was: x.id, carry: tidyEntry(times(op.by, cloneFresh(p))), at: wave + j });
         return n;
       }) }));
     }
@@ -172,10 +177,12 @@ export function rowOps(e: Eq, M: Mat, ops: RowOp[], opts: { label?: string; sele
   }
   const h = newHints();
   let rows = M.rows;
-  for (const op of ops) rows = operate(rows, op, h);
+  // the rows change one after another, each from its first column on
+  ops.forEach((op, k) => { rows = operate(rows, op, h, 2 * k); });
   const M2: Mat = { ...M, rows };
   const conditions = [...new Set(ops.flatMap(op => (op.k === 'scale' && symbols(op.by).length && !neverZero(denOf(op.by)) ? [`${toText(denOf(op.by))} ≠ 0`] : [])))];
   const label = opts.label ?? ops.map(opLabel).join(', ');
+  const beside = ops.map((op): [string, string] => [M.rows[op.k === 'swap' ? Math.max(op.i, op.j) : op.k === 'scale' ? op.i : op.to].id, opLabel(op)]);
   const select = opts.select === undefined ? null : opts.select;
   const E = (env: Env) => ops.map(op => elementary(n, op, env)).reduce((acc, m) => timesMatrix(m, acc)!);
   const pairs = (a: number[][] | null, b: number[][] | null): [number, number][] => (!a || !b || a.length !== b.length || a[0].length !== b[0].length ? [[NaN, NaN]] : a.flatMap((r, i) => r.map((x, j) => [x, b[i][j]] as [number, number])));
@@ -195,23 +202,23 @@ export function rowOps(e: Eq, M: Mat, ops: RowOp[], opts: { label?: string; sele
     const k = simplify(factors.length ? mul([...factors, num(1)]) : num(1), newHints());
     const D2 = { ...D, arg: M2 } as Node;
     const lead = factors.length === 1 && !minus ? `${toText(k)} out of ${rowName((ops.find(o => o.k === 'scale') as { i: number }).i)}` : label;
-    return { eq: inFront(e, D, D2, minus ? negate(k) : k), label: lead, hints: h, select, conditions, factor: () => 1, rule: 'row operation' };
+    return { eq: inFront(e, D, D2, minus ? negate(k) : k), label: lead, hints: h, select, conditions, factor: () => 1, rule: 'row operation', beside };
   }
   if (role === 'system') {
     const S = system(e)!;
-    const Bh = newHints();
+    const Bh = newHints(), cols = M.rows[0].items.length;
     let B2: Node;
-    if (S.B.k === 'mat') { let rb = S.B.rows; for (const op of ops) rb = operate(rb, op, Bh); B2 = { ...S.B, rows: rb }; }
-    else { let rb = S.B.items.map((x, i) => rowOf([x], `${S.B.id}r${i}`)); for (const op of ops) rb = operate(rb, op, Bh); B2 = { ...S.B, items: rb.map(r => r.items[0]) }; }
+    if (S.B.k === 'mat') { let rb = S.B.rows; ops.forEach((op, k) => { rb = operate(rb, op, Bh, 2 * k + cols); }); B2 = { ...S.B, rows: rb }; }
+    else { let rb = S.B.items.map((x, i) => rowOf([x], `${S.B.id}r${i}`)); ops.forEach((op, k) => { rb = operate(rb, op, Bh, 2 * k + cols); }); B2 = { ...S.B, items: rb.map(r => r.items[0]) }; }
     h.flights.push(...Bh.flights);
     const next = replace(replace(e, M.id, M2), S.B.id, B2);
     return {
-      eq: next, label, hints: h, select, conditions, factor: () => 1, rule: 'row operation',
+      eq: next, label, hints: h, select, conditions, factor: () => 1, rule: 'row operation', beside,
       check: env => [...moved(M, M2)(env), ...moved(S.B, B2)(env)],
     };
   }
   // by itself (or on the side of A = M): the next matrix has the same solutions, not the same value
-  return { becomes: 'expr', eq: eq(M2, num(0), 'expr'), label, hints: h, select, conditions, factor: () => 1, rule: 'row operation', check: moved(M, M2) };
+  return { becomes: 'expr', eq: eq(M2, num(0), 'expr'), label, hints: h, select, conditions, factor: () => 1, rule: 'row operation', beside, check: moved(M, M2) };
 }
 const denOf = (n: Node): Node => (n.k === 'frac' ? n.den : n.k === 'neg' ? denOf(n.arg) : n);
 /** k·D2 where D was, its number and sign taken together with what stands in front already:
@@ -516,7 +523,8 @@ export function augment(e: Eq): MoveResult {
   const cols = shape(S.A)[1];
   const X = S.X.length === 1 ? S.X[0] : null;
   const entries = X?.k === 'vec' ? X.items : X?.k === 'mat' && shape(X)[1] === 1 ? X.rows.map(r => r.items[0]) : null;
-  const vars = entries?.every(x => x.k === 'sym') ? entries.map(x => (x as { name: string }).name) : undefined;
+  // one letter for the whole column: its entries are called x₁, x₂, …
+  const vars = entries?.every(x => x.k === 'sym') ? entries.map(x => (x as { name: string }).name) : X?.k === 'sym' ? Array.from({ length: cols }, (_, j) => `${X.name}_${j + 1}`) : undefined;
   const right = S.B.k === 'mat' ? S.B.rows.map(r => r.items) : S.B.items.map(x => [x]);
   const M = mat(S.A.rows.map((r, i) => ({ ...r, items: [...r.items, ...right[i]] })), { bar: cols, vars });
   return {

@@ -10374,7 +10374,8 @@ var __assign = (this && this.__assign) || function () {
                 _this_1.domView = new DOMView(rows * cols, function (blocks) {
                     var cells = blocks.map(function (b, i) {
                         var c = i % cols;
-                        var cls = 'mq-mx-cell' + (aligned ? (c % 2 ? ' mq-mx-l' : ' mq-mx-r') : left ? ' mq-mx-l' : '');
+                        var bar = spec && c && /\|/.test(spec) && spec.slice(0, spec.indexOf('|')).replace(/[^a-z]/g, '').length === c;
+                        var cls = 'mq-mx-cell' + (bar ? ' mq-mx-bar' : '') + (aligned ? (c % 2 ? ' mq-mx-l' : ' mq-mx-r') : left ? ' mq-mx-l' : '');
                         return h.block('span', { class: cls }, b);
                     });
                     return h('span', { class: 'mq-matrix mq-non-leaf' + (aligned ? ' mq-mx-aligned' : '') + (left ? ' mq-mx-cases' : '') }, [

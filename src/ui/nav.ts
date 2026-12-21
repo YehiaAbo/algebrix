@@ -2,7 +2,7 @@
 // ← → walk to neighbours. A fraction is vertical: ↓ from its top goes to its bottom and
 // ↑ from its bottom goes to its top. Each returns the id to aim at, or null at an edge
 // (where nothing happens: the edge isn't a mistake, so nothing shakes).
-import { Node, Eq, findPath, children as kidsOf } from '../engine/ast';
+import { Node, Eq, Mat, Row, findPath, children as kidsOf } from '../engine/ast';
 
 export interface NavView {
   root: Eq;
@@ -14,7 +14,7 @@ export interface NavView {
   memory: Map<string, string>;
 }
 
-const LEAVES_INSIDE = ['frac', 'pow', 'sqrt', 'fn'];
+const LEAVES_INSIDE = ['frac', 'pow', 'sqrt', 'fn', 'mat'];
 
 function parentOf(v: NavView, id: string): Node | null {
   const p = findPath(v.root, id);
@@ -27,11 +27,30 @@ function fracPart(v: NavView, id: string): { f: Extract<Node, { k: 'frac' }>; to
   return p?.k === 'frac' ? { f: p, top: p.num.id === id } : null;
 }
 
-/** ↑: the bottom of a fraction goes to its top; otherwise the piece around this one */
+/** the matrix entry (i, j) this is, or its row i (j null); null for anything else, a piece inside an entry too */
+function cell(v: NavView, id: string): { M: Mat; i: number; j: number | null } | null {
+  const p = findPath(v.root, id), n = p?.length ?? 0;
+  if (!p || n < 2) return null;
+  const a = p[n - 2], b = p[n - 3];
+  if (p[n - 1].k === 'row' && a.k === 'mat') return { M: a, i: a.rows.indexOf(p[n - 1] as Row), j: null };
+  if (a.k === 'row' && b?.k === 'mat') return { M: b, i: b.rows.indexOf(a), j: a.items.indexOf(p[n - 1]) };
+  return null;
+}
+
+/** ↑: the bottom of a fraction goes to its top, a matrix entry to the one above it; otherwise the
+ *  piece around this one */
 export function up(v: NavView, sel: string | null): string {
   if (!sel) return 'eq';
   const fp = fracPart(v, sel);
   if (fp && !fp.top) return fp.f.num.id;
+  const c = cell(v, sel);
+  if (c && c.i > 0) return c.j === null ? c.M.rows[c.i - 1].id : c.M.rows[c.i - 1].items[c.j].id;
+  return out(v, sel);
+}
+
+/** the piece around this one, whatever it is part of: an entry's row, a row's matrix, a fraction */
+export function out(v: NavView, sel: string | null): string {
+  if (!sel) return 'eq';
   let id = sel;
   let p = parentOf(v, id);
   while (p && v.same(p.id, id)) { v.memory.set(p.id, id); id = p.id; p = parentOf(v, id); }
@@ -45,6 +64,10 @@ export function down(v: NavView, sel: string | null): string | null {
   if (!sel) return v.root.lhs.id;
   const fp = fracPart(v, sel);
   if (fp?.top) return fp.f.den.id;
+  // in a matrix: the entry below; the last one may still be opened (a fraction in it)
+  const c = cell(v, sel);
+  if (c && c.i < c.M.rows.length - 1) return c.j === null ? c.M.rows[c.i + 1].id : c.M.rows[c.i + 1].items[c.j].id;
+  if (c && c.j === null) return null;
   let n = findPath(v.root, sel)?.at(-1);
   while (n) {
     const kids = v.kids(n);
@@ -52,6 +75,8 @@ export function down(v: NavView, sel: string | null): string | null {
     const remembered = n.k === 'frac' ? undefined : v.memory.get(n.id);
     const next = kids.find(k => k.id === remembered) ?? kids[0];
     if (v.same(next.id, n.id)) { n = next; continue; }
+    // into a matrix: the entry you were on, or its first (not the whole first row)
+    if (n.k === 'mat' && next.k === 'row') return (next.items.find(x => x.id === v.memory.get(next.id)) ?? next.items[0]).id;
     return next.id;
   }
   return null;
@@ -63,6 +88,8 @@ export function side(v: NavView, sel: string | null, dir: -1 | 1): string | null
     const firstOrLast = (n: Node): Node => { const k = v.kids(n); return n.k === 'add' && k.length ? (dir > 0 ? k[0] : k[k.length - 1]) : n; };
     return firstOrLast(dir > 0 ? v.root.lhs : v.root.rhs).id;
   }
+  const at = cell(v, sel);
+  if (at && at.j === null) { const r = at.M.rows[at.i].items; return r[dir > 0 ? 0 : r.length - 1].id; }
   if (fracPart(v, sel)) {
     const here = findPath(v.root, sel)!.at(-1)!;
     const ks = v.kids(here);

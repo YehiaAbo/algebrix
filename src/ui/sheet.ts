@@ -62,7 +62,7 @@ export function addStep(s: Sheet, r: Checked, opts: { link?: Link | null; out?: 
   const sv = solvedFor(r.eq);
   if (!answer && isIneq(r.eq) && sv && symbols(r.eq).length === 1) { const a = solveInequality(r.eq, sv); if (!('error' in a)) answer = a.text; }
   const step: Step = { eq: r.eq, label: r.label, conditions, auto: r.auto, rule: r.rule ?? r.label, dir: direction(r), answer, id: newId(), ...(opts.link ? { link: opts.link } : {}) };
-  if (r.hints.absorbs.size || r.hints.flights.length) step.fx = { absorbs: [...r.hints.absorbs], flights: r.hints.flights.map(f => ({ ...f })) };
+  if (r.hints.absorbs.size || r.hints.flights.length || r.hints.passes) step.fx = { absorbs: [...r.hints.absorbs], flights: r.hints.flights.map(f => ({ ...f })), ...(r.hints.passes ? { passes: r.hints.passes } : {}) };
   if (slot.steps.length > slot.at + 1) keepLine(slot, slot.steps);
   slot.steps = slot.steps.slice(0, slot.at + 1);
   slot.steps.push(step);

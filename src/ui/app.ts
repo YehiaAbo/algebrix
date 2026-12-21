@@ -48,6 +48,7 @@ import * as persistPart from './persist';
 import * as calcPart from './calc';
 import * as generalPart from './general';
 import * as replayPart from './replay';
+import * as matrixPart from './matrixkeys';
 import { mathLabel, mathProse, mathMark, upgradeMath } from './mathlabel';
 import { PagePort } from './pageport';
 import { dropStruck } from '../engine/series';
@@ -99,7 +100,7 @@ export class App {
   /** the step of another equation the next move uses (set as a piece of it flies in) */
   linkNext: Link | null = null;
   /** what the small box is for: both sides (o), naming a piece (b), or putting in a value (p) */
-  opKind: 'both' | 'name' | 'value' | 'divide' | 'one' | 'as' = 'both';
+  opKind: 'both' | 'name' | 'value' | 'divide' | 'one' | 'as' | 'row' = 'both';
   valueOf: string | null = null;
   /** p on an equation that says which value works: a typed value is tried, not put in */
   valueCheck = false;
@@ -232,6 +233,7 @@ export class App {
   }
 
   renderSelection() {
+    this.renderRowTags();
     const el = $('sel');
     const at = this.hub && !this.hub.calc ? this.hub.menu.at : null;
     const browsing = at !== null ? this.browsedForm() : null;
@@ -372,6 +374,7 @@ export class App {
   }
 
   renderAll(tr: Transition | null, graphAnim = false, sameSet = false) {
+    this.syncMatrices();
     this.syncDefs();
     this.syncLets();
     this.renderTree();
@@ -404,7 +407,10 @@ export class App {
     this.origKey = k;
     orig.replaceChildren();
     if (this.steps[0]) {
-      const lay = layout(this.steps[0].eq, 20);
+      // a matrix or a tall fraction is drawn smaller, so the strip never outgrows its room
+      let lay = layout(this.steps[0].eq, 20);
+      if (lay.asc + lay.desc > 58) lay = layout(this.steps[0].eq, Math.max(10, 20 * 58 / (lay.asc + lay.desc)));
+      orig.parentElement!.style.setProperty('--orig-h', `${Math.max(44, Math.round(lay.asc + lay.desc + 14))}px`);
       const mini = document.createElement('div');
       mini.className = 'mini';
       mini.style.width = lay.w + 'px';
@@ -507,7 +513,9 @@ export class App {
     }
     if (this.mode === 'fnpal') return `<span class="aside">Type in the box: <i>f(4)</i> or <i>f(x² + 1)</i> puts it into your function; a function (<i>ln</i>, <i>e^_</i>) goes on both sides. <kbd>i</kbd> undoes the outer one. <kbd>Esc</kbd> cancels.</span>`;
     if (this.mode === 'fnask') return `<span class="aside">Type the number. The preview is live. <kbd>Enter</kbd> applies, <kbd>Esc</kbd> goes back.</span>`;
-    if (this.mode === 'op') return `<span class="aside">${({ both: 'Type what to apply to both sides.', name: 'Type a name: a letter (u), a function (I(t), or I(5) to make the 5 its letter), or what it equals.', value: 'Type a value: 0, t = 0, or a = 1, b = 2.', divide: 'Type the factor to take out.', one: 'Type what to multiply by over itself.', as: 'Edit it into the form you want; it goes in only if it is equal.' })[this.opKind]} The preview is live. <kbd>Enter</kbd> applies, <kbd>Esc</kbd> cancels.</span>`;
+    if (this.mode === 'op') return `<span class="aside">${({ both: 'Type what to apply to both sides.', name: 'Type a name: a letter (u), a function (I(t), or I(5) to make the 5 its letter), or what it equals.', value: 'Type a value: 0, t = 0, or a = 1, b = 2.', divide: 'Type the factor to take out.', one: 'Type what to multiply by over itself.', as: 'Edit it into the form you want; it goes in only if it is equal.', row: 'A row operation: + or − a multiple of another row (3R1), or × ÷ by a number.' })[this.opKind]} The preview is live. <kbd>Enter</kbd> applies, <kbd>Esc</kbd> cancels.</span>`;
+    const inMatrix = this.matrixHints();
+    if (inMatrix) return inMatrix;
     const parts: string[] = [];
     const node = this.sel && this.sel !== 'eq' ? find(this.eq, this.sel) : null;
     parts.push(`<span class="what" data-text="${node ? escapeHtml(toText(node)) : ''}">${node ? escapeHtml(toText(node)) : this.sel === 'eq' ? 'whole equation' : 'nothing aimed'}</span>`);
@@ -575,6 +583,7 @@ export class App {
     if (quiet) this.say('Space aims. m moves it across. = − . / do anything to both sides. Hold Tab for algebra, f for functions, e solves. ? shows every key.');
     else if (rel === '≟') this.say('Both sides agree for every value: an identity. Prove it by rewriting one side at a time until they match.');
     else if (rel === 'def' && eq.lhs.k === 'call') this.say(`Defined ${eq.lhs.name}. Use ${eq.lhs.name}(…) in other equations; hold Tab + u to unfold it, Tab + b for its inverse.`);
+    else if (rel === 'expr' && eq.lhs.k === 'mat') this.say(eq.lhs.bar ? 'Arrows walk it. 0 clears an entry, + − . / work on its row, and e solves the system one row operation at a time.' : 'Arrows walk it. 0 clears an entry, + − . / work on its row, e reduces it all the way. C has its determinant, inverse and eigenvalues.');
     else if (rel === 'expr' && hasCalc(eq)) this.say('Hold C for the next rule (its name shows on the key), or press e to work it all out.');
     else if (rel === 'expr') this.say('An expression: rewrite it with s, d, e and f, or hold C for calculus. Add “= …” to make it an equation.');
     else if (this.slots.length > 1) this.say(`Equation ${this.cur + 1}. Press 1–${this.slots.length} to switch between them.`);
@@ -607,8 +616,8 @@ export class App {
     // judged first, so a wrong answer is drawn as one
     const now = solvedFor(r.eq);
     const bad = now ? this.judge(this.cur) : null;
-    this.renderAll({ focus: r.focus, absorbs: r.hints.absorbs, flights: r.hints.flights }, true, !r.implies);
-    if (!opts.quietLabel) this.bubble(r.label, false, r.focus ?? this.sel);
+    this.renderAll({ focus: r.focus, absorbs: r.hints.absorbs, flights: r.hints.flights, passes: r.hints.passes }, true, !r.implies);
+    if (!opts.quietLabel) { if (r.beside) this.besideRows(r.beside); else this.bubble(r.label, false, r.focus ?? this.sel); }
     // a round trip shows as ↺n on the step in the tree; no words needed
     if (!out.back && out.again && !r.auto) this.say('Same as a step you already took, so you are back on it (the tree keeps one of each).');
     if (relOf(r.eq) === '≟' && isProved(r.eq)) { setTimeout(() => sound.solved(), 140); this.say('Both sides match. Proved ∎'); $('stage').classList.add('solved'); setTimeout(() => $('stage').classList.remove('solved'), 900); this.save(); return true; }
@@ -638,15 +647,15 @@ export class App {
   }
 
   /** play several steps one after another, like a short animation */
-  play(steps: Checked[], done?: () => void) {
+  play(steps: Checked[], done?: () => void, gap = 420) {
     if (!steps.length) return;
     let i = 0;
     const next = () => {
       const s = steps[i++];
       // a tidy that changes nothing isn't a step
       if (!(s.auto && key(s.eq) === key(this.eq))) this.apply(s, 1.05 + 0.03 * i, { quietLabel: !!s.auto });
-      if (i < steps.length) this.later(ms(s.auto ? 300 : 420), next);
-      else if (done) this.later(ms(460), done);
+      if (i < steps.length) this.later(ms(s.auto ? 300 : gap), next);
+      else if (done) this.later(ms(gap + 40), done);
     };
     next();
   }
@@ -671,7 +680,12 @@ export class App {
       const fx = this.steps[i]?.fx;
       if (!fx) continue;
       for (const [x, y] of fx.absorbs) { if (back) tr.emerge!.set(x, y); else tr.absorbs!.set(x, y); }
-      for (const f of fx.flights) { if (back) tr.absorbs!.set(f.to, f.from); else tr.flights!.push(f); }
+      for (const f of fx.flights) {
+        // a row operation undone: the amounts lift off the row again and go back into the one they came from
+        if (f.at !== undefined) tr.flights!.push(back ? { ...f, back: true } : f);
+        else if (back) tr.absorbs!.set(f.to, f.from); else tr.flights!.push(f);
+      }
+      if (fx.passes) tr.passes = back ? [fx.passes[1], fx.passes[0]] : fx.passes;
     }
     return tr;
   }
@@ -832,6 +846,8 @@ export class App {
   }
 
   grow() { this.select(nav.up(this.nav, this.sel)); }
+  /** the piece around this one, whatever shape it is in (a second click on the same spot) */
+  outward() { this.select(nav.out(this.nav, this.sel)); }
 
   /** at an edge nothing happens: it isn't a mistake */
   shrink() { const id = nav.down(this.nav, this.sel); if (id) this.select(id); }
@@ -898,6 +914,7 @@ export class App {
   }
 
   solveKey() {
+    if (this.solveMatrix()) return;
     // calculus to work out, or a u to put back
     if (hasCalc(this.eq) || Object.keys(this.substitutions()).some(u => symbols(this.eq).includes(u))) return this.finishCalculus();
     if (relOf(this.eq) === '=' && (isVector(this.eq.lhs) || isVector(this.eq.rhs))) return this.splitComponents();
@@ -1081,7 +1098,7 @@ export class App {
     err.textContent = '';
     const got = livePreview(src);
     $('stage').classList.toggle('preview', !!got && got.partial);
-    const kind = got ? ({ '=': 'equation', 'expr': 'expression', 'def': 'function', '≟': 'proof' } as Record<string, string>)[relOf(got.eq)] ?? 'inequality' : '';
+    const kind = got && got.eq.lhs.k === 'mat' && relOf(got.eq) === 'expr' ? (got.eq.lhs.bar ? 'system' : 'matrix') : got ? ({ '=': 'equation', 'expr': 'expression', 'def': 'function', '≟': 'proof' } as Record<string, string>)[relOf(got.eq)] ?? 'inequality' : '';
     // ≠, floor, a second inequality: more typing won't fix these, so say so now, not after a pause
     let sure = '';
     if (!got || got.partial) try { parseEquation(src, true); } catch (e) { if (e instanceof ParseError && e.sure) sure = e.message; }
@@ -1221,8 +1238,8 @@ function runOf(e: Eq, id: string | null): [string, string] | null {
   return ks.length > 1 ? [ks[0].id, ks[ks.length - 1].id] : null;
 }
 
-export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof generalPart>, Part<typeof replayPart> {}
-for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, generalPart, replayPart]) Object.assign(App.prototype, part);
+export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart> {}
+for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, generalPart, replayPart, matrixPart]) Object.assign(App.prototype, part);
 
 /** solved for a letter, but what it equals has no finite value (∫₀¹ dx/x, a limit that doesn't exist) */
 const valueless = new Map<string, boolean>();

@@ -138,7 +138,7 @@ body.resizing .app { transition: none; }
   overflow: hidden;
 }
 .topbar { padding: 4px 16px 6px; }
-.field { position: relative; height: 44px; }
+.field { position: relative; height: var(--orig-h, 44px); }
 #input {
   position: absolute; inset: 0; width: 100%; display: flex; align-items: center;
   border: 1px solid transparent; border-radius: 10px;
@@ -338,6 +338,9 @@ kbd.wide { padding: 0 7px; }
 }
 .bubble::after { content: ""; position: absolute; left: 50%; bottom: -4px; width: 8px; height: 8px; background: inherit; transform: translateX(-50%) rotate(45deg); border-radius: 1px; }
 .bubble.bad { background: var(--bad); color: #fff; }
+/* what was done to a row, written beside it */
+.bubble.beside { background: none; color: var(--copy); box-shadow: none; padding: 0; font-size: 14px; }
+.bubble.beside::after { display: none; }
 
 /* E hub and the p palette: chips for techniques, cards for forms */
 .forms.hub { flex-direction: column; align-items: stretch; gap: 4px; padding: 8px; max-width: min(760px, calc(100% - 24px)); }
@@ -866,13 +869,23 @@ body[data-mode="write"] .input-keys { display: flex; }
 /* crossed out: the pieces go faint, a stroke is drawn through them, left to right */
 /* a 0 in a matrix, its bar, and the letters over its columns: there, but quieter than the numbers */
 .g.soft { opacity: .42; }
+/* R₁, R₂ … beside the matrix you are in */
+.rowtags { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity .16s var(--ease); pointer-events: none; }
+.rowtags.on { opacity: 1; }
+.rowtags span { position: absolute; left: 0; top: 0; font-family: var(--math-font); font-style: italic; color: var(--muted, #8a8f98); opacity: .6; white-space: nowrap; transition: transform calc(.3s * var(--pace, 1)) var(--ease), opacity .16s, color .16s; }
+.rowtags span.at { color: var(--sel); opacity: 1; }
+/* what a row operation adds, on its way to the number it changes */
+.g.carry, .g.carry .g { color: var(--copy); }
+.g.carry { z-index: 2; }
 .g.dim { opacity: .38; transition: opacity calc(.25s * var(--pace, 1)) var(--ease); }
 .g.bar.strike { background: linear-gradient(to top right, transparent calc(50% - .05 * var(--s)), var(--bad) calc(50% - .035 * var(--s)), var(--bad) calc(50% + .035 * var(--s)), transparent calc(50% + .05 * var(--s))); border-radius: 0; animation: strike-draw calc(.3s * var(--pace, 1)) var(--ease) both; }
 @keyframes strike-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 /* Tab: the box on top, then one even grid of same-size cards (as the f menu) */
 .tabmenu .pal-items .menu-line { gap: 6px; }
-.tabmenu .pal-items .chip { width: 132px; height: 84px; padding: 20px 6px 6px; justify-content: center; }
-.tabmenu .pal-items .tab-chips .chip.tech { width: auto; height: 26px; flex-direction: row; gap: 6px; padding: 0 9px 0 5px; color: var(--ink); font-size: 12px; }
+.tabmenu .pal-items .chip { width: 132px; min-height: 84px; height: auto; align-self: stretch; padding: 20px 6px 6px; justify-content: center; }
+.tabmenu .pal-items .chip .pal-name { max-width: 100%; white-space: normal; text-align: center; line-height: 1.25; text-wrap: balance; }
+.tabmenu .pal-items .chip .makes { position: absolute; right: 7px; top: 3px; font-size: 13px; color: var(--faint); }
+.tabmenu .pal-items .tab-chips .chip.tech { width: auto; height: 26px; min-height: 0; align-self: center; flex-direction: row; gap: 6px; padding: 0 9px 0 5px; color: var(--ink); font-size: 12px; }
 .tabmenu .pal-items .tab-chips .chip.tech kbd { position: static; }
 .tabmenu .hub-eg { font: 14px var(--math-font); color: var(--faint); }
 
@@ -1157,6 +1170,8 @@ h3.pb.h::after { content: '.'; }
 .mq-math-mode .mq-mx-delim.mq-mx-r { left: auto; right: 0; }
 .mq-math-mode .mq-mx-cases .mq-mx-delim.mq-mx-l { width: .5em; }
 .mq-math-mode .mq-mx-nodelim { width: 0; }
+.mq-math-mode .mq-mx-cell.mq-mx-bar { position: relative; }
+.mq-math-mode .mq-mx-cell.mq-mx-bar::before { content: ''; position: absolute; left: -.45em; top: -.12em; bottom: -.12em; border-left: 1px solid currentColor; opacity: .55; }
 .mq-math-mode .mq-mx-cell.mq-empty { background: var(--sel-fill); border-radius: 2px; }
 .mq-math-mode .mq-not { display: inline-block; width: 0; position: relative; left: .32em; z-index: 1; }
 .mq-math-mode .mq-bar { margin: 0 .08em; }

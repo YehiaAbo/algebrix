@@ -5,6 +5,7 @@ import { Domain, MoveResult } from '../engine/moves';
 import { parseEquation } from '../engine/parse';
 import { MoveName } from '../engine/moves';
 import { Form } from '../engine/forms';
+import type { Flight } from '../engine/simplify';
 
 /** a step in another equation's tree: the equation (by its uid) and the step (by its id) */
 export interface Link { slot: string; step: string }
@@ -13,7 +14,7 @@ export interface Link { slot: string; step: string }
 /** side: a name taken with b on this step and kept on the side (u = x² + 1), not as an equation of its own */
 export interface Step { eq: Eq; label: string; conditions: string[]; side?: Eq; auto?: boolean; rule?: string; dir?: '⇔' | '⇒'; answer?: string; id?: string; link?: Link; fx?: StepFx; back?: number }
 /** how the move's pieces travelled (what merged into what, what was copied where), so undo can play it backwards */
-export interface StepFx { absorbs: [string, string][]; flights: { from: string; to: string }[] }
+export interface StepFx { absorbs: [string, string][]; flights: Flight[]; passes?: [string, string] }
 /** origin: the equation a case came from, to check answers against. bad: why its answer fails.
  *  steps is the line you are on (start to its last step); alts are the other lines you tried, each
  *  from the start, together the work tree. uid names the equation for links; from: the step it came out of */

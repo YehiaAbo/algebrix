@@ -33,6 +33,7 @@ export const CALC_GROUPS: { name: string; example: string }[] = [
   { name: 'Several variables', example: 'an expression in x and y, like x^2 y + y^3' },
   { name: 'Differential equations', example: "y' = x y, or y'' + 4y = cos(x)" },
   { name: 'Vector fields', example: '(-y, x, 0)' },
+  { name: 'Matrices', example: '[1 2; 3 4], or [1 2 | 5; 3 4 | 6]' },
 ];
 
 export function calcTechniques(this: App): Tech[] {
@@ -196,6 +197,7 @@ export function calcTechniques(this: App): Tech[] {
     add('Vector fields', { lead: true, key: 'v', label: 'divergence ∇·', ok: F.items.length >= 2, makes: () => eqOf(fieldOp('div', cloneFresh(F))), run: () => this.addWork(eqOf(fieldOp('div', cloneFresh(F))), 'divergence') });
     add('Vector fields', { key: 'w', label: 'curl ∇×', ok: F.items.length === 2 || F.items.length === 3, makes: () => eqOf(fieldOp('curl', cloneFresh(F))), run: () => this.addWork(eqOf(fieldOp('curl', cloneFresh(F))), 'curl') });
   }
+  this.matrixTechniques(add);
   return out;
 }
 

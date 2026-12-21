@@ -260,7 +260,7 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
           const diff = (m?: Node) => !!m && ((m.k === 'sym' && isDiff(m.name)) || isLeibniz2(m) || (m.k === 'frac' && m.num.k === 'sym' && isDiff(m.num.name) && m.den.k === 'sym' && isDiff(m.den.name)));
           const dot = f.k === 'num' || (f.k === 'frac' && prev?.k === 'frac') || (f.k === 'pow' && f.base.k === 'num');
           if (dot) parts.push(0.1 * s, text('·', s, `d${f.id}`, me, false), 0.1 * s);
-          else parts.push(((f.k === 'fn' && f.name !== 'abs') || (f.k === 'pow' && f.base.k === 'fn' && f.base.name !== 'abs') || diff(f) || diff(prev) ? 0.16 : wrap || prev?.k === 'add' ? 0.02 : 0.05) * s);
+          else parts.push(((f.k === 'fn' && f.name !== 'abs') || (f.k === 'pow' && f.base.k === 'fn' && f.base.name !== 'abs') || diff(f) || diff(prev) ? 0.16 : wrap || prev?.k === 'add' ? 0.02 : f.k === 'mat' && prev?.k === 'mat' ? 0.14 : 0.05) * s);
         }
         parts.push(b);
         drawn++;

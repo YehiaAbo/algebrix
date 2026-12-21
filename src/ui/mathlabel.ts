@@ -27,7 +27,7 @@ const FN = new Set(['sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'ln', 'log', 'exp'
 const isWord = (t: string) => (/^[A-Za-z]{2,}[:,;.…]?$/.test(t) || /^[A-Za-z]+(-[A-Za-z]+)+[:,;.…]?$/.test(t)) && !FN.has(t.replace(/[:,;.…]$/, ''));
 const LEAD = /^([Σ∏∫÷×±√·])\s*/;
 // in a sentence, a lone letter or number ("press e", "equation 2") is a word; maths has an operator
-const MATHY = /[=<>≤≥≠^_/√∫Σ∏+−*·′|()]|\d[a-zA-Zα-ω]/;
+const MATHY = /[=<>≤≥≠↔₀-₉^_/√∫Σ∏+−*·′|()]|\d[a-zA-Zα-ω]/;
 
 type Piece = string | { math: string; sym?: string };
 const CACHE = new Map<string, Piece[]>();
@@ -68,8 +68,9 @@ function pieces(text: string, prose: boolean): Piece[] {
     if (!ok && (sym = LEAD.exec(core))) { body = core.slice(sym[0].length); ok = !!body && parses(body); if (!ok) { sym = null; body = core; } }
     if (lead) out.push(lead);
     // x ≠ 0: the engine has no ≠ equation, so each side is drawn and the sign set between them
-    const ne = !ok && /^(.+?)\s*≠\s*(.+)$/.exec(core);
-    if (ne && parses(ne[1]) && parses(ne[2])) out.push({ math: ne[1] }, ' ', { math: ne[2], sym: '≠' });
+    // (and R₁ ↔ R₂, two rows swapped, the same way)
+    const ne = !ok && /^(.+?)\s*(≠|↔)\s*(.+)$/.exec(core);
+    if (ne && parses(ne[1]) && parses(ne[3])) out.push({ math: ne[1] }, ' ', { math: ne[3], sym: ne[2] });
     else if (ok) out.push({ math: body, sym: sym?.[1] });
     else out.push(pretty(core));
     out.push(punct + tail);
@@ -96,10 +97,10 @@ function build(text: string, size: number, prose: boolean): DocumentFragment {
     const span = document.createElement('span');
     span.className = 'mlabel';
     // what it says, for screen readers and for reading the label back as text
-    const said = ((p.sym ? p.sym + (p.sym === '≠' ? ' ' : '') : '') + p.math).replace(/\bsqrt\(/g, '√(');
+    const said = ((p.sym ? p.sym + (/[≠↔]/.test(p.sym) ? ' ' : '') : '') + p.math).replace(/\bsqrt\(/g, '√(');
     span.setAttribute('aria-label', said);
     span.dataset.text = said;
-    if (p.sym) span.append(Object.assign(document.createElement('span'), { className: p.sym === '≠' ? 'mlabel-sym rel' : 'mlabel-sym', textContent: p.sym }));
+    if (p.sym) span.append(Object.assign(document.createElement('span'), { className: /[≠↔]/.test(p.sym) ? 'mlabel-sym rel' : 'mlabel-sym', textContent: p.sym }));
     try { span.append(cardMath(parseEquation(p.math, true), size, 360)); } catch { span.append(p.math); }
     f.append(span);
   }

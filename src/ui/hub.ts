@@ -89,6 +89,8 @@ export function techniques(this: App): Tech[] {
     const move = shares && !alt ? subIn(eq, this.eqOf(j), this.sel, `Equation ${j + 1}`) : undefined;
     out.push({ key: String(j + 1), label: alt ? `(${j + 1}) is another case` : `sub in ${toText(this.eqOf(j))}`, ok: shares && !alt && !!move && !isErr(move), why: move && isErr(move) ? move.error : undefined, move, run: () => this.substituteFrom(j) });
   });
+  const sys = this.systemAsMatrix();
+  if (sys) out.push({ key: 'j', label: `equations ${sys.from.map(i => i + 1).join(', ')} as one matrix`, ok: true, makes: () => sys.eq, run: () => { const s = this.systemAsMatrix(); if (s) this.addWork(s.eq, `system of equations ${s.from.map(i => i + 1).join(', ')} as a matrix`); } });
   const partner = this.slots.findIndex((_, j) => j !== this.cur && !areCases(this, this.cur, j) && !isErr(eliminate(eq, this.eqOf(j), j + 1, aimVar ?? undefined)));
   const elim = partner >= 0 ? eliminate(eq, this.eqOf(partner), partner + 1, aimVar ?? undefined) : undefined;
   if (this.slots.length > 1) out.push({
@@ -228,7 +230,7 @@ export function browsedForm(this: App): Form | null {
 
 export function peekAt(this: App, form: Form) {
   this.peek = form.eq;
-  this.renderMain({ quick: true, absorbs: form.hints.absorbs, flights: form.hints.flights });
+  this.renderMain({ quick: true, absorbs: form.hints.absorbs, flights: form.hints.flights, passes: form.hints.passes });
   this.graph.draw(form.eq, true);
   this.renderHub();
 }
@@ -241,7 +243,7 @@ export function peekTech(this: App, card: Card | null) {
   const m = t?.ok && t.move && !isErr(t.move) ? t.move : null;
   if (m) {
     this.peek = m.eq;
-    this.renderMain({ quick: true, absorbs: m.hints.absorbs, flights: m.hints.flights });
+    this.renderMain({ quick: true, absorbs: m.hints.absorbs, flights: m.hints.flights, passes: m.hints.passes });
     this.graph.draw(this.peek, true);
   } else if (this.peek) {
     this.peek = null;
@@ -440,7 +442,8 @@ function renderCalcHub(this: App, host: HTMLElement) {
     const name = document.createElement('span');
     name.className = 'pal-name';
     name.append(label);
-    if (shows.note) name.append(mathLabel(` ${shows.note}`, 10));
+    // it goes beside this equation as a new one: a small + says so (the words took the name's room)
+    if (shows.note) card.insertAdjacentHTML('beforeend', '<span class="makes" title="added as a new equation">+</span>');
     card.append(cardMath(shows.n, 15, 118, 44), name);
     return card;
   };

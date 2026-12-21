@@ -11,7 +11,7 @@ import { notationAt, noteTex } from './notation';
 import { mathField, field } from './mathfield';
 
 export function bind(this: App) {
-  const input = mathField($('input'), { onKey: e => this.inputKey(e) });
+  const input = mathField($('input'), { onKey: e => this.inputKey(e), matrices: true });
   // the typed math draws at once; the stage's preview follows on the next frame (keys typed
   // faster than a frame share one preview), so typing never waits on reading and drawing
   let typedFrame = 0;
@@ -21,7 +21,7 @@ export function bind(this: App) {
   });
   input.el.addEventListener('focusout', () => this.closeNotation());
   // quick inserts under the box, for what's awkward to type: each types what you would type
-  const KEYS: [string, string, string][] = [['x²', '^2', 'power'], ['xₙ', '_', 'subscript'], ['√', 'sqrt', ''], ['a/b', '/', ''], ['|x|', '|', ''], ['≤', '<=', ''], ['≥', '>=', ''], ['π', 'pi', ''], ['f(x) =', 'f(x)=', ''], ['d/dx', 'd/dx(', ''], ['lim', 'lim', ''], ['∫', 'int', ''], ['Σ', 'sum', ''], ['∂', '∂/∂x(', ''], ['∇', 'nabla(', ''], ['⟨ ⟩', '⟨', 'vector']];
+  const KEYS: [string, string, string][] = [['x²', '^2', 'power'], ['xₙ', '_', 'subscript'], ['√', 'sqrt', ''], ['a/b', '/', ''], ['|x|', '|', ''], ['≤', '<=', ''], ['≥', '>=', ''], ['π', 'pi', ''], ['f(x) =', 'f(x)=', ''], ['d/dx', 'd/dx(', ''], ['lim', 'lim', ''], ['∫', 'int', ''], ['Σ', 'sum', ''], ['∂', '∂/∂x(', ''], ['∇', 'nabla(', ''], ['⟨ ⟩', '⟨', 'vector'], ['[ ]', '[', 'matrix']];
   for (const [label, ins, hint] of KEYS) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -108,7 +108,7 @@ export function hover(this: App, e: MouseEvent) {
 export function click(this: App, e: MouseEvent) {
   this.closeModes();
   const best = this.hit(e);
-  if (best && best === this.sel) return this.grow();
+  if (best && best === this.sel) return this.outward();
   this.select(best);
 }
 
@@ -182,6 +182,7 @@ export function key(this: App, e: KeyboardEvent) {
     return;
   }
   const handled = () => e.preventDefault();
+  if (this.matrixKey(e)) return handled();
   if (OP_KEYS[k]) { handled(); return this.openOp(OP_KEYS[k]); }
   if (/^[1-9]$/.test(k)) { handled(); return this.switchTo(Number(k) - 1); }
   const move = MOVE_KEYS.find(m => m.key === k);
@@ -280,6 +281,7 @@ export function opKey(this: App, e: KeyboardEvent): boolean {
   if (this.opKind === 'divide') { this.commitDivide(); return true; }
   if (this.opKind === 'one') { this.commitOne(); return true; }
   if (this.opKind === 'as') { this.commitRewrite(); return true; }
+  if (this.opKind === 'row') { this.commitRow(); return true; }
   const r = this.opResult();
   if (isErr(r)) { this.refuse(r.error); return true; }
   const ref = /#(\d)/.exec(field('op-input').value);

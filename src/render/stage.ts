@@ -2,17 +2,24 @@
 // Glyphs with the same key move (FLIP from wherever they are right now, so a new
 // keypress retargets a running animation instead of waiting for it). Copies start
 // at their source; removed glyphs shrink away or fly into whatever absorbed them.
-import { Glyph, Layout, Rect, fontMetrics } from './layout';
+import type { Flight } from '../engine/simplify';
+import { Glyph, Layout, Rect, fontMetrics, layout } from './layout';
 
 export interface Transition {
   focus?: string;
   absorbs?: Map<string, string>;
-  flights?: { from: string; to: string }[];
+  /** back: played in reverse (undo): the amount lifts off and goes home to the row it came from */
+  flights?: (Flight & { back?: boolean })[];
+  /** two rows changing places, passing each other: the first on the left, the second on the right */
+  passes?: [string, string];
   /** undo/redo: no arcs, slightly quicker */
   quick?: boolean;
   /** a move played backwards: new pieces (by node id) come out of the old piece that had swallowed them */
   emerge?: Map<string, string>;
 }
+
+/** a number's turn to change: when, and which way what landed on it was going */
+interface Land { t: number; dy: number; letters: boolean }
 
 interface Entry { el: HTMLElement | SVGSVGElement; g: Glyph }
 
@@ -99,6 +106,37 @@ export class Stage {
       return hit.r;
     };
 
+    // numbers that change when something lands on them (a row operation): each has its moment in a
+    // wave along the row, and what stood there gives way in the direction the copy was flying
+    const lands = new Map<string, Land>();
+    const beat = 34 * pace, air = 330 * pace;
+    for (const f of tr?.flights ?? []) {
+      if (f.at === undefined) continue;
+      const was = f.was ?? f.to, a = this.rectIn(prevLayout, f.back ? f.to : f.from, pox, poy), b = this.box(f.back ? was : f.to);
+      const t = f.at * beat + (f.from === f.to || f.back ? 0 : air * 0.8);
+      const down = (a && b && Math.abs(a.y - b.y) > 2 ? (a.y < b.y ? 1 : -1) : -1) * (f.back && f.from !== f.to ? -1 : 1);
+      // an entry with letters keeps the ones that stay (a + 2b grows out of a); a number changes whole
+      const now = f.back ? was : f.to, letters = lay.glyphs.some(g => g.italic && g.owners.includes(now));
+      for (const id of [f.to, was]) lands.set(id, { t, dy: down, letters });
+    }
+    const landOf = (g: Glyph): Land | undefined => { if (!lands.size) return undefined; for (let i = g.owners.length - 1; i >= 0; i--) { const l = lands.get(g.owners[i]); if (l) return l; } return undefined; };
+    const turn = Math.round(170 * pace);
+    /** what stood here waits for the landing, then is pushed out of the way */
+    const giveWay = (el: Element, g: Glyph, l: Land, dx: number, dy: number) => {
+      // pushed out just before the copy arrives, so the two numbers never sit on each other
+      const t = Math.max(0, l.t - 0.24 * air), full = g.soft ? 0.42 : 1;
+      const a = el.animate([{ transform: 'none', opacity: full, easing: EASE }, { transform: `translate(${dx}px,${dy}px)`, opacity: full, offset: t / (t + turn), easing: EASE }, { transform: `translate(${dx}px,${dy + l.dy * 0.42 * g.s}px)`, opacity: 0 }], { duration: t + turn, fill: 'forwards' });
+      a.onfinish = () => { el.remove(); this.ghosts.delete(el); };
+    };
+    /** how far the entry a glyph is in moved: all of it goes together */
+    const wentBy = (g: Glyph): [number, number] => {
+      const id = [...g.owners].reverse().find(i => lands.has(i))!;
+      const f = tr!.flights!.find(x => x.at !== undefined && (x.to === id || x.was === id))!, now = f.back ? f.was ?? f.to : f.to, then = f.back ? f.to : f.was ?? f.to;
+      const a = this.rectIn(prevLayout, then, pox, poy), b = this.box(now);
+      return a && b ? [b.x + b.w / 2 - a.x - a.w / 2, b.y + b.h / 2 - a.y - a.h / 2] : [0, 0];
+    };
+    const comeIn = (el: Element, g: Glyph, l: Land) => play(el, [{ opacity: 0, transform: `translateY(${-l.dy * 0.42 * g.s}px)` }, { opacity: 1, transform: `translateY(${l.dy * 0.05 * g.s}px)`, offset: 0.62 }, { opacity: g.soft ? 0.42 : 1, transform: 'none' }], { duration: turn * 1.35, delay: l.t, easing: EASE, fill: 'backwards' });
+
     // two glyphs with one key (a call's brackets inside a power's, (g(x))²) would leave the first
     // one's element behind forever: number the repeats, the same way every time
     const seen = new Map<string, number>();
@@ -109,7 +147,7 @@ export class Stage {
       const g = { ...g0, key, x: g0.x + ox, y: g0.y + oy, base: g0.base === undefined ? undefined : g0.base + oy };
       const old = prev.get(g.key);
       prev.delete(g.key);
-      const oldText = old?.g.text;
+      const oldText = old?.g.text, oldG = old?.g;
       const el = old && old.el.tagName === elTag(g) ? old.el : create(g);
       if (old && old.el !== el) old.el.remove();
       cancelAnims(el);
@@ -120,9 +158,21 @@ export class Stage {
 
       const target = finalRect(g);
       const from = visual.get(g.key);
+      const land = landOf(g);
+      if (land && !(from && oldText === g.text && land.letters)) {
+        if (from) {
+          const gone = createGhost(oldG!, from);
+          this.root.appendChild(gone);
+          this.ghosts.add(gone);
+          giveWay(gone, oldG!, land, ...wentBy(g));
+        }
+        comeIn(el, g, land);
+        continue;
+      }
+      const pass = tr.passes ? tr.passes.findIndex(id => g.owners.includes(id)) : -1;
       if (from) {
         if (oldText !== undefined && oldText !== g.text) this.crossfade(old!.el as HTMLElement, from, target, dur);
-        this.flip(el, from, target, dur, focusOwned(g) && !tr.quick, oldText !== undefined && oldText !== g.text);
+        this.flip(el, from, target, pass < 0 ? dur : dur + 60, focusOwned(g) && !tr.quick, oldText !== undefined && oldText !== g.text, pass < 0 ? 0 : (pass ? 0.5 : -0.5) * g.s);
       } else {
         const src = g.from ? visual.get(g.from) : null;
         const outOf = !src && tr.emerge ? [...g.owners].reverse().find(id => tr.emerge!.has(id)) : undefined;
@@ -152,6 +202,13 @@ export class Stage {
       if (!tr || claimed.has(k)) { e.el.remove(); continue; }
       this.ghosts.add(e.el);
       const r = visual.get(k)!;
+      const land = r ? landOf(e.g) : undefined;
+      if (land) {
+        // the whole entry leaves together: moved by as much as the place it stood in moved
+        placeAt(e.el, r);
+        giveWay(e.el, e.g, land, ...wentBy(e.g));
+        continue;
+      }
       const absorbId = [...e.g.owners].reverse().find(id => tr.absorbs?.has(id));
       const dest = absorbId ? this.box(tr.absorbs!.get(absorbId)!) : null;
       let anim: Animation;
@@ -170,6 +227,7 @@ export class Stage {
     // ghost copies flying from a source into a target (e.g. distribution folding a number in)
     if (tr?.flights) {
       for (const f of tr.flights) {
+        if (f.at !== undefined) { if (f.carry && f.from !== f.to) this.carry(f, prevLayout, pox, poy, f.at * beat, air); continue; }
         const dest = this.box(f.to);
         if (!dest) continue;
         for (const [k, r] of visual) {
@@ -187,12 +245,40 @@ export class Stage {
     }
   }
 
+  private rectIn(lay: Layout | null, id: string, ox: number, oy: number): Rect | null {
+    const r = lay?.boxes.get(id);
+    return r ? { x: r.x + ox, y: r.y + oy, w: r.w, h: r.h } : null;
+  }
+
+  /** what a row operation adds to one entry (−3 times the number above it), flying from the row it
+   *  came from onto the number it changes */
+  private carry(f: Flight & { back?: boolean }, prev: Layout | null, pox: number, poy: number, delay: number, air: number) {
+    const from = f.back ? this.rectIn(prev, f.to, pox, poy) : this.rectIn(prev, f.from, pox, poy), to = f.back ? this.box(f.from) : this.box(f.to);
+    if (!from || !to || !f.carry) return;
+    const s = this.layout?.glyphs[0]?.s ?? 40, lay = layout(f.carry, s), h = lay.asc + lay.desc;
+    const el = document.createElement('div');
+    el.className = 'g carry';
+    for (const g of lay.glyphs) { const c = create(g); place(c, g); el.append(c); }
+    placeAt(el, { x: from.x + from.w / 2 - lay.w / 2, y: from.y + from.h / 2 - h / 2, w: lay.w, h });
+    this.root.appendChild(el);
+    this.ghosts.add(el);
+    const dx = to.x + to.w / 2 - (from.x + from.w / 2), dy = to.y + to.h / 2 - (from.y + from.h / 2);
+    const a = el.animate([
+      { transform: 'none', opacity: 0, easing: 'ease-out' },
+      { transform: `translate(${dx * 0.04}px,${dy * 0.04}px)`, opacity: 1, offset: 0.14, easing: 'cubic-bezier(.45,.05,.3,1)' },
+      { transform: `translate(${dx * 0.94}px,${dy * 0.94}px)`, opacity: 1, offset: 0.8, easing: 'ease-out' },
+      { transform: `translate(${dx}px,${dy}px)`, opacity: 0, offset: 0.93 },
+      { transform: `translate(${dx}px,${dy}px)`, opacity: 0 },
+    ], { duration: air, delay, fill: 'both' });
+    a.onfinish = () => { el.remove(); this.ghosts.delete(el); };
+  }
+
   private findOwned(prevLayout: Layout | null, key: string, id: string): Glyph | null {
     const g = prevLayout?.glyphs.find(x => x.key === key);
     return g && g.owners.includes(id) ? g : null;
   }
 
-  private flip(el: Element, from: Rect, to: Rect, dur: number, arc: boolean, fadeIn: boolean) {
+  private flip(el: Element, from: Rect, to: Rect, dur: number, arc: boolean, fadeIn: boolean, swing = 0) {
     const dx = from.x - to.x, dy = from.y - to.y;
     let sx = to.w ? from.w / to.w : 1, sy = to.h ? from.h / to.h : 1;
     if (Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) sx = sy = 1;
@@ -200,12 +286,15 @@ export class Stage {
     // a long trip gets a little longer, so nothing crosses the screen faster than it can be seen
     dur += Math.min(140, 0.25 * Math.hypot(dx, dy)) * pace;
     const start = `translate(${dx}px,${dy}px) scale(${sx},${sy})`;
-    const frames: Keyframe[] = [{ transform: start, opacity: fadeIn ? 0 : 1 }];
-    if (arc) {
+    // a faint piece (a matrix's 0, the bar before its last column) stays faint on the way
+    const full = el.classList.contains('soft') ? 0.42 : 1;
+    const frames: Keyframe[] = [{ transform: start, opacity: fadeIn ? 0 : full }];
+    if (swing) frames.push({ transform: `translate(${dx / 2 + swing}px,${dy / 2}px)`, offset: 0.42 });
+    else if (arc) {
       const lift = Math.min(54, 0.22 * Math.abs(dx) + 0.35 * to.h);
       frames.push({ transform: `translate(${dx / 2}px,${dy / 2 - lift}px) scale(${(sx + 1) / 2},${(sy + 1) / 2})`, offset: 0.5 });
     }
-    frames.push({ transform: 'none', opacity: 1 });
+    frames.push({ transform: 'none', opacity: full });
     play(el, frames, { duration: arc ? dur + 60 : dur, easing: EASE });
   }
 

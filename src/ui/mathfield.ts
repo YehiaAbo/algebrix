@@ -15,6 +15,7 @@
 import '../vendor/mathquill/mathquill.js';
 import '../vendor/mathquill/mathquill.css';
 import { latexToText } from '../engine/latex';
+import { matrixTyping, Cell, Grid } from './matrixfield';
 
 /** MathQuill's editable field, as far as this file uses it */
 interface MQField {
@@ -60,6 +61,8 @@ export interface FieldOptions {
   placeholder?: string;
   /** names drawn upright as operators beyond the app's (sin, ln, lim…): a page has \det, \max, \ker… */
   operators?: string;
+  /** [1 2; 3 4] types a matrix (ui/matrixfield.ts) */
+  matrices?: boolean;
 }
 
 /** LaTeX as MathQuill takes it: it has no thin space \, (it would read a comma), so a plain one;
@@ -92,7 +95,7 @@ const OPTIONS = {
   autoSubscriptNumerals: true,
   typingAsteriskWritesTimesSymbol: true,
   autoCommands: 'pi theta alpha beta gamma delta epsilon lambda sigma phi omega tau rho sqrt sum prod int infty partial nabla nthroot',
-  autoOperatorNames: 'sin cos tan sec csc cot sinh cosh tanh ln log exp lim arcsin arccos arctan',
+  autoOperatorNames: 'sin cos tan sec csc cot sinh cosh tanh ln log exp lim arcsin arccos arctan det',
   maxDepth: 12,
 };
 
@@ -122,7 +125,8 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
     overrideTypedText: (t: string) => { if (!opts.onKey?.({ key: t } as KeyboardEvent)) typeOnce(t); },
     overrideKeystroke: (k: string, e: KeyboardEvent) => {
       // in a matrix, Enter is a new row and Backspace in an empty row or column takes it away
-      if ((k === 'Enter' && grid('row')) || (k === 'Backspace' && grid('del'))) { e.preventDefault(); changed(); return; }
+      const own = mx ? (k === 'Backspace' && edit(() => mx.back())) || (k === 'Shift-Enter' && edit(() => mx.type(';'))) : (k === 'Enter' && grid('row')) || (k === 'Backspace' && grid('del'));
+      if (own) { e.preventDefault(); changed(); return; }
       if (opts.onKey?.(e)) { e.preventDefault(); return; }
       mq.keystroke(k, e);
       // Tab steps out of a slot inside the box, never out of the box: focus leaving it would strand the keys
@@ -188,6 +192,13 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
     return /^(?:d|\\partial|d\^\{?2\}?|d[a-zA-Z]|d\^\{?2\}?[a-zA-Z])$/.test(top) && /^(?:d[a-zA-Z]|\\partial[a-zA-Z])(?:\^\{?2\}?)?$/.test(bottom) ? cmd : null;
   };
 
+  /** several editor steps that the box hears of as one */
+  const edit = (f: () => boolean) => { const was = quiet; quiet = true; try { return f(); } finally { quiet = was; } };
+  const mx = opts.matrices ? matrixTyping({
+    cursor: cur as never, isGrid: (n): n is Grid => n instanceof window.MathQuill.Matrix, keystroke: k => mq.keystroke(k), write: s => mq.write(s),
+    type: t => type(t), leave: n => leave(n as never), swallowed: (n: Cell) => ownBracket.has(n as never),
+  }) : null;
+
   /** a typed key may take several editor steps (int, then into its bound): the box hears of it once */
   function typeOnce(t: string) {
     const was = quiet, l0 = mq.latex();
@@ -201,6 +212,7 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
     // typing over everything chosen (Ctrl+A, or a box that opened chosen) replaces it, as in any box
     { const sel = mq.selection(); if (sel.endIndex > sel.startIndex && sel.startIndex === 0 && sel.endIndex >= sel.latex.length) mq.keystroke('Backspace'); }
     if (t === '&' && grid('col')) return;
+    if (mx?.type(t)) return;
     const w = where();
     const big = w && (w.seq === '\\int' || w.seq === '\\sum' || w.seq === '\\prod');
     const inSub = w && w.cmd.sub === w.block;
@@ -282,7 +294,7 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
     // and inside it, + − = don't end the power early: 2^(x + 1)
     if ('+-=<>'.includes(t) && inSup && ownBracket.has(w.cmd)) { mq.write(t); return; }
     // a ) for a bracket outside: out of the power, root or fraction first (d/dx(x^3))
-    if (t === ')' && w && (inSup || inSub || w.seq === '\\sqrt' || w.seq === '\\frac') && /\\left\(/.test(before())) { leave(w.cmd); return type(')'); }
+    if ((t === ')' || t === ']') && w && (inSup || inSub || w.seq === '\\sqrt' || w.seq === '\\frac') && (t === ')' ? /\\left\(/ : /\\left\[/).test(before())) { leave(w.cmd); return type(t); }
     // ÷ 3 in the both-sides box: a / with nothing before it is the operation, not a fraction
     if (t === '/' && !mq.latex()) { mq.cmd('\\div'); return; }
     // (x + 1)/(x − 1): a bracket alone on top of a fraction is only grouping, so it goes

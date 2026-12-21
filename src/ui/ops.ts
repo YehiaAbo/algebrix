@@ -38,12 +38,12 @@ export function prefill(this: App, op: string): string {
 }
 
 export function openOp(this: App, op: string) {
-  this.opKind = 'both';
+  this.opKind = op !== '^' && this.matrixSpot() ? 'row' : 'both';
   this.closeHub(false);
   this.setMode('op');
   const box = $('op');
   const input = field('op-input');
-  const fill = this.prefill(op);
+  const fill = this.opKind === 'row' ? this.rowPrefill(op) : this.prefill(op);
   input.value = op === '*' ? '*' + fill : op + fill;
   box.hidden = false;
   this.place(box);
@@ -84,6 +84,7 @@ function wrapOf(v: string): { f: Wrap; arg?: ReturnType<typeof parseExpr> } | { 
 }
 
 export function onOpType(this: App) {
+  if (this.opKind === 'row') return this.onRowType();
   if (this.opKind !== 'both') return this.onNameType();
   const r = this.opResult();
   const v = field('op-input').value.trim();

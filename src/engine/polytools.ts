@@ -1,7 +1,7 @@
 // Rewrites for rational expressions and trig: polynomial long division, partial
 // fractions, rationalizing a denominator, and a pack of trig identities. Each returns
 // an equivalent expression (or null); the forms strip checks every one numerically.
-import { Node, Frac, Eq, num, sym, add, mul, frac, pow, fn, cloneFresh, key, find, walk, symbols as symbolsOf, sqrt as sqrtN, evaluate as evaluateNode } from './ast';
+import { isMatrix, Node, Frac, Eq, num, sym, add, mul, frac, pow, fn, cloneFresh, key, find, walk, symbols as symbolsOf, sqrt as sqrtN, evaluate as evaluateNode } from './ast';
 import { rat, Rat, rmul, radd, rdiv, negate, coefOf, gcd, safe, isNeg } from './terms';
 import { simplify, newHints, Hints } from './simplify';
 import { expandAll, polyOf, factorize } from './rewrite';
@@ -610,7 +610,7 @@ export function factorGuess(n: Node): string {
 
 /** the polynomial Tab q would take a factor out of: the aimed piece, or a side that is one */
 export function polyTarget(e: Eq, sel: string | null): string | null {
-  const ok = (n: Node | null) => !!n && (n.k === 'add' || n.k === 'mul');
+  const ok = (n: Node | null) => !!n && (n.k === 'add' || n.k === 'mul') && !isMatrix(n);
   const aimed = sel && sel !== 'eq' ? find(e, sel) : null;
   // an aimed number takes out a factor too: 12 = 3·4, 7 = 2·(7/2)
   if (aimed?.k === 'num') return aimed.v !== 0 && Math.abs(aimed.v) !== 1 ? aimed.id : null;

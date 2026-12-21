@@ -38,6 +38,8 @@ export interface MoveOk {
   /** a matrix step that turns an expression into what it says (a reduced matrix into the values of its
    *  letters), so the relation changes; only with its own `check` */
   becomes?: Rel;
+  /** what was done to each row of a matrix, by the row's id: written beside the row, as on paper */
+  beside?: [string, string][];
   /** a final answer that isn't an equation, like x ∈ (−∞, 2) ∪ (3, ∞) */
   answer?: string;
   /** checked as if these letters stood for these expressions: u = x² when x² was just named u */
