@@ -4,11 +4,12 @@
 // surface stay the same at every step: visual proof that no move broke anything.
 // Desmos-style handling: drag to pan (or turn, in 3D), scroll to zoom at the cursor,
 // double-click to reset, hover a curve or a point to read its coordinates.
-import { Eq, Node, Int, Lim, evaluate, symbols, relOf, isIneq, holds, walk, num, key, defsSig, oneToOne } from '../engine/ast';
+import { Eq, Node, Int, Lim, evaluate, symbols, relOf, isIneq, holds, walk, num, key, defsSig, oneToOne, isMatrix } from '../engine/ast';
 import { toText } from '../engine/print';
 import { asPrime } from '../engine/leibniz';
 import { mathMark, upgradeMath } from './mathlabel';
 import { substitute } from '../engine/calculus';
+import { MatPic, Pen, matrixPicture, matrixCaption, blend, drawLines, drawMap, planeFaces, crossLine } from './matrixgraph';
 
 /** what decides the colours: theme, look, and the system's dark mode */
 const darkMq = matchMedia('(prefers-color-scheme: dark)');
@@ -27,7 +28,8 @@ const css = (name: string) => {
 const ease = (t: number) => 1 - Math.pow(1 - t, 3);
 
 type View = { cx: number; cy: number; span: number };
-type Quad = { p: [number, number, number][]; n: number[] };
+/** c: its own colour (a plane of a system); else by height */
+type Quad = { p: [number, number, number][]; n: number[]; c?: number[] };
 
 /** a number to picture: ∫ₐᵇ f dx as the area under f, lim x→a f as the point f heads for */
 function calcPicture(eq: Eq): Int | Lim | null {
@@ -56,7 +58,7 @@ function odeVars(vars: string[]): { x: string; y: string; p: string } | null {
 /** eq with every constant of integration set to c */
 const withConst = (eq: Eq, c: number): Eq => { const cs = symbols(eq).filter(isConst); return cs.reduce<Eq>((e, v) => substitute(e, v, num(c)) as Eq, eq); };
 
-const hasVector = (eq: Eq) => { let f = false; walk(eq, n => { if (n.k === 'vec' || n.k === 'grad') f = true; }); return f; };
+const hasVector = (eq: Eq) => { let f = false; walk(eq, n => { if (n.k === 'vec' || n.k === 'grad' || n.k === 'mat') f = true; }); return f; };
 
 export class Graph {
   private ctx: CanvasRenderingContext2D;
@@ -276,9 +278,13 @@ export class Graph {
    *  (sameSet) keeps the curve it already has, so it isn't sampled again on every move */
   private plotEq: Eq | null = null;
   draw(eq: Eq, animate: boolean, others: Eq[] = this.others, sameSet = false) {
+    const pic = matrixPicture(eq);
+    if (pic) { this.stopJobs(); this.eq = eq; this.others = others; this.last = null; return this.drawMatrix(pic, animate); }
+    const left = !!this.mat;
+    this.mat = null;
     // dy/dx and dy = … dx draw like y′: the same slope field
     eq = asPrime(eq);
-    const fresh = !this.eq || symbols(this.eq).join() !== symbols(eq).join();
+    const fresh = left || !this.eq || symbols(this.eq).join() !== symbols(eq).join();
     if (!sameSet || fresh || !this.plotEq) this.plotEq = eq;
     if (!this.eq || key(this.eq) !== key(eq)) this.stopJobs();
     this.eq = eq;
@@ -303,7 +309,7 @@ export class Graph {
     tick();
   }
 
-  private is3d() { return !!this.eq && plotVars(this.eq).length === 3 && !odeVars(plotVars(this.eq)) && !plotVars(this.eq).some(v => v.endsWith('″')); }
+  private is3d() { return this.mat ? this.mat.kind === 'planes' : !!this.eq && plotVars(this.eq).length === 3 && !odeVars(plotVars(this.eq)) && !plotVars(this.eq).some(v => v.endsWith('″')); }
   private scale() { return this.W / (2 * this.view.span); }
   private toUnits(px: number, py: number): [number, number] {
     const s = this.scale();
@@ -323,6 +329,7 @@ export class Graph {
     const c = this.ctx;
     c.setTransform(pw / W, 0, 0, ph / H, 0, 0);
     c.clearRect(0, 0, W, H);
+    if (this.mat) return this.renderMatrix(this.mat);
     const full = eq;
     const vars = plotVars(eq);
     const family = symbols(eq).some(isConst);
@@ -349,7 +356,7 @@ export class Graph {
       this.grid(X, Y, ux, uy, 'x', 'y');
       let lim2 = false;
       walk(eq, n => { if (n.k === 'lim' && n.v.includes(',')) lim2 = true; });
-      this.captionText = lim2 ? 'A limit in two letters: e tries lines and curves through the point, and small circles round it. Different values along two paths mean there is no limit.' : vector ? 'Vectors are not graphed. Split into components (e) to see each one.' : vars.length === 0 ? (relOf(eq) !== 'expr' && holds(eq, {}) !== null ? `No letters left: ${toText(eq)} is ${holds(eq, {}) ? 'always' : 'never'} true.` : 'No letters, so nothing to graph.') : vars.some(v => v.endsWith('″')) ? 'A second-order equation: solve it (e) to see its family of solutions.' : `${vars.length} variables. The graph shows up to three.`;
+      this.captionText = lim2 ? 'A limit in two letters: e tries lines and curves through the point, and small circles round it. Different values along two paths mean there is no limit.' : vector ? (isMatrix(eq.lhs) || isMatrix(eq.rhs) ? 'A picture comes with a 2 by 2 matrix, or a system in two or three letters.' : 'Vectors are not graphed. Split into components (e) to see each one.') : vars.length === 0 ? (relOf(eq) !== 'expr' && holds(eq, {}) !== null ? `No letters left: ${toText(eq)} is ${holds(eq, {}) ? 'always' : 'never'} true.` : 'No letters, so nothing to graph.') : vars.some(v => v.endsWith('″')) ? 'A second-order equation: solve it (e) to see its family of solutions.' : `${vars.length} variables. The graph shows up to three.`;
       return;
     }
     c.globalAlpha = this.fade;
@@ -582,13 +589,21 @@ export class Graph {
   // ---------- 3D ----------
 
   private render3d(eq: Eq, vars: string[]) {
-    const { W, H } = this, c = this.ctx;
     const vz = vars.includes('z') ? 'z' : vars[2];
     const [vx, vy] = vars.filter(v => v !== vz);
     const R = this.r3;
     const key = `${JSON.stringify(eq)}|${R}`;
     if (!this.mesh || this.mesh.key !== key) this.mesh = { quads: surface(eq, vx, vy, vz, R), key, vars: [vx, vy, vz] };
     const { quads } = this.mesh;
+    this.scene3d([vx, vy, vz], quads);
+    this.caption = quads.length
+      ? `Every point on the surface solves the equation. Drag to turn it, scroll to zoom.`
+      : `No part of the surface is in view. Scroll out to look further.`;
+  }
+
+  /** the box, its axes and the faces in it, far to near; `over` draws on top (where planes meet) */
+  private scene3d([vx, vy, vz]: string[], quads: Quad[], over?: (proj: (p: [number, number, number]) => { x: number; y: number }) => void) {
+    const { W, H } = this, c = this.ctx, R = this.r3;
     const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     const S = Math.min(W, H) * 0.3 / R;
     // world (x, y, z-up) -> camera: yaw about z, then pitch about the screen's x axis
@@ -639,7 +654,7 @@ export class Graph {
       const lit = 0.55 + 0.45 * Math.abs(dot(n, L));
       const h = (q.p.reduce((s, p) => s + p[2], 0) / q.p.length + R) / (2 * R);
       const segs: { x: number; y: number }[][] = [];
-      for (const ax of [0, 1]) {
+      if (!q.c) for (const ax of [0, 1]) {
         const vs = q.p.map(p => p[ax]);
         for (let lv = Math.ceil(Math.min(...vs) / gs) * gs; lv <= Math.max(...vs); lv += gs) {
           const hits: [number, number, number][] = [];
@@ -650,12 +665,12 @@ export class Graph {
           if (hits.length === 2) segs.push(hits.map(proj));
         }
       }
-      return { ps, d, lit, h, segs };
+      return { ps, d, lit, h, segs, c: q.c };
     }).sort((a, b) => b.d - a.d);
     c.lineWidth = 0.75;
     for (const f of faces) {
-      const col = mix(mix(A, Bc, clamp(f.h, 0, 1) * 0.6), [255, 255, 255], 0.3).map(v => Math.round(v * f.lit));
-      c.fillStyle = `rgb(${col.join(',')})`;
+      const col = (f.c ?? mix(mix(A, Bc, clamp(f.h, 0, 1) * 0.6), [255, 255, 255], 0.3)).map(v => Math.round(v * f.lit));
+      c.fillStyle = f.c ? `rgba(${col.join(',')},0.72)` : `rgb(${col.join(',')})`;
       c.beginPath(); c.moveTo(f.ps[0].x, f.ps[0].y);
       for (let i = 1; i < f.ps.length; i++) c.lineTo(f.ps[i].x, f.ps[i].y);
       c.closePath(); c.fill();
@@ -666,15 +681,73 @@ export class Graph {
         c.stroke();
       }
     }
+    over?.(proj);
+    c.globalAlpha = this.fade;
     drawEdges(true);
     c.font = `italic 14px ${css('--math-font')}`; c.fillStyle = css('--ink'); c.textAlign = 'center'; c.textBaseline = 'middle';
     for (const [, b, name] of ax) { const q = proj(b.map(v => v * 1.12) as [number, number, number]); c.fillText(name, q.x, q.y); }
     c.font = `11px ${css('--ui-font')}`; c.fillStyle = css('--muted');
     c.fillText(`${fmt(-R)} to ${fmt(R)}`, W - 52, H - 14);
     c.globalAlpha = 1;
-    this.caption = quads.length
-      ? `Every point on the surface solves the equation. Drag to turn it, scroll to zoom.`
-      : `No part of the surface is in view. Scroll out to look further.`;
+  }
+
+  /* ---------- a matrix: lines, planes, or the grid it makes (ui/matrixgraph.ts) ---------- */
+
+  private mat: MatPic | null = null;
+  private matFrom: { rows: number[][]; t: number } | null = null;
+
+  /** a new step of a matrix: from the picture there was, turning about the solution */
+  private drawMatrix(pic: MatPic, animate: boolean) {
+    const was = this.mat;
+    const kin = !!was && was.kind === pic.kind && was.rows.length === pic.rows.length;
+    this.mat = pic;
+    const sameSpot = kin && (pic.kind === 'map' || JSON.stringify(was!.at?.map(v => v.toFixed(6))) === JSON.stringify(pic.at?.map(v => v.toFixed(6))));
+    // typed fresh: a map starts from the plain grid, so you see what the matrix does to it
+    const from = kin && animate ? was!.rows : pic.kind === 'map' && !kin ? [[1, 0], [0, 1]] : null;
+    if (!sameSpot || !kin) this.frameMatrix(pic);
+    cancelAnimationFrame(this.raf);
+    this.matFrom = from ? { rows: from, t: 0 } : null;
+    if (!kin) this.fade = 0;
+    const t0 = performance.now(), len = pic.kind === 'map' && !kin ? 700 : 520;
+    const tick = () => {
+      const t = Math.min(1, (performance.now() - t0) / len);
+      if (this.matFrom) this.matFrom.t = t * t * (3 - 2 * t);
+      this.fade = Math.max(this.fade, Math.min(1, t * 2));
+      this.render();
+      if (t < 1) this.raf = requestAnimationFrame(tick); else { this.matFrom = null; this.fade = 1; }
+    };
+    if (from || !kin) tick(); else this.render();
+  }
+
+  private frameMatrix(P: MatPic) {
+    const at = P.at ?? [0, 0, 0], far = Math.max(...at.map(Math.abs));
+    if (P.kind === 'planes') { this.r3 = Math.max(5, Math.ceil(far * 1.6)); return; }
+    const ratio = (this.H || 1) / (this.W || 1);
+    if (P.kind === 'map') { const m = Math.max(1, ...[0, 1].map(j => Math.hypot(P.rows[0][j], P.rows[1][j]))); this.framed = true; this.animateView({ cx: 0, cy: 0, span: Math.max(3, m * 1.7) }); return; }
+    this.framed = true;
+    this.animateView({ cx: at[0] / 2, cy: at[1] / 2, span: Math.max(6, Math.abs(at[0]) / 2 + 3, (Math.abs(at[1]) / 2 + 3) / ratio) });
+  }
+
+  private renderMatrix(P: MatPic) {
+    const c = this.ctx, rows = this.matFrom ? blend(this.matFrom.rows, P.rows, this.matFrom.t, P.kind === 'map') : P.rows;
+    const colors = [css('--graph-a'), css('--graph-b'), css('--good')];
+    this.caption = matrixCaption(P, fmt) + (this.extra ? ` <span class="graph-warn">${this.extra}</span>` : '');
+    if (P.kind === 'planes') {
+      const quads: Quad[] = rows.flatMap((r, i) => { const col = mix(hexRgb(colors[i % 3]), [255, 255, 255], 0.12); return planeFaces(r, this.r3).map(p => ({ p, n: r.slice(0, 3), c: col })); });
+      return this.scene3d(P.names, quads, proj => {
+        c.strokeStyle = css('--ink'); c.lineWidth = 1.5; c.globalAlpha = this.fade * 0.75;
+        for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) { const s = crossLine(rows[i], rows[j], this.r3); if (!s) continue; const [a, b] = s.map(proj); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); }
+        if (!P.at) return;
+        const q = proj(P.at as [number, number, number]);
+        c.globalAlpha = this.fade; c.beginPath(); c.arc(q.x, q.y, 5, 0, 7); c.fillStyle = css('--ink'); c.fill(); c.strokeStyle = css('--desk'); c.lineWidth = 2; c.stroke();
+      });
+    }
+    const { W, H } = this, s = this.scale();
+    const X = (x: number) => W / 2 + (x - this.view.cx) * s, Y = (y: number) => H / 2 - (y - this.view.cy) * s;
+    const ux = (px: number) => this.toUnits(px, 0)[0], uy = (py: number) => this.toUnits(0, py)[1];
+    this.grid(X, Y, ux, uy, P.names[0], P.names[1]);
+    const pen: Pen = { c, X, Y, x0: ux(0), x1: ux(W), y0: uy(H), y1: uy(0), colors, ink: css('--ink'), faint: css('--faint'), desk: css('--desk'), font: `14px ${css('--math-font')}`, text: fmt };
+    if (P.kind === 'map') drawMap(rows, pen, this.fade); else drawLines(P, rows, pen, this.fade);
   }
 
   // ---------- 2D pieces ----------

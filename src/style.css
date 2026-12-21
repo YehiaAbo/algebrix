@@ -162,6 +162,8 @@ body[data-mode="write"] .original { display: none; }
 .mini { position: relative; }
 
 .stage { position: relative; min-height: 0; overflow: hidden; cursor: default; }
+/* a menu taller than the room above the line reaches up over the tree of past steps (place in app.ts) */
+.stage.over:has(> :is(.forms, .op):not([hidden])) { overflow: visible; clip-path: inset(-600px 0 0 0); z-index: 5; }
 .stage.preview .g { transition: opacity .15s; opacity: .72; }
 .g { position: absolute; color: var(--ink); transform-origin: 0 0; pointer-events: none; }
 .g.text { font-family: var(--math-font); white-space: pre; text-align: left; }
@@ -586,14 +588,16 @@ body.ctrl .sel[data-r="1"] .nr i { animation-name: nudge-r; }
 
 /* ---------- the sheet: your equation gets the room, the work tree runs across the top ---------- */
 .board { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-.board > .stage { flex: 1 1 0; min-width: 0; min-height: 0; }
+.nobr { white-space: nowrap; }
+/* on a short window the tree gives way before the equation does */
+.board > .stage { flex: 1 1 0; min-width: 0; min-height: 156px; }
 .board.multi > .stage::before {
   content: attr(data-n); position: absolute; top: 10px; left: 14px; z-index: 2;
   font: 600 11px/18px var(--ui-font); min-width: 18px; height: 18px; text-align: center; border-radius: 5px;
   background: var(--sel); color: var(--on-sel);
 }
 .tree {
-  position: relative; flex: none; height: var(--tree-h, 176px); overflow: hidden; cursor: zoom-in; user-select: none;
+  position: relative; flex: 0 1 auto; height: var(--tree-h, 176px); min-height: 64px; overflow: hidden; cursor: zoom-in; user-select: none;
 }
 /* steps far above the line you're on fade out under the numbers, and below into the work */
 .tree::after {
@@ -887,6 +891,10 @@ body[data-mode="write"] .input-keys { display: flex; }
 .tabmenu .pal-items .chip .makes { position: absolute; right: 7px; top: 3px; font-size: 13px; color: var(--faint); }
 .tabmenu .pal-items .tab-chips .chip.tech { width: auto; height: 26px; min-height: 0; align-self: center; flex-direction: row; gap: 6px; padding: 0 9px 0 5px; color: var(--ink); font-size: 12px; }
 .tabmenu .pal-items .tab-chips .chip.tech kbd { position: static; }
+.tabmenu.tight .pal-items { gap: 3px; }
+.tabmenu.tight .pal-items .chip:not(.tech) { min-height: 62px; padding: 8px 6px 4px; }
+.tabmenu.tight .pal-items .chip:not(.tech) .mini { margin-left: 16px; }
+.tabmenu.tight .pal-items .tab-chips .chip.tech { height: 23px; }
 .tabmenu .hub-eg { font: 14px var(--math-font); color: var(--faint); }
 
 /* ---------- the page: a document beside the stage, in the graph's old place (doc/page.ts) ---------- */

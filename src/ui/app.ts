@@ -195,7 +195,7 @@ export class App {
     let lay = layout(eq, S);
     if (lay.w > W - 2 * pad) { S = Math.max(22, S * (W - 2 * pad) / lay.w); lay = layout(eq, S); }
     const h = lay.asc + lay.desc;
-    if (h > H - 40) { S = Math.max(22, S * (H - 40) / h); lay = layout(eq, S); }
+    if (h > H - 24) { S = Math.max(22, S * (H - 24) / h); lay = layout(eq, S); }
     // the = sits at the centre so it stays put between steps, unless that pushes a lopsided
     // equation (I = a long integral) well off centre: then the whole line is held near the middle
     let ox = W / 2 - (lay.eqX ?? lay.w / 2);
@@ -204,7 +204,9 @@ export class App {
     ox = Math.min(Math.max(ox, pad), Math.max(pad, W - pad - lay.w));
     if (lay.w > W - 2 * pad) ox = (W - lay.w) / 2;
     if (this.room && $('forms').hidden && $('op').hidden) this.room = 0;
-    const oy = Math.round(Math.max(H * 0.56 - (lay.asc + lay.desc) / 2, Math.min(230, H * 0.4))) + this.room;
+    // in a short stage a tall line (a matrix) moves up rather than under the bar below
+    const tall = lay.asc + lay.desc, low = Math.max(8, H - tall - (this.step?.answer ? 48 : 12));
+    const oy = Math.round(Math.min(low, Math.max(H * 0.56 - tall / 2, Math.min(230, H * 0.4)))) + this.room;
     this.stage.show(lay, Math.round(ox), oy, tr);
     this.pagePort?.stageMoved(tr);
     // a final answer that isn't an equation (an inequality's solution set) sits under it
@@ -1121,12 +1123,12 @@ export class App {
 
   /* ---------------- pop-ups and theme ---------------- */
 
-  /** sit a floating panel above the aimed piece (or the equation), inside the stage */
   /** a menu or box beside the equation, never on it: above if it fits, else below, else on the
    *  roomier side with its height capped there (it scrolls), so the math always stays in view */
   place(host: HTMLElement): void {
     host.style.maxHeight = '';
     host.style.overflowY = '';
+    $('stage').classList.remove('over');
     const piece = this.sel && this.sel !== 'eq' ? this.stage.box(this.sel) : null;
     const whole = this.stage.box('eq') ?? piece;
     const W = $('stage').clientWidth, H = $('stage').clientHeight;
@@ -1137,22 +1139,30 @@ export class App {
     if (whole) {
       const gap = 18, edge = 8;
       const top = whole.y - gap - edge, bottom = H - (whole.y + whole.h) - gap - edge;
+      // a tall line (a matrix) in a short stage: the menu may reach up over the tree of past steps
+      const over = $('tree').hidden ? 0 : $('tree').offsetHeight;
+      const glide = !this.room && Math.min(top, bottom) > 0;
       if (hh <= top) y = whole.y - gap - hh;
       else if (hh <= bottom) y = whole.y + whole.h + gap;
-      else if (!this.room && Math.min(top, bottom) > 0) {
+      else if (glide && (hh <= top + bottom || hh > top + over)) {
         // no room either side: the equation glides toward the far edge to make some, then try again
-        this.room = top >= bottom ? bottom : -top;
+        this.room = top >= bottom || hh > top + bottom ? bottom : -top;
         this.renderMain({ quick: true });
         return this.place(host);
+      } else if (hh <= top + over) {
+        $('stage').classList.add('over');
+        y = whole.y - gap - hh;
       } else if (!host.classList.contains('tight')) {
         // still no room: the menu draws itself tighter and tries again
         host.classList.add('tight');
         return this.place(host);
       } else {
-        const room = Math.max(top, bottom, 120);
+        // still none: as tall as the bigger side allows, and it scrolls
+        const up = top + over, room = Math.max(up, bottom, 88);
         host.style.maxHeight = `${room}px`;
         host.style.overflowY = 'auto';
-        y = top >= bottom ? Math.max(edge, whole.y - gap - room) : whole.y + whole.h + gap;
+        $('stage').classList.toggle('over', up >= bottom && room > top);
+        y = up >= bottom ? whole.y - gap - Math.min(hh, room) : whole.y + whole.h + gap;
       }
     }
     host.style.left = `${x}px`;
