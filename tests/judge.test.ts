@@ -59,7 +59,12 @@ it('what the reader does not understand is not judged; ± is both; \\implies is 
   expect(k('x^2=4', 'x=\\pm 3')).toBe('wrong');
   expect(k('x^2-2x-3=0', 'x=1\\pm 2')).toBe('same');
   expect(k('\\lfloor x\\rfloor+1=3', '\\lfloor x+1\\rfloor=3')).toBe('unknown');
-  expect(follows('A\\cap B', '=', 'B\\cap A').k).toBe('unknown');
+  expect(follows('A\\subset B', '=', 'B\\subset A').k).toBe('unknown');
+  // sets are judged region by region
+  expect(follows('A\\cap B', '=', 'B\\cap A').k).toBe('same');
+  expect(follows('(A\\cup B)^c', '=', 'A^c\\cap B^c').k).toBe('same');
+  expect(follows('(A\\cup B)^c', '=', 'A^c\\cup B^c').k).toBe('wrong');
+  expect(follows('A\\setminus (B\\cap C)', '=', '(A\\setminus B)\\cup (A\\setminus C)').k).toBe('same');
   expect(k('x+1=3', 'x=25')).toBe('wrong');
   expect(k('2\\theta+1=5', '\\theta=3')).toBe('wrong');
   expect(follows('e^{5x}', '=', 'e^{6x}').k).toBe('wrong');

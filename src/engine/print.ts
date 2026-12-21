@@ -61,6 +61,12 @@ export function toText(n: Node, ascii = false): string {
     // [1, 2; 3, 4], a line before the last column of an augmented one, and a lone row ends in ;
     case 'row': return n.items.map(i => toText(i, ascii)).join(', ');
     case 'mat': return `[${n.rows.map(r => (r.k === 'row' ? r.items.map((x, j) => (j ? (j === n.bar ? ' ¦ ' : ', ') : '') + toText(x, ascii)).join('') : toText(r, ascii))).join('; ')}${n.rows.length === 1 ? ';' : ''}]`;
+    case 'set': {
+      if (n.op === '{}') return `{${n.args.map(i => toText(i, ascii)).join(', ')}${ascii && n.args.length === 1 ? ',' : ''}}`;
+      if (n.op === 'ᶜ') return `${p(n.args[0], n.args[0].k !== 'sym')}ᶜ`;
+      // brackets round any other operation: nobody has to remember which binds first
+      return n.args.map(a => p(a, a.k === 'set' && a.op !== '{}' && a.op !== 'ᶜ')).join(` ${n.op} `);
+    }
     case 'grad': return `∇${n.op === 'div' ? '·' : n.op === 'curl' ? '×' : ''}${p(n.arg, !(n.arg.k === 'sym' || n.arg.k === 'call' || (!!n.op && n.arg.k === 'vec')))}`;
     case 'int': {
       const b = n.lo && n.hi ? `_{${toText(n.lo, ascii)}}^{${toText(n.hi, ascii)}}` : '';
@@ -75,7 +81,7 @@ export function toText(n: Node, ascii = false): string {
       return `lim_{${at}${side}} ${p(n.arg, n.arg.k === 'add' || n.arg.k === 'neg' || n.arg.k === 'lim')}`;
     }
     case 'fn': if (n.name === 'fact') return `${p(n.arg, !(n.arg.k === 'num' && n.arg.v >= 0 || n.arg.k === 'sym'))}!`;
-      if (n.name === 'abs') return `|${toText(n.arg, ascii)}|`;
+      if (n.name === 'abs' || n.name === 'card') return `|${toText(n.arg, ascii)}|`;
       if ((n.name === 'det' || n.name === 'tr') && n.arg.k === 'mat') return `${n.name}${toText(n.arg, ascii)}`;
       // ln|x − 1|: the bars hold it already
       return `${(ascii ? FN_TEXT[n.name]?.replace('⁻¹', '^-1') : FN_TEXT[n.name]) ?? n.name}${n.arg.k === 'fn' && n.arg.name === 'abs' && (n.name === 'ln' || n.name === 'log') ? toText(n.arg, ascii) : `(${toText(n.arg, ascii)})`}`;

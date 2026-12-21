@@ -24,6 +24,8 @@ const POWERED = ['sin', 'cos', 'tan', 'ln', 'log'];
 /** a letter or a name as LaTeX: π → \pi, a_n → a_{n}, y′ → y', d²y → d^{2}y */
 function name(s: string): string {
   if (s === '∞') return '\\infty';
+  if (s === '∅') return '\\varnothing ';
+  if (s === 'Ω') return '\\Omega ';
   if (isDiff2(s)) return `d^{2}${name(s.slice(2))}`;
   const primes = /[′″‴]*$/.exec(s)![0];
   const ticks = [...primes].map(p => (p === '′' ? "'" : p === '″' ? "''" : "'''")).join('');
@@ -120,6 +122,12 @@ export function toLatex(n: Node): string {
       const body = n.rows.map(L).join('\\\\'), cols = n.rows[0]?.items.length ?? 1;
       return n.bar ? `\\left[\\begin{array}{${'c'.repeat(n.bar)}|${'c'.repeat(cols - n.bar)}}${body}\\end{array}\\right]` : `\\begin{bmatrix}${body}\\end{bmatrix}`;
     }
+    case 'set': {
+      if (n.op === '{}') return `\\left\\{${n.args.map(L).join(',')}\\right\\}`;
+      if (n.op === 'ᶜ') return `${wrapIf(n.args[0], n.args[0].k !== 'sym')}^{\\mathsf{c}}`;
+      const op = { '∪': '\\cup', '∩': '\\cap', '∖': '\\setminus', '△': '\\triangle' }[n.op];
+      return n.args.map(a => wrapIf(a, a.k === 'set' && a.op !== '{}' && a.op !== 'ᶜ')).join(`${op} `);
+    }
     case 'grad': {
       const op = n.op === 'div' ? '\\cdot ' : n.op === 'curl' ? '\\times ' : '';
       return `\\nabla ${op}${wrapIf(n.arg, !(n.arg.k === 'sym' || n.arg.k === 'call' || (!!n.op && n.arg.k === 'vec')))}`;
@@ -139,7 +147,7 @@ export function toLatex(n: Node): string {
     }
     case 'fn': {
       if (n.name === 'fact') return `${wrapIf(n.arg, !((n.arg.k === 'num' && n.arg.v >= 0) || n.arg.k === 'sym'))}!`;
-      if (n.name === 'abs') return `\\left|${L(n.arg)}\\right|`;
+      if (n.name === 'abs' || n.name === 'card') return `\\left|${L(n.arg)}\\right|`;
       if (n.name === 'det' && n.arg.k === 'mat') return `\\begin{vmatrix}${n.arg.rows.map(L).join('\\\\')}\\end{vmatrix}`;
       if (n.name === 'tr') return `\\operatorname{tr}${n.arg.k === 'mat' ? L(n.arg) : paren(L(n.arg))}`;
       const head = FN_TEXT[n.name] ? `\\${n.name.slice(1)}^{-1}` : `\\${n.name}`;
@@ -175,9 +183,10 @@ function lex(src: string): Tok[] {
 
 const WORDS = ['det', 'tr', 'sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'sinh', 'cosh', 'tanh', 'ln', 'log', 'exp', 'arcsin', 'arccos', 'arctan', 'lim'];
 const CMD_TEXT: Record<string, string> = {
+  cup: '∪', union: '∪', intersect: '∩', bigcup: '∪', cap: '∩', bigcap: '∩', setminus: '∖', smallsetminus: '∖', backslash: '∖', triangle: '△', bigtriangleup: '△', emptyset: '∅', varnothing: '∅', Omega: 'Ω', complement: 'ᶜ',
   infty: '∞', to: '->', rightarrow: '->', le: '<=', leq: '<=', ge: '>=', geq: '>=', ne: '!=', neq: '!=',
   cdots: ' … ', ldots: ' … ', dots: ' … ', cdot: '*', times: '*', div: '/', partial: '∂', nabla: '∇', int: 'int', iint: 'int int', iiint: 'int int int', sum: 'sum', prod: 'prod',
-  langle: '⟨', rangle: '⟩', lt: '<', gt: '>', square: '□', '{': '{', '}': '}', '%': '%', '#': '#',
+  langle: '⟨', rangle: '⟩', lt: '<', gt: '>', square: '□', '{': '⦃', '}': '⦄', '%': '%', '#': '#',
   ' ': ' ', ',': ' ', ';': ' ', ':': ' ', '!': '', quad: ' ', qquad: ' ',
 };
 
@@ -231,6 +240,8 @@ function conv(ts: Tok[]): string {
       if (t.ch === '^' || t.ch === '_') {
         const g = group(i + 1); i++;
         const s = slot(g);
+        // A^{\\mathsf{c}}, A^\\complement: the complement
+        if (t.ch === '^' && (s === 'ᶜ' || (g.length === 2 && 'cmd' in g[0] && g[0].cmd === 'mathsf' && s.endsWith('c')))) { push('ᶜ'); continue; }
         // ∫ with both bounds empty (as the editor writes one before any are typed) has none
         const nx = ts[i + 1];
         if (t.ch === '_' && s === '□' && /(?:^|[^a-zA-Z])int$/.test(out) && nx && 'ch' in nx && nx.ch === '^' && slot(group(i + 2)) === '□') { i += 2; continue; }
@@ -302,7 +313,7 @@ function conv(ts: Tok[]): string {
       // \left( … \right): the delimiter after it is what counts
       const d = ts[i + 1];
       if (d && 'ch' in d) { push(d.ch === '.' ? '' : d.ch); i++; }
-      else if (d && 'cmd' in d) { push(d.cmd === 'langle' ? '⟨' : d.cmd === 'rangle' ? '⟩' : d.cmd === 'vert' || d.cmd === 'lvert' || d.cmd === 'rvert' ? '|' : d.cmd === '{' || d.cmd === '}' ? '' : ''); i++; }
+      else if (d && 'cmd' in d) { push(d.cmd === 'langle' ? '⟨' : d.cmd === 'rangle' ? '⟩' : d.cmd === 'vert' || d.cmd === 'lvert' || d.cmd === 'rvert' ? '|' : d.cmd === '{' ? '⦃' : d.cmd === '}' ? '⦄' : ''); i++; }
       continue;
     }
     if (c === 'operatorname' || c === 'mathrm' || c === 'text' || c === 'mathit' || c === 'rm' || c === 'mathbf') {

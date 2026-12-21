@@ -1,7 +1,7 @@
-import { Eq, Node, find, findPath, children, symbols, relOf, key, isVector, evaluate, isDiff, defsSig, DEFS } from '../engine/ast';
+import { ALL, Eq, Node, find, findPath, children, symbols, relOf, key, isVector, evaluate, isDiff, defsSig, DEFS } from '../engine/ast';
 import { isIdentity, isProved } from '../engine/goals';
 import { Domain } from '../engine/moves';
-import { parseEquation, ParseError, setRedefining } from '../engine/parse';
+import { parseEquation, ParseError, setRedefining, SETS } from '../engine/parse';
 import { toText } from '../engine/print';
 import { applyMove, previewMove, isErr, CheckedResult, Checked, solvedFor } from '../engine/moves';
 import { formsFor } from '../engine/forms';
@@ -49,6 +49,8 @@ import * as calcPart from './calc';
 import * as generalPart from './general';
 import * as replayPart from './replay';
 import * as matrixPart from './matrixkeys';
+import { isSetEq } from '../engine/sets';
+import * as setPart from './setkeys';
 import { mathLabel, mathProse, mathMark, upgradeMath } from './mathlabel';
 import { PagePort } from './pageport';
 import { dropStruck } from '../engine/series';
@@ -236,6 +238,7 @@ export class App {
 
   renderSelection() {
     this.renderRowTags();
+    this.graph.aimAt(this.mode === 'solve' ? this.sel : null);
     const el = $('sel');
     const at = this.hub && !this.hub.calc ? this.hub.menu.at : null;
     const browsing = at !== null ? this.browsedForm() : null;
@@ -377,6 +380,7 @@ export class App {
 
   renderAll(tr: Transition | null, graphAnim = false, sameSet = false) {
     this.syncMatrices();
+    this.syncSets();
     this.syncDefs();
     this.syncLets();
     this.renderTree();
@@ -438,12 +442,12 @@ export class App {
     vars.replaceChildren();
     if (!eq) { $('conds').replaceChildren(); return; }
     // a hole, a constant of integration and y′ are not variables you choose
-    for (const v of symbols(eq).filter(v => v !== '□' && !/^C(_\d+)?$/.test(v) && !/[′″]$/.test(v) && !isDiff(v) && !v.startsWith('d²'))) {
+    for (const v of symbols(eq).filter(v => v !== '□' && !(v === ALL && SETS.size) && !/^C(_\d+)?$/.test(v) && !/[′″]$/.test(v) && !isDiff(v) && !v.startsWith('d²'))) {
       const li = document.createElement('li');
       const conds = (this.step?.conditions ?? []).filter(c => new RegExp(`(^|[^a-zα-ω])${v}([^a-zα-ω]|$)`).test(c));
       const dom = this.domains[v] ?? 'real';
       const side = this.sideNames().find(d => d.lhs.k === 'sym' && d.lhs.name === v);
-      li.innerHTML = `<span class="var">${varHtml(v)}</span><span class="dom">${side ? '' : DOMAIN_TEXT[dom]}</span>${solved === v ? (this.slot?.bad ? '<span class="solved no">not a solution</span>' : noValue(eq) ? '<span class="solved no" title="What it equals has no finite value: an integral that diverges, or a limit that does not exist">no value</span>' : '<span class="solved">solved</span>') : ''}`;
+      li.innerHTML = `<span class="var">${varHtml(v)}</span><span class="dom">${side ? '' : SETS.has(v) ? 'set' : DOMAIN_TEXT[dom]}</span>${solved === v ? (this.slot?.bad ? '<span class="solved no">not a solution</span>' : noValue(eq) ? '<span class="solved no" title="What it equals has no finite value: an integral that diverges, or a limit that does not exist">no value</span>' : '<span class="solved">solved</span>') : ''}`;
       // a name kept on the side shows what it stands for, and how to put it back
       if (side) { const d = li.querySelector('.dom')!; d.classList.add('side'); d.append(mathEl(side, 14)); li.title = 'kept on the side: Tab + u puts it back'; }
       if (conds.length) li.title = conds.join(', ');
@@ -516,7 +520,7 @@ export class App {
     if (this.mode === 'fnpal') return `<span class="aside">Type in the box: <i>f(4)</i> or <i>f(x² + 1)</i> puts it into your function; a function (<i>ln</i>, <i>e^_</i>) goes on both sides. <kbd>i</kbd> undoes the outer one. <kbd>Esc</kbd> cancels.</span>`;
     if (this.mode === 'fnask') return `<span class="aside">Type the number. The preview is live. <kbd>Enter</kbd> applies, <kbd>Esc</kbd> goes back.</span>`;
     if (this.mode === 'op') return `<span class="aside">${({ both: 'Type what to apply to both sides.', name: 'Type a name: a letter (u), a function (I(t), or I(5) to make the 5 its letter), or what it equals.', value: 'Type a value: 0, t = 0, or a = 1, b = 2.', divide: 'Type the factor to take out.', one: 'Type what to multiply by over itself.', as: 'Edit it into the form you want; it goes in only if it is equal.', row: 'A row operation: + or − a multiple of another row (3R1), or × ÷ by a number.' })[this.opKind]} The preview is live. <kbd>Enter</kbd> applies, <kbd>Esc</kbd> cancels.</span>`;
-    const inMatrix = this.matrixHints();
+    const inMatrix = this.matrixHints() ?? this.setHints();
     if (inMatrix) return inMatrix;
     const parts: string[] = [];
     const node = this.sel && this.sel !== 'eq' ? find(this.eq, this.sel) : null;
@@ -567,6 +571,7 @@ export class App {
     try { eq = this.preview && !quiet && livePreview(src)?.whole ? this.preview : parseEquation(src, true); }
     catch (e) { this.refuse(this.preview && symbols(this.preview).includes('□') ? 'Fill in the □ first: it marks what is still missing.' : (e as Error).message); return; }
     if (isIdentity(eq)) eq = { ...eq, rel: '≟' };
+    this.drop();
     this.preview = null;
     this.message = null;
     clearTimeout(this.typingTimer);
@@ -583,6 +588,7 @@ export class App {
     this.save();
     const rel = relOf(eq);
     if (quiet) this.say('Space aims. m moves it across. = − . / do anything to both sides. Hold Tab for algebra, f for functions, e solves. ? shows every key.');
+    else if (this.setWelcome()) this.say(this.setWelcome()!);
     else if (rel === '≟') this.say('Both sides agree for every value: an identity. Prove it by rewriting one side at a time until they match.');
     else if (rel === 'def' && eq.lhs.k === 'call') this.say(`Defined ${eq.lhs.name}. Use ${eq.lhs.name}(…) in other equations; hold Tab + u to unfold it, Tab + b for its inverse.`);
     else if (rel === 'expr' && eq.lhs.k === 'mat') this.say(eq.lhs.bar ? 'Arrows walk it. 0 clears an entry, + − . / work on its row, and e solves the system one row operation at a time.' : 'Arrows walk it. 0 clears an entry, + − . / work on its row, e reduces it all the way. C has its determinant, inverse and eigenvalues.');
@@ -647,6 +653,9 @@ export class App {
       p.run();
     }
   }
+
+  /** another line or workspace is coming: steps still waiting to play belonged to the old one */
+  drop() { this.pending.forEach(p => clearTimeout(p.timer)); this.pending = []; }
 
   /** play several steps one after another, like a short animation */
   play(steps: Checked[], done?: () => void, gap = 420) {
@@ -767,7 +776,7 @@ export class App {
 
   /** s: simplify what is aimed if it can, otherwise take the offered simplification */
   simplifyKey(offered = false) {
-    if (!offered && this.sel) {
+    if (!offered && (this.sel || isSetEq(this.eq))) {
       const r = applyMove('simplify', this.eq, this.sel);
       if (!isErr(r)) return this.apply(r, 1.2);
     }
@@ -916,7 +925,7 @@ export class App {
   }
 
   solveKey() {
-    if (this.solveMatrix()) return;
+    if (this.solveMatrix() || this.solveSetKey()) return;
     // calculus to work out, or a u to put back
     if (hasCalc(this.eq) || Object.keys(this.substitutions()).some(u => symbols(this.eq).includes(u))) return this.finishCalculus();
     if (relOf(this.eq) === '=' && (isVector(this.eq.lhs) || isVector(this.eq.rhs))) return this.splitComponents();
@@ -1248,8 +1257,8 @@ function runOf(e: Eq, id: string | null): [string, string] | null {
   return ks.length > 1 ? [ks[0].id, ks[ks.length - 1].id] : null;
 }
 
-export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart> {}
-for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, generalPart, replayPart, matrixPart]) Object.assign(App.prototype, part);
+export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart>, Part<typeof setPart> {}
+for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, generalPart, replayPart, matrixPart, setPart]) Object.assign(App.prototype, part);
 
 /** solved for a letter, but what it equals has no finite value (∫₀¹ dx/x, a limit that doesn't exist) */
 const valueless = new Map<string, boolean>();

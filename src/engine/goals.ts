@@ -4,10 +4,12 @@ import { CheckedResult, checked, sampleIn, solvedFor, domainOf } from './moves';
 import { isolate } from './isolate';
 import { newHints } from './simplify';
 import { toText } from './print';
+import { isSetEq, sameSet, canon } from './sets';
 
 /** true when both sides agree for every value tried: an identity, so the goal is a proof */
 export function isIdentity(e: Eq): boolean {
   if ((e.rel ?? '=') !== '=') return false;
+  if (isSetEq(e)) return sameSet(e.lhs, e.rhs) === true;
   const vars = symbols(e);
   if (!vars.length) return false;
   let seen = 0;
@@ -23,7 +25,7 @@ export function isIdentity(e: Eq): boolean {
 }
 
 /** a proof is done when both sides are written the same way */
-export const isProved = (e: Eq) => key(e.lhs) === key(e.rhs) || toText(e.lhs) === toText(e.rhs);
+export const isProved = (e: Eq) => key(e.lhs) === key(e.rhs) || toText(e.lhs) === toText(e.rhs) || (isSetEq(e) && canon(e.lhs) === canon(e.rhs));
 
 function substituteSym(n: Node, name: string, by: Node): Node {
   let out = n;

@@ -94,6 +94,9 @@ function said(c: Claim, v: Checked): { text: string; title: string } {
   const at = katex.renderToString(tex, { throwOnError: false });
   if (v.k === 'same') return { text: '✓', title: c.rel ? 'Algebrix checked this: the two sides agree at every value it tried.' : 'Algebrix checked this: it has the same solutions as the line above.' };
   const some = Object.keys(v.at ?? {}).length > 0;
+  // sets: the element that is in one and not the other
+  const say = v.say;
+  if (say) return { text: `not equal: ${say}`, title: `There can be ${say}: it is in only one of the two sides.` };
   if (c.rel === '⇒') return { text: `doesn't follow: <i>${at}</i> solves the line above`, title: `${values(v.at)} solves the line above but not this one, so this line doesn't follow from it.` };
   if (c.rel) return { text: `${c.rel === '=' ? 'not equal' : 'false'}${some ? ` <i>at ${at}</i>` : ''}`, title: some ? `At ${values(v.at)} the two sides ${c.rel === '=' ? 'have different values' : `don't satisfy ${c.rel}`}.` : `The two sides ${c.rel === '=' ? 'are not equal' : `don't satisfy ${c.rel}`}.` };
   if (v.k === 'loses') return { text: `loses <i>${at}</i>`, title: `${values(v.at)} solves the line above but not this one: a solution was lost (divided by something that can be 0?).` };

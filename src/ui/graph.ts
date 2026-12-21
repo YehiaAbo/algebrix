@@ -9,6 +9,7 @@ import { toText } from '../engine/print';
 import { asPrime } from '../engine/leibniz';
 import { mathMark, upgradeMath } from './mathlabel';
 import { substitute } from '../engine/calculus';
+import { VennPic, vennPicture, drawVenn, bitsOf } from './venn';
 import { MatPic, Pen, matrixPicture, matrixCaption, blend, drawLines, drawMap, planeFaces, crossLine } from './matrixgraph';
 
 /** what decides the colours: theme, look, and the system's dark mode */
@@ -279,9 +280,11 @@ export class Graph {
   private plotEq: Eq | null = null;
   draw(eq: Eq, animate: boolean, others: Eq[] = this.others, sameSet = false) {
     const pic = matrixPicture(eq);
-    if (pic) { this.stopJobs(); this.eq = eq; this.others = others; this.last = null; return this.drawMatrix(pic, animate); }
-    const left = !!this.mat;
-    this.mat = null;
+    if (pic) { this.venn = null; this.stopJobs(); this.eq = eq; this.others = others; this.last = null; return this.drawMatrix(pic, animate); }
+    const venn = vennPicture(eq, this.aimed);
+    if (venn) { this.stopJobs(); this.eq = eq; this.others = others; this.last = null; this.mat = null; return this.drawSets(venn, animate); }
+    const left = !!this.mat || !!this.venn;
+    this.mat = null; this.venn = null;
     // dy/dx and dy = … dx draw like y′: the same slope field
     eq = asPrime(eq);
     const fresh = left || !this.eq || symbols(this.eq).join() !== symbols(eq).join();
@@ -309,7 +312,7 @@ export class Graph {
     tick();
   }
 
-  private is3d() { return this.mat ? this.mat.kind === 'planes' : !!this.eq && plotVars(this.eq).length === 3 && !odeVars(plotVars(this.eq)) && !plotVars(this.eq).some(v => v.endsWith('″')); }
+  private is3d() { return this.venn ? false : this.mat ? this.mat.kind === 'planes' : !!this.eq && plotVars(this.eq).length === 3 && !odeVars(plotVars(this.eq)) && !plotVars(this.eq).some(v => v.endsWith('″')); }
   private scale() { return this.W / (2 * this.view.span); }
   private toUnits(px: number, py: number): [number, number] {
     const s = this.scale();
@@ -329,7 +332,10 @@ export class Graph {
     const c = this.ctx;
     c.setTransform(pw / W, 0, 0, ph / H, 0, 0);
     c.clearRect(0, 0, W, H);
+    // nothing to drag or zoom in a diagram of sets
+    this.note.parentElement?.classList.toggle('diagram', !!this.venn);
     if (this.mat) return this.renderMatrix(this.mat);
+    if (this.venn) return this.renderSets(this.venn);
     const full = eq;
     const vars = plotVars(eq);
     const family = symbols(eq).some(isConst);
@@ -748,6 +754,48 @@ export class Graph {
     this.grid(X, Y, ux, uy, P.names[0], P.names[1]);
     const pen: Pen = { c, X, Y, x0: ux(0), x1: ux(W), y0: uy(H), y1: uy(0), colors, ink: css('--ink'), faint: css('--faint'), desk: css('--desk'), font: `14px ${css('--math-font')}`, text: fmt };
     if (P.kind === 'map') drawMap(rows, pen, this.fade); else drawLines(P, rows, pen, this.fade);
+  }
+
+  /* ---------- sets: a Venn diagram that shades what is aimed at (ui/venn.ts) ---------- */
+
+  private venn: VennPic | null = null;
+  private aimed: string | null = null;
+  /** how full each region is now, and where it is going */
+  private poured: { fill: number[]; odd: number[] } | null = null;
+
+  /** the aim moved: a diagram shades the new piece */
+  aimAt(id: string | null) {
+    if (this.aimed === id) return;
+    this.aimed = id;
+    if (!this.venn || !this.eq) return;
+    const pic = vennPicture(this.eq, id);
+    if (pic) this.drawSets(pic, true);
+  }
+
+  private drawSets(pic: VennPic, animate: boolean) {
+    const kin = !!this.venn && this.venn.letters.join() === pic.letters.join(), n = pic.letters.length;
+    const from = kin && this.poured ? this.poured : { fill: bitsOf(0, n), odd: bitsOf(0, n) }, to = { fill: bitsOf(pic.shade, n), odd: bitsOf(pic.odd, n) };
+    this.venn = pic;
+    cancelAnimationFrame(this.raf);
+    this.morph = null;
+    if (!kin) this.fade = 0;
+    const still = kin && !animate && [0, 1].every(k => (k ? to.odd : to.fill).every((v, i) => v === (k ? from.odd : from.fill)[i]));
+    const t0 = performance.now(), go = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t);
+    const tick = () => {
+      const t = still ? 1 : Math.min(1, (performance.now() - t0) / 340), s = 1 - Math.pow(1 - t, 3);
+      this.poured = { fill: go(from.fill, to.fill, s), odd: go(from.odd, to.odd, s) };
+      this.fade = Math.max(this.fade, Math.min(1, t * 2));
+      this.render();
+      if (t < 1) this.raf = requestAnimationFrame(tick);
+    };
+    tick();
+  }
+
+  private renderSets(P: VennPic) {
+    this.caption = P.note;
+    if (!P.letters.length) return;
+    const { fill, odd } = this.poured ?? { fill: bitsOf(P.shade, P.letters.length), odd: bitsOf(P.odd, P.letters.length) };
+    drawVenn(this.ctx, P, this.W, this.H, fill, odd, { a: css(P.odd ? '--graph-b' : '--graph-a'), ink: css('--ink'), muted: css('--muted'), odd: css('--amber'), font: css('--math-font') }, this.fade);
   }
 
   // ---------- 2D pieces ----------

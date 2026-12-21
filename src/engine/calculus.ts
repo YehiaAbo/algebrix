@@ -113,7 +113,7 @@ export function derivative(n: Node, v: string, dep: string[] = []): Node | null 
     case 'vec': { const ds = n.items.map(d); return ds.every(Boolean) ? vec(ds as Node[]) : null; }
     // a matrix, entry by entry
     case 'mat': { const rs = n.rows.map(r => r.items.map(d)); return rs.flat().every(Boolean) ? mat(rs as Node[][]) : null; }
-    case 'row': case 'num': case 'lim': case 'grad': case 'eq': return null;
+    case 'row': case 'num': case 'lim': case 'grad': case 'eq': case 'set': return null;
   }
 }
 

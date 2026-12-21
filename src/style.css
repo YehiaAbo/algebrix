@@ -415,7 +415,9 @@ body:not([data-mode="solve"]) .spots { display: none; }
 .pal-tabs.focus .pal-tab.on { background: var(--sel-fill); border-radius: 6px 6px 0 0; }
 .pal-tabs:not(.focus) .pal-tab.on { color: var(--muted); }
 #graph { cursor: grab; touch-action: none; }
-.graph-keys span { display: inline-flex; gap: 4px; align-items: center; }
+.graph-keys span { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+.diagram .graph-keys { display: none; }
+.diagram #graph { cursor: default; }
 .graph-keys span + span::before { content: '·'; margin-right: 6px; color: var(--faint); }
 
 /* manual */

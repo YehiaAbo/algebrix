@@ -6,11 +6,13 @@
 // is "wrong"; and what can't be compared numerically is "unknown", never refused.
 // Pure: LaTeX in, a verdict and the values that show it out (tests/judge.test.ts).
 import { fromLatex } from './latex';
-import { Eq, Env, Node, evaluate, symbols, EVAL } from './ast';
+import { Eq, Env, Node, eq, evaluate, symbols, EVAL } from './ast';
+import { asSets } from './parse';
+import { checkSets, counterexample, isSetEq, sameSet, spaceOf } from './sets';
 
 export type Verdict =
   | { k: 'same' }
-  | { k: 'loses' | 'gains' | 'wrong'; at: Env }
+  | { k: 'loses' | 'gains' | 'wrong'; at: Env; /** in words, when a value isn't what shows it (an element in A but not in B) */ say?: string }
   | { k: 'unknown'; why: string };
 
 let seed = 1;
@@ -33,6 +35,13 @@ function read(latex: string): Eq | null {
   const wrote = new Set(s.replace(/\\[a-zA-Z]+/g, ' ').match(/[a-zA-Z]/g) ?? []);
   if (symbols(e as never).some(n => /^[a-zA-Z](?:_|$)/.test(n) && !wrote.has(n[0]))) return null;
   return e;
+}
+
+/** two sets, decided region by region; null when these aren't both sets */
+function sets(a: Node, b: Node): Verdict | null {
+  const e = asSets(eq(a, b));
+  if (!isSetEq(e) || !spaceOf(e.lhs, e.rhs)) return null;
+  return sameSet(e.lhs, e.rhs) ? { k: 'same' } : { k: 'wrong', at: {}, say: counterexample(e.lhs, e.rhs)?.text };
 }
 
 /** x = \pm 2 says x = 2 or x = −2: one equation with both as its solutions, (x − 2)(x + 2) = 0 */
@@ -64,7 +73,9 @@ function judged(prev: string, next: string): Verdict {
   seed = 1;
   try {
     const ra = a.rel ?? '=', rb = b.rel ?? '=';
-    if (ra === 'expr' && rb === 'expr') return values(a.lhs, b.lhs);
+    if (ra === 'expr' && rb === 'expr') return sets(a.lhs, b.lhs) ?? values(a.lhs, b.lhs);
+    // two equations between sets: what would break one is what would break the other
+    if (ra === '=' && rb === '=' && (isSetEq(a) || isSetEq(b))) { const c = checkSets(a, b); return c === null ? { k: 'same' } : { k: 'unknown', why: 'not the same condition on the sets' }; }
     if (ra === '=' && rb === '=') return equations(a, b);
     if (ra !== 'expr' && rb !== 'expr' && ra !== '=' && rb !== '=') return inequalities(a, b);
     return { k: 'unknown', why: 'an equation and an expression' };
@@ -77,6 +88,8 @@ function judged(prev: string, next: string): Verdict {
 export function follows(a: string, rel: string, b: string): Verdict {
   const p = read(a), q = read(b);
   if (!p || !q || p.rel !== 'expr' || q.rel !== 'expr') return { k: 'unknown', why: 'could not read it' };
+  const set = rel === '=' ? sets(p.lhs, q.lhs) : null;
+  if (set) return set;
   const tree = [p.lhs, q.lhs];
   if (any(tree, n => n.k === 'int' && !n.lo)) return { k: 'unknown', why: 'up to a constant' };
   const loose = any(tree, n => n.k === 'int' || n.k === 'sum' || n.k === 'lim') ? 1e-4 : 1e-6;

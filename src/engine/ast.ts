@@ -13,7 +13,7 @@ export interface Pow extends Base { k: 'pow'; base: Node; exp: Node }
 export interface Sqrt extends Base { k: 'sqrt'; arg: Node }
 /** how a function name is written */
 export const FN_TEXT: Record<string, string> = { asin: 'sin⁻¹', acos: 'cos⁻¹', atan: 'tan⁻¹' };
-export type FnName = 'sin' | 'cos' | 'tan' | 'asin' | 'acos' | 'atan' | 'ln' | 'log' | 'abs' | 'fact' | 'det' | 'tr';
+export type FnName = 'sin' | 'cos' | 'tan' | 'asin' | 'acos' | 'atan' | 'ln' | 'log' | 'abs' | 'fact' | 'det' | 'tr' | 'card';
 export interface Fn extends Base { k: 'fn'; name: FnName; arg: Node }
 /** a named function you defined, like f(x + 1) */
 export interface Call extends Base { k: 'call'; name: string; arg: Node }
@@ -35,16 +35,23 @@ export interface Row extends Base { k: 'row'; items: Node[] }
 /** a matrix. bar: an augmented one, the line drawn before this column. vars: the letters its columns
  *  stand for (a system written as a matrix), drawn over them */
 export interface Mat extends Base { k: 'mat'; rows: Row[]; bar?: number; vars?: string[] }
+/** a set: ∪ and ∩ of several, A ∖ B, A △ B, the complement Aᶜ, or a list {1, 2, 3} (see sets.ts) */
+export type SetOp = '∪' | '∩' | '∖' | '△' | 'ᶜ' | '{}';
+export interface SetNode extends Base { k: 'set'; op: SetOp; args: Node[] }
 /** ∇f: the vector of partial derivatives along vars. With op, ∇·F (divergence) or ∇×F (curl) of a field ⟨…⟩ */
 export interface Grad extends Base { k: 'grad'; arg: Node; vars: string[]; op?: 'div' | 'curl' }
 /** How the two sides relate. 'expr' is a lone expression (the right side is an unused 0);
  *  '≟' is an identity to prove: each side may only be rewritten into an equal form. */
 export type Rel = '=' | '<' | '>' | '≤' | '≥' | 'expr' | '≟' | 'def';
 export interface Eq extends Base { k: 'eq'; lhs: Node; rhs: Node; rel?: Rel }
-export type Node = Num | Sym | Add | Mul | Neg | Frac | Pow | Sqrt | Fn | Call | Deriv | Lim | Int | At | Sum | Vec | Row | Mat | Grad | Eq;
+export type Node = Num | Sym | Add | Mul | Neg | Frac | Pow | Sqrt | Fn | Call | Deriv | Lim | Int | At | Sum | Vec | Row | Mat | SetNode | Grad | Eq;
 
 /** Named constants: they look like symbols but are never variables. */
-export const CONSTS: Record<string, number> = { e: Math.E, π: Math.PI, '∞': Infinity };
+export const CONSTS: Record<string, number> = { e: Math.E, π: Math.PI, '∞': Infinity, '∅': 0 };
+/** the set with nothing in it, and the one with everything (Ω means that only beside sets) */
+export const EMPTY = '∅', ALL = 'Ω';
+export const setOf = (op: SetOp, args: Node[], id = newId()): SetNode => ({ k: 'set', id, op, args });
+export const isSet = (n: Node): boolean => n.k === 'set' || (n.k === 'sym' && n.name === EMPTY);
 export const isConst = (n: Node) => n.k === 'sym' && n.name in CONSTS;
 
 let counter = 0;
@@ -216,6 +223,7 @@ export function children(n: Node): Node[] {
     case 'neg': case 'sqrt': case 'fn': case 'call': case 'deriv': case 'grad': return [n.arg];
     case 'vec': case 'row': return n.items;
     case 'mat': return n.rows;
+    case 'set': return n.args;
     case 'lim': return [n.to, n.arg];
     case 'int': return n.lo && n.hi ? [n.lo, n.hi, n.arg] : [n.arg];
     case 'at': return [n.arg, n.lo, n.hi];
@@ -235,6 +243,7 @@ export function withChildren<T extends Node>(n: T, kids: Node[]): T {
     case 'neg': case 'sqrt': case 'fn': case 'call': case 'deriv': case 'grad': return { ...n, arg: kids[0] };
     case 'vec': case 'row': return { ...n, items: kids };
     case 'mat': return { ...n, rows: kids as Row[] };
+    case 'set': return { ...n, args: kids };
     case 'lim': return { ...n, to: kids[0], arg: kids[1] };
     case 'int': return n.lo && n.hi ? { ...n, lo: kids[0], hi: kids[1], arg: kids[2] } : { ...n, arg: kids[0] };
     case 'at': return { ...n, arg: kids[0], lo: kids[1], hi: kids[2] };
@@ -307,6 +316,7 @@ function keyOf(n: Node): string {
     case 'vec': return '(vec ' + n.items.map(key).join(' ') + ')';
     case 'row': return '(row ' + n.items.map(key).join(' ') + ')';
     case 'mat': return '(mat' + (n.bar ?? '') + ' ' + n.rows.map(key).join(' ') + ')';
+    case 'set': return '(' + n.op + ' ' + n.args.map(key).join(' ') + ')';
     case 'grad': return '(' + (n.op ?? 'grad') + ' ' + n.vars.join(',') + ' ' + key(n.arg) + ')';
     case 'lim': return '(lim ' + n.v + ' ' + key(n.to) + (n.side ?? '') + ' ' + key(n.arg) + ')';
     case 'int': return '(int ' + n.v + (n.lo && n.hi ? ' ' + key(n.lo) + ' ' + key(n.hi) : '') + ' ' + key(n.arg) + ')';
@@ -352,6 +362,7 @@ export function evaluate(n: Node, env: Env): number {
     case 'sqrt': return Math.sqrt(evaluate(n.arg, env));
     case 'fn': {
       if (n.name === 'det' || n.name === 'tr') { const M = matrixValue(n.arg, env); return !M || M.length !== M[0].length ? NaN : n.name === 'det' ? determinant(M) : M.reduce((s, r, i) => s + r[i], 0); }
+      if (n.name === 'card') return countOf(n.arg, env);
       const a = evaluate(n.arg, env);
       switch (n.name) {
         case 'sin': return Math.sin(a);
@@ -400,6 +411,8 @@ export function evaluate(n: Node, env: Env): number {
     case 'eq': return evaluate(n.lhs, env) - evaluate(n.rhs, env);
     // a row by itself, and a matrix (handled above): no number of their own
     case 'row': case 'mat': return NaN;
+    // a set stands for which of a few made-up elements it holds (sets.ts decides sets exactly)
+    case 'set': return setBits(n, env) ?? NaN;
   }
 }
 
@@ -428,6 +441,42 @@ export const CALC: {
   partialOf: (n: Node, v: string) => Node | null;
   primeDef: (name: string) => { param: string; body: Node } | undefined;
 } = { derive: () => null, limit: () => NaN, integral: () => NaN, series: () => NaN, gamma: () => NaN, partialOf: () => null, primeDef: () => undefined };
+
+/** a few made-up elements, each in A or not as A's value says: the bits of the ones a set holds */
+const MADE_UP = 20;
+function setBits(n: Node, env: Env): number | null {
+  const all = (1 << MADE_UP) - 1;
+  if (n.k === 'sym') {
+    if (n.name === EMPTY) return 0;
+    if (n.name === ALL) return all;
+    const v = env[n.name];
+    if (v === undefined || !Number.isFinite(v)) return null;
+    let h = Math.floor(Math.abs(Math.sin(v * 12.9898 + 4.1414)) * 0x7fffffff) | 1;
+    h ^= h << 13; h ^= h >>> 17; h ^= h << 5;
+    return (h >>> 5) & all;
+  }
+  if (n.k !== 'set' || n.op === '{}') return null;
+  const ks = n.args.map(a => setBits(a, env));
+  if (ks.some(k => k === null)) return null;
+  const [a, b] = ks as number[];
+  switch (n.op) {
+    case '∪': return (ks as number[]).reduce((x, y) => x | y, 0);
+    case '∩': return (ks as number[]).reduce((x, y) => x & y, all);
+    case '∖': return a & ~b;
+    case '△': return a ^ b;
+    case 'ᶜ': return all & ~a;
+  }
+}
+/** |S|: a list is counted; otherwise each made-up element has a size of its own, so |A ∪ B| = |A| + |B| − |A ∩ B|
+ *  holds for these numbers exactly when it holds for every A and B */
+function countOf(n: Node, env: Env): number {
+  if (n.k === 'set' && n.op === '{}') return n.args.every(x => x.k === 'num') ? new Set(n.args.map(key)).size : NaN;
+  const bits = setBits(n, env);
+  if (bits === null) return NaN;
+  let s = 0;
+  for (let i = 0; i < MADE_UP; i++) if ((bits >> i) & 1) s += 0.3 + ((i * 0.6180339887) % 1);
+  return s;
+}
 
 /** A vector is checked through one fixed, irrational mix of its entries: equal vectors give
  *  equal numbers, and different ones almost never do. Sums and multiples keep the mix. */

@@ -337,6 +337,21 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
     }
     case 'row': return row(n.items.flatMap((it, i) => (i ? [0.86 * s, L(it, s, me, c)] : [L(it, s, me, c)])));
     case 'mat': return grid(n, s, me, c, n.id, from, false);
+    case 'set': {
+      if (n.op === '{}') {
+        const parts: (Box | number)[] = [text('{', s, `sl${n.id}`, me, false, from && `sl${from}`), 0.05 * s];
+        n.args.forEach((it, i) => { if (i) parts.push(text(',', s, `vc${it.id}`, me, false), 0.22 * s); parts.push(L(it, s, me, c)); });
+        parts.push(0.05 * s, text('}', s, `sr${n.id}`, me, false, from && `sr${from}`));
+        return row(parts);
+      }
+      const held = (a: Node) => (a.k === 'set' && a.op !== '{}' && (a.op !== 'ᶜ' || n.op === 'ᶜ') ? parens(L(a, s, me, c), s, a.id, [...me, a.id], a.from) : L(a, s, me, c));
+      if (n.op === 'ᶜ') {
+        const b = held(n.args[0]), es = Math.max(s * 0.62, c.base * 0.36), t = text('c', es, `sc${n.id}`, me, true, from && `sc${from}`), rise = Math.max(0.44 * s, b.asc - 0.5 * es * ASC);
+        return { w: b.w + 0.04 * s + t.w, asc: Math.max(b.asc, rise + t.asc), desc: b.desc, gs: [...b.gs, ...shift(t, b.w + 0.04 * s, -rise)] };
+      }
+      // the sign before a piece travels with it
+      return row(n.args.flatMap((a, i) => (i ? [0.2 * s, text(n.op, s, `so${a.id}`, me, false, a.from && `so${a.from}`), 0.2 * s, held(a)] : [held(a)])));
+    }
     case 'grad': {
       const a = L(n.arg, s, me, c);
       const bare = n.arg.k === 'sym' || n.arg.k === 'call' || (!!n.op && n.arg.k === 'vec');
@@ -431,7 +446,7 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
       const bare = c.bare !== false;
       if (!bare) c = { base: c.base };
       const a = L(n.arg, s, me, c);
-      if (n.name === 'abs') return parens(a, s, n.id, me, from, true);
+      if (n.name === 'abs' || n.name === 'card') return parens(a, s, n.id, me, from, true);
       // the determinant of a matrix written out: its entries between bars
       if (n.name === 'det' && n.arg.k === 'mat') return grid(n.arg, s, me, c, n.id, from, true);
       if (n.name === 'fact') {

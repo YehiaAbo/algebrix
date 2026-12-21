@@ -94,7 +94,7 @@ const OPTIONS = {
   charsThatBreakOutOfSupSub: '+-=<>',
   autoSubscriptNumerals: true,
   typingAsteriskWritesTimesSymbol: true,
-  autoCommands: 'pi theta alpha beta gamma delta epsilon lambda sigma phi omega tau rho sqrt sum prod int infty partial nabla nthroot',
+  autoCommands: 'pi theta alpha beta gamma delta epsilon lambda sigma phi omega tau rho sqrt sum prod int infty partial nabla nthroot cup cap union intersect setminus emptyset Omega',
   autoOperatorNames: 'sin cos tan sec csc cot sinh cosh tanh ln log exp lim arcsin arccos arctan det',
   maxDepth: 12,
 };

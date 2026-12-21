@@ -39,7 +39,7 @@ export interface WorkPort {
 }
 
 /** a claim checked: the same; loses or gains solutions; wrong; or unknown (can't be compared) */
-export interface Checked { k: 'same' | 'loses' | 'gains' | 'wrong' | 'unknown'; at?: Record<string, number> }
+export interface Checked { k: 'same' | 'loses' | 'gains' | 'wrong' | 'unknown'; at?: Record<string, number>; say?: string }
 
 /** what Algebrix tells the page */
 export interface PageEvents {

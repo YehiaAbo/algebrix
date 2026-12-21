@@ -2,7 +2,7 @@
 // ("\frac{x+1}{2}=3x^{2}") into the tree. Juxtaposition binds tighter than "/",
 // like Desmos: 1/2x is 1/(2x).
 import { fromDots } from './series';
-import { mat, Mat, newId, Node, Eq, num, sym, add, mul, neg, frac, pow, sqrt, fn, eq, FnName, Rel, call, FUNC_NAMES, DEFS, deriv, lim, int, at, sum, symbols, partial, grad, vec, varOrder, fieldOp, key as keyOf, cloneFresh, children as childrenOf, withChildren as withKids } from './ast';
+import { setOf, isSet, SetOp, EMPTY, ALL, mat, Mat, newId, Node, Eq, num, sym, add, mul, neg, frac, pow, sqrt, fn, eq, FnName, Rel, call, FUNC_NAMES, DEFS, deriv, lim, int, at, sum, symbols, partial, grad, vec, varOrder, fieldOp, key as keyOf, cloneFresh, children as childrenOf, withChildren as withKids } from './ast';
 
 /** f, g, h, and any function you named (b, then I(t)) read as calls when a bracket follows */
 /** a letter this equation defines as a function (I in I(t) = …), while it is being read */
@@ -48,6 +48,13 @@ const GREEK: Record<string, string> = {
   sigma: 'σ', phi: 'φ', omega: 'ω', tau: 'τ', rho: 'ρ', epsilon: 'ε',
 };
 
+const SET_SIGNS: Record<string, string> = { '∪': '∪', '∩': '∩', '∖': '∖', '△': '△', 'ᶜ': 'ᶜ', '∁': 'ᶜ', '∅': EMPTY, 'Ω': ALL, '⦃': '⦃', '⦄': '⦄' };
+const SET_CMDS: Record<string, string> = {
+  cup: '∪', bigcup: '∪', union: '∪', cap: '∩', bigcap: '∩', setminus: '∖', smallsetminus: '∖', backslash: '∖', triangle: '△', bigtriangleup: '△',
+  emptyset: EMPTY, varnothing: EMPTY, Omega: ALL, '{': '⦃', '}': '⦄',
+};
+const SET_OPS = ['∪', '∩', '∖', '△'];
+
 function tokenize(src: string): Tok[] {
   const s = plain(src).replace(/\\?binom(?=\s*\()/g, 'C');
   const out: Tok[] = [];
@@ -72,6 +79,13 @@ function tokenize(src: string): Tok[] {
     if ((vop || cop) && (!prevLetter || /^[∇\\]/.test(rest))) { out.push({ t: 'cmd', v: vop ? 'div' : 'curl' }); i += (vop ?? cop)![0].length; continue; }
     const nab = /^(?:∇|\\nabla(?![a-zA-Z])|grad(?![a-zA-Z]))/.exec(rest);
     if (nab && (nab[0] === '∇' || !prevLetter)) { out.push({ t: 'cmd', v: 'grad' }); i += nab[0].length; continue; }
+    // sets: ∪ ∩ ∖ △ ᶜ ∅ Ω, as symbols, as LaTeX, or typed as words between their letters
+    const setSign = SET_SIGNS[c] ?? (c === '\\' ? SET_CMDS[/^\\([a-zA-Z]+|[{}])/.exec(rest)?.[1] ?? ''] : undefined);
+    if (setSign) { out.push({ t: setSign === EMPTY || setSign === ALL ? 'id' : 'op', v: setSign }); i += c === '\\' ? /^\\(?:[a-zA-Z]+|.)/.exec(rest)![0].length : 1; continue; }
+    const setWord = prevLetter ? null : /^(cup|cap|union|setminus|emptyset)(?![a-zA-Z])/.exec(rest);
+    if (setWord) { const v = SET_CMDS[setWord[1]]; out.push({ t: v === EMPTY ? 'id' : 'op', v }); i += setWord[0].length; continue; }
+    // A \ B, typed plainly: without
+    if (c === '\\' && /^\\\s*[A-Z({]/.test(rest) && /[A-Za-z)}\]′']\s*$/.test(s.slice(0, i)) && !/\\[a-zA-Z]/.test(s)) { out.push({ t: 'op', v: '∖' }); i++; continue; }
     if (c === '⟨' || c === '⟩' || c === ',' || c === ';' || c === '¦') { out.push({ t: 'op', v: c }); i++; continue; }
     // □: a hole the live preview puts where something is still to come
     if (c === '□') { out.push({ t: 'id', v: '□' }); i++; continue; }
@@ -207,7 +221,26 @@ class Parser {
     this.i++;
   }
 
+  /** ∩ binds tighter than ∪, ∖ and △, which read left to right; a + or − binds tighter than all of them */
   expr(): Node {
+    const meet = (): Node => {
+      const fs = [this.sumOf()];
+      while (this.isOp('∩')) { this.i++; fs.push(this.sumOf()); }
+      return fs.length > 1 ? setOf('∩', fs) : fs[0];
+    };
+    let left = meet(), open = false;
+    while (this.isOp('∪') || this.isOp('∖') || this.isOp('△')) {
+      const op = this.peek()!.v as SetOp;
+      this.i++;
+      const right = meet();
+      // A ∪ B ∪ C is one union of three; brackets that were typed stay
+      left = op === '∪' && open && left.k === 'set' ? setOf('∪', [...left.args, right]) : setOf(op, [left, right]);
+      open = op === '∪';
+    }
+    return left;
+  }
+
+  sumOf(): Node {
     const terms: Node[] = [this.term()];
     while (this.isOp('+') || this.isOp('-')) {
       const minus = this.peek()!.v === '-';
@@ -252,7 +285,7 @@ class Parser {
     const t = this.peek();
     if (!t) return false;
     if (t.t === 'num' || t.t === 'id' || t.t === 'cmd') return true;
-    return t.t === 'op' && (t.v === '(' || t.v === '{' || t.v === '[' || t.v === '⟨' || (t.v === '|' && this.abs === 0));
+    return t.t === 'op' && (t.v === '(' || t.v === '{' || t.v === '[' || t.v === '⟨' || t.v === '⦃' || (t.v === '|' && this.abs === 0));
   }
 
   group(): Node {
@@ -273,7 +306,8 @@ class Parser {
   power(): Node {
     let base = this.atom();
     while (this.isOp('!')) { this.i++; base = fn('fact', base); }
-    if (this.isOp('^')) { this.i++; return pow(base, this.exponent()); }
+    while (this.isOp('ᶜ')) { this.i++; base = setOf('ᶜ', [base]); }
+    if (this.isOp('^')) { this.i++; const p = pow(base, this.exponent()); return this.isOp('ᶜ') ? (this.i++, setOf('ᶜ', [p])) : p; }
     return base;
   }
 
@@ -356,7 +390,8 @@ class Parser {
       return fn('abs', e);
     }
     if (t.v === '[') { const M = this.matrix(); if (M) return M; }
-    const close = ({ '(': ')', '{': '}', '[': ']', '⟨': '⟩' } as Record<string, string>)[t.v];
+    if (t.v === '{' || t.v === '⦃') { const S = this.list(t.v); if (S) return S; }
+    const close = ({ '(': ')', '⦃': '⦄', '{': '}', '[': ']', '⟨': '⟩' } as Record<string, string>)[t.v];
     if (close) {
       const outer = this.abs; this.abs = 0; const e = this.expr();
       // a comma makes it a vector: ⟨1, 2⟩, (1, 2), [1, 2]
@@ -372,6 +407,25 @@ class Parser {
       return e;
     }
     throw new ParseError(`Unexpected “${t.v}”.`);
+  }
+
+  /** {1, 2, 3}: a list. One thing in braces is only a set beside ∪, ∩, … (or as \\{ \\} on its own),
+   *  since braces also group */
+  list(open: string): Node | null {
+    const back = this.i, shut = open === '{' ? '}' : '⦄', before = this.toks[back - 2], outer = this.abs;
+    const beside = (t: Tok | undefined) => !!t && t.t === 'op' && SET_OPS.includes(t.v);
+    if (this.isOp(shut)) { this.i++; return setOf('{}', []); }
+    this.abs = 0;
+    try {
+      const items = [this.expr()];
+      let comma = false;
+      while (this.isOp(',')) { this.i++; comma = true; if (this.isOp(shut)) break; items.push(this.expr()); }
+      this.eat(shut);
+      const after = this.peek(), alone = (t: Tok | undefined) => !t || (t.t === 'op' && (RELS.includes(t.v) || t.v === '|'));
+      if (comma || beside(before) || beside(after) || (open === '⦃' && alone(before) && alone(after))) return setOf('{}', items);
+    } finally { this.abs = outer; }
+    this.i = back;
+    return null;
   }
 
   /** a function by name, with its argument: sin x, log_2 8, and the ones written with others */
@@ -631,8 +685,43 @@ function parseExprRaw(src: string): Node {
   }) as Node;
 }
 
+/** beside a set operation, A^c and A′ are complements, A − B is A ∖ B, and |A| counts */
+export function asSets<T extends Node>(n: T): T {
+  let any = false;
+  walkNode(n, m => { if (m.k === 'set') any = true; });
+  if (!any && !SETS.size) return n;
+  const letters = new Set<string>(SETS);
+  const put = (m: Node): Node => {
+    if (m.k === 'set') return m.op === '{}' ? m : setOf(m.op, m.args.map(put), m.id);
+    if (m.k === 'pow' && m.exp.k === 'sym' && /^[cC]$/.test(m.exp.name)) return setOf('ᶜ', [put(m.base)]);
+    if (m.k === 'sym' && m.name.endsWith('′')) return setOf('ᶜ', [sym(m.name.slice(0, -1))]);
+    if (m.k === 'add' && m.terms.length > 1 && m.terms.slice(1).every(t => t.k === 'neg')) return m.terms.slice(1).reduce<Node>((a, t) => setOf('∖', [a, put((t as { arg: Node }).arg)]), put(m.terms[0]));
+    if (m.k === 'sym' && m.name !== EMPTY && m.name !== ALL) letters.add(m.name);
+    return m;
+  };
+  const setLike = (m: Node): boolean => isSet(m) || (m.k === 'sym' && SETS.has(m.name)) || (m.k === 'pow' && m.exp.k === 'sym' && /^[cC]$/.test(m.exp.name) && setLike(m.base)) || (m.k === 'add' && m.terms.some(t => setLike(t.k === 'neg' ? t.arg : t)));
+  const deep = (m: Node): Node => {
+    if (m.k === 'set' || (m.k !== 'sym' && setLike(m))) return put(m);
+    if (m.k === 'eq' && ((m as Eq).rel ?? '=') !== 'expr' && (isSet(m.lhs) || isSet(m.rhs))) return { ...m, lhs: put(m.lhs), rhs: put(m.rhs) };
+    if (m.k === 'fn' && m.name === 'abs' && setLike(m.arg)) return fn('card', put(m.arg), m.id);
+    const ks = childrenOf(m);
+    return ks.length ? withKids(m, ks.map(deep)) : m;
+  };
+  const once = deep(n);
+  // |A| beside |A ∪ B|: the same A
+  const count = (m: Node): Node => {
+    if (m.k === 'fn' && m.name === 'abs' && m.arg.k === 'sym' && letters.has(m.arg.name)) return fn('card', m.arg, m.id);
+    const ks = childrenOf(m);
+    return ks.length ? withKids(m, ks.map(count)) : m;
+  };
+  return count(once) as T;
+}
+/** the letters other equations use as sets: |A| alone then counts A (the app keeps this in sync) */
+export const SETS = new Set<string>();
+
 /** I beside a square matrix is the identity of its size: [2 1; 1 2] − λI, and I₃ says its own */
-function identities<T extends Node>(n: T): T {
+function identities<T extends Node>(n0: T): T {
+  const n = asSets(n0);
   let size = 0;
   walkNode(n, m => { if (m.k === 'mat' && !size && m.rows.length === m.rows[0].items.length) size = m.rows.length; });
   const has = (m: Node): boolean => m.k === 'mat' || childrenOf(m).some(has);

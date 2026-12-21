@@ -20,6 +20,8 @@ export interface Hints {
 export const newHints = (): Hints => ({ absorbs: new Map(), flights: [] });
 
 /** matrices worked out (engine/matrix.ts puts it here: it needs simplify itself for the entries) */
+/** what sets.ts supplies: one tidying step of a set, or of how many are in one */
+export const SETS_RULE: { step: ((n: Node, h: Hints) => Node | null) | null } = { step: null };
 export const MATRIX: { step: ((n: Node, h: Hints) => Node | null) | null } = { step: null };
 
 export function simplify(n: Node, h: Hints): Node {
@@ -46,6 +48,7 @@ function pass(n: Node, h: Hints): Node {
   if (writtenOut(m)) return m;
   // a product of matrices keeps its order, so none of the rules for numbers may touch it
   if (MATS.on && (isMatrix(m) || (m.k === 'fn' && (m.name === 'det' || m.name === 'tr')))) return MATRIX.step?.(m, h) ?? m;
+  if (m.k === 'set' || (m.k === 'fn' && m.name === 'card')) return SETS_RULE.step?.(m, h) ?? m;
   return rule(m, h) ?? m;
 }
 const writtenOut = (n: Node) => (n.k === 'sum' && n.dots) || ((n.k === 'add' || n.k === 'mul') && children(n).some(c => c.k === 'sum' && c.dots));

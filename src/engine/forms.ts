@@ -8,6 +8,7 @@ import { simplify, newHints, Hints } from './simplify';
 import { distributeNode, expandAll, combineFractions, standardOrder, hasExpandable } from './rewrite';
 import { strictly, Checked, CheckedResult, MoveOk, relAfter, isErr, neverZero } from './moves';
 import { matrixForms } from './matrix';
+import { setForms, countLaws } from './sets';
 import { toText } from './print';
 import { isLeibniz, toLeibniz, toPrime, toDifferentials, letters } from './leibniz';
 import { gcd } from './terms';
@@ -63,6 +64,11 @@ export function formsFor(e: Eq, sel: string | null): Form[] {
     push(f.name, f.next, newHints(), one, f.select ?? null, undefined, undefined, f);
     if (out.length > n) out[n].chord = f.chord;
   }
+
+  // sets: the laws that fit the piece, by name; and how many are in one, opened up
+  for (const f of setForms(e, sel)) { const n = out.length; push(f.name, f.next, f.hints, one, f.select); if (out.length > n) out[n].chord = f.chord; }
+  const counted = sel ? find(e, sel) : null;
+  if (counted) for (const l of countLaws(counted)) { const n = out.length; push(l.name, replace(e, counted.id, l.node), newHints(), one, l.node.id); if (out.length > n) out[n].chord = l.name === 'simplify inside' ? 's' : 'x'; }
 
   // the slope's other spellings: y′ ↔ dy/dx, and dy = … dx (already checked with dy = y′·dx)
   const slope = (name: string, r: CheckedResult) => {

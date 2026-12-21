@@ -1,7 +1,7 @@
 // Legal moves. Each one is a small, explicit rewrite; `applyMove` then checks it
 // numerically and refuses anything that isn't provably the same equation.
 import {
-  Node, Eq, Mul, find, findPath, replace, cloneFresh, num, add, mul, frac, eq,
+  EMPTY, isSet, Node, Eq, Mul, find, findPath, replace, cloneFresh, num, add, mul, frac, eq,
   evaluate, Env, symbols, hasSymbols, allIds, key, Rel, relOf, flipRel, holds, walk, neg,
   isDiff, linkedTo, deriv, partial, pow, sqrt, fn, children, withChildren, EVAL,
   LIMITS, MATS,
@@ -12,8 +12,9 @@ import { derivative, substitute } from './calculus';
 import { distributeNode, factorize } from './rewrite';
 import { factorFully } from './polytools';
 import { openUp } from './matrix';
+import { checkSets } from './sets';
 import { toText } from './print';
-import { parseExpr } from './parse';
+import { parseExpr, SETS } from './parse';
 import { foldBack } from './series';
 
 export interface MoveOk {
@@ -612,6 +613,8 @@ function verifyAt(before: Eq, r: MoveOk): string | null {
   seed = 12345;
   const ids = allIds(r.eq);
   if (new Set(ids).size !== ids.length) return 'duplicate ids';
+  // sets are decided exactly, region by region
+  if (!r.check && !r.ties) { const sets = checkSets(before, r.eq); if (sets !== undefined) return sets; }
   // a name or a substitution: both sides read with the letters put back
   if (r.ties) {
     const put = (n: Eq) => Object.entries(r.ties!).reduce<Node>((a, [u, w]) => substitute(a, u, w), n) as Eq;
@@ -692,6 +695,7 @@ export function relAfter(before: Eq, r: MoveOk): Rel | { error: string } {
   const rel = relOf(before);
   if (r.becomes && r.check) return r.becomes;
   if (rel === '=') return '=';
+  if (!r.check && checkSets(before, r.eq) === null) return rel;
   const vars = symbols(eq(before.lhs, add([before.rhs, r.eq.lhs, r.eq.rhs])));
   const envs: Env[] = [];
   for (let i = 0; i < 60; i++) { const env: Env = {}; vars.forEach(v => (env[v] = sampleIn(v, i))); envs.push(env); }
@@ -849,7 +853,7 @@ export function solvedFor(e: Eq): string | null {
   // an expression (a limit that came out as e) isn't solved for anything
   if (e.rel === 'expr' || e.rel === 'def') return null;
   for (const [a, b] of [[e.lhs, e.rhs], [e.rhs, e.lhs]] as const) {
-    if (a.k === 'sym' && !isDiff(a.name) && !a.name.startsWith('d²') && a.name !== 'e' && a.name !== 'π' && !symbols(b).includes(a.name)) return a.name;
+    if (a.k === 'sym' && !isDiff(a.name) && !a.name.startsWith('d²') && a.name !== 'e' && a.name !== 'π' && a.name !== EMPTY && !isSet(b) && !SETS.has(a.name) && !symbols(b).includes(a.name)) return a.name;
   }
   return null;
 }
