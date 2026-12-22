@@ -16,7 +16,7 @@ import { ms } from './prefs';
 import * as sheet from './sheet';
 import { sound } from './sound';
 import { here } from './tree';
-import { $ } from './shared';
+import { Slot, $ } from './shared';
 import type { App } from './app';
 import { field } from './mathfield';
 
@@ -75,6 +75,14 @@ export function commitName(this: App) {
   this.addName(r);
 }
 
+/** what a letter stands for, as an equation of its own beside the one it was brought into */
+export function addDefinition(this: App, def: Eq, named: Slot['named']) {
+  this.slots.push({ steps: [{ eq: def, label: 'name', conditions: [] }], at: 0, sel: null, from: here(this.slot!), named });
+  sound.commit();
+  this.renderAll(null);
+  this.save();
+}
+
 /** a name taken: the step in this equation, then the name as an equation of its own beside it */
 export function addName(this: App, r: Named) {
   // the piece is a function you already have, at some value: only this equation changes
@@ -100,10 +108,7 @@ export function addName(this: App, r: Named) {
     this.save();
     return this.say(`${brief(r.def.lhs)} = ${brief(r.def.rhs)} is kept on the side (left panel). Tab + u puts it back.`);
   }
-  this.slots.push({ steps: [{ eq: r.def, label: 'name', conditions: [] }], at: 0, sel: null, from: here(this.slot!), named: kind });
-  sound.commit();
-  this.renderAll(null);
-  this.save();
+  this.addDefinition(r.def, kind);
   const n = this.slots.length;
   const what = `${brief(r.def.lhs)} = ${brief(r.def.rhs)}`;
   this.say(kind === 'param'

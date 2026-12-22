@@ -23,7 +23,8 @@ const POWERED = OPERATORS.filter(f => !/^arc|^exp$|^det$/.test(f));
 const GREEK_WORDS = /^(alpha|beta|gamma|delta|theta|lambda|sigma|omega|epsilon|phi|rho|tau)(?![a-zA-Z])/;
 /** words people type that aren't functions here yet: say so instead of reading them as letters */
 const NOT_YET = /^(floor|ceil|max|min|mod|gcd|lcm|round|sgn|sign)(?![a-zA-Z])/;
-const SUPER: Record<string, string> = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁻': '-', '⁺': '+' };
+const SUPER: Record<string, string> = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁻': '-', '⁺': '+',
+  'ⁿ': 'n', 'ˣ': 'x', 'ʸ': 'y', 'ᶻ': 'z', 'ᵃ': 'a', 'ᵇ': 'b', 'ᵏ': 'k', 'ᵐ': 'm', 'ᵗ': 't', 'ᵘ': 'u', 'ˢ': 's', 'ʷ': 'w', 'ⁱ': 'i', 'ʲ': 'j' };
 const SUB: Record<string, string> = { '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4', '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9' };
 const VULGAR: Record<string, string> = { '½': '1/2', '⅓': '1/3', '⅔': '2/3', '¼': '1/4', '¾': '3/4', '⅕': '1/5', '⅙': '1/6', '⅛': '1/8' };
 
@@ -34,8 +35,8 @@ function plain(src: string): string {
     .replace(/\\(?:mathrm|operatorname|text|mathit|rm)\{d\}/g, 'd').replace(/\\(?:limits|nolimits|displaystyle|textstyle)(?![a-zA-Z])/g, '')
     // \frac12 and \frac1x: TeX takes one character each when there are no braces
     .replace(/\\[dt]?frac\s*([0-9a-zA-Z])\s*([0-9a-zA-Z])/g, '\\frac{$1}{$2}')
-    // superscripts with a digit (x², x⁻¹), but not a lone ⁺ or ⁻, which is a side of a limit
-    .replace(/[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, m => `^{${[...m].map(c => SUPER[c]).join('')}}`)
+    // superscripts with a digit or a letter (x², x⁻¹, eˣ, 2ⁿ⁺¹), but not a lone ⁺ or ⁻, which is a side of a limit
+    .replace(/(?:[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹ⁿˣʸᶻᵃᵇᵏᵐᵗᵘˢʷⁱʲ])+/g, m => `^{${[...m].map(c => SUPER[c]).join('')}}`)
     .replace(/[₀₁₂₃₄₅₆₇₈₉]+/g, m => `_{${[...m].map(c => SUB[c]).join('')}}`)
     .replace(/[½⅓⅔¼¾⅕⅙⅛]/g, m => `(${VULGAR[m]})`)
     // 50° is 5π/18

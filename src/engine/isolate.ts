@@ -6,7 +6,7 @@ import { Rat, negate, isNeg, coefOf, gcd, rat, rmul, rdiv, radd, fresh } from '.
 import { simplify, newHints, nonneg as isNonneg } from './simplify';
 import { oneRoot, expandAll, hasExpandable, findExpandable, factorCommon, factorize, polyOf, coeffsIn, standardOrder } from './rewrite';
 import { raised, toText } from './print';
-import { MoveOk, MoveResult, Checked, isErr, moveAcross, divideBoth, multiplyBoth, swapSides, checked, solvedFor } from './moves';
+import { MoveOk, MoveResult, Checked, isErr, neverZero, moveAcross, divideBoth, multiplyBoth, swapSides, checked, solvedFor } from './moves';
 import { factorFully, factorQuartic, polyText } from './polytools';
 import { logRules } from './forms';
 import { inverseOf, peel, wrapBoth } from './wrap';
@@ -116,11 +116,13 @@ function bottomOf(den: Node): Bottom {
 }
 
 /** 1/(x − 1) + 1/(x² − 1) = 1: × the least that clears every bottom with the letter in it, (x − 1)(x + 1).
- *  Each bottom can't be 0, which is noted; an answer that makes one 0 is caught by the check. */
-export function clearLetterFractions(e: Eq, v: string): Checked | null {
+ *  Each bottom can't be 0, which is noted; an answer that makes one 0 is caught by the check. With no
+ *  letter given, every bottom with any letter in it: 1/x + 1/y = 1 is × xy */
+export function clearLetterFractions(e: Eq, v?: string): Checked | null {
   if (relOf(e) !== '=') return null;
+  const lettered = (d: Node) => (v ? has(d, v) : hasSymbols(d));
   const dens: Bottom[] = [];
-  walk(e, n => { if (n.k === 'frac' && has(n.den, v) && !dens.some(d => key(d.den) === key(n.den))) dens.push(bottomOf(n.den)); });
+  walk(e, n => { if (n.k === 'frac' && lettered(n.den) && !dens.some(d => key(d.den) === key(n.den))) dens.push(bottomOf(n.den)); });
   if (!dens.length) return null;
   dens.sort((p, q) => toText(p.den).length - toText(q.den).length);
   // number bottoms too (1/x + 1/(x + 1) = 5/6 clears with 6x(x + 1)), so nothing is left over
@@ -158,11 +160,11 @@ export function clearLetterFractions(e: Eq, v: string): Checked | null {
   const clear = (side: Node) => simplify(expandAll(side.k === 'add' ? add(side.terms.map(over)) : over(side), h), h);
   const next = eq(clear(e.lhs), clear(e.rhs));
   let still = false;
-  walk(next, n => { if (n.k === 'frac' && has(n.den, v)) still = true; });
+  walk(next, n => { if (n.k === 'frac' && lettered(n.den)) still = true; });
   if (still) return null;
   const r = checked(e, {
     eq: next, label: `× ${toText(D)} to clear fractions`, hints: h, factor: env => evaluate(D, env), select: null,
-    conditions: dens.map(d => `${toText(d.den)} ≠ 0`),
+    conditions: dens.filter(d => !neverZero(d.den)).map(d => `${toText(d.den)} ≠ 0`),
   });
   return isErr(r) ? null : r;
 }

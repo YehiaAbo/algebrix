@@ -8,6 +8,7 @@ import { CheckedResult, checked, isErr } from './moves';
 import { dependsOn, substitute, rateOf } from './calculus';
 import { newHints } from './simplify';
 import { toText } from './print';
+import { plus } from './calcmoves';
 import { geometric, pSeries } from './seriesmoves';
 import { telescopeOf, spreadOf } from './series';
 import { summandForms } from './summation';
@@ -133,7 +134,7 @@ export function knownSum(e: Eq, sel: string | null): CheckedResult {
     const firsts = Array.from({ length: tel.d }, (_, j) => G(plus1(S.lo, j)));
     const lasts = isInf(S.hi) ? Array.from({ length: tel.d }, () => lim(v, sym('∞'), fresh(tel.g))) : Array.from({ length: tel.d }, (_, j) => G(plus1(S.hi, j + 1)));
     const one_ = (xs: Node[]) => (xs.length === 1 ? xs[0] : mul(xs));
-    if (!S.prod) return done(add([...firsts, ...lasts.map(x => tidy(neg(x)))]), tel.d === 1 ? 'telescoping: the middle terms cancel' : `telescoping in steps of ${tel.d}: ${tel.d} terms stay at each end`);
+    if (!S.prod) return done(plus(...firsts, ...lasts.map(x => tidy(neg(x)))), tel.d === 1 ? 'telescoping: the middle terms cancel' : `telescoping in steps of ${tel.d}: ${tel.d} terms stay at each end`);
     const [t, b] = tel.flip ? [firsts, lasts] : [lasts, firsts];
     const bot = one_(b);
     return done(bot.k === 'num' && bot.v === 1 ? one_(t) : frac(one_(t), bot), 'telescoping product: the middle factors cancel');
@@ -174,7 +175,7 @@ export function knownSum(e: Eq, sel: string | null): CheckedResult {
     }
     for (const [x, c] of pows.values()) if (c) (c > 0 ? ups : downs).push(Math.abs(c) === 1 ? x : pow(x, num(Math.abs(c))));
     const one_ = (xs: Node[]) => (!xs.length ? num(1) : xs.length === 1 ? xs[0] : mul(xs));
-    if (!S.prod) return done(ups.length ? add(ups) : num(0), 'telescoping: the shifted copies cancel in the middle');
+    if (!S.prod) return done(plus(...ups), 'telescoping: the shifted copies cancel in the middle');
     return done(downs.length ? frac(one_(ups), one_(downs)) : one_(ups), 'telescoping product: the shifted copies cancel in the middle');
   }
   if (S.prod) {

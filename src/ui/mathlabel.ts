@@ -65,7 +65,7 @@ function splitTop(run: string): string[] {
 }
 
 /** the label split into words and maths, worked out once per label */
-function pieces(text: string, prose: boolean): Piece[] {
+export function pieces(text: string, prose: boolean): Piece[] {
   const ck = (prose ? 'p|' : 'l|') + text;
   const hit = CACHE.get(ck);
   if (hit) return hit;
@@ -92,8 +92,8 @@ function pieces(text: string, prose: boolean): Piece[] {
     if (!ok && (sym = LEAD.exec(core))) { body = core.slice(sym[0].length); ok = !!body && parses(body); if (!ok) { sym = null; body = core; } }
     if (lead) out.push(lead);
     // x ≠ 0: the engine has no ≠ equation, so each side is drawn and the sign set between them
-    // (and R₁ ↔ R₂, two rows swapped, and x → π − x, the same way; in x ∈ [1, 2] the interval is written out: [1, 2] by itself is a vector)
-    const ne = ok ? null : /^(.+?)\s*(≠|↔|∈|→|≈)\s*(.+)$/.exec(core);
+    // (and R₁ ↔ R₂, two rows swapped, and x → π − x, the same way, as is A = B = C; in x ∈ [1, 2] the interval is written out: [1, 2] by itself is a vector)
+    const ne = ok ? null : /^(.+?)\s*(≠|↔|∈|→|≈)\s*(.+)$/.exec(core) ?? /^(.+?)\s*(=)\s*(.+=.+)$/.exec(core);
     // and a decimal stays one: x ≈ 0.739085, not 147817/200000
     if (ne && (ne[2] === '∈' || (ne[2] === '≈' && /^[−-]?\d*\.?\d+$/.test(ne[3]))) && parses(ne[1])) out.push({ math: ne[1] }, ` ${ne[2]} ${pretty(ne[3])}`);
     else if (ne && parses(ne[1]) && parses(ne[3])) out.push({ math: ne[1] }, ' ', { math: ne[3], sym: ne[2] });
@@ -123,10 +123,10 @@ function build(text: string, size: number, prose: boolean, maxH = size * 2.2): D
     const span = document.createElement('span');
     span.className = 'mlabel';
     // what it says, for screen readers and for reading the label back as text
-    const said = ((p.sym ? p.sym + (/[≠↔→≈]/.test(p.sym) ? ' ' : '') : '') + (p.either ? p.math.replace('−', '±') : p.math)).replace(/\bsqrt\(/g, '√(');
+    const said = ((p.sym ? p.sym + (/[≠↔→≈=]/.test(p.sym) ? ' ' : '') : '') + (p.either ? p.math.replace('−', '±') : p.math)).replace(/\bsqrt\(/g, '√(');
     span.setAttribute('aria-label', said);
     span.dataset.text = said;
-    if (p.sym) span.append(Object.assign(document.createElement('span'), { className: /[≠↔→≈]/.test(p.sym) ? 'mlabel-sym rel' : 'mlabel-sym', textContent: p.sym }));
+    if (p.sym) span.append(Object.assign(document.createElement('span'), { className: /[≠↔→≈=]/.test(p.sym) ? 'mlabel-sym rel' : 'mlabel-sym', textContent: p.sym }));
     try { span.append(cardMath(parseEquation(p.math, true), size, 360, maxH)); } catch { span.append(p.math); }
     if (p.either) span.querySelector('.g.sign')?.classList.add('either');
     f.append(span);

@@ -20,6 +20,7 @@ import { finishCalc } from './calcmoves';
 import { fnTemplate, inverseOf, wrapNode } from './wrap';
 import { nonneg } from './simplify';
 import { tidy } from './small';
+import { nameEverywhere } from './occurrences';
 
 const one = () => 1;
 const t = (n: Node) => toText(n);
@@ -70,7 +71,8 @@ export function brief(n: Node): string {
 export interface Named { step: Checked; def: Eq; letter: string | null; inPlace?: boolean; folded?: boolean; note?: string }
 
 /** b: let a new letter, a function of a letter, or an expression stand for the aimed piece.
- *  - `u`: u = x² becomes an equation of its own, and x² is u here (every copy of it). Aimed at a
+ *  - `u`: u = x² becomes an equation of its own, and x² is u here: every copy of it, inside a longer sum
+ *    or product too, and x⁴ is u². Aimed at a
  *    plain number it is a parameter: t = 2, and only that 2 becomes t.
  *  - `I(t)`: I(t) = … is a definition, and the piece is I(t) here.
  *  - an expression, `sin(θ)` aimed at x: x = sin θ, and x is sin θ here. When the letter is a
@@ -141,8 +143,7 @@ export function nameIt(e: Eq, sel: string | null, text: string, taken: string[] 
     if (used.has(src)) return { error: `${src} is already in use. Pick a new letter.` };
     // a plain number becomes a parameter: only the one you aimed at changes (the 2 in x², not every 2)
     const constant = pieceLetters.length === 0;
-    const at = constant ? [P] : copiesOf(e, P);
-    const next = swapAll(e, at, () => sym(src)) as Eq;
+    const next = constant ? swapAll(e, [P], () => sym(src)) as Eq : nameEverywhere(e, P, () => sym(src));
     const def = eq(sym(src), fresh(P));
     const step = checked(e, {
       eq: next, label: constant ? `let ${src} = ${t(P)}, a parameter` : `let ${src} = ${brief(P)}`, hints: newHints(), factor: one, select: null, rule: 'name it',
@@ -787,7 +788,7 @@ export function doNothing(e: Eq, sel: string | null, text: string): CheckedResul
 }
 
 /** Tab + =: the aimed piece rewritten as the form you type (x² − 1 as (x − 1)(x + 1)), kept only if
- *  it is equal. Pieces you wrote again keep their identity, so they stay put and the rest moves. */
+ *  it is equal, by itself or by what the names on the side stand for. Pieces you wrote again keep their identity, so they stay put and the rest moves. */
 export function rewriteAs(e: Eq, at: string | null, text: string): CheckedResult {
   const target = at && at !== 'eq' ? find(e, at) : relOf(e) === 'expr' ? e.lhs : null;
   if (!target) return { error: 'Aim at the piece to rewrite first (i types over the whole line).' };
@@ -808,7 +809,12 @@ export function rewriteAs(e: Eq, at: string | null, text: string): CheckedResult
   let out = graft(n);
   // a new whole takes the old one's place; a piece of the old one written alone stays itself
   if (!used.has(out.id)) out = { ...out, id: target.id };
-  const r = checked(e, { eq: replace(e, target.id, out) as Eq, label: `rewrite as ${toText(n)}`, rule: 'rewrite as', hints: newHints(), factor: () => 1, select: out.id });
+  const as = (label: string, ties?: Record<string, Node>) => checked(e, { eq: replace(e, target.id, out) as Eq, label, rule: 'rewrite as', hints: newHints(), factor: () => 1, select: out.id, ties });
+  let r = as(`rewrite as ${toText(n)}`);
+  // the names on the side say what they stand for: with t = x + 1/x, x² + 1/x² is t² − 2. The last one
+  // named first, since it may be written with the ones before it
+  const lets = [...LETS].reverse().filter(([u]) => [...symbols(n), ...symbols(target)].includes(u));
+  if (isErr(r) && lets.length) r = as(`rewrite as ${toText(n)}, since ${lets.map(([u, w]) => `${u} = ${brief(w)}`).join(', ')}`, Object.fromEntries(lets.map(([u, w]) => [u, fresh(w)])));
   return isErr(r) ? { error: `${toText(n)} isn’t equal to ${toText(target)} here, so it can’t take its place.` } : r;
 }
 

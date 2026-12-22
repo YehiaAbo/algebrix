@@ -12,6 +12,7 @@ import { field } from './mathfield';
 import { mathLabel } from './mathlabel';
 import { SMOOTH } from '../render/stage';
 import { ms } from './prefs';
+import { areCases } from './sheet';
 import { $, escapeHtml, whatHtml, Tech } from './shared';
 import type { App } from './app';
 
@@ -257,7 +258,7 @@ export function eigenvectors(this: App, A: Mat, text: string) {
 export function systemAsMatrix(this: App): { eq: Eq; from: number[] } | null {
   const from = this.slots.map((_, i) => i).filter(i => relOf(this.eqOf(i)) === '=' && !this.slots[i].focus && !has(this.eqOf(i), n => isMatrix(n) || isVector(n)));
   if (from.length < 2 || !from.includes(this.cur)) return null;
-  const mine = symbols(this.eq), kin = from.filter(i => i === this.cur || symbols(this.eqOf(i)).some(v => mine.includes(v)));
+  const mine = symbols(this.eq), kin = from.filter(i => i === this.cur || (!areCases(this, this.cur, i) && symbols(this.eqOf(i)).some(v => mine.includes(v))));
   if (kin.length < 2) return null;
   const r = MX.asMatrix(kin.map(i => this.eqOf(i)));
   return 'error' in r ? null : { eq: r.eq, from: kin };

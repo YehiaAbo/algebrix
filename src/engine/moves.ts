@@ -837,7 +837,7 @@ export function applyBothChecked(e: Eq, text: string, others: Eq[] = []): Checke
 }
 
 /** Is this equation solved for some variable? Returns that variable. */
-/** can't be 0 whatever the letters are: e^(2x), x² + 1, 3e^x. Saying "≠ 0" about these is noise. */
+/** can't be 0 whatever the letters are: e^(2x), x² + 1, 2^x + 3^x. Saying "≠ 0" about these is noise. */
 export function neverZero(n: Node): boolean {
   const nonneg = (m: Node): boolean => (m.k === 'num' && m.v >= 0) || (m.k === 'pow' && ((m.exp.k === 'num' && m.exp.v % 2 === 0) || neverZero(m))) || m.k === 'sqrt' || (m.k === 'fn' && m.name === 'abs') || (m.k === 'mul' && m.factors.every(nonneg)) || (m.k === 'add' && m.terms.every(nonneg));
   switch (n.k) {
@@ -846,7 +846,7 @@ export function neverZero(n: Node): boolean {
     case 'pow': return (n.base.k === 'sym' && n.base.name === 'e') || (n.base.k === 'num' && n.base.v > 0) || (n.exp.k === 'num' && n.exp.v > 0 && neverZero(n.base));
     case 'mul': return n.factors.every(neverZero);
     case 'frac': return neverZero(n.num);
-    case 'add': return n.terms.every(nonneg) && n.terms.some(t => t.k === 'num' && t.v > 0);
+    case 'add': return n.terms.every(nonneg) && n.terms.some(neverZero);
     default: return false;
   }
 }

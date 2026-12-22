@@ -82,3 +82,28 @@ describe('a named rule keeps its key when it also simplifies (playtest C5)', () 
     expect(formOf('ln(2^(x+1)) = ln(5^(2x-1))', 'ln(2^(x + 1))', 'log rules')).toBe('(x + 1) ln(2) = ln(5^(2x − 1))');
   });
 });
+
+describe('letters in the exponent', () => {
+  const s = (src: string) => toText(simplify(parseEquation(src, true).lhs, newHints()));
+  it('s cancels what two exponents have in common', () => {
+    expect(['e^(2x)/e^x', '2^(2x+1)/4^x', 'x^(n+1)/x^n', '(2^x)^2/4^x', '6^x/3^x', '2^(x+1)/2', 'e^(x+y)/e^x', 'e^x/e^(3x)', '3^x/27^(x+1)'].map(s))
+      .toEqual(['e^x', '2', 'x', '1', '2^x', '2^x', 'e^y', '1/(e^(2x))', '1/(3^(2x + 3))']);
+  });
+  it('and leaves alone what has nothing to give', () => {
+    for (const t of ['e^x/(e^y)', '2^x/8', '9^x/(4^x)', 'x^n/(x^m)']) expect(s(t)).toBe(t);
+  });
+  it('Tab splits a power', () => {
+    expect(formOf('2^x + 2^(3 - x) = 9', '2^(3 − x)', 'split the power')).toBe('2^x + 8/(2^x) = 9');
+    expect(formOf('5^(x + 1) = 25', '5^(x + 1)', 'split the power')).toBe('5·5^x = 25');
+    expect(formOf('9^x = 4', '9^x', 'as a power of a power')).toBe('(3^x)^2 = 4');
+    expect(formOf('(9/4)^x = 4', '(9/4)^x', 'as a power of a power')).toBe('((3/2)^x)^2 = 4');
+    expect(formOf('6^x = 4', '6^x', 'a power for each factor')).toBe('2^x·3^x = 4');
+    expect(formOf('12^x = 4', '12^x', 'a power for each factor')).toBe('2^(2x)·3^x = 4');
+  });
+  it('and joins them', () => {
+    expect(formOf('2^x*3^x = 4', '2^x·3^x', 'powers combined')).toBe('6^x = 4');
+    expect(formOf('6^x/4^x = 4', '6^x/(4^x)', 'powers combined')).toBe('(3/2)^x = 4');
+    expect(formOf('8/2^x = 4', '8/(2^x)', 'powers combined')).toBe('2^(3 − x) = 4');
+    expect(formOf('5*2^x*2^y = 4', '5·2^x·2^y', 'powers combined')).toBe('5·2^(x + y) = 4');
+  });
+});

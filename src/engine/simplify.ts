@@ -2,6 +2,7 @@
 // ids of what survives and reports what got absorbed into what, so the renderer
 // can fly the absorbed pieces into their target instead of just deleting them.
 import { MATS, isMatrix, Node, children, withChildren, num, sym, add, mul, neg, frac, pow, sqrt, fn, key, evaluate, hasSymbols, symbols, isDiff, DEFS, cloneFresh, oneToOne, LIMITS } from './ast';
+import { cancelPowers } from './powers';
 import { negate, coefOf, termInfo, buildTerm, gcd, rat, radd, rdiv, safe } from './terms';
 
 /** at: its place in a wave of numbers that change as something lands on them (a row operation): the
@@ -539,6 +540,16 @@ function fracRule(a: Node, d: Node, id: string, h: Hints): Node | null {
     else if (r < 0) { df[i] = p(-r, df[i]); nf.splice(j, 1); }
     else { nf.splice(j, 1); df.splice(i, 1); }
     cancelled = true;
+  }
+  // letters in the exponents: e²ˣ/eˣ = eˣ, xⁿ⁺¹/xⁿ = x
+  for (let i = df.length - 1; i >= 0; i--) for (let j = 0; j < nf.length; j++) {
+    const left = cancelPowers(nf[j], df[i], n => simplify(n, h));
+    if (!left) continue;
+    h.absorbs.set(...(left.under ? [nf[j].id, df[i].id] : [df[i].id, nf[j].id]) as [string, string]);
+    nf.splice(j, 1, ...(left.over ? [left.over] : []));
+    df.splice(i, 1, ...(left.under ? [left.under] : []));
+    cancelled = true;
+    break;
   }
   if (cancelled) return frac(mulOf(nf, a.k === 'mul' ? a.id : undefined), mulOf(df, d.k === 'mul' ? d.id : undefined), id);
   // a minus underneath goes on top: x/(−y) = −x/y

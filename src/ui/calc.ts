@@ -1,6 +1,6 @@
 // The calculus hub (C): derivatives a rule at a time, limits, both sides, critical points.
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
-import { find, relOf, key, Eq, Node, Sum, symbols, walk, int, num, lim, cloneFresh, eq as mkEq, grad, fieldOp, findPath, replace } from '../engine/ast';
+import { find, relOf, key, Eq, Node, Sum, sym, symbols, walk, int, num, lim, cloneFresh, eq as mkEq, grad, fieldOp, findPath, replace } from '../engine/ast';
 import { toText } from '../engine/print';
 import { parseExpr } from '../engine/parse';
 import { odeKind, separate, linearSteps, generalSolution } from '../engine/ode';
@@ -13,11 +13,12 @@ import { asPrime, hasDifferentials, integrateDifferentials, toDifferentials, let
 import { tidy } from '../engine/isolate';
 import { asQuotient, conjugateLim, divideHighest, expLog, lhopital, limTarget, plugIn } from '../engine/limits';
 import { derivStep, finishCalc, hasCalc, calcVar, derivativeOf, criticalOf, bothSides, definitionForm, calcVars, partialOf, gradStep, dotStep, gradientZero, lagrange, components } from '../engine/calcmoves';
+import { dependsOn } from '../engine/calculus';
 import { ratioTest, taylor } from '../engine/seriesmoves';
-import { tangent } from '../engine/trigint';
 import { intStep, uSub, uCandidate, byParts, plugBounds } from '../engine/integrate';
 import { averaged, reflect, target } from '../engine/symmetry';
 import { otherAxis } from '../engine/substitutions';
+import { waysFor, Way } from '../engine/ways';
 import { knownIntegral } from '../engine/knownint';
 import { backwardsStep } from '../engine/backwards';
 import { bothVar, differentialsBoth, integrateBoth } from '../engine/general';
@@ -100,6 +101,7 @@ export function calcTechniques(this: App): Tech[] {
     const L = limTarget(eq, this.sel), lt: CheckedResult = L ? leadingStep(eq, L) : { error: 'No limit here.' };
     add('Limits', { key: 't', label: 'leading terms', ok: !isErr(lt), why: isErr(lt) ? lt.error : undefined, move: lt, run: () => this.apply(leadingStep(this.eq, limTarget(this.eq, this.sel)!), 1.1) });
     add('Limits', { key: 'g', label: 'power down: e^(g ln f)', ok: !isErr(x), why: isErr(x) ? x.error : undefined, move: x, run: () => this.apply(expLog(this.eq, this.sel), 1.1) });
+    if (L) this.addWays(L, w => add('Limits', w));
   } else if (fresh) {
     add('Limits', { key: 'l', label: `limit as ${v} →`, ok: true, run: () => {}, ask: { prompt: `${v} →`, hint: 'a number, or inf', run: text => this.addWork(limitOf(this.eq, v!, text), 'limit') } });
   }
@@ -114,14 +116,14 @@ export function calcTechniques(this: App): Tech[] {
     let I: Node | null = aimed?.k === 'int' ? aimed : null;
     if (!I) walk(eq, n => { if (!I && n.k === 'int') I = n; });
     const T = I as Extract<Node, { k: 'int' }> | null;
-    if (T && T.arg.k === 'mul') for (const f of T.arg.factors) {
+    if (T && T.arg.k === 'mul') for (const f of T.arg.factors.filter(f => dependsOn(f, T.v))) {
       const o = byParts(eq, f.id);
       if (!isErr(o) && (isErr(b) || key(o.eq) !== key(b.eq))) { const id = f.id; add('Integrals', { key: '', label: o.label, ok: true, move: o, run: () => this.apply(byParts(this.eq, id), 1.1) }); }
     }
     // the symmetry of a definite integral, tan(x/2), and the ones known by name
     const known = knownIntegral(eq, this.sel);
     if (known) add('Integrals', { lead: true, key: 'k', label: known.label, ok: true, move: known, run: () => { const m = knownIntegral(this.eq, this.sel); if (m) this.apply(m, 1.1); } });
-    const avg = averaged(eq, this.sel), refl = reflect(eq, this.sel), half = tangent(eq, this.sel);
+    const avg = averaged(eq, this.sel), refl = reflect(eq, this.sel);
     if (!isErr(avg)) add('Integrals', { lead: !!avg.constant || !!avg.simpler, key: 'v', label: avg.label, ok: true, move: avg, run: () => this.apply(averaged(this.eq, this.sel), 1.1) });
     if (!isErr(refl)) add('Integrals', { key: 'r', label: refl.label, ok: true, move: refl, run: () => this.apply(reflect(this.eq, this.sel), 1.05) });
     // no rule for it as it stands: its answer read backwards, when it is made of its own pieces
@@ -130,8 +132,7 @@ export function calcTechniques(this: App): Tech[] {
     // the same area with x and y changing places, when the inside can be undone
     const turned = isErr(r) && T?.lo ? otherAxis(eq, T) : null;
     if (turned && !isErr(turned)) add('Integrals', { key: 'y', label: 'read along the other axis', ok: true, move: turned, run: () => { const I = target(this.eq, this.sel); if (I) this.apply(otherAxis(this.eq, I), 1.1); } });
-    // only with bounds: without them the new letter would need a name of its own to go back to x
-    if (!isErr(half.move) && T?.lo) add('Integrals', { key: 'h', label: half.move.label.split(':')[0], ok: true, move: half.move, run: () => this.apply(tangent(this.eq, this.sel).move, 1.1) });
+    if (T) this.addWays(T, w => add('Integrals', w));
     add('Integrals', { key: 'u', label: u ? `u-substitution: u = ${toText(u)}` : 'u-substitution', shortcut: true, ok: !!u, why: u ? undefined : (() => { const m = uSub(eq, this.sel).move; return isErr(m) ? m.error : undefined; })(), run: () => this.uSubShortcut() });
   } else if (isEq && !diffs && bv) {
     const r = integrateBoth(eq, bv);
@@ -178,6 +179,7 @@ export function calcTechniques(this: App): Tech[] {
       const r = mk(eq, sel);
       add('Series', { key, label: f.name, ok: !isErr(r), move: r, run: () => this.apply(mk(this.eq, this.sel), 1.05) });
     }
+    if (host) this.addWays(host, w => add('Series', w));
     if (has(eq, 'sum')) add('Series', { key: 'r', label: 'ratio test', ok: true, run: () => { this.say(ratioTest(this.eq, this.sel)); this.tour.check(); } });
   }
   if (fresh) add('Series', { key: 't', label: 'Taylor polynomial', shortcut: true, ok: true, run: () => { const t = taylor(this.eq, v!); if ('error' in t) return this.refuse(t.error); this.addWork(t.poly, `Taylor polynomial of degree 5 about ${v} = ${t.about}`); } });
@@ -214,6 +216,17 @@ export function calcTechniques(this: App): Tech[] {
   }
   this.matrixTechniques(add);
   return out;
+}
+
+/** the less common ways that apply to this ∫, limit or Σ, each a card (engine/ways.ts) */
+export function addWays(this: App, t: Node, add: (w: Omit<Tech, 'group'>) => void) {
+  for (const w of waysFor(this.eq, t, this.lettersInUse())) add({ key: w.key, label: w.name, ok: true, move: w.move, run: () => this.takeWay(w) });
+}
+
+/** one of them, taken; a letter it brings in gets an equation of its own, for putting it back later */
+export function takeWay(this: App, w: Way) {
+  if (w.u && this.slots.length >= 9) return this.refuse('Nine equations is the limit for now.');
+  if (this.apply(w.move, 1.1) && w.u && w.g) this.addDefinition(mkEq(sym(w.u), cloneFresh(w.g)), 'letter');
 }
 
 /** lim_{v → text} of the expression, as a new one */

@@ -78,9 +78,8 @@ function halvesOf(d: Node, v: string): { F: Node; label: string } | null {
     const D = s < 0 ? tidy(neg(fresh(d))) : d, plain = quadK(D, v, -1), moved = plain ? null : quadShift(D, v, -1), at = plain ?? moved;
     // with roots that are fractions, partial fractions read better: 1/(x² − 1), 1/(x² + 3x + 2)
     if (!at || (s < 0 && ratNode(Math.sqrt(at.k / at.m)))) continue;
-    const X = moved ? tidy(add([sym(v), moved.h])) : sym(v), q = lnRule(at.k, at.m, X, moved ? `(${toText(X)})` : v);
-    if (moved) q.label += ', the square completed';
-    return s < 0 ? { F: neg(q.F), label: `−${q.label}` } : q;
+    const X = moved ? tidy(add([sym(v), moved.h])) : sym(v), log = lnRule(at.k, at.m, X), F = s < 0 ? neg(log) : log;
+    return { F, label: `∫ 1/(${toText(d)}) = ${toText(F)}${moved ? ', the square completed' : ''}` };
   }
   return null;
 }
@@ -90,20 +89,22 @@ function arcRule(kind: 'atan' | 'asin', k: number, m: number, V: () => Node, v: 
   const outer = kind === 'atan' ? k * m : m;
   const F = outer === 1 ? fn(kind, inner) : frac(fn(kind, inner), rootOf(outer));
   const shown = (c: number) => (Number.isInteger(c) ? String(c) : toText(ratNode(c) ?? num(c)));
-  return { F: tidy(F), label: kind === 'atan' ? `∫ 1/(${shown(k)} + ${m === 1 ? '' : shown(m)}${v}²) = tan⁻¹` : `∫ 1/√(${shown(k)} − ${m === 1 ? '' : shown(m)}${v}²) = sin⁻¹` };
+  const under = `${shown(k)} ${kind === 'atan' ? '+' : '−'} ${m === 1 ? '' : shown(m)}${v}²`, out = tidy(F);
+  return { F: out, label: `∫ 1/${kind === 'atan' ? '' : '√'}(${under}) = ${toText(out)}` };
 }
 
 /** ∫ 1/(k − m X²) = ln|(√k + √m X)/(√k − √m X)|/(2√(km)): 1/(k − mX²) split into 1/(√k − √m X) and
  *  1/(√k + √m X), each a log */
-function lnRule(k: number, m: number, X: Node, shown: string): { F: Node; label: string } {
+function lnRule(k: number, m: number, X: Node): Node {
   // 2 − 2x² is 2(1 − x²): nothing under a root that needn't be
   const whole = ratNode(Math.sqrt(k / m));
-  if (whole && !Number.isInteger(Math.sqrt(k))) { const q = lnRule(k / m, 1, X, shown); return { ...q, F: tidy(times(ratNode(1 / m) ?? num(1 / m), q.F)) }; }
+  if (whole && !Number.isInteger(Math.sqrt(k))) return tidy(times(ratNode(1 / m) ?? num(1 / m), lnRule(k / m, 1, X)));
   const rk = () => rootOf(k), mX = () => (m === 1 ? cloneFresh(X) : times(rootOf(m), cloneFresh(X)));
-  const F = frac(fn('ln', fn('abs', frac(add([rk(), mX()]), add([rk(), neg(mX())])))), times(num(2), rootOf(k * m)));
-  const c = (x: number) => (Number.isInteger(x) ? String(x) : toText(ratNode(x) ?? num(x)));
-  return { F: tidy(F), label: `∫ 1/(${c(k)} − ${m === 1 ? '' : c(m)}${shown}²) = ln|(√k + u)/(√k − u)|/(2√k)` };
+  return tidy(frac(fn('ln', fn('abs', frac(add([rk(), mX()]), add([rk(), neg(mX())])))), times(num(2), rootOf(k * m))));
 }
+
+/** what a rule's name puts inside: the letter itself, or u for a line in it (∫ sin(u) = −cos(u) for sin(3x)) */
+const inside = (arg: Node) => (arg.k === 'sym' ? arg.name : 'u');
 
 /** sin θ/cos θ is tan θ, cos θ/sin θ is cot θ */
 const overWave = (u: Node): ['tan' | 'cot' | '', Node?] => {
@@ -179,11 +180,11 @@ export function quick(u: Node, v: string): { F: Node; label: string; conditions?
     if (d.k === 'fn' && (d.name === 'cos' || d.name === 'sin')) {
       const a = slope(d.arg, v), L = () => fresh(d.arg);
       if (a !== null) q = d.name === 'cos'
-        ? { F: over(fn('ln', fn('abs', frac(add([num(1), fn('sin', L())]), fn('cos', L())))), a), label: '∫ sec = ln|sec + tan|' }
-        : { F: over(fn('ln', fn('abs', frac(add([num(1), neg(fn('cos', L()))]), fn('sin', L())))), a), label: '∫ csc = ln|csc − cot|' };
+        ? { F: over(fn('ln', fn('abs', frac(add([num(1), fn('sin', L())]), fn('cos', L())))), a), label: `∫ 1/cos(${inside(d.arg)}) = ln|(1 + sin(${inside(d.arg)}))/cos(${inside(d.arg)})|` }
+        : { F: over(fn('ln', fn('abs', frac(add([num(1), neg(fn('cos', L()))]), fn('sin', L())))), a), label: `∫ 1/sin(${inside(d.arg)}) = ln|(1 − cos(${inside(d.arg)}))/sin(${inside(d.arg)})|` };
     }
-    else if (d.k === 'pow' && d.base.k === 'fn' && d.base.name === 'cos' && isNum(d.exp, 2)) { const a = slope(d.base.arg, v); if (a !== null) q = { F: over(fn('tan', fresh(d.base.arg)), a), label: '∫ sec² = tan' }; }
-    else if (d.k === 'pow' && d.base.k === 'fn' && d.base.name === 'sin' && isNum(d.exp, 2)) { const a = slope(d.base.arg, v); if (a !== null) q = { F: over(times(num(-1), frac(fn('cos', fresh(d.base.arg)), fn('sin', fresh(d.base.arg)))), a), label: '∫ csc² = −cot' }; }
+    else if (d.k === 'pow' && d.base.k === 'fn' && d.base.name === 'cos' && isNum(d.exp, 2)) { const a = slope(d.base.arg, v); if (a !== null) q = { F: over(fn('tan', fresh(d.base.arg)), a), label: `∫ 1/cos(${inside(d.base.arg)})² = tan(${inside(d.base.arg)})` }; }
+    else if (d.k === 'pow' && d.base.k === 'fn' && d.base.name === 'sin' && isNum(d.exp, 2)) { const a = slope(d.base.arg, v); if (a !== null) q = { F: over(times(num(-1), frac(fn('cos', fresh(d.base.arg)), fn('sin', fresh(d.base.arg)))), a), label: `∫ 1/sin(${inside(d.base.arg)})² = −cos(${inside(d.base.arg)})/sin(${inside(d.base.arg)})` }; }
     else if (d.k === 'pow' && !dependsOn(d.exp, v)) { const n = exponent(d.exp); if (n !== null) q = powerOf(d.base, -n); }
     // k − x² under a root, k + x² below, in any order: sin⁻¹ and tan⁻¹ (scaled when k isn't 1)
     else if (d.k === 'sqrt' && quadK(d.arg, v, -1)) { const { k, m } = quadK(d.arg, v, -1)!; q = arcRule('asin', k, m, V, v); }
@@ -205,13 +206,13 @@ export function quick(u: Node, v: string): { F: Node; label: string; conditions?
   if (u.k === 'fn' && (u.name === 'sin' || u.name === 'cos')) {
     const a = slope(u.arg, v);
     if (a === null) return null;
-    return u.name === 'sin' ? { F: over(times(num(-1), fn('cos', fresh(u.arg))), a), label: '∫ sin = −cos' } : { F: over(fn('sin', fresh(u.arg)), a), label: '∫ cos = sin' };
+    return u.name === 'sin' ? { F: over(times(num(-1), fn('cos', fresh(u.arg))), a), label: `∫ sin(${inside(u.arg)}) = −cos(${inside(u.arg)})` } : { F: over(fn('sin', fresh(u.arg)), a), label: `∫ cos(${inside(u.arg)}) = sin(${inside(u.arg)})` };
   }
   // tan = sin/cos, and the top is minus the bottom's slope; cot = cos/sin
   const [tan, turn] = u.k === 'fn' && u.name === 'tan' ? ['tan', u.arg] : overWave(u);
   if (tan && turn) {
     const a = slope(turn, v), under = tan === 'tan' ? 'cos' : 'sin', F = fn('ln', fn('abs', fn(under, fresh(turn))));
-    return a === null ? null : { F: over(tan === 'tan' ? times(num(-1), F) : F, a), label: tan === 'tan' ? '∫ tan = −ln|cos|' : '∫ cot = ln|sin|' };
+    return a === null ? null : { F: over(tan === 'tan' ? times(num(-1), F) : F, a), label: tan === 'tan' ? `∫ tan(${inside(turn)}) = −ln|cos(${inside(turn)})|` : `∫ 1/tan(${inside(turn)}) = ln|sin(${inside(turn)})|` };
   }
   return null;
 }
@@ -533,6 +534,15 @@ function insideMatches(f: Node, Q: Node, g: Node, dg: Node, v: string, u: string
   return xs.map(x => { const at = { ...env, [v]: x }; return [evaluate(Q, { ...at, [u]: evaluate(g, at) }) * evaluate(dg, at), evaluate(f, at)]; });
 }
 
+/** the factors of n that are plain numbers, as the one number they come to: u sin 1/(tan 1 cos 1) is u */
+function settled(n: Node): Node {
+  const list = (m: Node): Node[] => (m.k === 'mul' ? m.factors.flatMap(list) : m.k === 'neg' ? [num(-1), ...list(m.arg)] : [m]);
+  const [top, low] = n.k === 'frac' ? [list(n.num), list(n.den)] : [list(n), []];
+  const value = (fs: Node[]) => fs.filter(f => !symbols(f).length).reduce((p, f) => p * evaluate(f, {}), 1), c = ratNode(value(top) / value(low));
+  const rest = (fs: Node[]) => mul([num(1), num(1), ...fs.filter(f => symbols(f).length)]);
+  return c ? tidy(frac(mul([c, rest(top)]), rest(low))) : n;
+}
+
 /** n with v in it only for show (it cancels): n at a whole-number v, else null */
 function idleIn(n: Node, v: string, u: string): Node | null {
   const xs = [0.37, 0.71, 1.13, 1.9], us = [0.6, 1.7];
@@ -542,7 +552,7 @@ function idleIn(n: Node, v: string, u: string): Node | null {
   }
   for (const x0 of [0, 1, 2, 3, -1]) {
     const m = tidy(substitute(fresh(n), v, num(x0)));
-    if (us.every(uv => Math.abs(evaluate(m, { [u]: uv }) - evaluate(n, { [v]: 0.71, [u]: uv })) < 1e-9 * (1 + Math.abs(evaluate(m, { [u]: uv }))))) return m;
+    if (us.every(uv => Math.abs(evaluate(m, { [u]: uv }) - evaluate(n, { [v]: 0.71, [u]: uv })) < 1e-9 * (1 + Math.abs(evaluate(m, { [u]: uv }))))) return settled(m);
   }
   return null;
 }

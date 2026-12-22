@@ -379,7 +379,7 @@ export function expLog(e: Eq, sel: string | null): CheckedResult {
   const form = near(b, 1) && huge(x) ? '1^∞' : near(b, 0) && near(x, 0) ? '0⁰' : huge(b) && near(x, 0) ? '∞⁰' : null;
   if (!form) return { error: 'Only for 1^∞, 0⁰ or ∞⁰.' };
   const next = pow(sym('e'), lim(L.v, fresh(L.to), mul([fresh(L.arg.exp), fn('ln', fresh(L.arg.base))]), L.side));
-  return checked(e, { eq: replace(e, L.id, next), label: `${form}: bring the power down, e^(lim g ln f)`, hints: newHints(), factor: one, select: null, rule: 'limit of a power' });
+  return checked(e, { eq: replace(e, L.id, next), label: `${form}: the power comes down, since f^g = e^(g ln(f))`, hints: newHints(), factor: one, select: null, rule: 'limit of a power' });
 }
 
 /** 0·∞: one factor goes underneath as 1/it, so L'Hôpital can take the 0/0 */
@@ -466,6 +466,10 @@ function outgrownStep(e: Eq, L: Lim): CheckedResult {
   if (e.lhs.id === L.id || L.arg.k !== 'frac' || evaluate(L.to, {}) !== Infinity || !outgrown(L.arg, L.v)) return { error: 'No power like 3ⁿ under a polynomial here.' };
   return checked(e, { eq: replace(e, L.id, num(0)), label: `${toText(L.arg.den)} outgrows ${toText(L.arg.num)}`, hints: newHints(), factor: one, select: null, rule: 'limit at infinity' });
 }
+
+/** the less common ways to take a limit, for C (`ways.ts`): the ones that don't apply come back as errors */
+export const limitWays = (e: Eq, L: Lim): CheckedResult[] =>
+  [outgrownStep(e, L), squeezedSum(e, L), riemann(e, L), limitOfEach(e, L), limInside(e, L), oneLogLim(e, L), biggestPower(e, L), logOfAll(e, L)].map(r => r ?? { error: 'It doesn’t apply here.' });
 
 /** the next step on a limit, as a course would take it: put the number in, else make it a form that
  *  L'Hôpital can take. After two rounds of that (or when the first would not do), leading terms */

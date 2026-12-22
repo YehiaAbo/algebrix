@@ -103,6 +103,7 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `simplify.ts`, `rewrite.ts`, `spot.ts` | Simplify (with hints), distribute, factor, combine fractions, standard order; the simplify spot (the dashed box `s` takes). |
 | `forms.ts`, `polytools.ts` | Tab's forms, each verified; long division, partial fractions, completing the square, trig forms, prime factors. |
 | `multipoly.ts` | Polynomials in several letters, exactly: division, common factors, factoring. |
+| `powers.ts`, `occurrences.ts` | Powers by base and exponent: what cancels in aᵐ/aⁿ, and Tab's ways to split and join them; everywhere a named piece shows up (inside a longer sum, as a power). |
 | `surds.ts`, `exact.ts`, `exacttrig.ts`, `addup.ts` | Roots inside roots and off the bottom; numbers written the long way round; exact values of sines at fractions of a turn; a long finite sum added term by term, exactly. |
 | `squares.ts`, `iterates.ts`, `hidden.ts` | Sums of squares; an expression put into itself; a repeated piece to rename, and the substitution that isn't written. |
 | `judge.ts` | Is this line what the line above says? (a line written by hand on the stage or the page) |
@@ -130,6 +131,7 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `integrate.ts`, `trigint.ts` | Antiderivatives a rule at a time, u-sub, by parts, bounds; the ones with trig in them. |
 | `backwards.ts` | An integral read backwards: an answer built from the integral's own pieces with unknown numbers, solved for. `e` turns to it when the rules get stuck or take the long way. |
 | `definite.ts`, `symmetry.ts`, `substitutions.ts`, `knownint.ts`, `swaps.ts` | Definite integrals when no rule fits: split, by symmetry, by a substitution that isn't written, along the other axis, by name; Σ and ∫ trading places. |
+| `ways.ts` | The less common ways above that apply to one ∫, limit or Σ, by name: C's cards for them (`tests/ways.test.ts` checks that every such step of `e` is one). |
 | `ode.ts`, `leibniz.ts` | Differential equations (separable, linear, second order); dy/dx ↔ y′ ↔ differentials. |
 | `sums.ts`, `series.ts`, `seriesmoves.ts` | Σ and ∏ by the general moves; written out with ⋯; known sums, tests and Taylor. |
 | `summation.ts`, `disguise.ts`, `powerseries.ts`, `waves.ts`, `zeta.ts` | Making a sum telescope, also when its term hides it; power series; sums of waves; Σ 1/(n + a)ʲ. |

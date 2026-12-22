@@ -71,7 +71,7 @@ export function transformed(e: Eq, T: Int): CheckedResult {
   const next = int(s, G, num(0), sym('∞'));
   const over = mul([fresh(T.arg), pow(sym(v), num(m)), e_(neg(mul([sym(s), sym(v)])))]);
   const pairs = (): [number, number][] => [[evaluate(next, env), evaluate(next, env)], ...[0.7, 1.6].map((x): [number, number] => [evaluate(int(v, over, num(0), sym('∞')), { ...env, [s]: x }), evaluate(F, { ...env, [s]: x })])];
-  const label = `1/${v}${m > 1 ? `^${m}` : ''} = ∫ ${m > 1 ? `${s}${m > 2 ? `^${m - 1}` : ''}` : ''}e^(−${s}${v})${m > 2 ? `/${m - 1}!` : ''} d${s} from 0 to ∞, and the order swapped`;
+  const label = `1/${v}${m > 1 ? `^${m}` : ''} as an integral in ${s}, and the order swapped`;
   return checked(e, { eq: replace(e, T.id, next), label, hints: newHints(), factor: one, select: null, rule: 'swap the order', check: pairs, conditions: letters.map(w => `${w} > 0`) });
 }
 
@@ -184,6 +184,6 @@ export function sumAsIntegral(e: Eq, S: Sum): CheckedResult {
   const top = tidy(product([num(rq * q), c, add([...ls.map(l => mul([frac(num(l.c.p), num(l.c.q)), X(at(l) - 1)])), num(0)])])), whole = frac(top, under);
   const line = ls[0], shown = `1/${toText(tidy(add([mul([num(line.a.q), sym(v)]), num(line.a.p)]))).replace(/^(.*[ ].*)$/, '($1)')}`;
   return checked(e, {
-    eq: replace(e, S.id, int(x, tidy(reduced(whole) ?? whole), num(0), num(1), S.id)), label: `${shown} = ∫₀¹ of a power, so the sum inside is geometric`, hints: newHints(), factor: one, select: null, rule: 'a sum as an integral',
+    eq: replace(e, S.id, int(x, tidy(reduced(whole) ?? whole), num(0), num(1), S.id)), label: `${shown} as an integral, so the sum inside is geometric`, hints: newHints(), factor: one, select: null, rule: 'a sum as an integral',
   });
 }

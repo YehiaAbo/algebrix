@@ -465,5 +465,10 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     keep clear of the answers said under the line; nothing is cut in half in a small window.
   - *Worked lines:* an end that came to nothing goes at the next tidy, a minus out of an integral meets the one in
     front (2 ∫ x cos x, not −−2 ∫), and tidying after a step is one step, not two.
+  - *By hand, not only by `e`:* every step `e` takes in the bank was looked for in the menus. C now has the missing
+    ones where they apply (`engine/ways.ts`: x = 3 sin θ, u = x − 1/x, a root as a letter, symmetry, Riemann sums,
+    a sum as an integral), and a test keeps the two in step. Powers split and join in Tab (`engine/powers.ts`), `b`
+    names a piece everywhere it shows up (`engine/occurrences.ts`), rewriting may use a name on the side, and the
+    integral rules' names are true formulas, drawn as maths.
   - *Code:* `App`, `Page`, `Paper` and the calculus files split by concern; copies of small helpers merged;
     the map (`docs/ARCHITECTURE.md`) rewritten as the code is, and a test keeps every file on it.
