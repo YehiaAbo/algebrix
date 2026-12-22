@@ -8,8 +8,8 @@ import { readCD } from '../diagram';
 import { wordsOf } from '../latexin';
 import { setCD } from './cd';
 import { Plot, plotMaths, readPlot, setPlot } from './plot';
-import { FontTag, QUAD, withinList, Doc, PaperClass, DEFAULT_CLASS, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, titled, boxName, boxNumbered, italicKind, remarkKind, shownLines, fullRow, bareRows, relAt, kept, refText, pictureSize } from '../model';
-import { Face, measure, dimen, italicCorrection, hasFont } from './metrics';
+import { FontTag, SIZES, TextSize, QUAD, withinList, Doc, PaperClass, DEFAULT_CLASS, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, titled, boxName, boxNumbered, italicKind, remarkKind, shownLines, fullRow, bareRows, relAt, kept, refText, pictureSize } from '../model';
+import { Face, measure, dimen, italicCorrection } from './metrics';
 import { breakLines, ARTICLE, Piece, glueWidth, Item, MathSeg } from './para';
 import { badness } from './para';
 
@@ -51,6 +51,16 @@ const AMS_SIZES = {
   12: { bs: 14, rm: ['cmr12', 12], it: ['cmti12', 12], bf: ['cmbx12', 12], sc: ['cmcsc10', 12],
     fn: ['cmr10', 10, 12], fnit: ['cmti10', 10], fnsep: 8.14003, script: ['cmr9', 9], lm: 37.88867 },
 } as const;
+
+/** each class's type sizes, \tiny to \Huge, with their \baselineskip (size1x.clo; amsart's \@typesizes) */
+type Scale = readonly (readonly [number, number])[];
+const ARTICLE_SCALE: Record<10 | 11 | 12, Scale> = {
+  10: [[5, 6], [7, 8], [8, 9.5], [9, 11], [10, 12], [12, 14], [14.4, 18], [17.28, 22], [20.74, 25], [24.88, 30]],
+  11: [[6, 7], [8, 9.5], [9, 11], [10, 12], [10.95, 13.6], [12, 14], [14.4, 18], [17.28, 22], [20.74, 25], [24.88, 30]],
+  12: [[6, 7], [8, 9.5], [10, 12], [10.95, 13.6], [12, 14.5], [14.4, 18], [17.28, 22], [20.74, 25], [24.88, 30], [24.88, 30]],
+};
+const AMS_STEPS: Scale = [[6, 7], [7, 8], [8, 10], [9, 11], [10, 12], [10.95, 13], [12, 14], [14.4, 17], [17.28, 20], [20.74, 24], [24.88, 30], [24.88, 30]];
+const scaleOf = (s: Scale) => Object.fromEntries(SIZES.map((z, i) => [z, s[i]])) as Record<TextSize, readonly [number, number]>;
 
 /** how a class sets its footnotes */
 interface Note {
@@ -107,6 +117,7 @@ function article(pt: 10 | 11 | 12) {
   return {
     note,
     small: SMALL[pt],
+    sizes: scaleOf(ARTICLE_SCALE[pt]),
     ams: false, flush: false, pt, F, ex, em, bs: +z.bs, parindent: +z.pi, topskip: +z.topskip, titleTopskip: +z.topskip, maxdepth: +z.topskip / 2,
     text: { left: 72.27 + z.odd, top: 72.27 + z.top + 12 + 25, width: +z.tw, height: +z.th, footskip: 30, headsep: 25, topm: +z.top },
     titleBs: +z.LARGE[2], largeBs: +z.large[2], secBs: +z.sec[2], subsecBs: +z.subsec[2], fnBs: +z.bs, fnsep: 0,
@@ -142,6 +153,7 @@ function amsart(pt: 10 | 11 | 12) {
   };
   return {
     note,
+    sizes: scaleOf(AMS_STEPS.slice(pt - 10)),
     // amsart leaves LaTeX's \flushbottom on (article's oneside sets \raggedbottom)
     small: SMALL[pt],
     ams: true, flush: true, pt, F, ex, em, bs, parindent: 12, topskip: 10, titleTopskip: 42, maxdepth: 4,
@@ -173,9 +185,9 @@ export type Draw =
   | { k: 'box'; x: number; y: number; w: number; h: number; id: string; part: string };
 
 /** the sizes maths is set at: the paper's own (11 is 10.95pt), and those of its footnotes and abstract */
-export type MathPt = 8 | 9 | 10 | 11 | 12;
+export type MathPt = 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 14 | 17 | 21 | 25;
 /** the size of the maths among words in this font, when it isn't the paper's */
-const mathAt = (base: Face): MathPt | undefined => { const pt = Math.round(base.size) as MathPt; return pt === C.pt || !(pt >= 8 && pt <= 12) ? undefined : pt; };
+const mathAt = (base: Face): MathPt | undefined => { const pt = Math.round(base.size) as MathPt; return pt === C.pt ? undefined : pt; };
 
 /** the part of an inline formula on one line: its chunks b0..b1, and each space's width as the line set
  *  it (spaces of those chunks not listed are dropped at the break) */
@@ -233,13 +245,21 @@ class VList {
 
 /* ---------- paragraphs ---------- */
 
-const faceOf = (r: { b?: true; i?: true; f?: FontTag }, base: Face): Face => {
-  const f = faceAt(r, base);
-  if (f === base || Math.abs(base.size - F.rm.size) < 0.01) return f;
-  // (among smaller words: that size's own design, cmbx9 for cmbx10)
-  const own = f.name.replace(/\d+$/, base.name.replace(/^\D+/, '')) as Face['name'];
-  return { name: hasFont(own) ? own : f.name, size: base.size };
-};
+/** a face at another size: that size's own design, as LaTeX's font tables choose it (cmr12 at 14.4pt, cmr17 from 17.28) */
+const FACES = new Map<string, Face>();
+const DESIGNS: Record<string, number[]> = { cmr: [5, 6, 7, 8, 9, 10, 12, 17], cmti: [8, 9, 10, 12], cmbx: [8, 9, 10, 12] };
+function faceIn(f: Face, size: number): Face {
+  if (Math.abs(f.size - size) < 0.01) return f;
+  const k = `${f.name}@${size}`, had = FACES.get(k);
+  if (had) return had;
+  const family = /^(cmr|cmti|cmbx)\d+$/.exec(f.name)?.[1];
+  // (10.95pt is still the 10pt design, 14.4pt the 12pt one)
+  const design = family && DESIGNS[family].reduce((a, d) => (d <= size * 1.01 ? d : a));
+  const face = { name: (family ? family + design : f.name) as Face['name'], size };
+  FACES.set(k, face);
+  return face;
+}
+const faceOf = (r: { b?: true; i?: true; f?: FontTag }, base: Face): Face => faceIn(faceAt(r, base), base.size);
 const faceAt = (r: { b?: true; i?: true; f?: FontTag }, base: Face): Face =>
   r.f === 'tt' ? { name: 'cmtt10', size: base.size } : r.f === 'sc' ? { name: fam('cmcsc10'), size: base.size } :
   r.f === 'sf' ? { name: r.b ? 'cmssbx10' : 'cmss10', size: base.size } : r.f === 'sl' ? { name: 'cmsl10', size: base.size } :
@@ -346,6 +366,8 @@ export function relayoutPars(old: string[], pars: { id: string; runs: Run[] }[],
 }
 
 function paragraphSet(v: VList, id: string, runs: Run[], refs: Map<string, { text: string }>, m: Measure, o: ParOpts): number {
+  // (centred lines of several sizes stand at several distances: set each time)
+  if (o.center && runs.some(r => r.t === 'text' && r.size)) return setParagraph(v, id, runs, refs, m, o);
   // (runs are edited in place: the key is what they say)
   const rk = JSON.stringify(runs);
   const hasNote = runs.some(r => r.t === 'note');
@@ -371,7 +393,8 @@ function paragraphSet(v: VList, id: string, runs: Run[], refs: Map<string, { tex
 }
 
 function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { text: string }>, m: Measure, o: ParOpts): number {
-  const base = o.base ?? F.rm, pt = mathAt(base), at = pt ? { pt } : {};
+  const base = o.base ?? F.rm, pt = mathAt(base);
+  const at = (r: Extract<Run, { t: 'math' }>) => { const z = r.size ? mathAt(sized(r)) : pt; return z ? { pt: z } : {}; };
   const pieces: Piece[] = [...(o.lead ?? [])];
   const src: ({ run: number; at: number } | null)[] = [];
   const marks: (Run | null)[] = [];
@@ -379,9 +402,11 @@ function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { tex
   const noteAt = new Map<number, number>();
   const lead = pieces.length;
   for (let i = 0; i < lead; i++) { src.push(null); marks.push(null); }
+  /** the face and the maths size of words set in \Large and the like */
+  const sized = (r: Run) => ((r.t === 'text' || r.t === 'math') && r.size ? faceIn(base, C.sizes[r.size][0]) : base);
   runs.forEach((r, ri) => {
-    if (r.t === 'text') { pieces.push({ t: 'text', s: r.s.replace(/\n/g, ' '), face: faceOf(r, base), ...(r.gap && r.s === QUAD ? { room: len(r.gap.replace('*', '')) ?? 0, ...(r.gap[0] === '*' ? { kept: true as const } : {}) } : {}) }); src.push({ run: ri, at: 0 }); marks.push(r); }
-    else if (r.t === 'math') { const x = m(r.latex, false, pt); pieces.push({ t: 'atom', ...x }); src.push({ run: ri, at: 0 }); marks.push(r); }
+    if (r.t === 'text') { pieces.push({ t: 'text', s: r.s.replace(/\n/g, ' '), face: faceOf(r, sized(r)), ...(r.gap && r.s === QUAD ? { room: len(r.gap.replace('*', '')) ?? 0, ...(r.gap[0] === '*' ? { kept: true as const } : {}) } : {}) }); src.push({ run: ri, at: 0 }); marks.push(r); }
+    else if (r.t === 'math') { const x = m(r.latex, false, r.size ? mathAt(sized(r)) : pt); pieces.push({ t: 'atom', ...x }); src.push({ run: ri, at: 0 }); marks.push(r); }
     else if (r.t === 'note') {
       const n = ++noteNo, mk = measure(C.note.mark, String(n));
       pieces.push({ t: 'atom', w: mk.w + C.note.after, h: mk.h + C.note.raise, d: 0, keepSf: true }); src.push({ run: ri, at: 0 }); marks.push(r);
@@ -411,6 +436,7 @@ function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { tex
   for (const p of pieces) { starts.push(pos); pos += p.t === 'atom' ? 1 : p.t === 'glue' ? 0 : p.s.length; }
   const pieceAt = (at: number) => { let k = 0; while (k + 1 < starts.length && starts[k + 1] <= at) k++; return k; };
   let lastW = 0;
+  const own = v.bs;
   lines.forEach((ln, li) => {
     const draws: Draw[] = [], lineNotes: V[][] = [];
     let under = null as { pk: number; rule: Extract<Draw, { k: 'rule' }> } | null;
@@ -424,7 +450,7 @@ function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { tex
         const pk = pieceAt(it.from), pc = pieces[pk] as Extract<Piece, { t: 'atom' }>, g = pc.segs![it.seg];
         if (!fm || fm.pk !== pk) {
           const r = runs[src[pk]!.run] as Extract<Run, { t: 'math' }>;
-          fm = { pk, draw: { k: 'math', x, y: 0, latex: r.latex, display: false, w: 0, h: 0, d: 0, id, from: src[pk]!.run, part: { b0: Infinity, b1: -1, spaces: {} }, ...at } };
+          fm = { pk, draw: { k: 'math', x, y: 0, latex: r.latex, display: false, w: 0, h: 0, d: 0, id, from: src[pk]!.run, part: { b0: Infinity, b1: -1, spaces: {} }, ...at(r) } };
           draws.push(fm.draw);
         }
         const dr = fm.draw, part = dr.part!;
@@ -454,7 +480,7 @@ function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { tex
         lineNotes.push(footnote(nn, (runs[src[pk]!.run] as Extract<Run, { t: 'note' }>).runs, refs, m));
       } else if (pc.t === 'atom') {
         const r = runs[src[pk]!.run] as Extract<Run, { t: 'math' }>;
-        draws.push({ k: 'math', x, y: 0, latex: r.latex, display: false, w: it.w, h: it.h, d: it.d, id, from: src[pk]!.run, ...at });
+        draws.push({ k: 'math', x, y: 0, latex: r.latex, display: false, w: it.w, h: it.h, d: it.d, id, from: src[pk]!.run, ...at(r) });
       } else if (pc.t === 'text') {
         const mk = marks[pk] as Run;
         draws.push({ k: 'text', x, y: 0, s: pc.s.slice(it.from - starts[pk], it.to - starts[pk]), face: pc.face, id, from: src[pk]!.run, at: it.from - starts[pk], ...(mk.t === 'text' && mk.href ? { href: mk.href } : {}) });
@@ -488,10 +514,13 @@ function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { tex
     // an empty paragraph still has a place to write: where its first word would start
     if (!runs.length && li === 0 && id !== o.leadId) draws.push({ k: 'text', x, y: 0, s: '', face: base, id, from: 0, at: 0 });
     if (o.center) { const sh = (left + width - x) / 2; if (sh > 0) for (const dr of draws) dr.x += sh; }
+    // the \\ that ends this line, if one does; centred, it ends a paragraph, whose lines are as far apart as the size there says
+    const by = brk.t === 'pen' && brk.p <= -10000 && li < lines.length - 1 ? marks[pieceAt(brk.from)] : null, hand = by?.t === 'text' ? by : null;
+    if (o.center) v.bs = !hand ? own : hand.size ? C.sizes[hand.size][1] : C.bs;
     v.box(h, d, draws, id);
     if (lineNotes.length) (v.items[v.items.length - 1] as Extract<V, { t: 'box' }>).notes = lineNotes;
     // \\[2pt]: that much more under the line (its \vadjust, before the penalty and the glue between lines)
-    const by = brk.t === 'pen' && brk.p <= -10000 && li < lines.length - 1 ? marks[pieceAt(brk.from)] : null, gap = by?.t === 'text' && by.gap ? len(by.gap) : null;
+    const gap = hand?.gap ? len(hand.gap) : null;
     if (gap) v.items.push({ t: 'glue', w: gap, st: 0, sh: 0, own: true });
     lastW = x - left;
   });
@@ -771,6 +800,7 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
     if (box && b.box !== box.b.id) { endList(); endQuote(); endBox(); }
+    v.bs = b.k === 'p' && b.size ? C.sizes[b.size][1] : C.bs;
     /** the letters of a paragraph here (a theorem's are slanted) */
     const words = box && italicBody(box.b.kind) ? F.it : F.rm;
     // lists deeper than this item end (all of them, for anything that is not an item)

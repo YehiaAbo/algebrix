@@ -1,7 +1,8 @@
 # Builds the script-size maths fonts and metrics (run once; outputs are committed):
 #   fontforge -lang=py -script scripts/katexfonts.py
 # KaTeX draws a superscript by shrinking its 10pt fonts to 0.7em; TeX uses the 7pt designs (cmr7, cmmi7,
-# cmsy7…), which are wider and heavier, and 5pt ones for second-level scripts. Outputs, in src/doc/tex:
+# cmsy7…), which are wider and heavier, and 5pt ones for second-level scripts; 8pt, 9pt and 12pt are the text
+# of a footnote, an abstract (\small) and a 12pt paper. Outputs, in src/doc/tex:
 # - fonts/katex-<main|math|ams><7|5>.woff2: those designs' glyphs at the code points KaTeX's own font
 #   uses, which fonts.css swaps in for KaTeX's .size3 and .size1 pieces (missing ones fall back to KaTeX);
 # - katexmetrics.json: their TFM boxes in KaTeX's format (Main-Regular-7…), which KaTeX lays scripts out
@@ -59,7 +60,7 @@ metrics, kerns = {}, {}
 for kname, (short, srcs) in SETS.items():
     k = fontforge.open(os.path.join(KATEX, f'KaTeX_{kname}.woff2'))
     want = [(g.unicode, g.glyphname) for g in k.glyphs() if g.unicode > 32]
-    for size in ((5, 6, 7, 8, 12) if short != 'ams' else (5, 6, 7, 8)):
+    for size in ((5, 6, 7, 8, 9, 12) if short != 'ams' else (5, 6, 7, 8, 9)):
         # 12pt papers set text-size maths in cmmi12 and cmr12, but symbols in cmsy10 (there is no cmsy12)
         names = [s.format(10 if size == 12 and s.startswith(('cmsy', 'cmbsy')) else size) for s in srcs]
         fonts = [fontforge.open(kpse(n + '.pfb')) for n in names]
@@ -108,7 +109,7 @@ for kname, (short, srcs) in SETS.items():
         uni = {g.glyphname: chr(g.unicode) for g in k.glyphs() if g.unicode > 32}
         back = {v: kk for kk, v in ALIAS.items()}
         ch = lambda n: n and (uni.get(back.get(n, n)) or {'comma': ',', 'period': '.', 'slash': '/'}.get(n))
-        for size in (12, 10, 8, 7, 6, 5):
+        for size in (12, 10, 9, 8, 7, 6, 5):
             # and italic corrections: KaTeX keeps only the last one when it merges letters into one span
             t = kerns.setdefault(str(size), {'kern': {}, 'ic': {}})
             box, prog = tfm(f'cmmi{size}')
@@ -120,7 +121,7 @@ for kname, (short, srcs) in SETS.items():
 
 # TeX's maths parameters (cmsy's fontdimens 1-22) at each size, named as KaTeX names them
 sigmas = {}
-for size in (5, 6, 7, 8, 10):
+for size in (5, 6, 7, 8, 9, 10):
     pl = subprocess.check_output(['tftopl', kpse(f'cmsy{size}.tfm')]).decode('latin-1')
     pm = re.search(r'\(FONTDIMEN(.*?)\n   \)', pl, re.S).group(1)
     names = {'XHEIGHT': 'xHeight', 'EXTRASPACE': 'extraSpace', 'SUPDROP': 'supDrop', 'SUBDROP': 'subDrop', 'AXISHEIGHT': 'axisHeight'}

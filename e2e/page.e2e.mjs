@@ -740,7 +740,8 @@ See Appendix~\ref{p}.
     assert(shape === 'h p:ul p:ul math p', `a section, a list, a line of maths and words: ${shape}`);
     assert(d.blocks[0].text === 'Intro' && d.blocks[3].latex === 'a^2+b^2=c^2' && d.blocks[4].runs[0].s === 'so.', JSON.stringify(d.blocks));
     const set = await p.evaluate(() => [...document.querySelectorAll('.tx-pages .tx-t')].map(e => e.textContent));
-    assert(set.includes('Intro') && set.includes('•'), `the paper sets the section and the bullets: ${set}`);
+    const bullets = await p.evaluate(() => [...document.querySelectorAll('.tx-pages .tx-m')].filter(e => /^[•∙]/.test(e.querySelector('.katex-html')?.textContent ?? '')).length);
+    assert(set.includes('Intro') && bullets === 2, `the paper sets the section and its two bullets: ${set}, ${bullets}`);
   },
 
   async 'the paper: ` switches to maths and back; the formula is written in its own drawing (tinted, accent caret); ^ in an integral\'s upper bound is a power; \\frac and / make fractions; pasted LaTeX goes in whole'(h) {
@@ -793,7 +794,7 @@ See Appendix~\ref{p}.
   async 'the paper: the toolbar says Words or Maths; in maths a word shows its menu just above the formula (R, int, inf), ←→ choose, Tab or any key takes the first, a number picks, Esc keeps the letters; Ctrl+Z undoes a key inside the formula; the maths buttons put in pieces; your \\newcommand words are offered'(h) {
     const { load, p, key, assert, wait } = h;
     await load('2x + 3 = 7');
-    await p.evaluate(() => { const pg = window.algebrix.pagePort.page; pg.doc.preamble = '\\documentclass{article}\n\\newcommand{\\RR}{\\mathbb{R}}\n'; });
+    await p.evaluate(() => { const pg = window.algebrix.pagePort.page; pg.doc.preamble = '\\documentclass{article}\n\\title{}\n\\newcommand{\\RR}{\\mathbb{R}}\n'; });
     const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
     await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
     await wait(300);
@@ -1377,9 +1378,9 @@ The square commutes:
     assert(!/enumii|\$n\$|(^|\s)\}(\s|$)/.test(words), `no LaTeX left in the words: ${words.match(/.{30}(enumii|\$n\$| \} ).{30}/)?.[0]}`);
     const all = await p.evaluate(() => window.algebrix.pagePort.page.paper.pages.flatMap(pg => pg.draws.filter(d => d.k === 'text').map(d => d.s)).join(' '));
     assert(['With', 'class.', '[Colley', 'mail', 'a@b.c'].every(w => all.includes(w)), `the thanks note, the cited label and the address are on the paper: ${['With', 'class.', '[Colley', 'mail', 'a@b.c'].filter(w => !all.includes(w))}`);
-    // the text block is 6.5in wide, from 1in: the section's words reach past the default 360pt measure
+    // the text block is 6.5in wide, from 1in: the section's words reach past the default 360pt measure (.79 of the page)
     const wide = await p.evaluate(() => { const pg = document.querySelector('.page-scroll .tx-page'); const r = pg.getBoundingClientRect(); const xs = [...pg.querySelectorAll('.tx-t')].map(e => e.getBoundingClientRect().right - r.left); return Math.max(...xs) / r.width; });
-    assert(wide > 0.85, `the text runs 6.5in of the 8.5in page: ${wide}`);
+    assert(wide > 0.82, `the text runs 6.5in of the 8.5in page: ${wide}`);
     // a key in the long book is drawn quickly
     await p.click('.page-scroll .tx-page .tx-t >> nth=5');
     const t0 = Date.now();

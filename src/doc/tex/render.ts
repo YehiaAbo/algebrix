@@ -20,26 +20,30 @@ for (const [name, m] of Object.entries(SIZED)) katex.__setFontMetrics(name, m);
 /** a paper's type size (\documentclass[11pt]…): its maths at the text size, and the sizes of its scripts
  *  and their scripts, as LaTeX's size files choose them (10pt: 7 and 5; 11pt and 12pt: 8 and 6) */
 export type PaperPt = 10 | 11 | 12;
-const SIZES: Record<MathPt, { base: number; script: number; sscript: number; text: string; bs: number }> = {
+/** like: set as at that size, scaled (words in \Large, \tiny) */
+type MathSize = { base: number; script: number; sscript: number; /** the fonts' own: cmmi9 */ design: 8 | 9 | 10 | 12; bs: number; like?: MathPt };
+const SIZES = {
   // (a footnote's and an abstract's, in a paper at 10pt or 11pt)
-  8: { base: 8, script: 6, sscript: 5, text: '-8', bs: 9.5 },
-  9: { base: 9, script: 6, sscript: 5, text: '', bs: 11 },
-  10: { base: 10, script: 7, sscript: 5, text: '', bs: 12 },
-  11: { base: 10.95, script: 8, sscript: 6, text: '', bs: 13.6 },
-  12: { base: 12, script: 8, sscript: 6, text: '-12', bs: 14.5 },
-};
+  8: { base: 8, script: 6, sscript: 5, design: 8, bs: 9.5 },
+  9: { base: 9, script: 6, sscript: 5, design: 9, bs: 11 },
+  10: { base: 10, script: 7, sscript: 5, design: 10, bs: 12 },
+  11: { base: 10.95, script: 8, sscript: 6, design: 10, bs: 13.6 },
+  12: { base: 12, script: 8, sscript: 6, design: 12, bs: 14.5 },
+} as Record<MathPt, MathSize>;
+for (const [pt, base, like, bs] of [[5, 5, 8, 6], [6, 6, 8, 7], [7, 7, 8, 8], [14, 14.4, 12, 18], [17, 17.28, 12, 22], [21, 20.74, 12, 25], [25, 24.88, 12, 30]] as const) SIZES[pt] = { ...SIZES[like], base, like, bs };
 let paper: MathPt = 10, sizeKey = '10', font: 'cm' | 'fut' = 'cm', bsNow = 12, docKey = '';
 /** the size the page's maths is set for (see vite.config.ts: KaTeX reads globalThis.__alxTeX), and the
  *  class's \baselineskip at it (an array's rows are that far apart: article 12/13.6/14.5, amsart 12/13/14) */
 export function setPaperPt(pt: MathPt, bs = SIZES[pt].bs) {
   paper = pt; bsNow = bs; sizeKey = `${pt}/${bs}${font === 'fut' ? '/fut' : ''}${docKey}`;
-  const z = SIZES[pt], S = SIGMA as Record<string, Record<string, number>>;
+  const z = SIZES[pt], of = SIZES[z.like ?? pt].base, S = SIGMA as Record<string, Record<string, number>>;
   // KaTeX turns absolute lengths (pt) into ems of the text size
   const abs = { ptPerEm: z.base, doubleRuleSep: 2 / z.base, arrayRuleWidth: 0.4 / z.base, fboxsep: 3 / z.base, fboxrule: 0.4 / z.base };
   (globalThis as unknown as { __alxTeX: unknown }).__alxTeX = {
-    suffix: { 6: z.text, 3: `-${z.script}`, 1: `-${z.sscript}` },
-    mult: { 3: z.script / z.base, 1: z.sscript / z.base },
-    sigma: [{ ...S['10'], ...abs }, { ...S[z.script], ...abs }, { ...S[z.sscript], ...abs }],
+    suffix: { 6: z.design === 10 ? '' : `-${z.design}`, 3: `-${z.script}`, 1: `-${z.sscript}` },
+    mult: { 3: z.script / of, 1: z.sscript / of },
+    // (there is no cmsy12)
+    sigma: [{ ...S[Math.min(z.design, 10)], ...abs }, { ...S[z.script], ...abs }, { ...S[z.sscript], ...abs }],
     baselineskip: bs,
   };
 }
@@ -96,6 +100,8 @@ const refIn = (eq: boolean) => (c: { consumeArgs(n: number): { text: string }[][
 const keyOf = (latex: string, display: boolean) => sizeKey + (display ? 'D' : 'T') + (/\\(?:eq|c|C|auto)?ref\b/.test(latex) ? `#r${refsN}` : '') + latex;
 /** the text size of the page's maths, in pt */
 export const mathPt = () => SIZES[paper].base;
+/** what 18mu are at that size, in ems (cmsy's quad: 1.03 of one at 9pt) */
+const mathQuad = () => (SIGMA as Record<string, { quad: number }>)[Math.min(SIZES[paper].design, 10)].quad;
 
 const html = new Map<string, string>();
 /** amsmath's definitions where KaTeX's differ. The dots are three dots a thin space apart (KaTeX draws
@@ -148,7 +154,7 @@ const TFM = KERN as Record<string, { kern: Record<string, Record<string, number>
 const WORD_IC = /<span style="margin-right:-?[\d.]+em;">([^<])<\/span>(?=[^<])/g;
 function kern(html: string): string {
   return html.replace(WORD_IC, '$1').replace(LETTER, (all, tight: string | undefined, ic: string | undefined, text: string, _n: unknown, b: string | undefined) => {
-    const fut = font === 'fut', t = fut ? TFM.fut : TFM[tight ? SIZES[paper].script : paper === 12 ? 12 : 10], cs = [...text];
+    const fut = font === 'fut', t = fut ? TFM.fut : TFM[tight ? SIZES[paper].script : SIZES[paper].design], cs = [...text];
     const span = (s: string, m: number) => `<span class="mord mathnormal${tight ?? ''}"${m ? ` style="margin-right:${m.toFixed(5)}em;"` : ''}>${s}</span>`;
     let out = '', run = '', changed = false;
     cs.forEach((c, i) => {
@@ -244,7 +250,7 @@ function mathGlue(em: number): { st: number; sh: number } {
   return { st: 0, sh: 0 };
 }
 
-/** an inline formula's segments (para.ts MathSeg), read off KaTeX's output: each .base is a chunk that
+/** an inline formula's segments (para.ts MathSeg; em: 18mu), read off KaTeX's output: each .base is a chunk that
  *  ends where TeX may break (after a relation or binary operator), and its spaces are maths glue */
 function segments(k: HTMLElement, em: number): MathSeg[] {
   const segs: MathSeg[] = [];
@@ -301,14 +307,14 @@ export function measurer(): Measurer {
     // at 10px a TeX point
     const w = k ? k.getBoundingClientRect().width / 10 : 0;
     const s = k ? struts(k) : { h: 0, d: 0 };
-    return { w, h: s.h * mathPt(), d: s.d * mathPt(), ...(k && !display ? { segs: segments(k, parseFloat(getComputedStyle(k).fontSize)) } : {}) };
+    return { w, h: s.h * mathPt(), d: s.d * mathPt(), ...(k && !display ? { segs: segments(k, parseFloat(getComputedStyle(k).fontSize) * mathQuad()) } : {}) };
   };
   const m = ((latex: string, display: boolean, pt?: MathPt) => sized(pt, () => {
     const key = keyOf(latex, display);
     const had = cache.get(key);
     if (had) return had;
     const b = ready();
-    b.innerHTML = `<span class="tx-m" style="position:static"${pt ? ` data-mpt="${pt}"` : ''}>${mathHtml(latex, display)}</span>`;
+    b.innerHTML = `<span class="tx-m" style="position:static"${pt ? ` data-mpt="${SIZES[pt].like ?? pt}"` : ''}>${mathHtml(latex, display)}</span>`;
     const r = read(b.querySelector('.katex') as HTMLElement | null, display);
     cache.set(key, r);
     return r;
@@ -420,7 +426,7 @@ function makeOne(d: Draw, px: number): HTMLElement {
   if (d.k === 'math') return sized(d.pt, () => {
     const s = document.createElement('span');
     s.className = d.live ? 'tx-m tx-live' : 'tx-m';
-    if (d.pt) s.dataset.mpt = String(d.pt);
+    if (d.pt) s.dataset.mpt = String(SIZES[d.pt].like ?? d.pt);
     s.innerHTML = mathHtml(d.latex, d.display);
     if (d.part) {
       // one line's part of an inline formula: its chunks, its spaces as the line set them

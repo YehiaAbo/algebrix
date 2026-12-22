@@ -221,7 +221,7 @@ export function split(doc: Doc, p: Pos): Pos {
     else { const t = r as TextRun; a.push({ ...t, s: t.s.slice(0, n - k) }); c.push({ ...t, s: t.s.slice(n - k) }); }
     k += l;
   }
-  const nb: Block = { id: blockId(), k: 'p', runs: mergeText(c), ...(b.box ? { box: b.box } : {}), ...(b.list ? { list: b.list } : {}) };
+  const nb: Block = { id: blockId(), k: 'p', runs: mergeText(c), ...(b.k === 'p' && b.size ? { size: b.size } : {}), ...(b.box ? { box: b.box } : {}), ...(b.list ? { list: b.list } : {}) };
   if (b.k === 'h') b.text = a.map(r => (r.t === 'text' ? r.s : '')).join('');
   else if (b.k === 'p') b.runs = mergeText(a);
   doc.blocks.splice(i + 1, 0, nb);

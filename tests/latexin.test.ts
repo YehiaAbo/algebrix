@@ -499,4 +499,20 @@ describe('lines ended by hand, room and new pages, as pdflatex reads them', () =
     expect(docLatex(d)).not.toContain('\\maketitle');
     expect(readLatex(src.replace('Words.', '\\maketitle\nWords.')).untitled).toBeUndefined();
   });
+  it('sizes are kept: a few words, a whole paragraph, a switch in centred lines', () => {
+    const runs = (b: { k: string }) => (b as PBlock).runs.map(r => [r.t === 'text' ? r.s : '$', (r as { size?: string }).size]);
+    const few = String.raw`Some {\small smaller $x$} and {\Large \textbf{big}} words.`;
+    expect(runs(body(few)[0])).toEqual([['Some ', undefined], ['smaller ', 'small'], ['$', 'small'], [' and ', undefined], ['big', 'Large'], [' words.', undefined]]);
+    expect(again(few)).toBe(few);
+    const all = String.raw`{\Large All of it\par}`;
+    expect((body(all)[0] as PBlock).size).toBe('Large');
+    expect(again(all)).toBe(all);
+    // (a group that ends before the paragraph does leaves its lines where they are)
+    expect((body(String.raw`{\Large All of it}`)[0] as PBlock).size).toBeUndefined();
+    const title = body('\\begin{center}\n\\Large Homework \\\\ \\normalsize by me\n\\end{center}')[0] as PBlock;
+    expect(runs(title)).toEqual([[`Homework${BREAK}`, 'Large'], ['by me', undefined]]);
+    expect(runs(body('\\begin{center}\\bf Title\\end{center} After')[0])).toEqual([['Title', undefined]]);
+    const lines = '\\begin{center}\n{\\Large \\textbf{Homework}}\\\\[4pt]\n{\\small by me\\par}\n\\end{center}';
+    expect(again(lines)).toBe(lines);
+  });
 });

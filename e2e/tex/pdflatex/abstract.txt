@@ -1,0 +1,26 @@
+1 177.27  218.71 On  245.20 Small  289.16 Things:  365.34 Test
+1 206.27  293.14 Lecturer
+1 229.67  276.42 Spring
+1 265.67  286.40 Abstract
+1 281.35  173.14 We  189.79 define  217.24 compact  254.97 sets  273.78 in  303.47 prove  329.13 the  345.79 Heine–Borel  399.90 theorem,  439.38 and
+1 292.35  159.27 deduce  191.18 that  212.28 sup  271.20 is  281.57 attained  319.13 when  398.12 is  408.49 continuous.
+1 303.35  159.27 Exercises  205.22 with  282.16 are  297.60 at  308.90 the  324.84 end.
+1 314.35  183.01 second  212.71 paragraph  256.79 of  267.17 the  282.95 abstract,  321.44 which  347.75 is  356.89 indented  394.52 as  405.71 the  421.48 first  440.41 one
+1 325.35  159.27 is,  171.15 and  189.13 long  209.18 enough  241.04 to  252.36 run  269.33 on.
+1 343.34  149.27 Some  175.59 words  203.94 before  233.63 the  250.51 first  270.81 section.  312.45 More  337.97 words,  369.17 with  399.59 typewriter  455.08 word.
+1 365.34  285.77 Two  308.27 lines
+1 377.34  279.12 in  290.79 the  308.02 centre
+1 389.35  254.49 and  282.28 second  314.55 paragraph
+1 411.34  181.27 nested  212.44 at  224.66 once
+1 427.35  181.28 again
+1 447.35  159.27 Second,  195.94 with  227.06 display,
+1 477.35  159.27 and  178.72 words  207.42 after  231.06 it.
+1 493.35  170.10 new  190.66 paragraph  238.51 in  250.18 the  267.40 item.
+1 515.35  149.27 Words  180.47 before  218.83 blank  246.35 line.
+1 557.35  149.27 Words  180.47 after  204.11 another  240.82 blank  268.33 line.
+1 577.34  185.61 quotation  231.41 is  241.98 indented,  286.24 and  306.20 so  318.98 on,  336.29 and  356.25 so  369.03 on,  386.34 until  410.48 the  428.21 line  447.61 is
+1 589.34  159.27 full  176.78 and  196.23 it  206.24 has  224.07 to  236.29 turn  258.56 over.
+1 601.35  174.27 Its  189.04 second  221.32 paragraph  269.17 too.
+1 675.26  149.57 Take  170.11 the  184.74 cover  247.36 where
+1 676.48  296.71 ij
+1 675.26  343.66 dx  358.01 this  374.87 is  390.50 bold  412.12 note.

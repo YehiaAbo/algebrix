@@ -70,10 +70,16 @@
 .katex:is(.tx-page:is([data-pt="11"], [data-pt="12"]) :not([data-mpt] *), [data-mpt="11"] *, [data-mpt="12"] *) .sizing.size1 :is(.text, .mathrm, .mop:not(.op-symbol)) { font-family: "Alx cmr6"; }
 /* \nulldelimiterspace is 1.2pt at every size */
 .katex:is(.tx-page:is([data-pt="11"], [data-pt="12"]) :not([data-mpt] *), [data-mpt="11"] *, [data-mpt="12"] *) .nulldelimiter { width: calc(1.2em / var(--tx-base)); }
-/* the maths of smaller words (a footnote, an abstract), at 9pt or 8pt: scripts at 6pt and 5pt, and at 8pt the
-   8pt designs (9pt has the 10pt ones, a little smaller) */
+/* the maths of smaller words (a footnote, an abstract), at 9pt or 8pt in those designs: scripts at 6pt and 5pt */
 [data-mpt="8"] { --tx-base: 8; }
 [data-mpt="9"] { --tx-base: 9; }
+@font-face { font-family: "Alx katex-main9"; src: url(./fonts/katex-main9.woff2) format("woff2"); }
+@font-face { font-family: "Alx katex-math9"; src: url(./fonts/katex-math9.woff2) format("woff2"); font-style: italic; }
+@font-face { font-family: "Alx katex-ams9"; src: url(./fonts/katex-ams9.woff2) format("woff2"); }
+.katex:is([data-mpt="9"] *) { font-family: "Alx katex-main9", KaTeX_Main; }
+.katex:is([data-mpt="9"] *) .mathnormal { font-family: "Alx katex-math9", KaTeX_Math; }
+.katex:is([data-mpt="9"] *) :is(.amsrm, .mathbb) { font-family: "Alx katex-ams9", KaTeX_AMS; }
+.katex:is([data-mpt="9"] *) :is(.text, .mathrm, .mop:not(.op-symbol)) { font-family: "Alx cmr9"; }
 .katex:is([data-mpt="8"] *) { font-family: "Alx katex-main8", KaTeX_Main; }
 .katex:is([data-mpt="8"] *) .mathnormal { font-family: "Alx katex-math8", KaTeX_Math; }
 .katex:is([data-mpt="8"] *) :is(.amsrm, .mathbb) { font-family: "Alx katex-ams8", KaTeX_AMS; }
@@ -95,12 +101,17 @@
 @font-face { font-family: "Alx katex-bold6"; src: url(./fonts/katex-bold6.woff2) format("woff2"); font-weight: 700; }
 @font-face { font-family: "Alx katex-bold7"; src: url(./fonts/katex-bold7.woff2) format("woff2"); font-weight: 700; }
 @font-face { font-family: "Alx katex-bold8"; src: url(./fonts/katex-bold8.woff2) format("woff2"); font-weight: 700; }
+@font-face { font-family: "Alx katex-bold9"; src: url(./fonts/katex-bold9.woff2) format("woff2"); font-weight: 700; }
 @font-face { font-family: "Alx katex-bold12"; src: url(./fonts/katex-bold12.woff2) format("woff2"); font-weight: 700; }
 .katex:is(.tx-page[data-pt="12"] :not([data-mpt] *), [data-mpt="12"] *) .mathbf { font-family: "Alx katex-bold12", KaTeX_Main; }
+.katex:is([data-mpt="8"] *) .mathbf { font-family: "Alx katex-bold8", KaTeX_Main; }
+.katex:is([data-mpt="9"] *) .mathbf { font-family: "Alx katex-bold9", KaTeX_Main; }
 .tx-page .katex .sizing.size3 .mathbf { font-family: "Alx katex-bold7", KaTeX_Main; }
 .tx-page .katex .sizing.size1 .mathbf { font-family: "Alx katex-bold5", KaTeX_Main; }
 .katex:is(.tx-page:is([data-pt="11"], [data-pt="12"]) :not([data-mpt] *), [data-mpt="11"] *, [data-mpt="12"] *) .sizing.size3 .mathbf { font-family: "Alx katex-bold8", KaTeX_Main; }
 .katex:is(.tx-page:is([data-pt="11"], [data-pt="12"]) :not([data-mpt] *), [data-mpt="11"] *, [data-mpt="12"] *) .sizing.size1 .mathbf { font-family: "Alx katex-bold6", KaTeX_Main; }
+.katex:is([data-mpt="8"] *, [data-mpt="9"] *) .sizing.size3 .mathbf { font-family: "Alx katex-bold6", KaTeX_Main; }
+.katex:is([data-mpt="8"] *, [data-mpt="9"] *) .sizing.size1 .mathbf { font-family: "Alx katex-bold5", KaTeX_Main; }
 
 /* A paper that loads fourier (layout.ts paperFont): Utopia text (T1 futs, scripts/utopiafonts.py), and
    in maths Utopia for digits, operators, \text and \mathrm, fourier's letters (Utopia italic, its Greek)

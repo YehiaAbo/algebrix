@@ -11,11 +11,14 @@
 /** href: the words are a link */
 /** f: typewriter (\texttt, \verb, \url), small capitals (\textsc), sans serif (\textsf) or slanted (\textsl) */
 export type FontTag = 'tt' | 'sc' | 'sf' | 'sl';
+/** LaTeX's sizes for words, \tiny to \Huge (\normalsize is no size) */
+export const SIZES = ['tiny', 'scriptsize', 'footnotesize', 'small', 'normalsize', 'large', 'Large', 'LARGE', 'huge', 'Huge'] as const;
+export type TextSize = Exclude<(typeof SIZES)[number], 'normalsize'>;
 /** gap: the room under a line it ends by hand (\\[2pt]), or how wide its space is (\hspace{1cm}; * first: \hspace*).
  *  sw: its marks were switched on ({\em words}): no room after its last letter, which \emph{words} leaves */
-export interface TextRun { t: 'text'; s: string; b?: true; i?: true; u?: true; f?: FontTag; href?: string; gap?: string; sw?: true }
+export interface TextRun { t: 'text'; s: string; b?: true; i?: true; u?: true; f?: FontTag; href?: string; gap?: string; sw?: true; size?: TextSize }
 /** a formula; src: what was typed for it on the paper (plain keys, read as maths by doc/auto.ts), so typing on after it goes on writing it */
-export interface MathRun { t: 'math'; latex: string; src?: string }
+export interface MathRun { t: 'math'; latex: string; src?: string; size?: TextSize }
 /** a reference to a numbered thing by its label: drawn as its number, (3) or Theorem 2 */
 /** bare: \ref written with no word before it (Theorems \ref{a} and \ref{b}): the page shows the number alone */
 export interface RefRun { t: 'ref'; to: string; bare?: true }
@@ -53,7 +56,8 @@ interface Common {
 }
 /** center: set as \begin{center} sets it (each line centred) */
 /** flush: its first line starts at the margin (\noindent); qed: \qedhere, the proof's □ on this paragraph's last line (its proof ends in a list) */
-export type PBlock = Common & { k: 'p'; runs: Run[]; center?: true; flush?: true; qed?: true };
+/** size: the paragraph ended in it, so its lines are that size's distance apart ({\Large … \par}) */
+export type PBlock = Common & { k: 'p'; runs: Run[]; center?: true; flush?: true; qed?: true; size?: TextSize };
 /** star: \section* (no number); label: what \ref{…} to it says */
 /** level 3: \paragraph, a bold head run into its paragraph; app: the first section after \appendix (A, B, …) */
 export type HBlock = Common & { k: 'h'; text: string; level?: 1 | 2 | 3; star?: true; app?: true };
@@ -212,7 +216,7 @@ export function readDoc(json: string | null): Doc {
 
 /** neighbouring text runs with the same marks joined, empty ones dropped */
 /** two pieces of text that read as one: the same marks */
-export const sameMarks = (a: TextRun, b: TextRun) => !!a.b === !!b.b && !!a.i === !!b.i && !!a.u === !!b.u && a.f === b.f && a.href === b.href && a.gap === b.gap && a.sw === b.sw;
+export const sameMarks = (a: TextRun, b: TextRun) => !!a.b === !!b.b && !!a.i === !!b.i && !!a.u === !!b.u && a.f === b.f && a.href === b.href && a.gap === b.gap && a.sw === b.sw && a.size === b.size;
 export function tidyRuns(runs: Run[]): Run[] {
   const out: Run[] = [];
   for (const r of runs) {
@@ -296,10 +300,30 @@ function alignLine(latex: string, rule?: string, bare = false): string {
   return rule ? `${body} && \\text{${texTitle(rule)}}` : body;
 }
 
+/** a switch over some words: {\Large words} (a space it starts with is no part of the command: \Large{} words) */
+const group = (sw: string, s: string) => `{${sw}${/^\s/.test(s) ? '{}' : ' '}${s}}`;
 const SWITCHED: Record<FontTag, string> = { tt: '\\ttfamily', sc: '\\scshape', sf: '\\sffamily', sl: '\\slshape' };
 
 /** refs: what each label is, so a reference to a box says Theorem~\ref and one to an equation \eqref */
-export function runsLatex(runs: Run[], refs?: Map<string, Numbered>): string {
+export function runsLatex(runs: Run[], refs?: Map<string, Numbered>, size?: TextSize): string {
+  // words of one size go in one group
+  const sizeOf = (r: Run) => (r.t === 'text' || r.t === 'math' ? r.size : size);
+  const k = runs.findIndex(r => sizeOf(r) !== size);
+  if (k >= 0) {
+    const s = sizeOf(runs[k]);
+    let e = k;
+    while (e < runs.length && sizeOf(runs[e]) === s) e++;
+    return runsLatex(runs.slice(0, k), refs, size) + group(`\\${s ?? 'normalsize'}`, runsLatex(runs.slice(k, e), refs, s)) + runsLatex(runs.slice(e), refs, size);
+  }
+  // so do words in one face switched on, with the maths among them: {\em so $x$ is}
+  const j = runs.findIndex(r => r.t === 'text' && r.sw && !!(r.f || r.i || r.b));
+  if (j >= 0) {
+    const r = runs[j] as TextRun, face = (x: TextRun): TextRun => { const { b: _b, i: _i, f: _f, sw: _s, ...rest } = x; return rest; };
+    let e = j + 1;
+    for (let q = e; q < runs.length; q++) { const x = runs[q]; if (x.t === 'text') { if (x.b !== r.b || x.i !== r.i || x.f !== r.f || x.sw !== r.sw) break; e = q + 1; } else if (x.t !== 'math') break; }
+    const inside = runs.slice(j, e).map(x => (x.t === 'text' ? face(x) : x));
+    return runsLatex(runs.slice(0, j), refs, size) + group(`${r.b ? '\\bfseries' : ''}${r.i ? '\\em' : ''}${r.f ? SWITCHED[r.f] : ''}`, runsLatex(inside, refs, size)) + runsLatex(runs.slice(e), refs, size);
+  }
   // (a reference to a section is tied to the word before it, as books write it: Section~\ref{…})
   return runs.map((r, i) => {
     const next = runs[i + 1];
@@ -317,21 +341,26 @@ export function runsLatex(runs: Run[], refs?: Map<string, Numbered>): string {
     if (r.href && r.f === 'tt' && r.s === r.href && !r.b && !r.i && !r.u) return `\\url{${r.href.replace(/[%#]/g, c => '\\' + c)}}`;
     let s = texText(r.s);
     if (r.gap) s = r.s === BREAK ? `\\\\[${r.gap}]\n` : `\\hspace${r.gap.startsWith('*') ? '*' : ''}{${r.gap.replace('*', '')}}`;
-    if (r.sw && (r.f || r.i || r.b)) s = `{${r.b ? '\\bfseries' : ''}${r.i ? '\\em' : ''}${r.f ? SWITCHED[r.f] : ''} ${s}}`;
-    else {
-      if (r.f) s = `\\text${r.f}{${s}}`;
-      if (r.i) s = `\\emph{${s}}`;
-      if (r.b) s = `\\textbf{${s}}`;
-    }
+    if (r.f) s = `\\text${r.f}{${s}}`;
+    if (r.i) s = `\\emph{${s}}`;
+    if (r.b) s = `\\textbf{${s}}`;
     if (r.u) s = `\\underline{${s}}`;
     if (r.href) s = `\\href{${r.href.replace(/[%#_&]/g, c => '\\' + c)}}{${s}}`;
     return s;
   }).join('');
 }
 
+function parLatex(b: PBlock, refs?: Map<string, Numbered>): string {
+  // (centred lines are paragraphs each: only those after the last \\ of another size end in this one)
+  const other = b.center && b.size ? b.runs.reduce((n, r, i) => (r.t === 'text' && r.s.includes(BREAK) && r.size !== b.size ? i + 1 : n), 0) : 0;
+  const own = runsLatex(b.runs.slice(other), refs, b.size) + (b.qed ? '\\qedhere' : '');
+  const s = runsLatex(b.runs.slice(0, other), refs) + (b.size ? `{\\${b.size} ${own}\\par}` : own);
+  return b.center ? `\\begin{center}\n${s}\n\\end{center}` : s;
+}
+
 export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
   if (b.k === 'h') return `${b.app ? '\\appendix\n' : ''}\\${b.level === 3 ? 'paragraph' : b.level === 2 ? 'subsection' : 'section'}${b.star ? '*' : ''}{${texTitle(b.text)}}${b.label ? `\\label{${b.label}}` : ''}`;
-  if (b.k === 'p') { const s = runsLatex(b.runs, refs) + (b.qed ? '\\qedhere' : ''); return b.center ? `\\begin{center}\n${s}\n\\end{center}` : s; }
+  if (b.k === 'p') return parLatex(b, refs);
   if (b.k === 'box') return '';
   if (b.k === 'img') {
     const label = b.label ? `\\label{${b.label}}` : '';

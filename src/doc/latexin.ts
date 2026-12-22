@@ -4,7 +4,7 @@
 // preamble is kept as it is, so the file's own commands still work when the page goes back out as
 // LaTeX; simple \newcommand macros are expanded in the maths so the page can draw them.
 // Pure: no DOM (tests/latexin.test.ts).
-import { FontTag, BREAK, CTRL, FILL, QUAD, THIN, TIE, Doc, Block, Run, TextRun, blockId, tidyRuns, relAt } from './model';
+import { FontTag, SIZES, TextSize, BREAK, CTRL, FILL, QUAD, THIN, TIE, Doc, Block, Run, TextRun, blockId, tidyRuns, relAt } from './model';
 import { group } from './braces';
 
 /** a file's macros: how many arguments, the first one's default when it is optional ([2][x]) */
@@ -204,10 +204,10 @@ let CITES = new Map<string, string>();
 const MATH_ENVS = /^(equation|align|eqnarray|gather|multline|displaymath|flalign|alignat)\*?$/;
 const LIST_ENVS: Record<string, 'ul' | 'ol' | 'dl' | 'bib'> = { itemize: 'ul', enumerate: 'ol', description: 'dl' };
 const PLAIN_ENVS = /^(center|flushleft|flushright|minipage|quote|quotation|small|footnotesize|document)$/;
-const DROP = new Set(['label', 'noindent', 'em', 'it', 'bf', 'medskip', 'bigskip', 'smallskip', 'newline', 'par', 'maketitle', 'centering', 'vspace', 'index', 'newpage', 'clearpage', 'tableofcontents', 'nonumber', 'notag', 'indent', 'vfill', 'linebreak', 'pagebreak', 'qedhere',
-  // what steers TeX's setting and draws nothing of its own (type sizes and families met outside a group's start too)
-  'xspace', 'protect', 'normalfont', 'rmfamily', 'sffamily', 'ttfamily', 'upshape', 'mdseries', 'bfseries', 'itshape', 'slshape', 'scshape', 'selectfont',
-  'tiny', 'scriptsize', 'footnotesize', 'small', 'normalsize', 'large', 'Large', 'LARGE', 'huge', 'Huge', 'leavevmode', 'relax', 'ignorespaces',
+const DROP = new Set(['label', 'noindent', 'medskip', 'bigskip', 'smallskip', 'newline', 'par', 'maketitle', 'centering', 'vspace', 'index', 'newpage', 'clearpage', 'tableofcontents', 'nonumber', 'notag', 'indent', 'vfill', 'linebreak', 'pagebreak', 'qedhere',
+  // what steers TeX's setting and draws nothing of its own (an upright family or shape: no mark to take off)
+  'xspace', 'protect', 'rmfamily', 'upshape', 'mdseries', 'selectfont',
+  'leavevmode', 'relax', 'ignorespaces',
   'nobreak', 'allowbreak', 'goodbreak', 'smallbreak', 'medbreak', 'bigbreak', 'break', 'strut', 'null', 'sloppy', 'fussy', 'raggedright', 'raggedleft',
   'phantomsection', 'unskip', 'vfil', 'endgraf', 'bgroup', 'egroup', 'makeatletter', 'makeatother', 'frenchspacing', 'nonfrenchspacing',
   'cleardoublepage', 'FloatBarrier', 'balance', 'onecolumn', 'twocolumn', 'appendixpage', 'listoffigures', 'listoftables', 'printbibliography',
@@ -228,8 +228,10 @@ const TEXT_WORDS: Record<string, string> = { ldots: '…', dots: '…', LaTeX: '
   textasteriskcentered: '∗', textbraceleft: '{', textbraceright: '}', textmu: 'µ', checkmark: '✓', textthreequarters: '¾', textonehalf: '½', textonequarter: '¼' };
 /** accents written as a letter command: \v{c} č, \c{c} ç, \H{o} ő */
 const LETTER_ACCENTS: Record<string, string> = { v: '\u030C', u: '\u0306', H: '\u030B', c: '\u0327', k: '\u0328', r: '\u030A', d: '\u0323', b: '\u0331', t: '\u0361' };
-/** a group's switches ({\small\ttfamily …}): its marks */
-const SWITCH: Record<string, { b?: true; i?: true; f?: FontTag }> = { em: { i: true }, it: { i: true }, itshape: { i: true }, sl: { f: 'sl' }, slshape: { f: 'sl' }, sf: { f: 'sf' }, sffamily: { f: 'sf' },
+/** what a switch ({\small\ttfamily …}, or \Large alone in centred words) does to the marks of the words after it */
+const SWITCH: Record<string, Marks> = {
+  ...Object.fromEntries(SIZES.map(z => [z, { size: z === 'normalsize' ? undefined : z }])), normalfont: { b: undefined, i: undefined, f: undefined },
+  em: { i: true }, it: { i: true }, itshape: { i: true }, sl: { f: 'sl' }, slshape: { f: 'sl' }, sf: { f: 'sf' }, sffamily: { f: 'sf' },
   bf: { b: true }, bfseries: { b: true }, tt: { f: 'tt' }, ttfamily: { f: 'tt' }, sc: { f: 'sc' }, scshape: { f: 'sc' } };
 /** \textbf{…} and the like: the marks of its words */
 const TEXT_MARKS: Record<string, { b?: true; i?: true; u?: true; f?: FontTag }> = { textbf: { b: true }, emph: { i: true }, textit: { i: true }, textsl: { f: 'sl' },
@@ -256,12 +258,36 @@ let depth = 0;
 /** words written in LaTeX (a \thanks, an \address) as runs */
 export const wordsOf = (s: string): Run[] => inline(s, new Map());
 
-type Marks = { b?: true; i?: true; u?: true; f?: FontTag; sw?: true };
+type Marks = { b?: true; i?: true; u?: true; f?: FontTag; sw?: true; size?: TextSize };
+const switched = (marks: Marks, name: string): Marks => {
+  const m = { ...marks, ...SWITCH[name], ...(SWITCH[name].b || SWITCH[name].i || SWITCH[name].f ? { sw: true as const } : {}) };
+  for (const k of Object.keys(m) as (keyof Marks)[]) if (m[k] === undefined) delete m[k];
+  if (!m.b && !m.i && !m.f) delete m.sw;
+  return m;
+};
+const SIZED = new RegExp(`\\\\(${SIZES.join('|')})(?![a-zA-Z])`);
+/** the size a paragraph ends in: switched to outside a group, or in one that holds its \\par ({\\Large Homework 3\\par}) */
+function endSize(s: string): TextSize | undefined {
+  let size: TextSize | undefined;
+  if (!SIZED.test(s)) return size;
+  for (let i = 0; i < s.length;) {
+    if (s[i] === '{') {
+      const [inside, e] = group(s, i);
+      if (/\\par\s*$/.test(inside) && !s.slice(e).trim()) return endSize(inside.replace(/\\par\s*$/, ''));
+      i = e; continue;
+    }
+    const m = s[i] === '\\' ? /^\\(?:[a-zA-Z]+|[\s\S])/.exec(s.slice(i, i + 40)) : null, z = m && SIZED.exec(m[0])?.[1];
+    if (z) size = z === 'normalsize' ? undefined : z as TextSize;
+    i += m ? m[0].length : 1;
+  }
+  return size;
+}
+
 function inline(s: string, macros: Macros, marks: Marks = {}, nested = false): Run[] {
   const out: Run[] = [];
   let text = '';
   const push = () => { if (text) out.push({ t: 'text', s: text, ...marks } as TextRun); text = ''; };
-  const math = (m: string) => { push(); out.push({ t: 'math', latex: expand(m.trim(), macros) }); };
+  const math = (m: string) => { push(); out.push({ t: 'math', latex: expand(m.trim(), macros), ...(marks.size ? { size: marks.size } : {}) }); };
   for (let i = 0; i < s.length;) {
     const c = s[i];
     if (c === '$' && s[i + 1] !== '$') {
@@ -275,9 +301,9 @@ function inline(s: string, macros: Macros, marks: Marks = {}, nested = false): R
       const [inside, e] = group(s, i);
       // (any number of switches at its start, sizes among them: {\small\ttfamily …})
       let k = 0, mk: Marks = marks;
-      for (let sw; (sw = /^\s*\\([a-zA-Z]+)(?![a-zA-Z])\s*/.exec(inside.slice(k))) && (SWITCH[sw[1]] || DROP.has(sw[1]) && !DROP_ARGS[sw[1]]);) { mk = { ...mk, ...SWITCH[sw[1]] }; k += sw[0].length; }
+      for (let sw; (sw = /^\s*\\([a-zA-Z]+)(?![a-zA-Z])\s*/.exec(inside.slice(k))) && (SWITCH[sw[1]] || DROP.has(sw[1]) && !DROP_ARGS[sw[1]]);) { if (SWITCH[sw[1]]) mk = switched(mk, sw[1]); k += sw[0].length; }
       // (it leaves no room after its last letter, unless the paper asks for it: {\em words\/})
-      if (mk !== marks) { mk = { ...mk, sw: true }; if (!(mk.b || mk.i || mk.f) || /\\\/\s*$/.test(inside)) delete mk.sw; }
+      if (mk.sw && /\\\/\s*$/.test(inside)) delete mk.sw;
       push();
       out.push(...inline(inside.slice(k), macros, mk, true));
       i = e; continue;
@@ -390,6 +416,8 @@ function inline(s: string, macros: Macros, marks: Marks = {}, nested = false): R
       // (\qed by hand: amsthm's \hfill □)
       if (name === 'qed') { text = text.replace(/ +$/, '') + FILL; push(); out.push({ t: 'math', latex: '\\qedsymbol' }); i = j; continue; }
       if (name === 'newline') { text = text.replace(/ +$/, '') + BREAK; i = j; while (/\s/.test(s[i] ?? '')) i++; continue; }
+      // a switch in the middle: the words after it, to the end of the group (or the paragraph) it stands in
+      if (SWITCH[name]) { push(); marks = switched(marks, name); i = j; while (/\s/.test(s[i] ?? '')) i++; continue; }
       if (DROP.has(name)) {
         // and the {…} they take (\vspace*{\fill}), or the length or number after them (\vskip 1em, \penalty-100)
         let k = j; if (s[k] === '*') k++;
@@ -610,7 +638,8 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
     // (\\ at the end of a paragraph leaves an empty line after it; at the end of centred lines it only ends the last)
     const last = runs[runs.length - 1];
     if (ctx.center && last?.t === 'text' && last.s.endsWith(BREAK)) { last.s = last.s.slice(0, -1); if (!last.s) runs.pop(); }
-    add({ id: blockId(), k: 'p', runs, ...(/\\qedhere(?![a-zA-Z])/.test(raw) ? { qed: true as const } : {}), ...(flush && !item && !ctx.center ? { flush: true as const } : {}), ...(ctx.box ? { box: ctx.box } : {}), ...(ctx.center && !ctx.list ? { center: true as const } : {}), ...(ctx.list && item ? { list: ctx.list, ...(label ? { label } : {}), ...((ctx.depth ?? 1) > 1 ? { depth: Math.min(4, ctx.depth!) as 2 | 3 | 4 } : {}) } : {}) });
+    const size = endSize(raw);
+    add({ id: blockId(), k: 'p', runs, ...(size ? { size } : {}), ...(/\\qedhere(?![a-zA-Z])/.test(raw) ? { qed: true as const } : {}), ...(flush && !item && !ctx.center ? { flush: true as const } : {}), ...(ctx.box ? { box: ctx.box } : {}), ...(ctx.center && !ctx.list ? { center: true as const } : {}), ...(ctx.list && item ? { list: ctx.list, ...(label ? { label } : {}), ...((ctx.depth ?? 1) > 1 ? { depth: Math.min(4, ctx.depth!) as 2 | 3 | 4 } : {}) } : {}) });
     item = false; label = undefined;
   };
   const math = (list: { latex: string; rule: string; off?: true; label?: string; tag?: string }[], num?: { label?: string; tag?: string; each?: boolean }) => {

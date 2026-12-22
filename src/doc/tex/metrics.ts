@@ -10,7 +10,6 @@ const FONTS = data as unknown as Record<string, Tfm>;
 /** a font at a size: cmr10 at 10pt, cmr17 at 17.28pt… */
 export interface Face { name: FontName; size: number }
 
-export const hasFont = (name: string) => name in FONTS;
 const tfm = (f: Face) => FONTS[f.name];
 /** a fontdimen (SPACE, STRETCH, SHRINK, XHEIGHT, QUAD, EXTRASPACE) in pt */
 export const dimen = (f: Face, k: string) => (tfm(f).param[k] ?? 0) * f.size;

@@ -516,5 +516,8 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     `~`, `\textsf`, `{\em …}` (no room after it, unlike `\emph`), footnotes on a page that isn't full, no title without
     `\maketitle`. Two letter pairs, "ka" and "va", were spaced wrong in every font: TeX takes the first of two kerns, the
     font scripts took the last. Of two equally good line breaks TeX keeps the later; so do we.
-    Twenty documents now hold it there (`e2e/pdflatex.e2e.mjs`): each word within a tenth of a point.
+    Sizes were dropped: `{\Large Homework 3}` was drawn as any other words. Now `\tiny` to `\Huge` are set in their own
+    fonts, lines and maths, in a group, over a paragraph or as a switch in centred lines, and `\bf` or `\em` alone in
+    centred words works too. The abstract's maths is in cmmi9 and cmsy9 (9pt fonts built like the others).
+    Twenty-three documents now hold it there (`e2e/pdflatex.e2e.mjs`): each word within a tenth of a point.
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").

@@ -1,0 +1,16 @@
+1 135.27  245.15 Homework  326.77 Three
+1 151.27  271.93 Jordan  311.27 Miller
+1 162.27  267.03 Calculus  313.85 October
+1 184.27  149.27 Problem  205.86 One
+1 196.27  149.27 Words  180.02 of  190.97 the  207.75 first  227.95 problem,  269.30 some  293.88 smaller  325.42 than  346.60 the  362.11 others  389.73 and  408.74 some  433.34 larger,  469.49 in
+1 208.27  134.27 the  154.55 line  176.20 with  199.02 them,  235.78 scriptsize  270.70 piece  302.58 footnotesize  349.92 and  377.78 tiny  393.03 one,  414.19 long  435.91 enough  470.40 to
+1 220.27  134.27 turn.
+1 242.27  149.27 Whole  201.52 paragraph  279.63 of  299.97 large  340.94 words  388.77 that  425.42 goes  462.59 on
+1 264.27  134.27 until  171.46 it  187.11 has  215.30 to  234.56 turn  269.66 onto  305.24 the  332.42 next  367.98 line  397.69 of  415.60 the  442.79 page
+1 299.27  254.46 Huge  303.63 Centre
+1 321.99  149.27 Smaller  183.18 words  210.19 with  288.44 and  306.90 more  330.52 of  341.53 them  365.65 after  388.00 it,  400.42 for  423.22 paragraph  467.94 set
+1 332.99  134.27 close  157.42 together  194.93 because  230.16 the  247.09 group  274.31 holds  299.51 the  316.44 end  334.91 of  346.44 the  363.37 paragraph,  411.43 so  423.77 that  444.82 lines  466.94 are
+1 343.99  134.27 nearer.
+1 355.99  149.27 Smaller  183.15 words  210.11 again,  237.89 but  255.29 the  271.65 group  298.32 ends  319.87 before  348.08 the  364.44 paragraph  409.12 does,  433.09 so  444.88 the  461.25 lines
+1 367.99  134.27 keep  155.34 the  171.28 distance  207.30 they  228.12 have  249.44 in  260.24 the  276.17 rest  294.24 of  304.77 the  320.71 page  342.29 as  353.65 everybody  398.37 finds  420.52 out.
+1 379.99  134.27 Part  171.10 Two  205.03 slanted  244.33 large  272.71 and  292.15 plain  321.74 words.
