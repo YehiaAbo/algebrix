@@ -2,7 +2,7 @@
 // ← → walk to neighbours. A fraction is vertical: ↓ from its top goes to its bottom and
 // ↑ from its bottom goes to its top. Each returns the id to aim at, or null at an edge
 // (where nothing happens: the edge isn't a mistake, so nothing shakes).
-import { Node, Eq, Mat, Row, findPath, children as kidsOf } from '../engine/ast';
+import { Node, Eq, Mat, Row, findPath, relOf, children as kidsOf } from '../engine/ast';
 
 export interface NavView {
   root: Eq;
@@ -99,7 +99,8 @@ export function side(v: NavView, sel: string | null, dir: -1 | 1): string | null
   let climbed = 0;
   for (;;) {
     const p = parentOf(v, id);
-    if (!p) return null;
+    // the one piece there is has no neighbour: → goes into it (a matrix, an integral)
+    if (!p) return id === sel && dir > 0 && relOf(v.root) === 'expr' ? down(v, sel) : null;
     const sibs = v.kids(p);
     const j = sibs.findIndex(s => s.id === id) + dir;
     // top and bottom of a fraction aren't left/right of each other: step out instead

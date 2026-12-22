@@ -43,7 +43,7 @@ const svg = (k: string) => `<svg viewBox="0 0 20 20" aria-hidden="true">${ICON[k
 /** where the cursor is, for the toolbar and the menus */
 type Where = { kind: 'text'; el: HTMLElement } | { kind: 'math'; el: HTMLElement; f: MathField; row: number; inline: boolean } | null;
 type Sug = { from: number; to: number; items: Suggestion[]; i: number; f: MathField };
-type Item = { label: string; keys?: string; run: () => void; on?: boolean } | 'sep';
+export type Item = { label: string; keys?: string; run: () => void; on?: boolean } | 'sep';
 
 export class Page implements PageEvents {
   doc: Doc;
@@ -86,7 +86,7 @@ export class Page implements PageEvents {
           </div>
           <div class="page-view" role="tablist"><button type="button" data-v="visual" class="on">Visual</button><button type="button" data-v="code">LaTeX</button></div>
         </div>
-        <div class="page-tools"></div>
+        <div class="page-tools"></div><button type="button" class="page-more" title="The other tools" aria-label="The other tools">⋯</button>
       </div>
       <div class="page-scroll"><div class="page-paper"><div class="page-sheet"></div></div><textarea class="page-code" spellcheck="false" hidden></textarea></div>
       <div class="page-at"><button type="button" class="page-no" title="Go to a page" hidden></button><input class="page-go" type="text" inputmode="numeric" aria-label="Go to page" hidden></div>
@@ -97,6 +97,8 @@ export class Page implements PageEvents {
     this.code = host.querySelector('.page-code')!;
     this.codeView = new CodeView(this.code);
     this.tools = host.querySelector('.page-tools')!;
+    // narrow, the tools that don't fit are on a second row
+    host.querySelector('.page-more')!.addEventListener('mousedown', e => { e.preventDefault(); this.tools.classList.toggle('open'); });
     this.pop = host.querySelector('.page-pop')!;
     this.titleEl = host.querySelector('.page-title')!;
     this.savedEl = host.querySelector('.page-saved')!;
@@ -965,6 +967,12 @@ export class Page implements PageEvents {
 
   /** the toolbar, like a document's: what you can do where the cursor is. It never covers the page */
   private drawTools() {
+    this.tools.innerHTML = this.toolsHtml();
+    this.tools.querySelectorAll<HTMLButtonElement>('button').forEach(x => x.addEventListener('mousedown', ev => { ev.preventDefault(); this.toolClick(x); }));
+    const inp = this.tools.querySelector<HTMLInputElement>('.link-in');
+    inp?.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); this.applyLink(inp.value); } if (e.key === 'Escape') { e.preventDefault(); const onPaper = this.linking === 'paper'; this.linking = null; if (onPaper) this.paper.focus(); else this.where?.el.focus(); this.drawTools(); } });
+  }
+  private toolsHtml(): string {
     const w = this.where;
     const btn = (key: string, label: string, title: string, on = false, off = false) => `<button type="button" data-k="${key}" title="${esc(title)}"${on ? ' class="on"' : ''}${off ? ' disabled' : ''}>${label}</button>`;
     const sep = '<i></i>';
@@ -1007,9 +1015,7 @@ export class Page implements PageEvents {
         h += `<button type="button" class="drop" data-k="width" title="Its width on the line (or drag its corner)">Width ${Math.round(b.w * 100)}%<span class="caret">▾</span></button>`
           + btn('repic', b.src ? 'Replace picture' : 'Add the picture', 'Choose a picture file') + sep
           + btn('$', '<em>x</em>', 'Maths in the caption ($)') + btn('@', '@ Refer', 'Refer to an equation, theorem or figure (@)') + btn('k', 'Link', 'Link (Ctrl+K)');
-        this.tools.innerHTML = h;
-        this.tools.querySelectorAll<HTMLButtonElement>('button').forEach(x => x.addEventListener('mousedown', ev => { ev.preventDefault(); this.toolClick(x); }));
-        return;
+        return h;
       }
       const inLink = onPaper ? !!this.paper.marks().href : !!(getSelection()?.anchorNode?.parentElement?.closest('a'));
       const style = b?.k === 'h' ? (b.level === 2 ? 'Heading 2' : 'Heading 1') : b?.k === 'box' ? `${boxName(b.kind)} title` : 'Normal text';
@@ -1024,10 +1030,7 @@ export class Page implements PageEvents {
         + `<button type="button" class="drop" data-k="boxes" title="Theorem, definition, example…">${svg('box')}<span>${b?.box ? esc(boxName((blockOf(this.doc, b.box) as BoxBlock).kind)) : 'Box'}</span><span class="caret">▾</span></button>` + sep
         + btn('@', '@', 'Refer to an equation, theorem or figure (@)', false, b?.k !== 'p') + btn('k', svg('link'), inLink ? 'Change the link (Ctrl+K)' : 'Link (Ctrl+K)', inLink, b?.k !== 'p') + btn('pic', svg('pic'), 'Insert a picture (or paste or drop one)');
     }
-    this.tools.innerHTML = h;
-    this.tools.querySelectorAll<HTMLButtonElement>('button').forEach(x => x.addEventListener('mousedown', ev => { ev.preventDefault(); this.toolClick(x); }));
-    const inp = this.tools.querySelector<HTMLInputElement>('.link-in');
-    inp?.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); this.applyLink(inp.value); } if (e.key === 'Escape') { e.preventDefault(); const onPaper = this.linking === 'paper'; this.linking = null; if (onPaper) this.paper.focus(); else this.where?.el.focus(); this.drawTools(); } });
+    return h;
   }
 
   private toolClick(x: HTMLButtonElement) {
@@ -1177,9 +1180,9 @@ export class Page implements PageEvents {
     this.replaceBlock(w.el, { ...b, box: undefined } as Block);
   }
 
-  private openMenu(b: HTMLButtonElement) {
-    const m = b.dataset.m!;
-    const items: Record<string, Item[]> = {
+  /** the menus over the page, by name (Ctrl K on the stage lists File and View too) */
+  menus(): Record<string, Item[]> {
+    return {
       File: [
         { label: 'New document', run: () => { this.port.fresh(); this.focusBlock(0, 'start'); } },
         { label: 'Your documents…', keys: 'w', run: () => this.port.library() },
@@ -1237,8 +1240,12 @@ export class Page implements PageEvents {
         { label: 'Esc: keys back to the stage', run: () => {} },
       ],
     };
+  }
+
+  private openMenu(b: HTMLButtonElement) {
+    const m = b.dataset.m!;
     if (this.pop.dataset.m === m && !this.pop.hidden) return this.closePop();
-    this.openPop(b, items[m]);
+    this.openPop(b, this.menus()[m]);
     this.pop.dataset.m = m;
     b.classList.add('on');
   }
@@ -1624,6 +1631,7 @@ export class Page implements PageEvents {
     // every line stays as you wrote it; the lines you keep from here on go under them
     b.work = r.work;
     b.from = this.port.current(r.work)?.latex;
+    this.writeOn();
     this.save();
     this.replaceBlock(el, b);
     this.port.focus(r.work);
@@ -1653,7 +1661,12 @@ export class Page implements PageEvents {
     if (b.k === 'math') { if (el) this.workOn(el, Math.max(0, run)); return; }
     if (b.k !== 'p') return;
     const r0 = b.runs[run];
-    if (r0?.t !== 'math') return this.note('No maths here: put the caret beside a formula');
+    if (r0?.t !== 'math') {
+      // no formula in this line, but the lines right above it are being worked on: back to them
+      const above = this.doc.blocks[i - 1];
+      if (above?.k === 'math' && above.work && this.port.has(above.work)) return this.port.focus(above.work);
+      return this.note('No maths here: put the caret beside a formula');
+    }
     const latex = workable([r0.latex], 0);
     if (!latex) return this.note('Nothing to work on in this formula yet');
     // worked on already: its line under this paragraph, and its work, again

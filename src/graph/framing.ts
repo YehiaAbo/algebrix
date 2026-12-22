@@ -2,17 +2,23 @@
 // and turn, the corners of a closed curve, an area's ends. Looked for near zero first, then further out.
 import { Eq, evaluate, relOf } from '../engine/ast';
 import { compile } from '../engine/compile';
+import { totals } from './calculus';
 import { Frame, HOME, Pt } from './frame';
 import { contour, meets, specials, zeros, Fn2 } from './sample';
 import { Line, Plan, numberPicture, plane, shapeOf } from './scene';
-import type { MatPic } from './matrix';
+import { MatPic, byColumn } from './matrix';
 
 interface ToFrame { main: Eq; lines: Line[]; plan: Plan; values: Record<string, number>; mat: MatPic | null }
 const REACH = [10, 100, 1000];
 const grid = (r: number, n = 400) => Array.from({ length: n + 1 }, (_, i) => -r + (2 * r * i) / n);
 
 export function spotsToFit(s: ToFrame, W: number, H: number): Pt[] {
-  if (s.mat) return s.mat.kind === 'map' ? [0, 1].flatMap(j => [1.7, -1.7].map((k): Pt => [k * Math.max(1, ...s.mat!.rows.flat().map(Math.abs)), k * s.mat!.rows[1][j]])) : s.mat.at ? [[s.mat.at[0], s.mat.at[1]]] : [];
+  if (s.mat && byColumn(s.mat)) {
+    // the arrows, and as much again on the other side of the middle
+    const k = s.mat.kind === 'map' ? 1.7 : 1.1, far = k * Math.max(1, ...s.mat.rows.flat().map(Math.abs));
+    return s.mat.rows[1].flatMap(y => [1, -1].map((s): Pt => [s * far, s * k * y]));
+  }
+  if (s.mat) return s.mat.at ? [[s.mat.at[0], s.mat.at[1]]] : [];
   const { plan, values } = s, line = s.lines.find(l => l.main) ?? s.lines[0];
   if (!line) return [];
   const pic = numberPicture(s.main);
@@ -22,6 +28,7 @@ export function spotsToFit(s: ToFrame, W: number, H: number): Pt[] {
     // the area fills the view: small ones are not lost in the usual 10 by 10
     return Array.from({ length: 41 }, (_, i): Pt => { const x = a + (b - a) * i / 40; return [x, f(x)]; }).filter(p => Math.abs(p[1]) < 1e4);
   }
+  if (plan.kind === 'sum' && pic?.k === 'sum') return totals(pic, evaluate(pic.lo, {}) + 14).flatMap(({ k, term, total }): Pt[] => [[k, total], [k, pic.prod ? 1 : term]]);
   if (plan.kind === 'limit' && pic?.k === 'lim') { const x = evaluate(pic.to, {}), y = evaluate(pic, {}); return [[x, y]]; }
   if (plan.kind !== 'plane') return [];
   const [h, v] = plane(plan.axes), shape = shapeOf(line, plan);

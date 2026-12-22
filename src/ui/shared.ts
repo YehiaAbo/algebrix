@@ -21,7 +21,7 @@ export interface StepFx { absorbs: [string, string][]; flights: Flight[]; passes
 /** named: this equation is a name made with b (u = x², t = 2, I(t) = …, x = sin θ) */
 /** focus: a piece taken aside to work on by itself (slot uid and the piece's id there), put back when done */
 export interface Slot { steps: Step[]; at: number; sel: string | null; origin?: Eq; bad?: string; uid?: string; alts?: Step[][]; from?: Link; named?: 'letter' | 'param' | 'fn' | 'expr'; focus?: { slot: string; piece: string } }
-export type Mode = 'write' | 'solve' | 'labels' | 'op' | 'hub' | 'fnpal' | 'fnask';
+export type Mode = 'write' | 'solve' | 'labels' | 'op' | 'hub' | 'fnpal' | 'fnask' | 'find';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 /** run fn after el changes size, once per frame: a callback that changes layout inside the
@@ -132,6 +132,9 @@ export const mathHtml = (t: string) => supHtml(escapeHtml(t.replace(/sqrt\(/g, '
 export function supHtml(t: string): string {
   return t.replace(/\^(?:\(((?:[^()]|\([^()]*\))*)\)|(−?\d+(?:\.\d+)?|[a-zA-Zα-ωπ]))/g, (_, g, a) => `<sup>${g ? supHtml(g) : a}</sup>`);
 }
+
+/** the bar's name for what is aimed at, drawn as maths once it is on the page */
+export const whatHtml = (text: string, isMath = true) => `<span class="what${isMath ? '' : ' words'}" data-text="${isMath ? escapeHtml(text) : ''}">${escapeHtml(text)}</span>`;
 
 export function escapeHtml(s: string) {
   return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));

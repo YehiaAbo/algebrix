@@ -1,6 +1,6 @@
 // What a graph is of: which letters are its axes, which become sliders, and what each line looks like
 // there (a curve, the two sides of an equation, a region, a surface). Pure.
-import { Eq, Node, Int, Lim, DEFS, symbols, walk, relOf, isIneq, isMatrix, evaluate, holds, paramsOf, sym, eq as mkEq } from '../engine/ast';
+import { Eq, Node, Int, Lim, Sum, DEFS, symbols, walk, relOf, isIneq, isMatrix, evaluate, holds, paramsOf, num, sym, eq as mkEq } from '../engine/ast';
 import { toText } from '../engine/print';
 
 /** one line of the graph: an equation on the stage, or a plot of your own. hue: which colour (0…5).
@@ -8,7 +8,7 @@ import { toText } from '../engine/print';
 export interface Line { id: string; eq: Eq; hue: number; main?: boolean; own?: boolean; root?: number }
 
 /** none: nothing to draw, and why. fixed: the letters are not free to choose (a slope field, a definition) */
-export interface Plan { kind: 'plane' | 'space' | 'area' | 'limit' | 'slopes' | 'none'; axes: string[]; /** the main line has one letter: each side is its own curve */ sides?: boolean; why?: string }
+export interface Plan { kind: 'plane' | 'space' | 'area' | 'limit' | 'sum' | 'slopes' | 'none'; axes: string[]; /** the main line has one letter: each side is its own curve */ sides?: boolean; why?: string }
 
 /** + C and C₁, C₂: constants of integration, sliders with the family behind them */
 export const isFree = (v: string) => /^C(_\d+)?$/.test(v);
@@ -74,12 +74,21 @@ export function slopeLetters(L: string[]): string[] | null {
   return [rest.find(v => RUNS.includes(v)) ?? rest.find(v => !chosen(v)) ?? (y === 'x' ? 't' : 'x'), y, p];
 }
 
-/** a number to picture: ∫ₐᵇ f dx as the area under f, lim x→a f as the point f heads for */
-export function numberPicture(e: Eq): Int | Lim | null {
+/** an integral still to be worked out has a curve all the same: what is under its ∫. Null when e has none */
+export function integrand(e: Eq): Eq | null {
+  let arg: Node | null = null;
+  if (relOf(e) === 'expr') walk(e.lhs, n => { if (n.k === 'int' && !n.lo) arg = n.arg; });
+  return arg && mkEq(arg, num(0), 'expr');
+}
+
+/** a number to picture: ∫ₐᵇ f dx as the area under f, lim x→a f as the point f heads for, Σ as its
+ *  terms and their running total */
+export function numberPicture(e: Eq): Int | Lim | Sum | null {
   if (relOf(e) !== 'expr') return null;
-  let pic: Int | Lim | null = null;
+  let pic: Int | Lim | Sum | null = null;
   walk(e.lhs, n => {
-    if (pic || (n.k !== 'int' && n.k !== 'lim') || !symbols(n.arg).every(s => s === n.v)) return;
+    if (pic || (n.k !== 'int' && n.k !== 'lim' && n.k !== 'sum') || !symbols(n.arg).every(s => s === n.v)) return;
+    if (n.k === 'sum') { if (Number.isFinite(evaluate(n.lo, {}))) pic = n; return; }
     if (n.k === 'lim' || (n.lo && n.hi && !Number.isNaN(evaluate(n.lo, {})) && !Number.isNaN(evaluate(n.hi, {})))) pic = n;
   });
   return pic;
@@ -94,7 +103,7 @@ const none = (why: string): Plan => ({ kind: 'none', axes: ['x', 'y'], why });
 export function planFor(e: Eq, others: Eq[] = [], kept?: string[]): Plan {
   const rel = relOf(e), all = lettersOf(e), L = all.filter(v => !isFree(v));
   if (some(e, n => n.k === 'lim' && n.v.includes(','))) return none('A limit in two letters has no picture yet.');
-  if (some(e, n => n.k === 'vec' || n.k === 'grad' || n.k === 'mat') && !(rel === 'def' && e.lhs.k === 'call')) return none(isMatrix(e.lhs) || isMatrix(e.rhs) ? 'Matrices are drawn when they are 2 by 2, or a system in two or three letters.' : 'Split a vector into components (e) to see each one.');
+  if (some(e, n => n.k === 'vec' || n.k === 'grad' || n.k === 'mat') && !(rel === 'def' && e.lhs.k === 'call')) return none(isMatrix(e.lhs) || isMatrix(e.rhs) ? 'A matrix has a picture when it is 2 by 2 or 3 by 3, or a system in two or three letters.' : 'Split a vector into components (e) to see each one.');
   if (L.some(v => v.endsWith('″'))) return none('Second order: solve it (e) to see its curves.');
   const ode = slopeLetters(L);
   if (ode) return { kind: 'slopes', axes: ode };
@@ -104,7 +113,7 @@ export function planFor(e: Eq, others: Eq[] = [], kept?: string[]): Plan {
   }
   if (!L.length) {
     const pic = numberPicture(e);
-    if (pic) return { kind: pic.k === 'int' ? 'area' : 'limit', axes: [pic.v] };
+    if (pic) return { kind: pic.k === 'int' ? 'area' : pic.k === 'sum' ? 'sum' : 'limit', axes: [pic.v] };
     const t = rel === 'expr' ? null : holds(e, {});
     return none(t === null ? 'No letters, so nothing to draw.' : `${toText(e)} is ${t ? 'always' : 'never'} true.`);
   }

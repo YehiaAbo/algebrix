@@ -101,7 +101,7 @@ export const TOURS: TourDef[] = [
       { say: 'Arrows move, <kbd>Enter</kbd> opens, <kbd>n</kbd> starts a new one. Press <kbd>Esc</kbd> to close.', done: t => !t.app.library.isOpen },
       { say: 'Press <kbd>,</kbd> for settings: theme, look, size, speed, sounds.', done: t => t.app.settings.isOpen },
       { say: 'Try the Pixel look, or the Bricks and Build sounds, with <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd>, then <kbd>Esc</kbd>.', done: t => !t.app.settings.isOpen },
-      { say: 'Press <kbd>z</kbd> for ⚡ flash mode (the bolt bottom right). Everything moves about 3× faster.', done: () => prefs.speed === 'flash' },
+      { say: 'Press <kbd>z</kbd> for flash speed (the bolt at the bottom right). Everything moves about 3× faster.', done: () => prefs.speed === 'flash' },
       { say: 'Press <kbd>e</kbd> to see it, then <kbd>z</kbd> again whenever you want normal speed.', done: t => solved(t.app) },
     ],
   },
@@ -382,6 +382,35 @@ export const TOURS: TourDef[] = [
       { say: 'Press <kbd>e</kbd>: it spreads out by 3 everywhere.', done: t => text(t.app) === '3' },
     ],
   },
+  /* ---------------- what isn't an equation of numbers ---------------- */
+  {
+    id: 'matrices', group: 'Matrices, sets, the graph', name: 'Matrices', blurb: 'Clear an entry, reduce, eigenvalues.',
+    steps: [
+      { load: '[2 1 | 5; 4 3 | 11]', say: 'A system as a matrix: each row is an equation, and a line on the graph. Press <kbd>→</kbd> twice to go into it, then <kbd>↓</kbd> to the <b>4</b>.', done: t => aimed(t.app) === '4' },
+      { say: 'Press <kbd>0</kbd>. The first row clears it, and the line turns about the solution, which never moves.', done: t => /0, 1/.test(text(t.app)) },
+      { say: 'Press <kbd>Esc</kbd> so nothing is aimed, then <kbd>e</kbd>: it reduces the rest, one row operation at a time, and reads the answer.', done: t => relOf(t.app.eq) === '=' },
+      { load: '[2 1; 1 2]', say: `A matrix by itself is what it does to the plane. ${C('d')} for its determinant, the area of the green square.`, done: t => /det/.test(text(t.app)) },
+      { say: 'Press <kbd>e</kbd> to work it out.', done: t => text(t.app) === '3' },
+      { load: '[2 1; 1 2]', say: `The dashed lines are the directions it only stretches. ${C('v')} for by how much, then <kbd>e</kbd>.`, done: t => solved(t.app) },
+    ],
+  },
+  {
+    id: 'sets', group: 'Matrices, sets, the graph', name: 'Sets', blurb: 'Diagrams, and proofs by named laws.',
+    steps: [
+      { load: 'A cap (B cup C) = (A cap B) cup (A cap C)', say: 'Sets are typed as words: <b>cap</b> is ∩, <b>cup</b> is ∪. Press <kbd>→</kbd> and watch the diagram shade the aimed side.', done: t => !!t.app.sel && t.app.sel !== 'eq' },
+      { say: 'Tap <kbd>Tab</kbd> for the laws that fit it.', done: t => t.app.mode === 'hub' },
+      { say: 'Press <kbd>Esc</kbd> to close, then <kbd>e</kbd>: it is proved, one named law at a time.', done: t => isProved(t.app.eq) },
+      { load: 'A setminus B = B setminus A', say: 'Not every line is true. Press <kbd>e</kbd> to find out when this one is.', done: t => t.app.at > 0 },
+    ],
+  },
+  {
+    id: 'graph', group: 'Matrices, sets, the graph', name: 'The graph', blurb: 'Add curves, slide letters, drag a line.',
+    steps: [
+      { load: 'y = x^2 - 2x', say: 'The graph shows the line on the stage. Press <kbd>Shift</kbd> + <kbd>Y</kbd>, type <b>y = x + 4</b>, then <kbd>Enter</kbd>.', done: t => !!t.app.graph.data?.own.length },
+      { load: 'y = a x^2', say: 'A letter with no value gets a slider in the list. Drag it, or press its ▶.', done: t => (t.app.graph.data?.sliders.a?.v ?? 1) !== 1 },
+      { load: '[1 1 | 3; 1 -1 | 1]', say: 'It works the other way too: drag one of these lines, and its row on the stage changes.', done: t => t.app.at > 0 || !/3;/.test(text(t.app)) },
+    ],
+  },
 ];
 
 
@@ -453,12 +482,21 @@ export class Tour {
     this.scrollPick = false;
   }
 
+  /** the tour next to the picked one on the screen: they stand in two columns */
+  private beside(dx: number, dy: number): number {
+    if (dx) return (this.pick + dx + TOURS.length) % TOURS.length;
+    const rs = [...document.querySelectorAll('#tours-list .tour-pick')].map(b => b.getBoundingClientRect()), at = rs[this.pick];
+    const far = (r: DOMRect) => dy * (r.top - at.top) * 10 + Math.abs(r.left - at.left);
+    const on = rs.map((r, i) => ({ i, r })).filter(({ r }) => dy * (r.top - at.top) > 4).sort((a, b) => far(a.r) - far(b.r))[0];
+    return on?.i ?? this.pick;
+  }
+
   menuKey(e: KeyboardEvent) {
     e.preventDefault();
     const k = e.key;
     if (k === 'Escape' || k === 'g') return this.closeMenu();
-    if (k === 'ArrowDown' || k === 'j') { this.pick = (this.pick + 1) % TOURS.length; this.scrollPick = true; sound.tick(0); return this.renderMenu(); }
-    if (k === 'ArrowUp' || k === 'k') { this.pick = (this.pick + TOURS.length - 1) % TOURS.length; this.scrollPick = true; sound.tick(0); return this.renderMenu(); }
+    const way = ({ ArrowDown: [0, 1], j: [0, 1], ArrowUp: [0, -1], k: [0, -1], ArrowRight: [1, 0], ArrowLeft: [-1, 0] } as Record<string, [number, number]>)[k];
+    if (way) { this.pick = this.beside(...way); this.scrollPick = true; sound.tick(0); return this.renderMenu(); }
     if (k === 'Enter' || k === ' ') return this.start(TOURS[this.pick].id);
     const at = MENU_KEYS.indexOf(k);
     if (at >= 0 && TOURS[at]) return this.start(TOURS[at].id);

@@ -48,13 +48,13 @@ export function setHints(this: App): string | null {
   const e = this.eq, node = this.sel && this.sel !== 'eq' ? find(e, this.sel) : null, at = setAt(e, this.sel);
   if (!at && !(isSetEq(e) && (!this.sel || this.sel === 'eq'))) return null;
   if (node && !isSet(node) && node.k !== 'sym') return null;
-  const parts = [`<span class="what" data-text="${node ? escapeHtml(toText(node)) : ''}">${node ? escapeHtml(toText(node)) : this.sel === 'eq' ? 'whole equation' : 'nothing aimed'}</span>`];
+  const parts = [this.aimHint()];
   const hint = (keys: string, text: string) => parts.push(`<span class="hint">${keys} ${escapeHtml(text)}</span>`);
   if (!this.sel) hint('<kbd class="wide">Space</kbd>', 'aim');
   hint('<kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd>', 'walk');
   if (at) hint('<kbd>Tab</kbd>', 'the laws that fit it');
   hint('<kbd>s</kbd>', 'tidy');
   hint('<kbd>e</kbd>', relOf(e) === '≟' ? 'prove it' : relOf(e) === 'expr' ? 'shortest form' : 'when is it true?');
-  parts.push('<span class="spacer"></span><span class="hint dim"><kbd>u</kbd> undo</span><span class="hint dim"><kbd>?</kbd> manual</span>');
+  if (this.at) hint('<kbd>u</kbd>', 'undo');
   return parts.join('');
 }

@@ -18,7 +18,8 @@
       </button>
       <section>
         <h2 class="h-row">Equations <span class="h-acts"><button id="reset-eq" class="add-eq" title="Put every equation back at its start (Shift+R)">reset</button><button id="add-eq" class="add-eq" title="New equation (n)">+ new</button></span></h2>
-        <p id="eqs-tip" class="empty"></p>
+        <ul id="eqs" class="eqs"></ul>
+        <p id="eqs-tip" class="empty"><kbd>n</kbd> adds another equation</p>
       </section>
       <section>
         <h2>Variables</h2>
@@ -98,6 +99,10 @@
       </header>
       <footer class="bar">
         <div id="hints" class="hints" aria-live="polite"></div>
+        <div class="bar-end">
+          <button id="find-btn" type="button" title="Find anything: a move, an equation, a setting (Ctrl+K)"><kbd class="wide">Ctrl K</kbd> find</button>
+          <button id="keys-btn" type="button" title="Every key (?)"><kbd>?</kbd> keys</button>
+        </div>
         <button id="flash" class="flash" title="Flash mode: much faster animations (z)" aria-pressed="false">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11.2 2.5 4.8 11h4.6l-1 6.5L15.2 9h-4.7z"/></svg>
         </button>
@@ -130,149 +135,19 @@
     </aside>
   </div>
 
-  <div id="help" class="help" hidden>
-    <div class="help-card" role="dialog" aria-label="Manual">
+  <div id="help" class="overlay" hidden>
+    <div class="panel-card manual" role="dialog" aria-label="Manual">
       <div class="help-head">
         <h2>Manual</h2>
-        <div class="help-tabs" role="tablist"><button data-tab="how" class="on">How it works</button><button data-tab="keys">Keys</button></div>
         <span class="help-spacer"></span>
+        <span class="lib-keys"><span><kbd>↑</kbd><kbd>↓</kbd> pages</span><span><kbd>/</kbd> search</span></span>
         <button id="help-tour" class="help-tour"><kbd>g</kbd> Tours</button>
         <button id="help-close" aria-label="Close">Esc</button>
       </div>
-      <div class="help-pane" data-pane="how">
-        <div class="how">
-          <section><h3>1. Aim, then act</h3><p>You never edit characters. Aim at a piece with the arrows (or <kbd class="wide">Space</kbd> and the letter over it), then press a key: <kbd>m</kbd> moves it across the equals sign the right way, <kbd>s</kbd> simplifies, <kbd>d</kbd> distributes.</p></section>
-          <section><h3>2. Both sides at once</h3><p><kbd>=</kbd> <kbd>-</kbd> <kbd>.</kbd> <kbd>/</kbd> add, subtract, multiply or divide both sides. Type what, watch the live preview, press <kbd>Enter</kbd>. No Shift needed. <kbd>^</kbd> raises both sides to a power (it offers 2 when a side is a square root). After <kbd>=</kbd> you can also type <i>^2</i>, <i>sqrt</i>, <i>ln</i> or <i>e^</i> to square, root, or log both sides.</p></section>
-          <section><h3>3. Nothing breaks</h3><p>Every move is checked by plugging in numbers. A move that would change the answers resists, and the reason shows in the bottom bar. Dividing by something that could be zero adds a condition to the rail.</p></section>
-          <section><h3>4. Simplify when you want</h3><p>Nothing tidies itself. A dashed box marks what could simplify; press <kbd>s</kbd> to take it, or <kbd>q</kbd> to keep that form: its marks go away and stay away in later steps (<kbd>q</kbd> with nothing marked brings them back).</p></section>
-          <section><h3>5. Hold Tab for algebra</h3><p>Factor, expand, combine fractions, clear denominators, split into cases, solve for a variable (<kbd>i</kbd>), substitute from another equation (<kbd>1</kbd>–<kbd>9</kbd>). Arrows browse; release <kbd>Tab</kbd> (or tap it again) to apply. <kbd>e</kbd> on its own solves straight away.</p></section>
-          <section><h3>6. Hold f for functions</h3><p>The menu opens with an input box on top. Type <i>f(4)</i>, <i>f(0)</i>, <i>f(x^2 + 1)</i> or <i>f(e^t + 1)</i> to put anything into your function (a new equation, f(4) = …); press your function's letter (<kbd>f</kbd>, <kbd>g</kbd>, <kbd>I</kbd>) to start typing it, or <kbd>=</kbd>, or click the box. Put a function on both sides, or press <kbd>i</kbd> to undo the outer one. The functions you defined come first (Yours, keys <kbd>1</kbd>–<kbd>9</kbd>): type a value to put it in (<i>f(3) = …</i>, a new equation), or press <kbd>Enter</kbd> on nothing for that function of both sides. <kbd>i</kbd> undoes one of yours too (f(x + 1) = 7 gives x + 1 = f⁻¹(7)), <kbd>-</kbd> writes out its inverse, and f⁻¹(f(x)) cancels with <kbd>s</kbd>. Type <i>f^-1(x)</i> or <i>f⁻¹(x)</i> anywhere. Then the families: powers (<kbd>q</kbd> square, <kbd>u</kbd> cube, <kbd>v</kbd> flip), roots, exp and log, trig. <kbd>←</kbd> <kbd>→</kbd> pick a family, <kbd>↓</kbd> steps in, release <kbd>f</kbd> to apply. <kbd>b</kbd> makes the aimed piece a function of your own. <kbd>=</kbd> types any function: a name (<i>ln</i>, <i>I</i>, <i>f⁻¹</i>), an expression with _ where each side goes (<i>e^_</i>, <i>_^2 + 1</i>), or <i>f(3)</i> for a value. One that isn't one-to-one is marked: it can add solutions.</p></section>
-          <section><h3>7. Many equations, and the work tree</h3><p>The equation you work on gets the room. Across the top, the work tree shows every equation as a column of its steps, each one's current step on the same line, with gray arrows where one equation fed another (a substitution, a case, u = …). Undo and try something else and the tree branches: the way you went before stays, and doing the same move again takes you back to it. Click a step to go there; click the tree (or <kbd>v</kbd>) to see all of it, big, and drag or scroll around it. Drag the line under the tree to give it more or less room. <kbd>n</kbd> adds an equation; <kbd>Alt</kbd> + <kbd>←</kbd> <kbd>→</kbd> or <kbd>1</kbd>–<kbd>9</kbd> move between them. Aim at a variable and the equations that share it light up: hold <kbd>Tab</kbd> + their number to bring it in. Extraneous answers are flagged.</p></section>
-          <section><h3>The page</h3><p>The paper on the right is a LaTeX paper you write like a document. Letters type there; the menus and the toolbar above it work as in Docs. <kbd>$</kbd> starts maths in a sentence (typed like the box, never LaTeX), <kbd>$</kbd><kbd>$</kbd> a line of maths (<kbd>Enter</kbd> adds the next row, lined up at its =), <kbd>#</kbd> and a space a heading, <kbd>1.</kbd> or <kbd>-</kbd> and a space a list; Insert puts in a Theorem, Definition, Example… While you write the page is wide; on the stage, the stage is. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> on any maths (a row, or maths in a sentence) works on it here; the page follows every move, and <kbd>y</kbd> keeps the steps since the last line it has, each with its move. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> on the stage goes back to those lines. <kbd>Esc</kbd> gives the keys back to the stage. File opens a <i>.tex</i> and downloads one (your own macros kept), or prints a PDF; LaTeX at the top shows the page as code.</p></section>
-          <section><h3>8. The graph</h3><p>One variable: both sides as curves, and the answers are where they cross. Two: the solution curve, or the shaded region for an inequality. Three: the solution surface in 3D. Drag, scroll, double-click to reset.</p></section>
-          <section><h3>9. Pick part of a side</h3><p>Drag a box with the mouse around the pieces you want, or hold <kbd>Ctrl</kbd> and tap <kbd>←</kbd> <kbd>→</kbd> to grow it left or right. <i>3 + 5</i> out of <i>2x + 3 + 5 + y</i> works like any single piece: <kbd>s</kbd>, <kbd>m</kbd>, and the rest.</p></section>
-          <section><h3>10. More than equations</h3><p>Type <i>x^2 − 4 &lt; 0</i> for an inequality (moves flip the sign when they must; <kbd>e</kbd> solves it with a sign chart). Type just an expression to rewrite it. An identity like <i>(a+b)^2 = a^2+2ab+b^2</i> becomes a proof. <i>f(x) = x^2 + 1</i> (or <i>I(t) = …</i>, any letter) defines a function; it is an equation like any other, so every move works on it. Once f is defined, <i>f(a) = 10</i> is an equation about f: <kbd>e</kbd> solves it, and <kbd>s</kbd> works out <i>f(3)</i>.</p></section>
-          <section><h3>11. Your work</h3><p><kbd>w</kbd> shows every workspace as a card: open, rename, copy, or start a new one. <kbd>Shift</kbd>+<kbd>R</kbd> twice puts every equation back at its start (<kbd>r</kbd> redoes one step). <kbd>Shift</kbd>+<kbd>P</kbd> plays your steps back from the start; <kbd>←</kbd> <kbd>→</kbd> set the speed while it plays (also a slider in settings).</p></section>
-          <section><h3>12. Hold C for calculus</h3><p>Type <i>d/dx x^2 sin x</i> or <i>lim x->0 sin(x)/x</i>; while you type, a grey □ marks what is still to come (Enter waits until every □ is filled). <kbd>C</kbd> opens in sections: Derivatives, Limits, Integrals, Series, Several variables, Differential equations, Vector fields. <kbd>←</kbd> <kbd>→</kbd> pick a section (a dot marks the ones that apply), <kbd>↓</kbd> steps in, <kbd>Enter</kbd> applies, or press an item's key at once. On any expression, <kbd>l</kbd> wraps it in a limit and <kbd>a</kbd> in a definite integral: type where x goes, or the bounds like <i>0, pi</i>. Hold <kbd>C</kbd>: <kbd>d</kbd> takes the next derivative rule (its name shows on the key), <kbd>p</kbd> plugs in, <kbd>l</kbd> is L'Hôpital. On a function, <kbd>d</kbd> adds f′ as a new equation and <kbd>m</kbd> finds where the slope is 0; on an equation, it differentiates both sides and y′ appears. <kbd>e</kbd> works all of it out.</p></section>
-          <section><h3>13. Integrals and series</h3><p>Type <i>int x^2 dx</i> or <i>int_0^1 x^2 dx</i>, then <kbd>i</kbd> integrates, <kbd>u</kbd> substitutes (three moves you can make yourself: name the inside with <kbd>b</kbd>, take its differentials with C <kbd>k</kbd>, sub them in with Tab + its number), <kbd>b</kbd> is by parts, <kbd>p</kbd> plugs in the bounds, and the graph shades the area. Stack them for double and triple integrals: <i>int_0^1 int_0^x x y dy dx</i>. Series: <i>sum_{n=0}^∞ (1/2)^n</i>, with <kbd>k</kbd> a known sum and <kbd>r</kbd> the ratio test; <kbd>t</kbd> gives a Taylor polynomial. Hold Tab on a Σ or ∏ for the general moves: split it, take a term out, shift the index, pull a constant out.</p></section>
-          <section><h3>14. Name it, sub in, put in a value</h3><p>Most techniques are a few general moves. <kbd>b</kbd> names the aimed piece: type a letter (<i>u</i>), a function (<i>I(t)</i>), a function at a value (<i>I(5)</i>: the 5 in it becomes t, and I(t) = … is defined; <i>I(s = 5)</i> picks the letter), or what it equals (<i>sin θ</i>), and it becomes an equation of its own, linked in the tree. A number named is a parameter: aim at the 2 in <i>x^2</i>, press <kbd>b</kbd>, and it is <i>t</i>. Hold Tab + an equation's number to sub it in. <kbd>p</kbd> puts a value into anything that holds for every value (type <i>0</i>, <i>t = 0</i>, or <i>a = 1, b = 2</i>); on an equation that says which value works, it tries the value and says if it holds. Chips marked CHAIN in the C hub are shortcuts: they play these moves into the tree, one at a time. The Feynman technique, by hand: aim at the integral and type <i>I(2)</i> in <kbd>b</kbd> (or name the 2 as <i>t</i>, then the integral as <i>I(t)</i>), C <kbd>d</kbd> on the definition (Leibniz takes d/dt inside), <kbd>e</kbd>, C <kbd>i</kbd> to integrate back, <kbd>p</kbd> at t = 0, unfold I(0) with Tab <kbd>u</kbd>, and <kbd>e</kbd> finds C.</p></section>
-          <section><h3>15. Several letters, and differential equations</h3><p>Two letters, like <i>x^2 y + y^3</i>: <kbd>d</kbd> is ∂/∂x (aim at y for ∂/∂y), <kbd>n</kbd> the gradient ∇, <kbd>m</kbd> sets every partial to 0, and <kbd>k</kbd> is Lagrange with a constraint you typed as another equation. A vector equation splits into one equation per entry with <kbd>e</kbd>. Type vectors as <i>(1, 2)</i>; on a field like <i>(-y, x, 0)</i>, <kbd>v</kbd> is the divergence and <kbd>w</kbd> the curl. Differential equations: type <i>y' = x y</i>, <i>y' + 2y = e^x</i>, <i>y'' - 3y' + 2y = 0</i> or with a right side like <i>y'' + y = sin(x)</i> (undetermined coefficients). <kbd>s</kbd> separates, <kbd>f</kbd> is the integrating factor, <kbd>r</kbd> tries y = e^(rx) in a new equation, <kbd>g</kbd> the general solution, and <kbd>e</kbd> picks the method. The graph shows the slope field: hover to trace a solution.</p></section>
-          <section><h3>16. Odd notation</h3><p>While you type, part of a word (<i>int</i>, <i>lim</i>, <i>alpha</i>, or a LaTeX <i>\sum</i>) brings up cards with the notation it could mean: integrals single to triple, sums and products, one-sided limits, ∂, ∇, Greek letters and more. <kbd>↓</kbd> <kbd>↑</kbd> pick one, <kbd>Tab</kbd> takes it and puts the caret where you type next. Stack integrals freely: <i>int int x y dx dy</i>. Products: <i>prod_{k=1}^5 k</i>. A grey □ marks what is still missing. Type it the way you would write it: <i>x²</i>, <i>sin^2 x</i>, <i>√x</i>, <i>½</i>, <i>log_2 8</i>, <i>theta</i>, <i>x1</i> for x₁, <i>50%</i> and LaTeX like <i>\frac{1}{2}</i> all read as meant.</p></section>
-          <section><h3>17. Make it yours</h3><p><kbd>,</kbd> opens settings: theme, look (try Pixel), math size, speed, sound pack (Bricks is a real brick on a table; Build is a brick game, its snaps climbing a scale as you work). <kbd>z</kbd> or the ⚡ at the bottom switches flash mode.</p></section>
-        </div>
+      <div class="man">
+        <nav class="man-side"><input class="man-find" type="text" spellcheck="false" autocomplete="off" placeholder="Search" aria-label="Search the manual"><div class="man-list"></div></nav>
+        <div class="man-body"></div>
       </div>
-      <div class="help-pane" data-pane="keys" hidden>
-      <div class="help-cols">
-        <section>
-          <h3>Aim</h3>
-          <dl>
-            <dt><kbd class="wide">Space</kbd> then a letter</dt><dd>jump to any piece</dd>
-            <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>previous / next piece</dd>
-            <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>grow / shrink the aim. In a fraction, ↓ goes from top to bottom and ↑ back; → walks into the top or bottom</dd>
-            <dt><kbd>Shift</kbd>+<kbd>Tab</kbd></dt><dd>other side</dd>
-            <dt>hold <kbd>Ctrl</kbd> + <kbd>←</kbd> <kbd>→</kbd></dt><dd>grow the highlight left / right</dd>
-            <dt>drag a box</dt><dd>aim at whatever it covers</dd>
-            <dt><kbd>a</kbd></dt><dd>whole equation</dd>
-            <dt><kbd>Esc</kbd></dt><dd>clear</dd>
-          </dl>
-          <p class="help-note"><kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd> work like the arrows.</p>
-          <h3 class="gap">Equations</h3>
-          <dl>
-            <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>switch equation</dd>
-            <dt><kbd>Alt</kbd> + <kbd>←</kbd> <kbd>→</kbd></dt><dd>previous / next equation</dd>
-            <dt><kbd>n</kbd></dt><dd>add an equation</dd>
-            <dt><kbd>i</kbd></dt><dd>type over this one</dd>
-            <dt><kbd>Delete</kbd> twice</dt><dd>remove this one</dd>
-          </dl>
-        </section>
-        <section>
-          <h3>Move</h3>
-          <dl>
-            <dt><kbd>m</kbd></dt><dd>move it across =, the right way for what it is</dd>
-            <dt><kbd>=</kbd> <kbd>-</kbd> <kbd>.</kbd> <kbd>/</kbd></dt><dd>+ − × ÷ both sides, with a live preview (= ^2, = sqrt, = ln too)</dd>
-            <dt><kbd>s</kbd> <kbd>d</kbd></dt><dd>simplify, distribute</dd>
-            <dt><kbd>q</kbd></dt><dd>keep the marked form as written: the simplify marks go away</dd>
-            <dt><kbd>x</kbd></dt><dd>swap sides</dd>
-            <dt><kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd></dt><dd>slide a term or factor; at either edge any factor goes out through what holds it, one level per press (a fraction, ∫ Σ d/dx lim, √, a power, |…|, ln, an exponent: a^(2x) = (a^x)²), and pushing it the other way takes it back in (√a √b = √(ab), a² a³ = a^(2 + 3)); what a rule needs (x ≥ 0) goes to the conditions; d/dt slides into ∫ (Leibniz)</dd>
-            <dt><kbd>Shift</kbd> + <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>move it up or down through the notation: across the fraction bar (its power changes sign, 1/x² ↔ x⁻²), a power down off a log and a number up into one (ln x³ ↔ 3 ln x), a bound to the other end (the integral gets a minus)</dd>
-            <dt><kbd>e</kbd></dt><dd>solve for the aimed (or only) variable</dd>
-            <dt><kbd>-</kbd> then <i>2#2</i></dt><dd>subtract 2 × equation 2 (elimination)</dd>
-            <dt><kbd>b</kbd></dt><dd>name the aimed piece: a letter (u), a function (I(t), or I(5) to make the 5 its letter), or what it equals (sin θ); it becomes an equation of its own</dd>
-            <dt><kbd>p</kbd></dt><dd>put in a value (0, t = 0, a = 1, b = 2): a new equation where it holds for every value, else a check that says if it holds</dd>
-          </dl>
-          <h3 class="gap">Hold f + (functions on both sides)</h3>
-          <dl>
-            <dt><kbd>i</kbd></dt><dd>inverse: undo the outer function</dd>
-            <dt><kbd>=</kbd></dt><dd>type any function of each side: a name, or e^_, _^2 + 1, I(_)</dd>
-            <dt><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>browse tabs with a live preview, release f to apply</dd>
-            <dt><kbd>2</kbd> <kbd>3</kbd> <kbd>n</kbd> <kbd>1</kbd></dt><dd>square, cube, power n, flip</dd>
-            <dt><kbd>r</kbd> <kbd>c</kbd> <kbd>k</kbd></dt><dd>√, ∛, nth root</dd>
-            <dt><kbd>e</kbd> <kbd>x</kbd> <kbd>b</kbd></dt><dd>e^, 10^, b^</dd>
-            <dt><kbd>l</kbd> <kbd>g</kbd> <kbd>h</kbd></dt><dd>ln, log, log base b</dd>
-            <dt><kbd>s</kbd> <kbd>o</kbd> <kbd>t</kbd></dt><dd>sin, cos, tan</dd>
-            <dt><kbd>a</kbd> <kbd>w</kbd> <kbd>y</kbd></dt><dd>sin⁻¹, cos⁻¹, tan⁻¹</dd>
-          </dl>
-        </section>
-        <section>
-          <h3>Hold Tab + (algebra)</h3>
-          <dl>
-            <dt><kbd>i</kbd></dt><dd>solve for a variable</dd>
-            <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>sub in from that equation: a letter, a named piece, or du = 2x dx into an integral</dd>
-            <dt><kbd>a</kbd></dt><dd>split into cases: |…| = b, or a product = 0</dd>
-            <dt><kbd>g</kbd> <kbd>h</kbd></dt><dd>quadratic formula / completed square</dd>
-            <dt><kbd>c</kbd> <kbd>t</kbd></dt><dd>one fraction / split into terms</dd>
-            <dt><kbd>f</kbd> <kbd>x</kbd> <kbd>s</kbd></dt><dd>factored (a number: its primes, 360 = 2³·3²·5) / expanded / simplified</dd>
-            <dt><kbd>=</kbd></dt><dd>rewrite as: edit the aimed piece into the form you want; it goes in only if it is equal</dd>
-            <dt><kbd>z</kbd> <kbd>d</kbd> <kbd>w</kbd></dt><dd>= 0 / clear fractions / swap</dd>
-            <dt><kbd>l</kbd> <kbd>p</kbd> <kbd>r</kbd></dt><dd>log rules / as powers (x^(2/3) as (x^(1/3))², or back) / as roots</dd>
-            <dt><kbd>q</kbd> <kbd>v</kbd> <kbd>n</kbd></dt><dd>long division, or take out a factor you type (x − 2, or 3 out of 12) / partial fractions / rationalize</dd>
-            <dt><kbd>m</kbd></dt><dd>multiply by 1: type A, and the aimed piece is times A/A (1/(1 + eˣ) with e⁻ˣ, a conjugate)</dd>
-            <dt><kbd>e</kbd></dt><dd>compare coefficients: an identity in x (1 = A(x + 2) + B(x + 1)) becomes one equation per power of x</dd>
-            <dt><kbd>k</kbd></dt><dd>eliminate a variable with another equation</dd>
-            <dt><kbd>u</kbd> <kbd>b</kbd></dt><dd>unfold f(…), or fold a piece written like your function back into it (∫₀¹ (x⁵ − 1)/ln x dx is I(5)) / build f⁻¹</dd>
-            <dt><kbd>t</kbd> <kbd>m</kbd></dt><dd>on a Σ or ∏: split it / as a limit of partial sums (more: take a term out, shift, constant out)</dd>
-            <dt><kbd>b</kbd></dt><dd>product rule backwards: f g′ + f′ g is (f g)′</dd>
-            <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>browse forms and identities (trig too), Tab or release to apply</dd>
-          </dl>
-          <h3 class="gap">Hold C + (calculus)</h3>
-          <dl>
-            <dt><kbd>←</kbd> <kbd>→</kbd> <kbd>↓</kbd></dt><dd>sections (Derivatives, Limits, Integrals …), then their items</dd>
-            <dt><kbd>d</kbd></dt><dd>next derivative rule / f′ / d/dx both sides (Leibniz under an integral)</dd>
-            <dt><kbd>k</kbd></dt><dd>differentials of both sides: u = x² gives du = 2x dx</dd>
-            <dt><kbd>p</kbd> <kbd>l</kbd></dt><dd>plug in (a limit, or the bounds) / L'Hôpital</dd>
-            <dt><kbd>h</kbd> <kbd>j</kbd> <kbd>q</kbd> <kbd>g</kbd></dt><dd>in a limit: ÷ the highest power / times the conjugate / 0·∞ as a fraction / power down, e^(g ln f). Plug in says which form (∞/∞, 0·∞, ∞ − ∞, 1^∞) is in the way</dd>
-            <dt><kbd>m</kbd></dt><dd>max and min: where the slope is 0</dd>
-            <dt><kbd>h</kbd></dt><dd>the derivative as a limit</dd>
-            <dt><kbd>l</kbd> <kbd>a</kbd></dt><dd>on any expression: a limit as x → … / the area between two bounds</dd>
-            <dt><kbd>i</kbd></dt><dd>integrate (next rule) / antiderivative / ∫ both sides</dd>
-            <dt><kbd>u</kbd> <kbd>b</kbd></dt><dd>u-substitution (a chain: b, k, sub in) / by parts</dd>
-            <dt><kbd>k</kbd> <kbd>r</kbd> <kbd>t</kbd></dt><dd>known sum (geometric, telescoping, Σk, ∏k …) / ratio test / Taylor</dd>
-            <dt><kbd>x</kbd></dt><dd>write out a finite Σ or ∏ term by term</dd>
-            <dt><kbd>n</kbd> <kbd>k</kbd></dt><dd>gradient ∇ / Lagrange (two or more letters; d is then ∂)</dd>
-            <dt><kbd>o</kbd> <kbd>s</kbd></dt><dd>dot product / split a vector into equations</dd>
-            <dt><kbd>s</kbd> <kbd>f</kbd> <kbd>r</kbd> <kbd>g</kbd></dt><dd>differential equations: separate / integrating factor / characteristic equation / general solution</dd>
-            <dt><kbd>v</kbd> <kbd>w</kbd></dt><dd>divergence / curl of a field</dd>
-          </dl>
-          <h3 class="gap">Work</h3>
-          <dl>
-            <dt><kbd>u</kbd> <kbd>r</kbd></dt><dd>undo / redo</dd>
-            <dt><kbd>v</kbd></dt><dd>the whole work tree, big (drag, scroll, <kbd>0</kbd> fits)</dd>
-            <dt><kbd>y</kbd></dt><dd>keep the steps to the line you are on, on the page</dd>
-            <dt><kbd>Ctrl</kbd>+<kbd>Enter</kbd></dt><dd>back to the page, at this equation's lines</dd>
-            <dt><kbd>w</kbd> <kbd>,</kbd></dt><dd>your work / settings</dd>
-            <dt><kbd>z</kbd></dt><dd>⚡ flash mode</dd>
-            <dt><kbd>Shift</kbd>+<kbd>G</kbd></dt><dd>graph under the page / below the work / floating / hidden</dd>
-            <dt>drag a gap</dt><dd>resize panels (double-click resets)</dd>
-            <dt><kbd>Shift</kbd>+<kbd>R</kbd></dt><dd>reset all to the start</dd>
-            <dt><kbd>t</kbd> <kbd>M</kbd></dt><dd>theme / sound</dd>
-            <dt><kbd>g</kbd> <kbd>?</kbd></dt><dd>tour / this manual</dd>
-            <dt><kbd>`</kbd></dt><dd>frame meter: how smoothly it is drawing here (fps, slowest frames)</dd>
-            <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>zoom graph</dd>
-          </dl>
-        </section>
-      </div>
-      </div>
-      <p class="help-note">Every move is checked numerically. If it wouldn't keep the equation true, it doesn't happen. Tap <kbd>Tab</kbd>, <kbd>C</kbd> or <kbd>f</kbd> to keep its menu open instead of holding.</p>
     </div>
   </div>
   <div id="library" class="overlay" hidden>
@@ -280,7 +155,7 @@
       <div class="help-head">
         <h2>Your work</h2><span id="lib-count" class="lib-count"></span>
         <span class="help-spacer"></span>
-        <span class="lib-keys"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> open <kbd>n</kbd> new <kbd>r</kbd> rename <kbd>d</kbd> copy</span>
+        <span class="lib-keys"><span><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>n</kbd> new</span></span>
         <button id="lib-close" aria-label="Close">Esc</button>
       </div>
       <div id="lib-grid" class="lib-grid"></div>
@@ -293,7 +168,7 @@
       <div class="help-head">
         <h2>Settings</h2>
         <span class="help-spacer"></span>
-        <span class="lib-keys"><kbd>↑</kbd><kbd>↓</kbd> pick <kbd>←</kbd><kbd>→</kbd> change</span>
+        <span class="lib-keys"><span><kbd>↑</kbd><kbd>↓</kbd> pick</span><span><kbd>←</kbd><kbd>→</kbd> change</span></span>
         <button id="settings-close" aria-label="Close">Esc</button>
       </div>
       <div id="settings-rows" class="set-rows"></div>
@@ -304,7 +179,7 @@
       <div class="help-head">
         <h2>Tours</h2>
         <span class="help-spacer"></span>
-        <span class="lib-keys"><kbd>↑</kbd><kbd>↓</kbd> pick <kbd>Enter</kbd> start <kbd>q</kbd> leaves a tour</span>
+        <span class="lib-keys"><span><kbd>↑</kbd><kbd>↓</kbd> pick</span><span><kbd>Enter</kbd> start</span><span><kbd>q</kbd> leaves a tour</span></span>
         <button class="tours-close" aria-label="Close" onclick="document.getElementById('tours').hidden = true">Esc</button>
       </div>
       <div id="tours-list" class="tours-list"></div>

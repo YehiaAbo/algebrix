@@ -1,8 +1,9 @@
-// The rows of a system as the equations they are (2x + y − z = 8), the columns of a 2 by 2 matrix as
+// The rows of a system as the equations they are (2x + y − z = 8), the columns of a square matrix as
 // the points its arrows reach, and putting a changed one back into the matrix on the stage. Pure.
 import { Eq, Mat, Node, Row, evaluate, num, relOf, replace, rowOf, symbols, vec } from '../engine/ast';
 import { system } from '../engine/matrix';
 import { parseEquation, parseExpr } from '../engine/parse';
+import { vectorsIn } from './matrix';
 import { fmt, exactly } from './numbers';
 
 /** a number as an entry: a whole number, a fraction or a root by name, else its decimals */
@@ -49,17 +50,18 @@ export function addRow(e: Eq, vals: number[]): Eq | null {
   return { ...e, lhs: { ...e.lhs, rows: [...e.lhs.rows, rowOf(vals.map(entry))] } };
 }
 
-/** a 2 by 2 matrix with column j sent to this point */
+/** a square matrix with column j sent to this point, or the j-th vector pointing there */
 export function putColumn(e: Eq, j: number, to: number[]): Eq | null {
   const M = e.lhs.k === 'mat' ? e.lhs : e.lhs.k === 'fn' && e.lhs.arg.k === 'mat' ? e.lhs.arg : null;
-  if (!M) return null;
-  return replace(e, M.id, { ...M, rows: M.rows.map((r, i) => ({ ...r, items: r.items.map((x, c) => (c === j ? renew([x], [to[i]])[0] : x)) })) });
+  const v = M ? null : vectorsIn(e)[j];
+  if (v) return replace(e, v.id, { ...v, items: renew(v.items, to) });
+  return M && replace(e, M.id, { ...M, rows: M.rows.map((r, i) => ({ ...r, items: r.items.map((x, c) => (c === j ? renew([x], [to[i]])[0] : x)) })) });
 }
 
-/** a typed point, (2, 1) or 2, 1, as its two numbers */
-export function readPoint(text: string): number[] | { error: string } {
+/** a typed point, (2, 1) or 2, 1, as its n numbers */
+export function readPoint(text: string, n = 2): number[] | { error: string } {
   const parts = text.trim().replace(/^[([⟨<]\s*|\s*[)\]⟩>]$/g, '').split(/[,;]/);
-  try { const v = parts.map(t => evaluate(parseExpr(t), {})); if (v.length === 2 && v.every(Number.isFinite)) return v; } catch { /* said below */ }
-  return { error: 'Two numbers, like (2, 1).' };
+  try { const v = parts.map(t => evaluate(parseExpr(t), {})); if (v.length === n && v.every(Number.isFinite)) return v; } catch { /* said below */ }
+  return { error: n === 2 ? 'Two numbers, like (2, 1).' : 'Three numbers, like (2, 1, 0).' };
 }
 export const pointNode = (p: number[]): Eq => ({ k: 'eq', id: 'eq', lhs: vec(p.map(entry)), rhs: num(0), rel: 'expr' });

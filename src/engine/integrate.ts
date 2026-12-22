@@ -834,6 +834,12 @@ const LIATE = (n: Node): number => {
   return 2;
 };
 
+/** no value, whatever its letters are */
+function blowsUp(n: Node): boolean {
+  const names = symbols(n);
+  return [0.7, 1.6, 2.9].every(x => !Number.isFinite(evaluate(n, Object.fromEntries(names.map((s, i) => [s, x + i / 3])))));
+}
+
 /** C + b: ∫ u dv = uv − ∫ v du. u is the aimed factor, or the first by LIATE */
 export function byParts(e: Eq, sel: string | null): CheckedResult {
   const T = target(e, sel, 'int');
@@ -861,6 +867,8 @@ export function byParts(e: Eq, sel: string | null): CheckedResult {
     const def = !!(T.lo && T.hi);
     const uv = times(fresh(U), fresh(V.F));
     const vdu = tidy(times(fresh(V.F), du));
+    // an end where uv blows up (1/ln x at 1): the whole answer can't be right, so don't work it out
+    if (def && blowsUp(at(v, uv, T.lo!, T.hi!))) continue;
     const next = def ? plus(at(v, uv, fresh(T.lo!), fresh(T.hi!)), times(num(-1), int(v, vdu, fresh(T.lo!), fresh(T.hi!)))) : plus(uv, times(num(-1), int(v, vdu)));
     const r = checked(e, { eq: replace(e, T.id, next), label: `by parts: ${v === 'u' ? 'f' : 'u'} = ${toText(U)}`, hints: newHints(), factor: one, select: null, rule: 'by parts' });
     if (!isErr(r)) return r;

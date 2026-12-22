@@ -50,7 +50,7 @@ export function replayKey(this: App, e: KeyboardEvent): boolean {
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault();
     const t = Math.max(MIN, Math.min(MAX, (prefs.tempo || 1) + (e.key === 'ArrowRight' ? STEP : -STEP)));
-    // the slider speed rules here, so ⚡ flash steps aside
+    // the slider speed rules here, so flash steps aside
     if (prefs.speed !== 'standard') setPref('speed', 'standard');
     setPref('tempo', t);
     sound.tick(1);
@@ -68,5 +68,5 @@ function replayBar(app: App) {
   if (!R || !slot) return;
   const bar = $('replay');
   bar.hidden = false;
-  bar.innerHTML = `<span class="rp-dot"></span>Replaying step ${slot.at} of ${R.to}<span class="rp-speed"><kbd>←</kbd><kbd>→</kbd> speed <b>${prefs.speed === 'flash' ? '⚡' : `${prefs.tempo || 1}×`}</b></span><span class="rp-stop"><kbd>Esc</kbd> stops</span>`;
+  bar.innerHTML = `<span class="rp-dot"></span>Replaying step ${slot.at} of ${R.to}<span class="rp-speed"><kbd>←</kbd><kbd>→</kbd> speed <b>${prefs.speed === 'flash' ? 'flash' : `${prefs.tempo || 1}×`}</b></span><span class="rp-stop"><kbd>Esc</kbd> stops</span>`;
 }

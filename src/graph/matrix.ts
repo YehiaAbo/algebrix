@@ -1,16 +1,22 @@
 // What a matrix looks like in the graph pane. A system in two letters is a line for each row, in three
 // a plane for each: a row operation turns one of them about the solution, which never moves, until
-// they lie along the axes and the answer can be read off. A 2 by 2 matrix by itself is the grid it
-// makes of the plane. Pure geometry (matrixPicture, blend, planeFaces) and the 2D drawing;
-// graph.ts owns the canvas and the view, space.ts the box the planes stand in.
-import { Eq, Node, evaluate, symbols, relOf } from '../engine/ast';
+// they lie along the axes and the answer can be read off. A square matrix by itself is where it sends
+// the unit arrows, and vectors are arrows too (arrows.ts draws those). Pure geometry (matrixPicture,
+// blend, planeFaces) and the lines; graph.ts owns the canvas and the view, space.ts the box.
+import { Eq, Node, Vec, evaluate, key, symbols, relOf, walk } from '../engine/ast';
 import { system } from '../engine/matrix';
+import { det3, eigen } from './arrows';
 import type { Frame, Pt } from './frame';
 import { point } from './numbers';
 import { Pen, css, hue } from './paint';
 import { P3, clip } from './space';
 
-export interface MatPic { kind: 'lines' | 'planes' | 'map'; rows: number[][]; names: string[]; /** the one point on all of them */ at: number[] | null; none: boolean }
+/** lines, planes: the rows of a system. map, solid: the columns of a square matrix, in the plane and in
+ *  space. arrows: vectors, side by side as columns */
+export interface MatPic { kind: 'lines' | 'planes' | 'map' | 'solid' | 'arrows'; rows: number[][]; names: string[]; /** the one point on all of them */ at: number[] | null; none: boolean }
+export const byColumn = (P: MatPic) => P.kind === 'map' || P.kind === 'solid' || P.kind === 'arrows';
+export const inSpace = (P: MatPic) => P.kind === 'planes' || P.kind === 'solid' || (P.kind === 'arrows' && P.rows.length === 3);
+export const column = (rows: number[][], j: number) => rows.map(r => r[j]);
 
 const nums = (ns: Node[]) => { const vs = ns.map(n => (symbols(n).length ? NaN : evaluate(n, {}))); return vs.every(Number.isFinite) ? vs : null; };
 const EPS = 1e-9;
@@ -47,12 +53,12 @@ export function matrixPicture(e: Eq): MatPic | null {
   const XYZ = ['x', 'y', 'z'];
   if (rel === 'expr') {
     const M = e.lhs.k === 'fn' && e.lhs.name === 'det' ? e.lhs.arg : e.lhs;
-    if (M.k !== 'mat') return null;
+    if (M.k !== 'mat') return arrowsPicture(e);
     const cols = M.rows[0].items.length;
     if (M.bar && cols - M.bar === 1) return make(M.rows.map(r => nums(r.items)), M.vars ?? XYZ.slice(0, M.bar));
-    if (M.bar || M.rows.length !== 2 || cols !== 2) return null;
+    if (M.bar || cols > 3 || cols < 2 || M.rows.length !== cols) return null;
     const rows = M.rows.map(r => nums(r.items));
-    return rows.every(Boolean) ? { kind: 'map', rows: rows as number[][], names: ['x', 'y'], at: null, none: false } : null;
+    return rows.every(Boolean) ? { kind: cols === 2 ? 'map' : 'solid', rows: rows as number[][], names: XYZ.slice(0, cols), at: null, none: false } : null;
   }
   const S = system(e);
   if (S) {
@@ -83,6 +89,18 @@ export function matrixPicture(e: Eq): MatPic | null {
   return null;
 }
 
+/** the vectors of numbers written in an expression, each once: ⟨1, 2⟩ + ⟨3, 1⟩ has two */
+export function vectorsIn(e: Eq): Vec[] {
+  const out: Vec[] = [];
+  walk(e, n => { if (n.k === 'vec' && !out.some(v => key(v) === key(n))) out.push(n); });
+  return out;
+}
+function arrowsPicture(e: Eq): MatPic | null {
+  const cols = vectorsIn(e).map(v => nums(v.items)), n = cols[0]?.length;
+  if ((n !== 2 && n !== 3) || cols.length > 6 || symbols(e).length || !cols.every((c): c is number[] => c?.length === n)) return null;
+  return { kind: 'arrows', rows: Array.from({ length: n }, (_, i) => cols.map(c => c![i])), names: ['x', 'y', 'z'].slice(0, n), at: null, none: false };
+}
+
 /** between two steps: R₂ + t·k·R₁ is on the way from R₂ to R₂ + kR₁, so every line in between goes
  *  through the solution too. A scaled row is the same line and stays; swapped rows trade colours */
 export function blend(a: number[][], b: number[][], t: number, map: boolean): number[][] {
@@ -110,50 +128,6 @@ export function rowAt(rows: number[][], F: Frame, px: number, py: number, near =
   let best = -1, d = near;
   rows.forEach(([a, b, k], i) => { const g = Math.hypot(a / F.sx, b / F.sy), q = g ? Math.abs(a * F.ux(px) + b * F.uy(py) - k) / g : Infinity; if (q < d) { d = q; best = i; } });
   return best;
-}
-
-/** a 2 by 2 matrix as what it does to the plane: the grid it makes, where the two unit arrows go, and
- *  the square between them, whose area is the determinant */
-export function drawMap(rows: number[][], pen: Pen, hot = -1) {
-  const { F } = pen, [[a, b], [d, e]] = rows, n = 12, colors = [hue(0), hue(1)];
-  const at = (x: number, y: number): Pt => [F.X(a * x + b * y), F.Y(d * x + e * y)];
-  for (let i = -n; i <= n; i++) {
-    pen.pieces([[at(-n, i), at(n, i)]], colors[0], { width: 1, alpha: i ? 0.32 : 0.7 });
-    pen.pieces([[at(i, -n), at(i, n)]], colors[1], { width: 1, alpha: i ? 0.32 : 0.7 });
-  }
-  pen.fill([[at(0, 0), at(1, 0), at(1, 1), at(0, 1)]], hue(2), 0.22);
-  // the directions it only stretches
-  for (const v of eigen(rows)) { const L = 4 * F.view.span / (Math.hypot(...v.dir) || 1), q = (s: number): Pt => [F.X(v.dir[0] * L * s), F.Y(v.dir[1] * L * s)]; pen.pieces([[q(-1), q(1)]], css('--ink'), { width: 1.25, alpha: 0.7, dash: [5, 5] }); }
-  arrow(pen, a, d, colors[0], hot === 0); arrow(pen, b, e, colors[1], hot === 1);
-}
-function arrow({ c, F, fade }: Pen, x: number, y: number, color: string, hot: boolean) {
-  const [x0, y0, x1, y1] = [F.X(0), F.Y(0), F.X(x), F.Y(y)], l = Math.hypot(x1 - x0, y1 - y0);
-  c.save();
-  c.globalAlpha = fade; c.strokeStyle = c.fillStyle = color; c.lineWidth = 2.75;
-  if (l > 3) {
-    const u = (x1 - x0) / l, v = (y1 - y0) / l, h = Math.min(11, l * 0.4);
-    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1 - u * h * 0.8, y1 - v * h * 0.8); c.stroke();
-    c.beginPath(); c.moveTo(x1, y1); c.lineTo(x1 - u * h - v * h * 0.5, y1 - v * h + u * h * 0.5); c.lineTo(x1 - u * h + v * h * 0.5, y1 - v * h - u * h * 0.5); c.closePath(); c.fill();
-  }
-  // its tip can be taken hold of
-  if (hot || l <= 3) { c.globalAlpha = fade * 0.3; c.beginPath(); c.arc(x1, y1, 13, 0, 7); c.fill(); }
-  c.restore();
-}
-/** the arrow whose tip is under this point, or −1 */
-export function tipAt(rows: number[][], F: Frame, px: number, py: number, near = 15): number {
-  const d = [0, 1].map(j => Math.hypot(F.X(rows[0][j]) - px, F.Y(rows[1][j]) - py)), j = d[0] <= d[1] ? 0 : 1;
-  return d[j] < near ? j : -1;
-}
-
-/** real eigenvalues of a 2 by 2 matrix with their directions (none for a turn, none singled out for kI) */
-export function eigen([[a, b], [d, e]]: number[][]): { value: number; dir: number[] }[] {
-  const t = a + e, D = a * e - b * d, q = t * t / 4 - D;
-  if (q < -EPS || (Math.abs(b) < EPS && Math.abs(d) < EPS && Math.abs(a - e) < EPS)) return [];
-  const r = Math.sqrt(Math.max(0, q));
-  return (r < 1e-7 ? [t / 2] : [t / 2 + r, t / 2 - r]).map(value => {
-    const u = [b, value - a], v = [value - e, d];
-    return { value, dir: Math.hypot(...u) > Math.hypot(...v) ? u : v };
-  });
 }
 
 /** the part of the plane a·p = k inside the box, in small pieces, so planes that cross sort by depth */
@@ -188,6 +162,12 @@ export function matrixFact(P: MatPic, text: (n: number) => string): string {
   if (P.kind === 'map') {
     const [[a, b], [d, e]] = P.rows, ev = eigen(P.rows);
     return [`det = ${text(a * e - b * d)}`, ...(ev.length ? [`λ = ${ev.map(v => text(v.value)).join(', ')}`] : [])].join('  ·  ');
+  }
+  if (P.kind === 'solid') { const d = det3(P.rows); return Math.abs(d) < EPS ? 'det = 0  ·  flat, no volume' : `det = ${text(d)}  ·  its volume${d < 0 ? ', turned over' : ''}`; }
+  if (P.kind === 'arrows') {
+    const [u, v, more] = P.rows[0].map((_, j) => column(P.rows, j)), lengths = Math.hypot(...u) * Math.hypot(...(v ?? u));
+    if (!v) return `length ${text(Math.hypot(...u))}`;
+    return more || !lengths ? '' : `${text((Math.acos(Math.max(-1, Math.min(1, u.reduce((s, x, i) => s + x * v[i], 0) / lengths))) * 180) / Math.PI)}° apart`;
   }
   const one = P.kind === 'lines' ? 'line' : 'plane', live = P.rows.filter(r => r.slice(0, -1).some(x => Math.abs(x) > EPS));
   if (P.none) return 'no solution';

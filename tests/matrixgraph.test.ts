@@ -2,12 +2,38 @@
 // moves the point all the rows share, at any moment of its animation.
 import { describe, it, expect } from 'vitest';
 import { parseEquation } from '../src/engine/parse';
+import { toText } from '../src/engine/print';
 import { reduceStep } from '../src/engine/matrix';
-import { blend, crossLine, eigen, matrixFact, matrixPicture, meet, planeFaces } from '../src/graph/matrix';
+import { blockCorners, blockFaces, det3, eigen } from '../src/graph/arrows';
+import { blend, crossLine, matrixFact, matrixPicture, meet, planeFaces } from '../src/graph/matrix';
+import { putColumn } from '../src/graph/rows';
 
 const pic = (s: string) => matrixPicture(parseEquation(s, true));
 const fmt = (n: number) => String(Math.round(n * 1000) / 1000);
 const off = (rows: number[][], at: number[]) => Math.max(...rows.map(r => Math.abs(r.slice(0, -1).reduce((s, x, i) => s + x * at[i], 0) - r[r.length - 1])));
+
+describe('arrows', () => {
+  it('a 3×3 matrix is the block its columns span, and its volume is the determinant', () => {
+    const P = pic('[2 1 0; 0 2 1; 1 0 3]')!;
+    expect(P).toMatchObject({ kind: 'solid', names: ['x', 'y', 'z'] });
+    expect(det3(P.rows)).toBe(13);
+    expect(matrixFact(P, fmt)).toBe('det = 13  ·  its volume');
+    expect(blockCorners(P.rows)).toContainEqual([3, 3, 4]);
+    // every piece of a side lies in the block's own plane for that side
+    for (const { p, n } of blockFaces(P.rows)) { const at = p.map(q => q.reduce((s, x, i) => s + x * n[i], 0)); expect(Math.max(...at) - Math.min(...at)).toBeLessThan(1e-9); }
+    expect(matrixFact(pic('[1 2 3; 4 5 6; 7 8 9]')!, fmt)).toBe('det = 0  ·  flat, no volume');
+  });
+  it('vectors of numbers are arrows, each once, with their length or the angle between two', () => {
+    expect(pic('<1,2> + <3,1> + <1,2>')).toMatchObject({ kind: 'arrows', rows: [[1, 3], [2, 1]] });
+    expect(matrixFact(pic('<1,2>+<3,1>')!, fmt)).toBe('45° apart');
+    expect(matrixFact(pic('<1,2,2>')!, fmt)).toBe('length 3');
+    expect(pic('<1,a>')).toBe(null);
+  });
+  it('a dragged arrow changes its vector alone', () => {
+    const e = parseEquation('<1,2> + <3,1>', true);
+    expect(toText(putColumn(e, 1, [4, -1])!)).toBe('⟨1, 2⟩ + ⟨4, −1⟩');
+  });
+});
 
 describe('which picture a matrix gets', () => {
   it('two unknowns are lines, three are planes, a 2×2 is what it does to the plane', () => {

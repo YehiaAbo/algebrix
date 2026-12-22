@@ -328,13 +328,14 @@ See Appendix~\ref{p}.
     await key('y');
     await wait(300);
     d = await doc(p);
-    const rules = d.blocks[1].lines.map(l => l.rule);
-    assert(rules.length >= 3 && rules[0] === 'factor', `every step since the last kept line, as on paper: ${JSON.stringify(d.blocks[1].lines)}`);
+    const { lines } = d.blocks[1];
+    assert(lines[0].rule === 'factor' && lines.at(-1).latex === 'x=2 \\text{ or } x=3', `the steps as on paper, down to both answers: ${JSON.stringify(lines)}`);
     assert(/lines on the page/.test(await p.evaluate(() => window.said(document.getElementById('hints')))), 'the bar says how many');
     await key('Control+Enter');
     await wait(300);
     const back = await p.evaluate(() => ({ inPage: !!document.activeElement?.closest('.page'), at: document.querySelector('.app').dataset.at }));
     assert(back.inPage && back.at === 'page', `back on the page, which has the room again: ${JSON.stringify(back)}`);
+    assert(!(await p.evaluate(() => window.algebrix.slots.some(s => window.toText(s.steps[0].eq) === '7y + 3x = 20'))), 'the sample equation made way for it');
   },
 
   async 'one row of an aligned block: Ctrl+Enter takes it with the left side above it, without the full stop'(h) {

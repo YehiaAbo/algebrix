@@ -1,6 +1,6 @@
 // Pictures for calculus: a definite integral as the area under its curve, a limit as the point its
-// curve heads for, and a first-order differential equation as its field of slopes.
-import { Eq, Int, Lim, evaluate } from '../engine/ast';
+// curve heads for, a sum as its terms and their running total, and a first-order differential equation as its field of slopes.
+import { Eq, Int, Lim, Sum, evaluate } from '../engine/ast';
 import { compile } from '../engine/compile';
 import { Pt } from './frame';
 import { fmt, say } from './numbers';
@@ -39,6 +39,26 @@ export function drawLimit(pen: Pen, n: Lim, id: string): Drawn {
   else if (Number.isFinite(value)) { pen.pieces([[[0, F.Y(value)], [F.W, F.Y(value)]]], A, { width: 1.5, dash: [6, 5] }); pen.tag(F.W - 80, F.Y(value), say(value)); }
   out.tracks.push({ line: id, color: A, at: px => { const x = F.ux(px), y = f(x); return Number.isFinite(y) ? [x, y] : null; } });
   out.facts.set(id, Number.isFinite(value) ? `heads for ${worth(value)}` : 'settles on no single value');
+  return out;
+}
+
+/** Σ: a bar for each term, a dot for the total so far, and the line that heads for */
+export function drawSum(pen: Pen, n: Sum, id: string): Drawn {
+  const { F } = pen, out = got(), value = evaluate(n, {});
+  for (const { k, term, total } of totals(n, F.x1 + 1)) {
+    const x = F.X(k), half = Math.max(0.5, F.sx / 2 - 1);
+    if (!n.prod) pen.fill([[[x - half, F.Y(0)], [x - half, F.Y(term)], [x + half, F.Y(term)], [x + half, F.Y(0)]]], hue(0), 0.35);
+    pen.dot(x, F.Y(total), hue(1), { r: Math.min(4, Math.max(2, F.sx / 5)) });
+    out.spots.push({ x: k, y: total, text: `${n.v} = ${k}: ${say(+total.toPrecision(8))}`, line: id });
+  }
+  if (Number.isFinite(value)) { pen.pieces([[[0, F.Y(value)], [F.W, F.Y(value)]]], hue(1), { width: 1.5, dash: [6, 5] }); pen.name([[F.W - 60, F.Y(value) - 14], [F.W - 60, F.Y(value) + 14]], say(value)); }
+  out.facts.set(id, Number.isFinite(value) ? `total ${worth(value)}` : 'settles on no single value');
+  return out;
+}
+/** the terms from the first to `to`, each with the total up to it */
+export function totals(n: Sum, to: number): { k: number; term: number; total: number }[] {
+  const f = compile(n.arg, [n.v]), lo = evaluate(n.lo, {}), hi = Math.min(to, evaluate(n.hi, {}), lo + 2000), out: { k: number; term: number; total: number }[] = [];
+  for (let k = lo, total = n.prod ? 1 : 0; k <= hi; k++) { const term = f(k); total = n.prod ? total * term : total + term; if (!Number.isFinite(total)) break; out.push({ k, term, total }); }
   return out;
 }
 

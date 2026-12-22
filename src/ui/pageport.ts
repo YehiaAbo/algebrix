@@ -1,5 +1,6 @@
 // Algebrix's side of the door to the page (doc/port.ts): the only file where the App and the page
 // meet. The page asks through WorkPort; the App calls stageMoved after it draws a step and keep on y.
+import { answersTex } from './answers';
 import type { App } from './app';
 import { Page } from '../doc/page';
 import { WorkPort, Suggestion, Checked } from '../doc/port';
@@ -18,6 +19,14 @@ import { works, PAGE } from './works';
 import type { Slot } from './shared';
 
 interface LiveView { host: HTMLElement; stage: Stage; size: number; onLine: (cur: { latex: string; rule: string }) => void; shown: string }
+
+/** the equation a case came out of (itself, when it isn't a case) */
+const homeOf = (a: App, s: Slot): Slot => (s.origin && s.from ? a.slots.find(h => h.uid === s.from!.slot) : null) ?? s;
+/** the step of s its cases came out of */
+const splitAt = (a: App, s: Slot): number => {
+  const from = a.slots.find(c => c.origin && c.from?.slot === s.uid)?.from;
+  return from ? s.steps.findIndex(st => st.id === from.step) : s.at;
+};
 
 export class PagePort implements WorkPort {
   page: Page;
@@ -54,7 +63,8 @@ export class PagePort implements WorkPort {
     if (isIdentity(eq)) eq = { ...eq, rel: '≟' };
     const a = this.app;
     a.closeModes();
-    const full = place(a, eq, a.slots.length > 0);
+    // the sample a new work opens with makes way
+    const full = place(a, eq, a.slots.length > 0 && !a.untouched);
     if (full) { a.refuse(full); return { error: full }; }
     a.writing = 'edit';
     a.setMode('solve');
@@ -77,18 +87,17 @@ export class PagePort implements WorkPort {
 
   has(work: string) { return this.slotOf(work) >= 0; }
 
-  private eqOf(work: string): { eq: Eq; rule: string } | null {
+  /** where a work stands: its step, and what the page writes for it. An equation split into cases is
+   *  written with every answer once they are all found (x = 1 or x = 3), not with the one case you are on */
+  private lineOf(work: string): { eq: Eq; latex: string; rule: string } | null {
     const i = this.slotOf(work);
     if (i < 0) return null;
-    const s = this.app.slots[i];
-    const st = s.steps[s.at];
-    return { eq: st.eq, rule: s.at === 0 ? '' : st.label };
+    const s = this.app.slots[i], st = s.steps[s.at], all = answersTex(this.app, i);
+    if (all) return { eq: st.eq, latex: all, rule: s.steps[splitAt(this.app, s) + 1]?.label ?? '' };
+    return { eq: st.eq, latex: toLatex(st.eq), rule: s.at === 0 ? '' : st.label };
   }
 
-  current(work: string) {
-    const c = this.eqOf(work);
-    return c ? { latex: toLatex(c.eq), rule: c.rule } : null;
-  }
+  current(work: string) { return this.lineOf(work); }
 
   live(work: string, host: HTMLElement, size: number, onLine: (cur: { latex: string; rule: string }) => void) {
     const v: LiveView = { host, stage: new Stage(host), size, onLine, shown: '' };
@@ -96,41 +105,43 @@ export class PagePort implements WorkPort {
     let set = this.views.get(work);
     if (!set) this.views.set(work, set = new Set());
     set.add(v);
-    const c = this.eqOf(work);
-    if (c) this.show(v, c.eq, c.rule, null);
+    this.show(v, work, null);
     return () => { set!.delete(v); };
   }
 
-  private show(v: LiveView, eq: Eq, rule: string, tr: Transition | null) {
-    const k = key(eq) + '|' + rule;
+  private show(v: LiveView, work: string, tr: Transition | null) {
+    const c = this.lineOf(work);
+    if (!c) return;
+    const k = `${key(c.eq)}|${c.latex}|${c.rule}`;
     if (k === v.shown) return;
     v.shown = k;
-    const lay = layout(eq, v.size);
+    const lay = layout(c.eq, v.size);
     v.host.style.width = `${lay.w}px`;
     v.host.style.height = `${lay.asc + lay.desc}px`;
     v.host.dataset.eqx = lay.eqX === null ? '' : String(lay.eqX);
     // the same move as on the stage, the same pieces travelling, only smaller
     v.stage.show(lay, 0, 0, tr);
-    v.onLine({ latex: toLatex(eq), rule });
+    v.onLine({ latex: c.latex, rule: c.rule });
   }
 
-  /** the stage drew the current step of the current equation: the page's live lines follow it */
+  /** the stage drew the current step of the current equation: the page's live lines follow it (and the
+   *  equation it is a case of, whose line has every answer) */
   stageMoved(tr: Transition | null) {
     const a = this.app, s = a.slot;
     if (!s?.uid || a.preview || a.peek) return;
-    const set = this.views.get(s.uid);
-    if (!set?.size) return;
-    const st = s.steps[s.at];
-    for (const v of set) this.show(v, st.eq, s.at === 0 ? '' : st.label, tr);
+    for (const work of new Set([s.uid, homeOf(a, s).uid!])) for (const v of this.views.get(work) ?? []) this.show(v, work, work === s.uid ? tr : null);
   }
 
   /** y: the line you are on goes onto the page, with the steps that led there since the last line it has */
   keep() {
-    const a = this.app, s = a.slot;
-    if (!s?.uid) return;
+    const a = this.app, on = a.slot;
+    if (!on?.uid) return;
+    // with every case solved, the work goes on the page as you would write it: up to the split, then all the answers
+    const all = answersTex(a), s = all ? homeOf(a, on) : on;
     // a tidying step (played by itself after a move, or a simplify) is minor: Key steps on the page leave it out
-    const path = s.steps.slice(1, s.at + 1).map(st => ({ latex: toLatex(st.eq), rule: st.label, minor: !!st.auto || /^(simplify|tidy|arrange|standard order|collect)/i.test(st.label) }));
-    const n = this.page.keep(s.uid, { latex: toLatex(s.steps[0].eq) }, path);
+    const path = s.steps.slice(1, (all ? splitAt(a, s) : s.at) + 1).map(st => ({ latex: toLatex(st.eq), rule: st.label, minor: !!st.auto || /^(simplify|tidy|arrange|standard order|collect)/i.test(st.label) }));
+    if (all) path.push({ latex: all, rule: this.lineOf(s.uid!)!.rule, minor: false });
+    const n = this.page.keep(s.uid!, { latex: toLatex(s.steps[0].eq) }, path);
     if (n) { sound.tick(3); a.say(n > 1 ? `${n} lines on the page.` : 'On the page.'); }
     else a.refuse('That line is on the page already. Make a move, then y keeps the next one.');
   }

@@ -4,9 +4,9 @@
 import { SMOOTH } from '../render/stage';
 import { layout as mathLayout } from '../render/layout';
 import { Stage } from '../render/stage';
-import { Arrow, Edge, Item, Layout, LayoutOpts, layoutTree, TNode, Tree } from './tree';
+import { Arrow, Edge, Item, LABEL_GAP, Layout, LayoutOpts, layoutTree, TNode, Tree } from './tree';
 import { ms } from './prefs';
-import { pretty } from './shared';
+import { mathLabel } from './mathlabel';
 
 export interface HeadInfo { tag: { text: string; cls: string } | null; offer: string; linked: boolean; focus: boolean }
 export interface TreeViewOpts {
@@ -33,7 +33,9 @@ export class TreeView {
   /** a step's drawing never changes, so each is drawn once */
   private minis = new Map<string, { el: HTMLElement; w: number; h: number }>();
   private shown = new Map<string, Shown>();
-  private paths = new Map<string, { p: SVGPathElement; t: SVGTextElement | null }>();
+  private paths = new Map<string, { p: SVGPathElement; t: HTMLElement | null }>();
+  /** each step name drawn once, as maths, and measured */
+  private names = new Map<string, { el: HTMLElement; w: number }>();
   lay: Layout | null = null;
   private cam = { x: 0, y: 0, z: 1 };
   private camFrom = { x: 0, y: 0, z: 1 };
@@ -78,6 +80,22 @@ export class TreeView {
     return m;
   }
 
+  /** a step's name beside its arrow. The strip has the short of it ("by parts"); the big view all of it ("by parts: u = ln x") */
+  private name(E: Edge) {
+    const text = (E.dir === '⇒' ? '⇒ ' : '') + (this.o.strip ? E.label.split(': ')[0] : E.label);
+    let n = this.names.get(text);
+    if (!n) {
+      const el = document.createElement('span');
+      el.className = 'tlabel';
+      el.append(mathLabel(text, this.o.strip ? 11 : 12));
+      this.layer.append(el);
+      n = { el, w: el.offsetWidth };
+      el.remove();
+      this.names.set(text, n);
+    }
+    return n;
+  }
+
   /** forget drawings of equations that are gone (a new workspace) */
   reset() {
     this.minis.clear();
@@ -92,9 +110,10 @@ export class TreeView {
     this.trees = trees;
     const W = this.host.clientWidth, H = this.host.clientHeight;
     const strip = this.o.strip;
+    this.drawHeads(heads);
     const opts: LayoutOpts = strip
-      ? { fold: true, rowGap: 22, colGap: 64, laneGap: 30, strip: { height: H, top: STRIP_TOP, bottom: 10, focus } }
-      : { fold: false, rowGap: 30, colGap: 90, laneGap: 40 };
+      ? { fold: true, rowGap: 22, colGap: 40, laneGap: 24, label: E => this.name(E).w, head: c => this.headRoom.get(trees[c].uid) ?? 0, strip: { height: H, top: STRIP_TOP, bottom: 10, focus } }
+      : { fold: false, rowGap: 30, colGap: 64, laneGap: 32, label: E => this.name(E).w, head: c => this.headRoom.get(trees[c].uid) ?? 0 };
     const L = layoutTree(trees, (c, n) => this.mini(trees[c].uid, n), opts);
     this.lay = L;
     const now = performance.now();
@@ -138,16 +157,19 @@ export class TreeView {
     }
     for (const [k, s] of this.shown) if (!keep.has(k) && s.gone === null) s.gone = now;
     // the camera
-    const pad = 28;
     if (strip) {
-      const f = L.heads[focus];
-      let x = (W - L.width) / 2;
-      if (L.width > W - 2 * pad && f) x = Math.min(pad, Math.max(W - pad - L.width, W / 2 - f.x));
+      // right: clear of the button that opens the tree big
+      const f = L.heads[focus], pad = 24, right = 44;
+      let x = Math.max(pad, Math.min(W - right - L.width, (W - L.width) / 2));
+      if (L.width > W - pad - right && f) x = Math.min(pad, Math.max(W - right - L.width, W / 2 - f.x));
       this.camTo = { x, y: 0, z: 1 };
+      // more to the left or the right than fits: it goes out softly there
+      this.host.classList.toggle('more-l', x < 0);
+      this.host.classList.toggle('more-r', x + L.width > W);
     }
     this.camFrom = { ...this.cam };
     if (fresh && strip) this.cam = { ...this.camTo };
-    this.renderHeads(heads, L);
+    this.placeHeads(L);
     this.t0 = now;
     this.from = new Map([...this.shown].map(([k, s]) => [k, { x: s.x, y: s.y }]));
     cancelAnimationFrame(this.raf);
@@ -156,16 +178,23 @@ export class TreeView {
 
   private from = new Map<string, Pos>();
 
-  private renderHeads(heads: HeadInfo[], L: Layout) {
-    this.headsEl.innerHTML = L.heads.map((h, c) => {
+  /** the widest each equation's head has been: its column keeps that room, so aiming never shifts the tree */
+  private headRoom = new Map<string, number>();
+  private drawHeads(heads: HeadInfo[]) {
+    this.headsEl.innerHTML = this.trees.map((_, c) => {
       const hi = heads[c];
       return `<button class="thead${hi?.focus ? ' on' : ''}${hi?.linked ? ' linked' : ''}" data-col="${c}" title="Equation ${c + 1}: press ${c + 1} to work on it"><kbd>${c + 1}</kbd>${hi?.tag ? `<span class="ttag ${hi.tag.cls}">${hi.tag.text}</span>` : ''}${hi?.offer ? `<span class="toffer">${hi.offer}</span>` : ''}</button>`;
     }).join('');
-    this.headsEl.querySelectorAll<HTMLElement>('.thead').forEach(b => {
-      const h = L.heads[Number(b.dataset.col)];
-      b.style.left = `${h.x}px`;
-      if (!this.o.strip) b.style.top = `${h.y - 30}px`;
+    this.headsEl.querySelectorAll<HTMLElement>('.thead').forEach((b, c) => {
+      const { uid } = this.trees[c];
+      this.headRoom.set(uid, Math.max(this.headRoom.get(uid) ?? 0, Math.min(180, b.offsetWidth)));
       b.addEventListener('click', e => { e.stopPropagation(); this.o.pick(Number(b.dataset.col), null); });
+    });
+  }
+  private placeHeads(L: Layout) {
+    this.headsEl.querySelectorAll<HTMLElement>('.thead').forEach((b, c) => {
+      b.style.left = `${L.heads[c].x}px`;
+      if (!this.o.strip) b.style.top = `${L.heads[c].y - 30}px`;
     });
     // heads never overlap: where two would touch, the offers go first, then the tags (the title keeps them)
     const bs = [...this.headsEl.querySelectorAll<HTMLElement>('.thead')];
@@ -234,7 +263,7 @@ export class TreeView {
 
   private drawLines(edges: Edge[], arrows: Arrow[], pos: Map<string, Pos & { w: number; h: number; draw: number }>) {
     const keep = new Set<string>();
-    const path = (k: string, cls: string, d: string, draw: number, label: string, lx: number, ly: number, anchor: 'start' | 'end') => {
+    const path = (k: string, cls: string, d: string, draw: number, name: HTMLElement | null = null, lx = 0, ly = 0, side: 1 | -1 = 1) => {
       keep.add(k);
       let e = this.paths.get(k);
       if (!e) {
@@ -251,53 +280,28 @@ export class TreeView {
       setStyle(e.p, 'opacity', draw <= 0 ? '0' : '');
       // the arrowhead arrives with the tip of the line
       setAttr(e.p, 'marker-end', draw >= 0.92 ? `url(#${this.marker})` : null);
-      if (label) {
-        if (!e.t) { e.t = document.createElementNS(SVGNS, 'text'); this.svg.append(e.t); }
-        if (e.t.textContent !== label) e.t.textContent = label;
-        setAttr(e.t, 'x', String(lx));
-        setAttr(e.t, 'y', String(ly));
-        setAttr(e.t, 'text-anchor', anchor);
+      if (name) {
+        if (!e.t || e.t.dataset.of !== name.textContent) { e.t?.remove(); e.t = name.cloneNode(true) as HTMLElement; e.t.dataset.of = name.textContent ?? ''; this.layer.append(e.t); }
         setAttr(e.t, 'class', `tlabel ${cls}`);
+        setStyle(e.t, 'transform', `translate(${lx}px, ${ly}px) translate(${side > 0 ? 0 : -100}%, -50%)`);
         setStyle(e.t, 'opacity', draw < 1 ? String(Math.max(0, draw * 2 - 1)) : '');
       } else if (e.t) { e.t.remove(); e.t = null; }
     };
-    const showLabels = !this.o.strip;
-    // which way each step's branches leave it, so the label of the arrow straight down sits on the other side
-    const branchSide = new Map<string, number>();
-    for (const E of edges) {
-      const a = pos.get(E.from), b = pos.get(E.to);
-      if (a && b && Math.abs(a.x - b.x) > 0.5) branchSide.set(E.from, Math.sign(b.x - a.x));
-    }
-    // and which sides the arrows between equations take, at both ends
-    const arrowSide = new Map<string, Set<number>>();
-    const mark = (k: string, d: number) => { const m = arrowSide.get(k) ?? new Set<number>(); m.add(d); arrowSide.set(k, m); };
-    for (const A of arrows) {
-      const a = pos.get(A.from), b = pos.get(A.to);
-      if (a && b) { const d = b.x >= a.x ? 1 : -1; mark(A.from, d); mark(A.to, -d); }
-    }
     for (const E of edges) {
       const a = pos.get(E.from), b = pos.get(E.to);
       if (!a || !b) continue;
-      const text = (E.dir === '⇒' ? '⇒ ' : '') + pretty(E.label);
-      // in the strip, a step that has scrolled up under the numbers takes its label with it
-      const lab = text && (showLabels || (E.live && a.y + a.h / 2 > STRIP_TOP)) ? text : '';
       const y1 = a.y + a.h / 2 + 4, x2 = b.x, y2 = b.y - b.h / 2 - 4;
-      let d: string, lx: number, ly: number, anchor: 'start' | 'end';
+      let d: string, ly: number;
       if (Math.abs(a.x - x2) < 0.5) {
-        // straight down; the label beside it, away from any branch
         d = `M${a.x} ${y1}V${y2}`;
-        const right = branchSide.get(E.from) === 1 || arrowSide.get(E.from)?.has(1) || arrowSide.get(E.to)?.has(1);
-        const left = branchSide.get(E.from) === -1 || arrowSide.get(E.from)?.has(-1) || arrowSide.get(E.to)?.has(-1);
-        const side = right && !left ? -1 : 1;
-        lx = a.x + side * 8; ly = (y1 + y2) / 2 + 4; anchor = side > 0 ? 'start' : 'end';
+        ly = (y1 + y2) / 2;
       } else {
         // a branch leaves from the side of the step it starts at and bends down into its lane
         const dir = Math.sign(x2 - a.x), x1 = a.x + dir * (a.w / 2 + 7), ym = a.y;
         d = `M${x1} ${ym}C${x1 + (x2 - x1) * 0.7} ${ym} ${x2} ${ym + (y2 - ym) * 0.3} ${x2} ${y2}`;
-        lx = x2 - dir * 6; ly = y2 - 8; anchor = dir > 0 ? 'end' : 'start';
-        if (lab) { lx = x2 + dir * 8; ly = (ym + y2) / 2 + 10; anchor = dir > 0 ? 'start' : 'end'; }
+        ly = (ym + y2) / 2 + 6;
       }
-      path(`e:${E.from}>${E.to}`, `tedge${E.live ? ' live' : ''}${E.fold ? ' fold' : ''}`, d, b.draw, lab, lx, ly, anchor);
+      path(`e:${E.from}>${E.to}`, `tedge${E.live ? ' live' : ''}${E.fold ? ' fold' : ''}`, d, b.draw, E.shown ? this.name(E).el : null, x2 + E.side * LABEL_GAP, ly, E.side);
     }
     for (const A of arrows) {
       const a = pos.get(A.from), b = pos.get(A.to);
@@ -305,15 +309,24 @@ export class TreeView {
       const dir = b.x >= a.x ? 1 : -1;
       const x1 = a.x + dir * (a.w / 2 + 6), x2 = b.x - dir * (b.w / 2 + 8);
       const dx = Math.max(24, Math.abs(x2 - x1) * 0.45) * dir;
-      // a step in the way (an equation between the two): pass under it instead of through it
+      // a step in the way (an equation between the two): pass by it instead of through it
       const lo = Math.min(x1, x2), hi = Math.max(x1, x2), top = Math.min(a.y, b.y) - 4, bot = Math.max(a.y, b.y) + 4;
-      const inWay = [...pos.values()].filter(q => q !== a && q !== b && q.x + q.w / 2 > lo && q.x - q.w / 2 < hi && q.y + q.h / 2 > top && q.y - q.h / 2 < bot);
-      if (inWay.length) {
-        const yl = Math.max(...inWay.map(q => q.y + q.h / 2)) + 10, r = 10;
-        path(`a:${A.from}>${A.to}`, 'tarrow', `M${x1} ${a.y}C${x1 + dir * r} ${a.y} ${x1 + dir * r} ${yl} ${x1 + dir * 2 * r} ${yl}H${x2 - dir * 2 * r}C${x2 - dir * r} ${yl} ${x2 - dir * r} ${b.y} ${x2} ${b.y}`, b.draw, '', 0, 0, 'start');
+      const all = [...pos.values()].filter(q => q !== a && q !== b && q.x + q.w / 2 > lo && q.x - q.w / 2 < hi && q.y + q.h / 2 > top && q.y - q.h / 2 < bot);
+      // the steps under the one it leaves are only wider than it: it goes out past them before it turns down
+      const own = all.filter(q => Math.abs(q.x - a.x) < 0.5), inWay = all.filter(q => !own.includes(q));
+      if (own.length && !inWay.length) {
+        const xv = dir > 0 ? Math.max(...own.map(q => q.x + q.w / 2)) : Math.min(...own.map(q => q.x - q.w / 2)), xm = Math.max(12, Math.abs(x2 - xv) * 0.5) * dir;
+        path(`a:${A.from}>${A.to}`, 'tarrow', `M${x1} ${a.y}H${xv}C${xv + xm} ${a.y} ${x2 - xm} ${b.y} ${x2} ${b.y}`, b.draw);
         continue;
       }
-      path(`a:${A.from}>${A.to}`, 'tarrow', `M${x1} ${a.y}C${x1 + dx} ${a.y} ${x2 - dx} ${b.y} ${x2} ${b.y}`, b.draw, '', 0, 0, 'start');
+      if (inWay.length) {
+        // over them when it starts higher (their names hang below), else under
+        const over = Math.min(...inWay.map(q => q.y - q.h / 2)) - 8, r = 10;
+        const yl = a.y < over && b.y > over ? over : Math.max(...inWay.map(q => q.y + q.h / 2)) + 10;
+        path(`a:${A.from}>${A.to}`, 'tarrow', `M${x1} ${a.y}C${x1 + dir * r} ${a.y} ${x1 + dir * r} ${yl} ${x1 + dir * 2 * r} ${yl}H${x2 - dir * 2 * r}C${x2 - dir * r} ${yl} ${x2 - dir * r} ${b.y} ${x2} ${b.y}`, b.draw);
+        continue;
+      }
+      path(`a:${A.from}>${A.to}`, 'tarrow', `M${x1} ${a.y}C${x1 + dx} ${a.y} ${x2 - dx} ${b.y} ${x2} ${b.y}`, b.draw);
     }
     for (const [k, e] of this.paths) if (!keep.has(k)) { e.p.remove(); e.t?.remove(); this.paths.delete(k); }
   }

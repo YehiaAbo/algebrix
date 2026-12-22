@@ -87,7 +87,7 @@ export class GraphList {
   }
 
   private maths(r: Drawn, v: RowView & { k: 'maths' }) {
-    const { el } = r, sig = `${v.hue}|${!!v.two}|${v.on}|${v.main}|${v.fixed}|${v.acts.map(a => a.name)}`;
+    const { el } = r, sig = `${v.hue}|${!!v.two}|${v.on}|${v.main}|${v.fixed}|${v.lead}|${v.acts.map(a => a.name)}`;
     if (r.sig !== sig) {
       if (!r.sig) {
         el.innerHTML = '<button type="button" class="gl-dot"></button><div class="gl-math"></div><div class="gl-acts"></div><div class="gl-fact" hidden></div>';
@@ -103,7 +103,7 @@ export class GraphList {
       dot.classList.toggle('two', !!v.two);
       dot.disabled = v.on === null;
       dot.title = v.on === null ? '' : v.on ? 'Hide it' : 'Show it';
-      if (v.lead) el.querySelector<HTMLElement>('.gl-math')!.dataset.lead = v.lead;
+      el.querySelector<HTMLElement>('.gl-math')!.dataset.lead = v.lead ?? '';
       this.acts(el.querySelector('.gl-acts')!, v.id, v.acts);
     }
     if (this.at?.id === v.id) return;

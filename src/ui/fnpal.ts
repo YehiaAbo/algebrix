@@ -60,7 +60,7 @@ export function palSpec(this: App): MenuSpec {
     ...(F ? [{ key: '-', label: `write out ${F}⁻¹`, ok: true, run: () => { this.closePal(false); this.addInverse(F); } }] : []),
   ];
   const card = (w: WrapItem): Card => {
-    const c: Card = { key: w.key || undefined, label: w.label, ok: true, run: () => this.choose(w), shows: w.ask ? undefined : () => { const r = made(this, w); return isErr(r) ? null : { math: r.eq }; } };
+    const c: Card = { key: w.key || undefined, label: w.label, ok: true, run: () => this.choose(w), shows: w.ask && w.tpl !== undefined ? undefined : () => { const r = made(this, w); return isErr(r) ? null : { math: r.eq }; } };
     ITEM.set(c, w);
     return c;
   };
@@ -117,12 +117,6 @@ export function renderPal(this: App) {
       : `<span>${P.ask.label}: ${P.ask.ask} =</span><span id="pal-input" aria-label="${P.ask.ask}"></span><span id="pal-note" class="op-note">a number or anything algebraic (a, k + 1, 1/x), Enter applies</span>`;
     host.append(ask);
   }
-  const tip = document.createElement('div');
-  tip.className = 'forms-tip';
-  tip.innerHTML = P.ask ? '<kbd>Enter</kbd> apply <kbd>Esc</kbd> back'
-    : st.at !== null ? '<kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> cards <kbd>Esc</kbd> back to categories ' + (st.sticky ? '<kbd>Enter</kbd> apply' : 'release <kbd>f</kbd> to apply')
-    : '<kbd>←</kbd><kbd>→</kbd> categories <kbd>↓</kbd> open one. Or press a function\'s key directly';
-  host.append(tip);
   host.hidden = false;
   this.place(host);
   const idleBox = document.getElementById('pal-idle');
@@ -177,7 +171,8 @@ function made(app: App, w: WrapItem): MoveResult {
   let m = MADE.get(app.eq);
   if (!m) MADE.set(app.eq, m = new Map());
   const k = `${app.sel}|${w.tpl ?? ''}|${w.f}`;
-  if (!m.has(k)) m.set(k, app.palResult(w));
+  // one that asks for a number first is shown with its letter: ⁿ√ of both sides
+  if (!m.has(k)) m.set(k, app.palResult(w, w.ask && w.tpl === undefined ? sym(w.ask) : undefined));
   return m.get(k)!;
 }
 function known(app: App, w: WrapItem) { return MADE.get(app.eq)?.has(`${app.sel}|${w.tpl ?? ''}|${w.f}`); }
@@ -190,7 +185,7 @@ export function fillPal(this: App, row: HTMLElement, cards: Card[]) {
     if (isErr(r)) { b.classList.add('off'); b.title = r.error; return; }
     b.querySelector('.fx')?.replaceWith(cardMath(r.eq, 14, 190));
   };
-  const faces = [...row.querySelectorAll<HTMLElement>('button[data-i]')].filter(b => itemOf(b) && !itemOf(b)!.ask);
+  const faces = [...row.querySelectorAll<HTMLElement>('button[data-i]')].filter(b => { const w = itemOf(b); return w && !(w.ask && w.tpl !== undefined); });
   const later = faces.filter(b => !known(this, itemOf(b)!));
   faces.filter(b => !later.includes(b)).forEach(show);
   if (!later.length) return;

@@ -2,12 +2,14 @@
 // equals so far, which equations use it and what it was named as; a function's definition, a
 // small graph of it, and where it is used. One open at a time; click again to close.
 import { Node, symbols, evaluate, DEFS, LETS, eq, call, sym } from '../engine/ast';
+import { SETS } from '../engine/parse';
 import { layout } from '../render/layout';
 import { Stage } from '../render/stage';
 import { toText } from '../engine/print';
 import { solvedFor, Domain } from '../engine/moves';
 import { DOMAIN_TEXT, escapeHtml } from './shared';
-import { mathMark, upgradeMath } from './mathlabel';
+import { cardMath, mathMark, upgradeMath } from './mathlabel';
+import { prefs } from './prefs';
 
 /** math text with its single letters in italic, like the equation (sin, ln and tags stay upright) */
 const mathHtml = mathMark;
@@ -23,6 +25,33 @@ function usedIn(app: Host, v: string, fn = false): number[] {
     if (fn ? JSON.stringify(e).includes(`"name":"${v}"`) : symbols(e).includes(v)) out.push(j);
   });
   return out;
+}
+
+/** what a letter stands for when it isn't a number: a set, or the matrix or vector it is given as (null: a number) */
+export function kindOf(app: Host, v: string): string | null {
+  if (SETS.has(v)) return 'set';
+  for (let j = 0; j < app.slots.length; j++) {
+    const e = app.eqOf(j), is = e.lhs.k === 'sym' && e.lhs.name === v ? e.rhs : e.rhs.k === 'sym' && e.rhs.name === v ? e.lhs : null;
+    if (is?.k === 'mat') return `${is.rows.length} × ${is.rows[0].items.length} matrix`;
+    if (is?.k === 'vec') return 'vector';
+  }
+  return null;
+}
+
+/** the equations as the rail lists them once there are two: each one's number and where it stands, a click works on it */
+export function eqRows(app: Host): HTMLElement[] {
+  if (app.slots.length < 2) return [];
+  return app.slots.map((_, j) => {
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.type = 'button';
+    b.className = `eq-row${j === app.cur ? ' on' : ''}`;
+    b.title = j === app.cur ? 'You are working on this one' : `Work on it (${j + 1}). Hold Tab and press ${j + 1} to substitute it into the one you are on`;
+    b.innerHTML = `<kbd>${j + 1}</kbd>`;
+    b.append(cardMath(app.eqOf(j), 14, Math.max(90, prefs.railW - 74), 34));
+    b.addEventListener('click', () => app.switchTo(j));
+    li.append(b);
+    return li;
+  });
 }
 
 const chips = (app: Host, js: number[]) => js.length

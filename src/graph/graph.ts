@@ -9,10 +9,11 @@ import { point, say } from './numbers';
 import { Pen, css, drawGrid, hue, nameAxes, themeKey } from './paint';
 import { Patient } from './patient';
 import { Before, Drawn, Spot, drawPlane } from './plane';
-import { drawArea, drawLimit, drawSlopes, worth } from './calculus';
+import { drawArea, drawLimit, drawSlopes, drawSum, worth } from './calculus';
 import { EYE, Eye, Face, P3, drawSpace, facing, mix, rgb, surface } from './space';
 import { Line, Plan, asSurface, numberPicture, plane, shapeOf } from './scene';
-import { MatPic, blend, crossLine, drawLines, drawMap, matrixFact, planeFaces, rowAt, tipAt } from './matrix';
+import { MatPic, blend, byColumn, column, crossLine, drawLines, inSpace, matrixFact, planeFaces, rowAt } from './matrix';
+import { arrow, blockCorners, blockFaces, drawArrows, drawMap, tipAt } from './arrows';
 import { VennPic, bitsOf, drawVenn } from './venn';
 import { spotsToFit } from './framing';
 
@@ -136,9 +137,13 @@ export class Graph {
   /** the view that shows what matters in this scene; null for a box or a diagram */
   private framed(s: Scene): View | null {
     if (s.venn || s.plan.kind === 'none' || is3d(s)) return null;
-    return fit(this.toFit(s), this.box.w, this.box.h);
+    const { kind } = s.plan;
+    return fit(this.toFit(s), this.box.w, this.box.h, s.mat ? byColumn(s.mat) : kind === 'area' || kind === 'sum', !s.mat && kind === 'sum');
   }
-  private toFit(s: Scene): Pt[] { return this.work.keep(`fit ${s.lines.map(l => key(l.eq)).join()} ${JSON.stringify(s.values)} ${s.sig} ${this.box.w}|${this.box.h}`, () => spotsToFit(s, this.box.w, this.box.h)); }
+  private toFit(s: Scene): Pt[] {
+    if (s.mat) return spotsToFit(s, this.box.w, this.box.h);
+    return this.work.keep(`fit ${s.lines.map(l => key(l.eq)).join()} ${JSON.stringify(s.values)} ${s.sig} ${this.box.w}|${this.box.h}`, () => spotsToFit(s, this.box.w, this.box.h));
+  }
   /** after a step: are the points that matter still in view? (x² = 50 meets far above x² − 50 = 0) */
   private holds(s: Scene): boolean {
     if (this.moved || s.venn || s.mat || s.plan.kind !== 'plane' || is3d(s)) return true;
@@ -228,9 +233,9 @@ export class Graph {
   /** the row or arrow under the pointer, which a drag would move */
   private grabbed(px: number, py: number): { what: 'row' | 'column'; i: number } | null {
     const M = this.scene?.mat;
-    if (!M || M.kind === 'planes') return null;
-    const i = M.kind === 'map' ? tipAt(M.rows, this.F, px, py) : rowAt(M.rows, this.F, px, py);
-    return i < 0 ? null : { what: M.kind === 'map' ? 'column' : 'row', i };
+    if (!M || inSpace(M)) return null;
+    const i = byColumn(M) ? tipAt(M.rows, this.F, px, py) : rowAt(M.rows, this.F, px, py);
+    return i < 0 ? null : { what: byColumn(M) ? 'column' : 'row', i };
   }
   private hold = -1;
   private look(px: number, py: number) {
@@ -303,6 +308,7 @@ export class Graph {
     const pic = numberPicture(s.main);
     if (plan.kind === 'area' && pic?.k === 'int') return drawArea(pen, pic, s.lines[0]?.id ?? '');
     if (plan.kind === 'limit' && pic?.k === 'lim') return drawLimit(pen, pic, s.lines[0]?.id ?? '');
+    if (plan.kind === 'sum' && pic?.k === 'sum') return drawSum(pen, pic, s.lines[0]?.id ?? '');
     if (slopes) {
       const over: Pt[] = this.mouse ? [[F.ux(this.mouse[0]), F.uy(this.mouse[1])]] : [];
       drawSlopes(pen, s.main, plan.axes, s.values, [...this.through, ...over]);
@@ -353,24 +359,36 @@ export class Graph {
   /* ---------------- a matrix ---------------- */
 
   private turning: { rows: number[][]; t: number } | null = null;
-  private get rows() { const m = this.scene!.mat!; return this.turning ? blend(this.turning.rows, m.rows, this.turning.t, m.kind === 'map') : m.rows; }
+  private get rows() { const m = this.scene!.mat!; return this.turning ? blend(this.turning.rows, m.rows, this.turning.t, byColumn(m)) : m.rows; }
 
   /** a step of a matrix: from the picture there was, turning about the solution */
   private showMatrix(m: MatPic, was: MatPic | null, animate: boolean, other: boolean) {
-    const kin = !!was && was.kind === m.kind && was.rows.length === m.rows.length, plain = m.kind === 'map' && !kin;
-    // typed fresh: a map starts from the plain grid, so you see what the matrix does to it
-    const from = kin && animate ? was!.rows : plain ? [[1, 0], [0, 1]] : null;
-    if (m.kind === 'planes') { if (other || !kin) this.eye = this.eyeFor(m); } else if (other) this.go(this.framed(this.scene!));
+    const kin = !!was && was.kind === m.kind && was.rows.length === m.rows.length && was.rows[0].length === m.rows[0].length, plain = byColumn(m) && !kin;
+    // typed fresh: the unit arrows (and the grid or the cube they make) go where the matrix sends them,
+    // and vectors grow from the middle
+    const from = kin && animate ? was!.rows : plain ? m.rows.map((r, i) => r.map((_, j) => (m.kind !== 'arrows' && i === j ? 1 : 0))) : null;
+    if (inSpace(m)) { if (other || !kin) this.eye = this.eyeFor(m); } else if (other) this.go(this.framed(this.scene!));
     this.turning = from ? { rows: from, t: 0 } : null;
     if (!kin) this.fade = 0;
     if (!from && kin) return this.render();
     this.play(plain ? 700 : 520, t => { if (this.turning) this.turning.t = t * t * (3 - 2 * t); this.fade = Math.max(this.fade, Math.min(1, t * 2)); }, () => { this.turning = null; });
   }
-  /** where to stand for the planes of a system: far enough for the solution, and none of them edge on */
-  private eyeFor(m: MatPic): Eye { return { ...EYE, yaw: facing(m.rows), r: Math.max(EYE.r, Math.ceil(Math.max(...(m.at ?? [0]).map(Math.abs)) * 1.6)) }; }
+  /** where to stand for a picture in space: far enough for the solution or the arrows, and no plane edge on */
+  private eyeFor(m: MatPic): Eye {
+    const far = m.kind === 'solid' ? blockCorners(m.rows).flat() : m.kind === 'arrows' ? m.rows.flat() : m.at ?? [0], r = Math.ceil(Math.max(...far.map(Math.abs)) * (byColumn(m) ? 1.15 : 1.6));
+    return { ...EYE, yaw: facing(m.kind === 'planes' ? m.rows : m.kind === 'solid' ? blockFaces(m.rows, 1).map(f => f.n) : []), r: byColumn(m) ? Math.max(1, r) : Math.max(EYE.r, r) };
+  }
 
   private drawMatrix(m: MatPic, pen: Pen): Drawn {
     const { rows } = this, facts = new Map([['matrix', matrixFact(m, m.kind === 'map' ? worthShort : say)]]);
+    if (inSpace(m) && byColumn(m)) {
+      const hot = this.hot?.startsWith('column') ? +this.hot.slice(6) : -1, col = mix(rgb(hue(3)), [255, 255, 255], 0.12);
+      drawSpace(this.c, this.box.w, this.box.h, this.eye, m.names, m.kind === 'solid' ? blockFaces(rows).map((f): Face => ({ ...f, c: col })) : [], this.fade, at => {
+        const spot = (p: number[]): Pt => { const q = at(p as P3); return [q.x, q.y]; };
+        rows[0].forEach((_, j) => arrow(pen, spot([0, 0, 0]), spot(column(rows, j)), hue(j), hot === j));
+      });
+      return { spots: [], tracks: [], facts };
+    }
     if (m.kind === 'planes') {
       const hot = this.hot?.startsWith('row') ? +this.hot.slice(3) : -1, R = this.eye.r;
       const faces = rows.flatMap((r, i): Face[] => { const col = mix(rgb(hue(i)), [255, 255, 255], i === hot ? 0.35 : 0.12); return planeFaces(r, R).map(p => ({ p, n: r.slice(0, 3), c: col })); });
@@ -385,7 +403,7 @@ export class Graph {
     }
     const hot = this.hold >= 0 ? this.hold : this.hot ? +this.hot.replace(/\D/g, '') : -1;
     this.grid(pen, [m.names[0], m.names[1]], [false, false]);
-    if (m.kind === 'map') drawMap(rows, pen, hot); else drawLines(m, rows, pen, hot);
+    if (m.kind === 'map') drawMap(rows, pen, hot); else if (m.kind === 'arrows') drawArrows(rows, pen, hot); else drawLines(m, rows, pen, hot);
     return { spots: [], tracks: [], facts };
   }
 
@@ -410,7 +428,7 @@ export class Graph {
 
 const worthShort = (n: number) => { const t = worth(n); return t.length > 18 ? say(n) : t; };
 const kindOf = (s: Scene) => (s.mat ? s.mat.kind : s.venn ? 'sets' : s.plan.kind);
-export const is3d = (s: Scene | null) => !!s && !s.venn && (s.mat ? s.mat.kind === 'planes' : s.plan.kind === 'space');
+export const is3d = (s: Scene | null) => !!s && !s.venn && (s.mat ? inSpace(s.mat) : s.plan.kind === 'space');
 const has = (e: Eq, v: string) => { let f = false; walk(e, n => { if (n.k === 'sym' && n.name === v) f = true; }); return f; };
 /** is this letter an angle here: inside a sine, a cosine or a tangent by itself (sin x, cos 2x, not sin x²) */
 function anAngle(s: Scene, v: string): boolean {

@@ -67,6 +67,11 @@ const PLAYS = {
   linear1: [calc('f'), keys('e')],
   second: [calc('r'), keys('e'), both(keys('1'), calc('g')), keys('e')],
   fields: [calc('w'), keys('e'), calc('v'), keys('e')],
+  matrices: [keys('ArrowRight', 'ArrowRight', 'ArrowDown'), keys('0'), keys('Escape', 'e'), calc('d'), keys('e'), both(calc('v'), keys('e'))],
+  sets: [keys('ArrowRight'), keys('Tab'), keys('Escape', 'e'), keys('e')],
+  graph: [async h => { await h.key('Shift+Y'); await h.wait(300); await h.type('y = x + 4'); await h.key('Enter'); },
+    async ({ p }) => { await p.locator('#graph-list .gl-row[data-id="slider a"] .gl-play').first().click(); },
+    async h => { const at = (x, y) => h.p.evaluate(([x, y]) => { const F = window.algebrix.graph.graph.F, r = document.querySelector('.side canvas').getBoundingClientRect(); return [r.left + F.X(x), r.top + F.Y(y)]; }, [x, y]); await h.wait(700); const a = await at(4, -1), b = await at(4, 1); await h.p.mouse.move(...a); await h.p.mouse.down(); await h.p.mouse.move(...b, { steps: 6 }); await h.p.mouse.up(); }],
   series: [calc('k'), async h => { for (let i = 0; i < 4 && (await h.text()) !== '15/2'; i++) { await h.key('s'); await h.wait(250); } }, calc('r'), calc('t')],
 };
 

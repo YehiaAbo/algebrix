@@ -1,6 +1,6 @@
 // The graph's section: the picture, and the list beside it that says what is drawn and lets you change
 // it. The line on the stage is always there, with the equations it shares letters with; a system shows
-// its rows, a 2 by 2 matrix its columns. You add curves of your own, and a letter with no value gets a
+// its rows, a square matrix its columns, a sum of vectors each of them. You add curves of your own, and a letter with no value gets a
 // slider. A change to a row goes back to the stage through PaneHost.
 import { Eq, Node, defsSig, evaluate, key, num, relOf, symbols, walk } from '../engine/ast';
 import { substitute } from '../engine/calculus';
@@ -11,9 +11,9 @@ import { Pt } from './frame';
 import { Graph, Scene } from './graph';
 import { GraphList, RowView, Slider } from './list';
 import { niceStep } from './numbers';
-import { matrixPicture } from './matrix';
+import { byColumn, column, matrixPicture } from './matrix';
 import { addRow, pointNode, putColumn, putRow, readPoint, readRow, rowEquation } from './rows';
-import { Line, Plan, isFree, joins, lettersOf, lone, planFor, plane, rootOf, shapeOf, slidersFor } from './scene';
+import { Line, Plan, integrand, isFree, joins, lettersOf, lone, planFor, plane, rootOf, shapeOf, slidersFor } from './scene';
 import { vennPicture } from './venn';
 
 /** what the pane needs from the app */
@@ -103,13 +103,13 @@ export class GraphPane {
     const main = this.draft?.id === 'main' ? this.draft.eq : this.main ?? this.own.find(o => o.eq)?.eq;
     if (!main) return;
     const s = this.scene(main);
-    this.list.render(this.rows(s), s.venn || s.mat?.kind === 'map' ? null : !s.mat ? 'add a curve, a point or a value' : addRow(main, s.mat.rows[0]) ? 'add an equation' : null);
+    this.list.render(this.rows(s), s.venn || (s.mat && byColumn(s.mat)) ? null : !s.mat ? 'add a curve, a point or a value' : addRow(main, s.mat.rows[0]) ? 'add an equation' : null);
     this.graph.show(s, animate, sameSet);
   }
 
   private scene(shown: Eq): Scene {
     // dy/dx and dy = … dx draw like y′: the same slope field
-    const main = asPrime(shown), { others, id } = this.around, given = this.given();
+    const main = integrand(shown) ?? asPrime(shown), { others, id } = this.around, given = this.given();
     const root = rootOf(main, this.around.from);
     const mainLine: Line = { id: 'main', eq: root === null ? main : this.around.from!, hue: this.around.slot, main: true, ...(root === null ? {} : { root }) };
     // letters inside a matrix are chosen with sliders, the unknowns beside it are not
@@ -153,12 +153,12 @@ export class GraphPane {
     const out: RowView[] = [], main = this.main, { slot, others } = this.around;
     if (s.mat && main) {
       const M = s.mat, lettered = Object.keys(s.values).length > 0;
-      if (M.kind === 'map') out.push(...[0, 1].map((j): RowView => ({ k: 'maths', id: `column${j}`, hue: j, on: null, eq: pointNode([M.rows[0][j], M.rows[1][j]]), fixed: lettered, acts: [], lead: j ? 'column 2' : 'column 1' })), { k: 'maths', id: 'matrix', hue: 2, on: null, eq: null, fixed: true, acts: [] });
+      if (byColumn(M)) out.push(...M.rows[0].map((_, j): RowView => ({ k: 'maths', id: `column${j}`, hue: j, on: null, eq: pointNode(column(M.rows, j)), fixed: lettered, acts: [], ...(M.kind === 'arrows' ? {} : { lead: `column ${j + 1}` }) })), { k: 'maths', id: 'matrix', hue: M.kind === 'map' ? 2 : 3, on: null, eq: null, fixed: true, acts: [] });
       else {
         const loose = !lettered && !!putRow(main, 0, M.rows[0]);
         out.push(...M.rows.map((r, i): RowView => ({ k: 'maths', id: `row${i}`, hue: i, on: null, eq: rowEquation(r, M.names), fixed: !loose, acts: [] })), ...(this.adding ? [{ k: 'maths', id: 'newrow', hue: M.rows.length, on: null, eq: null, acts: [] } as RowView] : []), { k: 'maths', id: 'matrix', hue: 0, on: null, eq: null, fixed: true, acts: [] });
       }
-    } else if (main) out.push({ k: 'maths', id: 'main', main: true, hue: slot, two: s.plan.sides && relOf(main) === '=' , on: s.venn || s.plan.kind === 'none' ? null : this.shown('main'), eq: main, acts: [] });
+    } else if (main) out.push({ k: 'maths', id: 'main', main: true, hue: slot, two: s.plan.sides && relOf(main) === '=', on: s.venn || s.plan.kind === 'none' ? null : this.shown('main'), eq: integrand(main) ?? main, acts: [], ...(integrand(main) ? { fixed: true, lead: 'inside ∫' } : {}) });
     if (s.venn) out.push({ k: 'maths', id: 'sets', hue: 0, on: null, eq: null, fixed: true, acts: [] });
     if (!s.mat && !s.venn) {
       const known = Object.keys(s.values);
@@ -192,7 +192,7 @@ export class GraphPane {
     this.side.classList.add('open'); this.side.classList.remove('shut');
     const M = this.graph.scene?.mat;
     if (M) {
-      if (!this.main || M.kind === 'map' || !addRow(this.main, M.rows[0])) return this.host.back();
+      if (!this.main || byColumn(M) || !addRow(this.main, M.rows[0])) return this.host.back();
       this.adding = true;
       this.update();
       return this.list.edit('newrow');
@@ -205,7 +205,7 @@ export class GraphPane {
   }
   private edit(id: string) {
     const o = this.own.find(p => p.id === id), slot = id.startsWith('slot') ? this.around.others.find(q => `slot${q.slot}` === id)?.eq : null, M = this.graph.scene?.mat;
-    const e = o ? o.eq : slot ?? (id === 'main' ? this.main : M && id.startsWith('row') ? rowEquation(M.rows[+id.slice(3)], M.names) : M && id.startsWith('column') ? pointNode([M.rows[0][+id.slice(6)], M.rows[1][+id.slice(6)]]) : null);
+    const e = o ? o.eq : slot ?? (id === 'main' ? this.main : M && id.startsWith('row') ? rowEquation(M.rows[+id.slice(3)], M.names) : M && id.startsWith('column') ? pointNode(column(M.rows, +id.slice(6))) : null);
     this.list.edit(id, e ? toLatex(e) : undefined);
   }
 
@@ -214,7 +214,7 @@ export class GraphPane {
     if (!text.trim()) return null;
     const M = this.graph.scene?.mat;
     if (M && id.startsWith('column')) {
-      const p = readPoint(text);
+      const p = readPoint(text, M.rows.length);
       if ('error' in p) return p.error;
       const e = putColumn(this.main!, +id.slice(6), p);
       if (e) this.host.change(this.around.slot, e, done);

@@ -43,11 +43,10 @@ export function bind(this: App) {
   $('stage').addEventListener('mousedown', e => this.pointerDown(e));
   $('stage').addEventListener('mousemove', e => this.hover(e));
   $('stage').addEventListener('mouseleave', () => $('hover').classList.remove('on'));
-  $('help-close').addEventListener('click', () => this.toggleHelp(false));
-  $('help-tour').addEventListener('click', () => { this.toggleHelp(false); this.tour.menu(); });
-  $('manual-btn').addEventListener('click', () => this.toggleHelp(true));
+  $('manual-btn').addEventListener('click', () => this.manual.open());
+  $('find-btn').addEventListener('click', () => this.finder.open());
+  $('keys-btn').addEventListener('click', () => this.manual.open());
   $('tour-btn').addEventListener('click', () => this.tour.menu());
-  document.querySelectorAll<HTMLElement>('.help-tabs button').forEach(b => b.addEventListener('click', () => this.helpTab(b.dataset.tab!)));
   $('sound').addEventListener('click', () => this.toggleSound());
   $('add-eq').addEventListener('click', () => this.edit(true));
   $('reset-eq').addEventListener('click', () => { this.resetArmed = performance.now(); this.resetWork(); });
@@ -58,10 +57,11 @@ export function bind(this: App) {
   window.addEventListener('keyup', e => { if (e.key === 'Control' || e.key === 'Meta') document.body.classList.remove('ctrl'); });
   window.addEventListener('blur', () => document.body.classList.remove('ctrl'));
   window.addEventListener('keyup', e => {
-    if (e.key.toLowerCase() === 'f' && this.mode === 'fnpal') {
-      this.palRelease(); return;
-    }
-    if (this.mode === 'hub' && this.hub && (this.hub.calc ? e.key.toLowerCase() === 'c' : e.key === 'Tab')) return this.hubRelease();
+    if (e.key.toLowerCase() === 'f' && this.mode === 'fnpal') this.palRelease();
+    else if (this.mode === 'hub' && this.hub && (this.hub.calc ? e.key.toLowerCase() === 'c' : e.key === 'Tab')) this.hubRelease();
+    else return;
+    // a quick tap keeps it open: the bar says how to take a card now
+    this.renderHints();
   });
   $('theme').addEventListener('click', () => this.toggleTheme());
   $('forms').addEventListener('mousedown', e => {
@@ -112,21 +112,14 @@ export function click(this: App, e: MouseEvent) {
   this.select(best);
 }
 
-export function toggleHelp(this: App, show = $('help').hidden) { $('help').hidden = !show; }
-
 /** close the manual, library and settings (a tour starting or ending) */
 export function closeOverlays(this: App) {
-  this.toggleHelp(false);
+  this.manual.close();
   this.library.close();
   this.settings.close();
   this.closeModes();
 }
 
-export function helpTab(this: App, tab: string) {
-  document.querySelectorAll<HTMLElement>('.help-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-  document.querySelectorAll<HTMLElement>('.help-pane').forEach(p => { p.hidden = p.dataset.pane !== tab; });
-  sound.tick(1);
-}
 export function toggleSound(this: App) {
   const m = sound.toggle();
   $('sound').classList.toggle('off', m);
@@ -146,16 +139,12 @@ export function key(this: App, e: KeyboardEvent) {
     if (f && e.key.length === 1 && !e.ctrlKey && !e.metaKey) f.typeText(e.key);
     return;
   }
+  if (this.mode === 'find') return this.finder.key(e);
   if (this.tour.menuOpen) return this.tour.menuKey(e);
   if (this.library.isOpen) return this.library.key(e);
   if (this.settings.isOpen) return this.settings.key(e);
+  if (this.manual.isOpen) return this.manual.key(e);
   if (this.treeBig.isOpen) return this.treeBig.key(e);
-  if (!$('help').hidden) {
-    if (e.key === 'Escape' || e.key === '?') { e.preventDefault(); this.toggleHelp(false); }
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); this.helpTab(e.key === 'ArrowLeft' ? 'how' : 'keys'); }
-    if (e.key === 'g') { e.preventDefault(); this.toggleHelp(false); this.tour.menu(); }
-    return;
-  }
   if (this.replaying && this.replayKey(e)) return;
   if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return;
   const k = e.key;
@@ -177,6 +166,7 @@ export function key(this: App, e: KeyboardEvent) {
     if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); return this.stepEquation(k === 'ArrowUp' ? -1 : 1); }
     // Ctrl + Enter: back to the page, at this equation's lines (the page's Ctrl+Enter brings maths here)
     if (k === 'Enter') { e.preventDefault(); return this.pagePort.back(); }
+    if (k.toLowerCase() === 'k') { e.preventDefault(); return this.finder.open(); }
     if (k.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); this.undo(); }
     else if ((k.toLowerCase() === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); this.redo(); }
     return;
@@ -216,7 +206,7 @@ export function key(this: App, e: KeyboardEvent) {
     case 'n': handled(); return this.edit(true);
     case 'Delete': case 'Backspace': handled(); return this.removeCurrent();
     case 't': handled(); return this.toggleTheme();
-    case '?': handled(); return this.toggleHelp();
+    case '?': handled(); return this.manual.open();
     case 'M': handled(); return this.toggleSound();
     case 'g': handled(); return this.tour.menu();
     case 'v': handled(); return this.openTree();

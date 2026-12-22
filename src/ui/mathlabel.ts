@@ -73,6 +73,9 @@ function pieces(text: string, prose: boolean): Piece[] {
     const parses = (t: string) => { try { parseEquation(t, true); return true; } catch { return false; } };
     // ∫ … dx ≥ 0 is maths as a whole; a lone ∫ or Σ in front of a name ("Σ k² = …") is a symbol before it
     let sym: RegExpExecArray | null = null, body = core, ok = false;
+    // "+ C" is what was added, not C
+    const plus = /^\+\s*(?=\S)/.exec(core);
+    if (plus && parses(core.slice(plus[0].length))) { out.push(`${lead}+ `, { math: core.slice(plus[0].length) }, punct + tail); return; }
     if (core && (!prose || MATHY.test(core))) ok = parses(core);
     if (!ok && (sym = LEAD.exec(core))) { body = core.slice(sym[0].length); ok = !!body && parses(body); if (!ok) { sym = null; body = core; } }
     if (lead) out.push(lead);

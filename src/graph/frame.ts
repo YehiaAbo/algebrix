@@ -42,24 +42,26 @@ export function between(a: View, b: View, t: number): View {
 
 /** The view that shows these points (where sides meet, turning points, corners of a closed curve):
  *  the usual one when they sit well inside it, else one around them and the origin's axes when near.
- *  A unit is as tall as it is wide unless that would squash the curve flat. */
-export function fit(pts: Pt[], W: number, H: number): View {
-  const ps = pts.filter(p => p.every(Number.isFinite)), ratio = (H || 1) / (W || 1);
-  if (!ps.length || ps.every(([x, y]) => Math.abs(x) <= 0.86 * HOME.span && Math.abs(y) <= 0.86 * HOME.span * ratio)) return HOME;
+ *  A unit is as tall as it is wide unless that would squash the curve flat. close: these points are
+ *  all there is to see (an area, arrows), so they fill the view however small; apart: each axis has a
+ *  scale of its own (the terms of a sum) */
+export function fit(pts: Pt[], W: number, H: number, close = false, apart = false): View {
+  const ps = pts.filter(p => p.every(Number.isFinite)), ratio = (H || 1) / (W || 1), least = close ? 0.05 : 1;
+  if (!ps.length || !close && ps.every(([x, y]) => Math.abs(x) <= 0.86 * HOME.span && Math.abs(y) <= 0.86 * HOME.span * ratio)) return HOME;
   const range = (k: 0 | 1) => {
     let lo = Math.min(...ps.map(p => p[k])), hi = Math.max(...ps.map(p => p[k]));
     // the axis stays in view when it is not much further than the points themselves
-    const w = hi - lo, reach = Math.max(w, 0.6 * Math.max(Math.abs(lo), Math.abs(hi)), 2);
+    const w = hi - lo, reach = Math.max(w, 0.6 * Math.max(Math.abs(lo), Math.abs(hi)), 2 * least);
     if (lo > 0 && lo < 2 * reach) lo = 0;
     if (hi < 0 && -hi < 2 * reach) hi = 0;
-    const pad = Math.max((hi - lo) * 0.18, 1);
+    const pad = Math.max((hi - lo) * 0.18, least);
     return [lo - pad, hi + pad];
   };
   const [xl, xh] = range(0), [yl, yh] = range(1);
-  let span = Math.max((xh - xl) / 2, 1), tall = 1;
+  let span = Math.max((xh - xl) / 2, least), tall = 1;
   const up = (yh - yl) / 2, room = span * ratio;
   // zoom out for the height, unless that would shrink the curve to a sliver: then stretch the axis
-  if (up / ratio > Math.max(4 * span, 40)) tall = room / up;
+  if (apart || up / ratio > Math.max(4 * span, 40)) tall = room / up;
   else span = Math.max(span, up / ratio);
   return { cx: (xl + xh) / 2, cy: (yl + yh) / 2, span, tall };
 }

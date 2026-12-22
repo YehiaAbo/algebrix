@@ -31,7 +31,7 @@ export function techniques(this: App): Tech[] {
   const vars = symbols(eq);
   const aimVar = aimed?.k === 'sym' && vars.includes(aimed.name) ? aimed.name : vars.length === 1 ? vars[0] : null;
   const out: Tech[] = relOf(eq) === 'expr' ? [] : [{
-    key: 'i', label: aimVar ? `solve for ${aimVar}` : 'solve for…', ok: vars.length > 0,
+    key: 'i', label: aimVar ? `solve for ${aimVar}` : 'solve for a letter', ok: vars.length > 0,
     run: () => (aimVar ? this.solveFor(aimVar) : this.askVar()),
   }];
   out.push({ key: 'a', label: 'split into cases', ok: !!splitCases(eq), run: () => this.split() });
@@ -69,7 +69,7 @@ export function techniques(this: App): Tech[] {
     if (back) out.push({ key: '', label: `put it back into (${srcAt + 1})`, ok: true, run: () => { const side = this.cur; this.switchTo(srcAt); const m = this.asideFor(srcAt).find(b => b.from === side); if (m) this.applyTidy(m.move, 1.15); } });
   }
   // q on a fraction is long division (a form); on a polynomial it takes out a factor you type
-  if (aimed?.k !== 'frac' && polyTarget(eq, this.sel)) out.push({ key: 'q', label: 'take out a factor…', ok: true, run: () => this.openDivide() });
+  if (aimed?.k !== 'frac' && polyTarget(eq, this.sel)) out.push({ key: 'q', label: 'take out a factor', ok: true, run: () => this.openDivide() });
   // an identity in x with unknown coefficients (1 = A(x + 2) + B(x + 1)): one equation per power
   const cv = relOf(eq) === '=' ? (aimVar && !isErr(compareCoefficients(eq, aimVar).first) ? aimVar : ['x', 't', ...vars].find(w => vars.includes(w) && !isErr(compareCoefficients(eq, w).first))) : undefined;
   if (cv) out.push({ key: 'e', label: `compare coefficients of ${cv}`, ok: true, run: () => this.compareKey(cv) });
@@ -105,26 +105,51 @@ export function techniques(this: App): Tech[] {
   return out;
 }
 
+/** what Tab (or C) offers for what is aimed */
+function buildHub(app: App, sticky: boolean, calc: boolean): Hub {
+  const techs = calc ? app.calcTechniques() : app.techniques();
+  // the calculus rules for the aimed piece come first; a key another form or technique needs stays theirs
+  const algebra = calc ? [] : formsFor(app.eq, app.sel);
+  const taken = new Set([...algebra.map(f => f.chord), ...techs.map(t => t.key)]);
+  const cf = calc ? [] : calcForms(app.eq, app.sel);
+  const seen = new Set<string>();
+  // one card per result: "write the sum out" came from both lists
+  const forms = calc ? [] : [...cf.map(f => (taken.has(f.chord) ? { ...f, chord: '' } : f)), ...algebra].filter(f => { const k = key(f.eq); if (seen.has(k)) return false; seen.add(k); return true; });
+  return { forms, techs, sticky, awaitVar: false, calc, menu: { section: 0, at: null, sticky, chordUsed: false } };
+}
+
+/** a card of Tab or C as Ctrl K lists it: what it makes, how to play it on the stage, how to take it */
+export interface MenuEntry { key: string; name: string; makes: Node | null; move: Playable | null; take: () => void }
+
+/** every card Tab or C has for what is aimed */
+export function menuEntries(this: App, calc: boolean): MenuEntry[] {
+  const h = buildHub(this, true, calc), spec = hubSpec(this, h);
+  return spec.sections.flatMap((sec, section) => cardsOf(sec).map((card, at): MenuEntry => {
+    const form = FORM.get(card), tech = TECH.get(card), move = form ?? (tech?.move && !isErr(tech.move) ? tech.move : null);
+    const piece = form?.select ? find(form.eq, form.select) : null;
+    return {
+      key: card.key ?? '', name: card.label, move, makes: form ? piece ?? form.eq : tech && !tech.ask ? (techShows(tech)?.n ?? null) : null,
+      take: () => { showHub(this, h); this.hubEffect({ state: { ...h.menu, section, at }, effect: pickCard(card) }); },
+    };
+  }));
+}
+
 export function openHub(this: App, sticky: boolean, calc = false) {
   this.flush();
   // a move's name from before goes: the menu opens over clear space
   document.querySelectorAll('#stage .bubble').forEach(b => b.remove());
-  const techs = calc ? this.calcTechniques() : this.techniques();
-  // the calculus rules for the aimed piece come first; a key another form or technique needs stays theirs
-  const algebra = calc ? [] : formsFor(this.eq, this.sel);
-  const taken = new Set([...algebra.map(f => f.chord), ...techs.map(t => t.key)]);
-  const cf = calc ? [] : calcForms(this.eq, this.sel);
-  const seen = new Set<string>();
-  // one card per result: "write the sum out" came from both lists
-  const forms = calc ? [] : [...cf.map(f => (taken.has(f.chord) ? { ...f, chord: '' } : f)), ...algebra].filter(f => { const k = key(f.eq); if (seen.has(k)) return false; seen.add(k); return true; });
-  this.hub = { forms, techs, sticky, awaitVar: false, calc, menu: { section: 0, at: null, sticky, chordUsed: false } };
-  if (calc) { const topic = calcTopic(this, this.hub); this.hub.menu.section = Math.max(0, hubSpec(this, this.hub).sections.findIndex(sec => sec.name === topic)); }
-  this.chordUsed = false;
-  this.setMode('hub');
-  if (this.slots.length > 1) this.renderTree();
+  showHub(this, buildHub(this, sticky, calc));
   sound.labels();
-  this.renderHub();
-  this.renderHints();
+}
+
+function showHub(app: App, h: Hub) {
+  app.hub = h;
+  if (h.calc) { const topic = calcTopic(app, h); h.menu.section = Math.max(0, hubSpec(app, h).sections.findIndex(sec => sec.name === topic)); }
+  app.chordUsed = false;
+  app.setMode('hub');
+  if (app.slots.length > 1) app.renderTree();
+  app.renderHub();
+  app.renderHints();
 }
 
 export function askVar(this: App) {
@@ -199,6 +224,7 @@ export function hubType(this: App, typed: string) {
   h.menu = { ...h.menu, sticky: true, at: null };
   sound.tick(2);
   this.renderHub();
+  this.renderHints();
 }
 
 /** what the box would make, played on the equation as you type; the note says it or why not */
@@ -228,10 +254,19 @@ export function browsedForm(this: App): Form | null {
   return (c && FORM.get(c)) ?? null;
 }
 
+/** a step a menu can show before it is taken */
+export type Playable = Pick<Form, 'eq' | 'hints'>;
+
+/** play a step on the stage without taking it; null puts the equation back */
+export function playStep(this: App, m: Playable | null) {
+  if (!m && !this.peek) return;
+  this.peek = m?.eq ?? null;
+  this.renderMain(m ? { quick: true, absorbs: m.hints.absorbs, flights: m.hints.flights, passes: m.hints.passes } : { quick: true });
+  if (m) this.graph.draw(m.eq, true);
+}
+
 export function peekAt(this: App, form: Form) {
-  this.peek = form.eq;
-  this.renderMain({ quick: true, absorbs: form.hints.absorbs, flights: form.hints.flights, passes: form.hints.passes });
-  this.graph.draw(form.eq, true);
+  this.playStep(form);
   this.renderHub();
 }
 
@@ -240,15 +275,7 @@ export { cardMath } from './mathlabel';
 /** C, browsing: the stage plays what the technique would do, as Tab does for forms */
 export function peekTech(this: App, card: Card | null) {
   const t = card ? TECH.get(card) : null;
-  const m = t?.ok && t.move && !isErr(t.move) ? t.move : null;
-  if (m) {
-    this.peek = m.eq;
-    this.renderMain({ quick: true, absorbs: m.hints.absorbs, flights: m.hints.flights, passes: m.hints.passes });
-    this.graph.draw(this.peek, true);
-  } else if (this.peek) {
-    this.peek = null;
-    this.renderMain({ quick: true });
-  }
+  this.playStep(t?.ok && t.move && !isErr(t.move) ? t.move : null);
   this.renderHub();
 }
 
@@ -390,7 +417,7 @@ function hubSpec(app: App, h: Hub): MenuSpec {
   const spec: MenuSpec = h.calc
     ? { id: 'calc', openKey: 'c', sections: calcSections(h) }
     : { id: 'tab', openKey: 'Tab', sections: [{ name: 'Tab', rows: [
-      // what has no result to show yet (it asks first: solve for…, take out a factor…) is a slim chip
+      // what has no result to show yet (it asks first: solve for a letter, take out a factor) is a slim chip
       // on one line, as f's inverse and make a function; the cards are for what you can see (user 2026-11-28)
       tabTechs(h).filter(t => !shows(t)).map(techCard), [
       // the general forms; a sum's, an integral's or a limit's own moves are C's (user 2026-11-28)
@@ -464,13 +491,6 @@ function renderCalcHub(this: App, host: HTMLElement) {
     ask.innerHTML = `<span>${escapeHtml(h.asking.label)}: ${escapeHtml(h.asking.ask!.prompt)}</span><span id="calc-input"></span><span class="op-note">${escapeHtml(h.asking.ask!.hint)}, Enter applies</span>`;
     host.append(ask);
   }
-  const tip = document.createElement('div');
-  tip.className = 'forms-tip';
-  tip.innerHTML = h.asking ? '<kbd>Enter</kbd> apply <kbd>Esc</kbd> back'
-    : st.at === null && spec.sections.length > 1 ? `<kbd>←</kbd><kbd>→</kbd> sections, <kbd>↓</kbd> into one, or press a key.${st.sticky ? ' <kbd>Esc</kbd> closes' : ''}`
-    : st.sticky ? 'press a key, or <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> browse + <kbd>C</kbd> applies. <kbd>Esc</kbd> closes'
-    : 'keep holding <kbd>C</kbd>: press a key, or the arrows and release';
-  host.append(tip);
   if (h.asking) {
     const input = mathField($('calc-input'), {
       onKey: ev => {
@@ -548,7 +568,7 @@ export function renderHub(this: App) {
     if (h.typing) {
       const input = mathField($('hub-input'), {
         onKey: ev => {
-          if (ev.key === 'Escape') { h.typing = false; this.peek = null; this.renderMain({ quick: true }); this.renderHub(); return true; }
+          if (ev.key === 'Escape') { h.typing = false; this.peek = null; this.renderMain({ quick: true }); this.renderHub(); this.renderHints(); return true; }
           if (ev.key !== 'Enter') return false;
           const r = doNothing(this.eq, this.sel, input.value);
           if (isErr(r)) { this.refuse(r.error); return true; }
@@ -568,11 +588,6 @@ export function renderHub(this: App) {
       idle?.addEventListener('mousedown', ev => { ev.preventDefault(); this.hubType(''); });
     }
   }
-  const tip = document.createElement('div');
-  tip.className = 'forms-tip';
-  const hk = h.calc ? 'C' : 'Tab';
-  tip.innerHTML = h.awaitVar ? (h.pending ? `<kbd>'</kbd> for ${h.pending}′${symbols(this.eq).some(v => v.replace(/″/g, '′′') === h.pending) ? `, or Enter for ${h.pending}` : ''}` : 'press the variable (y′ is <kbd>y</kbd> then <kbd>\'</kbd>)') : h.sticky ? `press a key, or <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> browse + <kbd>${hk}</kbd> applies. <kbd>Esc</kbd> closes` : `keep holding <kbd>${hk}</kbd>: press a key, or the arrows and release`;
-  host.append(tip);
   host.hidden = false;
   this.place(host);
   host.querySelector('.form-card.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });

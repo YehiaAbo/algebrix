@@ -106,6 +106,21 @@ export const tests = {
     await fact(p, 'matrix', 'meet at (2, 1)');
   },
 
+  async 'a 3 by 3 matrix, vectors, a sum and an integral have a picture, and a vector is dragged'({ p, load, wait, until }) {
+    await wide(p, wait);
+    await load('[2 1 0; 0 2 1; 1 0 3]');
+    await fact(p, 'matrix', 'det = 13  ·  its volume');
+    await load('sum_{k=1}^6 k^2');
+    await fact(p, 'main', 'total 91');
+    await load('int x^2 ln x dx');
+    await poll(p, async () => { const t = await p.locator('#graph-list .gl-row[data-id="main"] .gl-math').getAttribute('data-lead'); return t === 'inside ∫' || t; }, 'the curve is named as what is under the ∫');
+    await load('<1,2>+<3,1>');
+    await fact(p, 'matrix', '45° apart');
+    await wait(600);
+    await drag(p, await at(p, 3, 1), await at(p, 2, -1));
+    await until(s => s.eq === '⟨1, 2⟩ + ⟨2, −1⟩', 'the arrow dragged is the vector on the stage');
+  },
+
   async 'narrow, the list is a drawer over the picture'({ p, load, wait, assert }) {
     await p.locator('.graph-head button[data-at="right"]').click();
     await load('x^2 = 4');

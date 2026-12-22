@@ -1,12 +1,13 @@
 // What the graph makes of an equation: its axes and sliders, what each line looks like, the words
 // under it, and the rows of a system read back into its matrix.
 import { describe, expect, it } from 'vitest';
-import { key } from '../src/engine/ast';
+import { Sum, key } from '../src/engine/ast';
 import { parseEquation } from '../src/engine/parse';
 import { toText } from '../src/engine/print';
+import { totals } from '../src/graph/calculus';
 import { period, stretches, together, values, where } from '../src/graph/answers';
 import { addRow, putColumn, putRow, readPoint, readRow, rowEquation } from '../src/graph/rows';
-import { Line, planFor, rootOf, shapeOf, slidersFor } from '../src/graph/scene';
+import { Line, integrand, numberPicture, planFor, rootOf, shapeOf, slidersFor } from '../src/graph/scene';
 import { clip, facing, EYE } from '../src/graph/space';
 
 const eq = (s: string) => parseEquation(s, true);
@@ -102,6 +103,20 @@ describe('the box', () => {
     const n = [Math.cos(EYE.yaw), -Math.sin(EYE.yaw), 0];
     expect(facing([n])).not.toBe(EYE.yaw);
     expect(facing([[0, 0, 1]])).toBe(EYE.yaw);
+  });
+});
+
+describe('calculus still to be worked out', () => {
+  it('an integral with no bounds shows the curve under its ∫', () => {
+    expect(toText(integrand(eq('x^3 ln(x)/3 - int x^2/3 dx'))!)).toBe('x^2/3');
+    expect(integrand(eq('int_0^1 x dx'))).toBeNull();
+    expect(integrand(eq('x^2 + C'))).toBeNull();
+  });
+  it('a sum shows its terms and the total so far', () => {
+    expect(planFor(eq('sum_{n=1}^inf 1/n^2'))).toMatchObject({ kind: 'sum', axes: ['n'] });
+    expect(totals(numberPicture(eq('sum_{k=1}^4 k^2')) as Sum, 20).map(t => t.total)).toEqual([1, 5, 14, 30]);
+    expect(totals(numberPicture(eq('prod_{k=1}^4 k')) as Sum, 20).map(t => t.total)).toEqual([1, 2, 6, 24]);
+    expect(totals(numberPicture(eq('sum_{n=0}^inf 1/2^n')) as Sum, 3).at(-1)!.total).toBe(1.875);
   });
 });
 

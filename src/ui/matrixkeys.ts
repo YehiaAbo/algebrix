@@ -12,7 +12,7 @@ import { field } from './mathfield';
 import { mathLabel } from './mathlabel';
 import { SMOOTH } from '../render/stage';
 import { ms } from './prefs';
-import { $, escapeHtml, Tech } from './shared';
+import { $, escapeHtml, whatHtml, Tech } from './shared';
 import type { App } from './app';
 
 const has = (e: Node, p: (n: Node) => boolean) => { let f = false; walk(e, n => { if (!f && p(n)) f = true; }); return f; };
@@ -156,7 +156,7 @@ export function matrixHints(this: App): string | null {
   if (!at) return null;
   const e = this.eq, x = at.j === null ? null : at.M.rows[at.i].items[at.j], parts: string[] = [];
   const hint = (keys: string, text: string) => parts.push(`<span class="hint">${keys} <span class="ml">${escapeHtml(text)}</span></span>`);
-  parts.push(`<span class="what" data-text="${escapeHtml(x ? toText(x) : MX.rowName(at.i))}">${escapeHtml(x ? toText(x) : MX.rowName(at.i))}</span>`);
+  parts.push(whatHtml(x ? toText(x) : MX.rowName(at.i)));
   const zero = x ? MX.clearEntry(e, this.sel) : null;
   if (zero && !isErr(zero)) hint('<kbd>0</kbd>', `make it 0: ${zero.label}`);
   if (x && !MX.isZero(x)) hint('<kbd>e</kbd>', 'pivot on it');
@@ -164,7 +164,7 @@ export function matrixHints(this: App): string | null {
   if (at.M.rows.length > 1) hint('<kbd class="wide">⇧↑</kbd><kbd class="wide">⇧↓</kbd>', 'swap rows');
   if (!x) hint('<kbd>→</kbd>', 'into the row');
   parts.push('<span class="hint"><kbd>Tab</kbd> forms</span><span class="hint"><kbd>C</kbd> inverse, eigenvalues…</span>');
-  parts.push('<span class="spacer"></span><span class="hint dim"><kbd>u</kbd> undo</span><span class="hint dim"><kbd>?</kbd> manual</span>');
+  if (this.at) parts.push('<span class="hint"><kbd>u</kbd> undo</span>');
   return parts.join('');
 }
 

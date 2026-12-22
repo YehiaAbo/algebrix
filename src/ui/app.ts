@@ -1,6 +1,4 @@
 import { ALL, Eq, Node, find, findPath, children, symbols, relOf, key, isVector, evaluate, isDiff, defsSig, DEFS } from '../engine/ast';
-import { impossible } from '../engine/isolate';
-import { everySolution, ruleText } from '../engine/trig';
 import { exactSteps } from '../engine/exact';
 import { isIdentity, isProved } from '../engine/goals';
 import { Domain } from '../engine/moves';
@@ -8,8 +6,6 @@ import { parseEquation, ParseError, setRedefining, SETS } from '../engine/parse'
 import { toText } from '../engine/print';
 import { applyMove, previewMove, isErr, CheckedResult, Checked, solvedFor } from '../engine/moves';
 import { formsFor } from '../engine/forms';
-import { substitute } from '../engine/calculus';
-import { simplify, newHints } from '../engine/simplify';
 import { moveAny } from '../engine/wrap';
 import { WrapItem } from './fntabs';
 import type { MenuState } from './menu/model';
@@ -27,8 +23,11 @@ import { works } from './works';
 import { initPanels, applyPanels } from './panels';
 import { Library } from './library';
 import { Settings } from './settings';
+import { Finder } from './find';
+import { Manual } from './manual';
+import { allAnswers } from './answers';
 import { initMeter } from './fps';
-import { Step, Slot, Mode, $, MOVE_KEYS, LABEL_CHARS, DOMAIN_TEXT, Hub, livePreview, varHtml, escapeHtml, setHtml, onResize, aimBox } from './shared';
+import { Step, Slot, Mode, $, MOVE_KEYS, LABEL_CHARS, DOMAIN_TEXT, Hub, livePreview, varHtml, escapeHtml, whatHtml, setHtml, onResize, aimBox } from './shared';
 import * as nav from './nav';
 import { notationAt } from './notation';
 import { field } from './mathfield';
@@ -36,7 +35,7 @@ import { toLatex } from '../engine/latex';
 import * as sheet from './sheet';
 import { hasCalc } from '../engine/calcmoves';
 import { odeKind } from '../engine/ode';
-import { letterCard, fnCard, mathEl } from './railinfo';
+import { letterCard, fnCard, mathEl, kindOf, eqRows } from './railinfo';
 import { asPrime, hasDifferentials, slopeVar } from '../engine/leibniz';
 import { TreeView, TreeBig, HeadInfo } from './treeview';
 import { treeOf, goto, here, visibleAt } from './tree';
@@ -55,11 +54,14 @@ import * as matrixPart from './matrixkeys';
 import { isSetEq } from '../engine/sets';
 import * as setPart from './setkeys';
 import * as graphPart from './graphwork';
-import { mathLabel, mathProse, mathMark, upgradeMath } from './mathlabel';
+import { mathLabel, mathProse, upgradeMath } from './mathlabel';
 import { PagePort } from './pageport';
 import { dropStruck } from '../engine/series';
 
 export type { Slot };
+
+/** what the stage opens with the first time */
+const SAMPLE = '7y + 3x = 20';
 
 export class App {
   slots: Slot[] = [];
@@ -94,6 +96,8 @@ export class App {
   tour: Tour;
   library: Library;
   settings: Settings;
+  finder: Finder;
+  manual: Manual;
   /** the workspace (card) being worked on */
   workId = '';
   resetArmed = 0;
@@ -149,12 +153,14 @@ export class App {
       afterRemove: () => { if (!this.restore()) this.newWork(); },
     });
     this.settings = new Settings({ tour: () => this.tour.menu() });
+    this.finder = new Finder(this);
+    this.manual = new Manual(this);
     initMeter();
     onPrefs((_, k) => this.prefsChanged(k));
     initPanels();
     if (!this.restore()) {
       this.writing = 'new';
-      this.commit('7y + 3x = 20', true);
+      this.commit(SAMPLE, true);
     }
     this.themeLabel();
     this.flashLabel();
@@ -162,6 +168,8 @@ export class App {
     if (!toured()) window.setTimeout(() => this.tour.start('basics'), 600);
   }
 
+  /** only the sample is here, as it opened */
+  get untouched() { return this.slots.length === 1 && this.steps.length === 1 && toText(this.eq) === SAMPLE; }
   get slot(): Slot | undefined { return this.slots[this.cur]; }
   get steps(): Step[] { return this.slot?.steps ?? []; }
   set steps(v: Step[]) { this.slot!.steps = v; }
@@ -211,7 +219,7 @@ export class App {
     if (lay.w > W - 2 * pad) ox = (W - lay.w) / 2;
     if (this.room && $('forms').hidden && $('op').hidden) this.room = 0;
     // in a short stage a tall line (a matrix) moves up rather than under the bar below
-    const all = !this.preview && !this.peek ? this.allAnswers() : null;
+    const all = !this.preview && !this.peek ? allAnswers(this) : null;
     const tall = lay.asc + lay.desc, low = Math.max(8, H - tall - (all || this.step?.answer ? 62 : 12));
     const oy = Math.round(Math.min(low, Math.max(H * 0.56 - tall / 2, Math.min(230, H * 0.4)))) + this.room;
     this.stage.show(lay, Math.round(ox), oy, tr);
@@ -261,55 +269,14 @@ export class App {
     el.dataset.r = edges.r ? '1' : '';
   }
 
-  /** when an equation was split into cases and every case is solved: the answers together
-   *  ("x = 2 or x = 3"), each in <b>, leaving out the ones that fail the original. Null otherwise */
-  allAnswers(): string | null {
-    const me = this.slot, v = solvedFor(this.eq);
-    if (!me?.origin || !v) return null;
-    const at = key(me.origin);
-    const kin = this.slots.map((s, i) => ({ s, e: this.eqOf(i) })).filter(({ s }) => s.origin && key(s.origin) === at);
-    // a case with no answer (sin x + 2 = 0) has nothing to add
-    const live = kin.filter(({ e }) => solvedFor(e) === v);
-    if (kin.length < 2 || kin.some(({ e }) => solvedFor(e) !== v && !impossible(e, v))) return null;
-    // angles that repeat: the rules of every case, joined
-    const turns = live.map(({ s, e }) => solvingPart.familiesOf(s.steps.slice(0, s.at + 1), e, v));
-    const alone = live.filter(({ s }, i) => !turns[i] && !s.bad).map(({ e }) => (e.lhs.k === 'sym' ? e.rhs : e.lhs));
-    const every = turns.some(t => t) ? everySolution(me.origin, v, turns.flatMap(t => t ?? []), alone) : null;
-    if (every && !me.bad) return `every solution: ${every.rules.map(r => `<b>${mathMark(ruleText(v, r))}</b>`).join(' or ')}, for any whole number k`;
-    // in order along the number line when they are numbers: x = −2, 0 or 2
-    const sides = live.filter(({ s }) => !s.bad).map(({ e }) => (e.lhs.k === 'sym' ? e.rhs : e.lhs));
-    const at0 = sides.map(n => evaluate(n, {}));
-    const order = at0.every(Number.isFinite) ? sides.map((n, i) => i).sort((a, b) => at0[a] - at0[b]) : sides.map((n, i) => i);
-    const uniq = [...new Set(order.map(i => toText(sides[i])))];
-    if (!uniq.length) return null;
-    // the one that works, here: say what the others were
-    const out = live.filter(({ s }) => s.bad).map(({ e }) => toText(e.lhs.k === 'sym' ? e.rhs : e.lhs));
-    if (uniq.length === 1 && !me.bad && out.length) return `the only answer: <b>${mathMark(`${v} = ${uniq[0]}`)}</b> (${out.map(o => mathMark(`${v} = ${o}`)).join(', ')} fails the original)`;
-    if (uniq.length === 1) return me.bad ? `<b>${mathMark(`${v} = ${uniq[0]}`)}</b>` : null;
-    // a system: another equation gives y from x (y = x + 1), so each answer is a point
-    const partner = this.slots.map((_, i) => this.eqOf(i)).find(e => {
-      const w = solvedFor(e);
-      return !!w && w !== v && !kin.some(k => k.e === e) && symbols(e.lhs.k === 'sym' ? e.rhs : e.lhs).every(n => n === v);
-    });
-    if (partner && uniq.every(a => !symbols(sides[order.find(i => toText(sides[i]) === a)!]).length)) {
-      const w = solvedFor(partner)!, g = partner.lhs.k === 'sym' ? partner.rhs : partner.lhs;
-      const pts = uniq.map(a => {
-        const x = sides[order.find(i => toText(sides[i]) === a)!], y = toText(simplify(substitute(g, v, x), newHints()));
-        return v < w ? [a, y] : [y, a];
-      });
-      const names = v < w ? `(${v}, ${w})` : `(${w}, ${v})`;
-      const items = pts.map(([p, q], i) => `<b>${mathMark(`${i ? '' : `${names} = `}(${p}, ${q})`)}</b>`);
-      return items.length === 2 ? items.join(' or ') : `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`;
-    }
-    return uniq.map(a => `<b>${mathMark(`${v} = ${a}`)}</b>`).join(uniq.length > 2 ? ', ' : ' or ').replace(/, (?=[^,]*$)/, ' or ');
-  }
-
   /** the status tag an equation carries: its answer, ✓, ∎, or a warning */
   slotTag(i: number, e: Eq): { text: string; cls: string } | null {
     const sl = this.slots[i], st = sl.steps[sl.at];
     if (relOf(e) === '≟') return isProved(e) ? { text: '∎', cls: 'solved' } : { text: 'prove', cls: 'goal' };
     if (relOf(e) === 'def') return { text: 'definition', cls: 'goal' };
     if (st.answer) return { text: st.answer, cls: 'solved ans' };
+    // A = a matrix is given, not solved for
+    if ([e.lhs, e.rhs].some(s => s.k === 'mat' || s.k === 'vec')) return null;
     if (solvedFor(e)) return sl.bad ? { text: 'not a solution', cls: 'solved no' } : noValue(e) ? { text: 'no value', cls: 'solved no' } : { text: '✓', cls: 'solved' };
     return null;
   }
@@ -410,11 +377,14 @@ export class App {
   private origKey = '';
   renderOriginal() {
     const orig = $('original');
-    const k = this.steps[0] ? key(this.steps[0].eq) + '|' + document.documentElement.dataset.look : '';
+    // nothing done yet: the line above is the original, so this is where the next one is typed
+    const fresh = this.steps.length < 2;
+    const k = this.steps[0] ? `${fresh || key(this.steps[0].eq)}|${document.documentElement.dataset.look}` : '';
     if (k === this.origKey && orig.childElementCount) return;
     this.origKey = k;
-    orig.replaceChildren();
-    if (this.steps[0]) {
+    orig.innerHTML = `<span class="og-name">${fresh ? 'Type an equation, or paste one' : 'Original'}</span><span class="og-key"><kbd>i</kbd>${fresh ? '' : 'type over it'}</span>`;
+    orig.parentElement!.style.removeProperty('--orig-h');
+    if (!fresh) {
       // a matrix or a tall fraction is drawn smaller, so the strip never outgrows its room
       let lay = layout(this.steps[0].eq, 20);
       if (lay.asc + lay.desc > 58) lay = layout(this.steps[0].eq, Math.max(10, 20 * 58 / (lay.asc + lay.desc)));
@@ -423,15 +393,13 @@ export class App {
       mini.className = 'mini';
       mini.style.width = lay.w + 'px';
       mini.style.height = lay.asc + lay.desc + 'px';
-      orig.append(mini);
+      orig.firstElementChild!.after(mini);
       new Stage(mini).show(lay, 0, 0, null);
     }
   }
 
   renderRail() {
     $('work-name').textContent = works.get(this.workId)?.name ?? 'Untitled';
-    setHtml($('eqs-tip'), this.slots.length > 1 ? `<kbd>1</kbd>–<kbd>${Math.min(9, this.slots.length)}</kbd> or <kbd>Alt</kbd>+<kbd>←</kbd><kbd>→</kbd> switch, hold <kbd>Tab</kbd> + number to substitute` : `<kbd>n</kbd> adds another equation`);
-
     const eq = this.eq;
     const vars = $('vars');
     const solved = eq && this.mode === 'write' ? null : eq && solvedFor(eq);
@@ -441,15 +409,17 @@ export class App {
     this.railSig = sig;
     this.renderRailCounts();
     if (same) return;
+    $('eqs').replaceChildren(...eqRows(this));
+    $('eqs-tip').hidden = this.slots.length > 1;
     vars.replaceChildren();
     if (!eq) { $('conds').replaceChildren(); return; }
     // a hole, a constant of integration and y′ are not variables you choose
     for (const v of symbols(eq).filter(v => v !== '□' && !(v === ALL && SETS.size) && !/^C(_\d+)?$/.test(v) && !/[′″]$/.test(v) && !isDiff(v) && !v.startsWith('d²'))) {
       const li = document.createElement('li');
       const conds = (this.step?.conditions ?? []).filter(c => new RegExp(`(^|[^a-zα-ω])${v}([^a-zα-ω]|$)`).test(c));
-      const dom = this.domains[v] ?? 'real';
+      const kind = kindOf(this, v);
       const side = this.sideNames().find(d => d.lhs.k === 'sym' && d.lhs.name === v);
-      li.innerHTML = `<span class="var">${varHtml(v)}</span><span class="dom">${side ? '' : SETS.has(v) ? 'set' : DOMAIN_TEXT[dom]}</span>${solved === v ? (this.slot?.bad ? '<span class="solved no">not a solution</span>' : noValue(eq) ? '<span class="solved no" title="What it equals has no finite value: an integral that diverges, or a limit that does not exist">no value</span>' : '<span class="solved">solved</span>') : ''}`;
+      li.innerHTML = `<span class="var">${varHtml(v)}</span><span class="dom">${side ? '' : kind ?? DOMAIN_TEXT[this.domains[v] ?? 'real']}</span>${solved === v && !kind ? (this.slot?.bad ? '<span class="solved no">not a solution</span>' : noValue(eq) ? '<span class="solved no" title="What it equals has no finite value: an integral that diverges, or a limit that does not exist">no value</span>' : '<span class="solved">solved</span>') : ''}`;
       // a name kept on the side shows what it stands for, and how to put it back
       if (side) { const d = li.querySelector('.dom')!; d.classList.add('side'); d.append(mathEl(side, 14)); li.title = 'kept on the side: Tab + u puts it back'; }
       if (conds.length) li.title = conds.join(', ');
@@ -505,28 +475,43 @@ export class App {
     upgradeMath(host, 12);
   }
 
+  /** what is aimed at, as the bar names it ('' for nothing) */
+  aimHint(): string {
+    const node = this.sel && this.sel !== 'eq' ? find(this.eq, this.sel) : null;
+    return node ? whatHtml(toText(node)) : this.sel === 'eq' ? whatHtml('whole equation', false) : '';
+  }
+
+  /** the bar while a menu is open: what it works on, and how to look through it and take a card. The
+   *  menu itself has only its cards */
+  private menuHints(): string {
+    const h = this.mode === 'hub' ? this.hub : null, key = !h ? 'f' : h.calc ? 'C' : 'Tab', cap = `<kbd${key === 'Tab' ? ' class="wide"' : ''}>${key}</kbd>`;
+    const hint = (keys: string, what: string) => `<span class="hint">${keys} ${what}</span>`;
+    if (h?.awaitVar) {
+      const more = h.pending && symbols(this.eq).some(v => v.replace(/″/g, '′′') === h.pending);
+      return h.pending ? hint("<kbd>'</kbd>", `for ${h.pending}′`) + (more ? hint('<kbd class="wide">Enter</kbd>', `for ${h.pending}`) : '') : '<span class="hint">Solve for which letter? Press it.</span>' + hint('<kbd>Esc</kbd>', 'back');
+    }
+    if (h ? h.asking || h.typing : this.pal.ask) return hint('<kbd class="wide">Enter</kbd>', 'do it') + hint('<kbd>Esc</kbd>', 'back');
+    const on = `<span class="hint">${!h ? 'Functions of both sides' : `${h.calc ? 'Calculus' : 'Algebra'} on`}</span>${h ? this.aimHint() || whatHtml('whole equation', false) : ''}`;
+    return on + hint('<kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd>', 'look') + ((h ?? this.pal.menu).sticky ? hint(cap, 'take it') + hint('<kbd>Esc</kbd>', 'close') : `<span class="hint">release ${cap} to take it</span>`);
+  }
+
   /** the hint bar for the mode we are in */
   private hintsHtml(): string {
-    if (!prefs.hints && this.mode === 'solve') return '<span class="spacer"></span><span class="hint dim"><kbd>?</kbd> manual</span>';
+    if (document.querySelector<HTMLElement>('.app')!.dataset.at === 'page') return '<span class="hint">Writing on the page.</span><span class="hint"><kbd class="wide">Ctrl ↵</kbd> back to the stage</span>';
+    if (!prefs.hints && this.mode === 'solve') return '';
     if (this.mode === 'write') {
       return `<span class="hint"><kbd>Enter</kbd> ${this.writing === 'new' && this.slots.length ? 'add to the system' : 'start solving'}</span><span class="hint"><kbd>Esc</kbd> cancel</span><span class="aside">Type like <i>3x/7 + 2 = y</i>, <i>x^2</i>, <i>sqrt(x)</i>, <i>ln(x)</i>, <i>|x − 1|</i>, <i>e^x</i>, or paste LaTeX.</span>`;
     }
     if (this.mode === 'labels') return `<span class="aside">Press a letter to aim. <kbd>Esc</kbd> to cancel.</span>`;
-    if (this.mode === 'hub') {
-      const h = this.hub;
-      return h?.awaitVar ? '<span class="aside">Solve for which letter? Press it, or <kbd>Esc</kbd>.</span>'
-        : h?.calc ? `<span class="aside">Calculus: press a key to use it now, <kbd>←</kbd><kbd>→</kbd> for the sections and <kbd>↓</kbd> into one, then ${h.sticky ? '<kbd>C</kbd> to apply. <kbd>Esc</kbd> closes.' : 'release to apply.'}</span>`
-        : h?.sticky ? '<span class="aside">Algebra: press a key to use it now, or <kbd>←</kbd><kbd>→</kbd> to browse forms and <kbd>Tab</kbd> to apply. <kbd>Esc</kbd> closes.</span>'
-        : '<span class="aside">Holding <kbd>Tab</kbd>: press a key to use it now, or <kbd>←</kbd><kbd>→</kbd> to browse forms and release to apply.</span>';
-    }
-    if (this.mode === 'fnpal') return `<span class="aside">Type in the box: <i>f(4)</i> or <i>f(x² + 1)</i> puts it into your function; a function (<i>ln</i>, <i>e^_</i>) goes on both sides. <kbd>i</kbd> undoes the outer one. <kbd>Esc</kbd> cancels.</span>`;
+    if (this.mode === 'find') return '<span class="hint"><kbd>↑</kbd><kbd>↓</kbd> try each one on the stage</span><span class="hint"><kbd class="wide">Enter</kbd> do it</span><span class="hint"><kbd>Esc</kbd> close</span>';
+    if (this.mode === 'hub' || this.mode === 'fnpal') return this.menuHints();
     if (this.mode === 'fnask') return `<span class="aside">Type the number. The preview is live. <kbd>Enter</kbd> applies, <kbd>Esc</kbd> goes back.</span>`;
     if (this.mode === 'op') return `<span class="aside">${({ both: 'Type what to apply to both sides.', name: 'Type a name: a letter (u), a function (I(t), or I(5) to make the 5 its letter), or what it equals.', value: 'Type a value: 0, t = 0, or a = 1, b = 2.', divide: 'Type the factor to take out.', one: 'Type what to multiply by over itself.', as: 'Edit it into the form you want; it goes in only if it is equal.', row: 'A row operation: + or − a multiple of another row (3R1), or × ÷ by a number.' })[this.opKind]} The preview is live. <kbd>Enter</kbd> applies, <kbd>Esc</kbd> cancels.</span>`;
     const inMatrix = this.matrixHints() ?? this.setHints();
     if (inMatrix) return inMatrix;
     const parts: string[] = [];
-    const node = this.sel && this.sel !== 'eq' ? find(this.eq, this.sel) : null;
-    parts.push(`<span class="what" data-text="${node ? escapeHtml(toText(node)) : ''}">${node ? escapeHtml(toText(node)) : this.sel === 'eq' ? 'whole equation' : 'nothing aimed'}</span>`);
+    const what = this.aimHint();
+    if (what) parts.push(what);
     if (!this.sel) {
       parts.push(`<span class="hint"><kbd class="wide">Space</kbd> aim</span><span class="hint"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> walk</span>`);
     } else {
@@ -542,8 +527,8 @@ export class App {
         if (!isErr(r) && r.label !== 'reorder') parts.push(`<span class="hint"><kbd class="wide">⇧${arrow}</kbd> <span class="ml">${escapeHtml(r.label)}</span></span>`);
       }
     }
-    parts.push(`<span class="hint"><kbd>=</kbd><kbd>-</kbd><kbd>.</kbd><kbd>/</kbd> both sides</span><span class="hint"><kbd>Tab</kbd> algebra</span><span class="hint"><kbd>C</kbd> calculus</span><span class="hint"><kbd>e</kbd> solve</span><span class="hint"><kbd>f</kbd> functions</span>`);
-    parts.push(`<span class="spacer"></span><span class="hint dim"><kbd>u</kbd> undo</span><span class="hint dim"><kbd>?</kbd> manual</span>`);
+    parts.push(`<span class="hint"><kbd>Tab</kbd> algebra</span><span class="hint"><kbd>C</kbd> calculus</span><span class="hint"><kbd>e</kbd> solve</span><span class="hint"><kbd>=</kbd><kbd>-</kbd><kbd>.</kbd><kbd>/</kbd> both sides</span><span class="hint"><kbd>f</kbd> functions</span>`);
+    if (this.at) parts.push('<span class="hint"><kbd>u</kbd> undo</span>');
     return parts.join('');
   }
 
@@ -1021,6 +1006,7 @@ export class App {
     if (this.mode === 'op') this.closeOp();
     if (this.mode === 'hub') this.closeHub(true);
     if (this.mode === 'fnpal' || this.mode === 'fnask') this.closePal(true);
+    if (this.mode === 'find') this.finder.close();
     if (this.mode !== 'solve') this.setMode('solve');
   }
 
@@ -1228,7 +1214,7 @@ export class App {
   toggleFlash() {
     setPref('speed', prefs.speed === 'flash' ? 'standard' : 'flash');
     sound.tick(prefs.speed === 'flash' ? 4 : 0);
-    this.say(prefs.speed === 'flash' ? '⚡ Flash mode: every animation runs about three times faster.' : 'Standard speed.');
+    this.say(prefs.speed === 'flash' ? 'Flash speed: every animation runs about three times faster.' : 'Standard speed.');
   }
 
   flashLabel() {

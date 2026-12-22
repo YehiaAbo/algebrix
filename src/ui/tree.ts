@@ -132,8 +132,11 @@ export interface Item {
   now: boolean; live: boolean;
   back?: number;
 }
-export interface Edge { from: string; to: string; label: string; dir: '⇔' | '⇒'; live: boolean; fold: boolean }
+/** side: which side of its line the label goes (away from the lines that leave there); shown: it is drawn, and has its own room */
+export interface Edge { from: string; to: string; label: string; dir: '⇔' | '⇒'; live: boolean; fold: boolean; side: 1 | -1; shown: boolean }
 export interface Arrow { from: string; to: string }
+/** from an arrow's line to its label */
+export const LABEL_GAP = 8;
 export interface Head { col: number; x: number; y: number }
 export interface Layout { items: Item[]; edges: Edge[]; arrows: Arrow[]; heads: Head[]; width: number; height: number; itemOf: Map<string, string> }
 export interface LayoutOpts {
@@ -141,6 +144,10 @@ export interface LayoutOpts {
   fold: boolean;
   /** vertical distance between rows, on top of the tallest step */
   rowGap: number; colGap: number; laneGap: number;
+  /** how wide an arrow's label is drawn: the columns leave room for it */
+  label?: (e: Edge) => number;
+  /** how wide an equation's number is with what is written beside it */
+  head?: (col: number) => number;
   /** the strip, this tall: every equation's current step on one line, placed so the steps before
    *  it show (as many as fit under top) and the ones after it in the equation you're on stay in view
    *  (above bottom). Without it, the starts line up at the top */
@@ -179,14 +186,14 @@ export function layoutTree(trees: Tree[], measure: (col: number, n: TNode) => Bo
         if (hidden.length === 1) { place(hidden[0]); hidden = []; return; }
         const first = t.nodes.get(hidden[0])!;
         const f = add({ key: `${t.uid}:f:${hidden[0]}`, lane, row: row++, w: 0, h: 0, id: null, ids: hidden, label: first.label, dir: first.dir, now: false, live: onLine.has(hidden[0]) });
-        if (prev) edges.push({ from: prev.key, to: f.key, label: first.label, dir: first.dir, live: f.live, fold: true });
+        if (prev) edges.push({ from: prev.key, to: f.key, label: first.label, dir: first.dir, live: f.live, fold: true, side: 1, shown: true });
         prev = f;
         hidden = [];
       };
       const place = (nid: string) => {
         const n = t.nodes.get(nid)!, b = measure(c, n);
         const it = add({ key: `${t.uid}:${nid}`, lane, row: row++, w: b.w, h: b.h, id: nid, ids: [nid], label: n.label, dir: n.dir, now: nid === t.at, live: onLine.has(nid), back: n.back });
-        if (prev) edges.push({ from: prev.key, to: it.key, label: n.label, dir: n.dir, live: it.live, fold: false });
+        if (prev) edges.push({ from: prev.key, to: it.key, label: n.label, dir: n.dir, live: it.live, fold: false, side: 1, shown: true });
         prev = it;
         for (const k of n.kids.slice(1)) forks.push({ id: k, row, item: it });
       };
@@ -212,29 +219,6 @@ export function layoutTree(trees: Tree[], measure: (col: number, n: TNode) => Bo
     const lo = S.top + pitch / 2 - o.rowGap / 2;
     nowY = Math.max(lo, Math.min(lo + above * pitch, S.height - S.bottom - pitch / 2 + o.rowGap / 2 - below * pitch));
   }
-  // lanes: the line you started on in the middle, the others beside it (to the left in the first
-  // equation when there are several, so the equations sit close)
-  let x0 = 0;
-  const heads: Head[] = [];
-  cols.forEach(({ mine, lanes }, c) => {
-    const side = c === 0 && cols.length > 1 ? -1 : 1;
-    const W = Array.from({ length: lanes + 1 }, (_, l) => Math.max(24, ...mine.filter(i => i.lane === l).map(i => i.w || 44)));
-    const off = [0];
-    for (let l = 1; l <= lanes; l++) off.push(side * (Math.abs(off[l - 1]) + (l === 1 ? W[0] / 2 : W[l - 1] / 2) + o.laneGap + W[l] / 2));
-    const left = Math.max(W[0] / 2, ...off.map((v, l) => -v + W[l] / 2)), right = Math.max(W[0] / 2, ...off.map((v, l) => v + W[l] / 2));
-    const cx = x0 + left;
-    x0 = cx + right + o.colGap;
-    const nowRow = mine.find(i => i.now)?.row ?? 0;
-    for (const it of mine) {
-      it.x = cx + off[it.lane];
-      it.y = nowY !== undefined ? nowY + (it.row - nowRow) * pitch : pitch / 2 + it.row * pitch;
-      if (!it.w) { it.w = 56; it.h = 18; }
-    }
-    // the number sits over where you are in the strip, and over the equation's start in the big view
-    const lead = (o.strip ? mine.find(i => i.now) : null) ?? mine[0];
-    heads.push({ col: c, x: lead ? lead.x : cx, y: Math.min(...mine.map(i => i.y - i.h / 2)) });
-    items.push(...mine);
-  });
   // arrows between equations: the step a substitution used → the step it made; a new equation's start ← the step it came out of
   const uidCol = new Map(trees.map((t, c) => [t.uid, c]));
   const source = (l: Link) => {
@@ -250,6 +234,43 @@ export function layoutTree(trees: Tree[], measure: (col: number, n: TNode) => Bo
       if (s && d && s !== d && !arrows.some(a => a.from === s && a.to === d)) arrows.push({ from: s, to: d });
     }
   }
+  const outward = (c: number): 1 | -1 => (c === 0 && cols.length > 1 ? -1 : 1);
+  const yOf = (it: Item, nowRow: number) => (nowY !== undefined ? nowY + (it.row - nowRow) * pitch : pitch / 2 + it.row * pitch);
+  for (const { mine } of cols) { const nowRow = mine.find(i => i.now)?.row ?? 0; for (const it of mine) it.y = yOf(it, nowRow); }
+  // a label goes on the side no branch and no arrow uses, and only where it is seen: in the strip, along
+  // the line you are on, below the numbers
+  const item = new Map(cols.flatMap(c => c.mine).map(i => [i.key, i]));
+  const busy = new Map<string, Set<number>>();
+  const mark = (k: string, d: number) => { const m = busy.get(k) ?? new Set<number>(); m.add(d); busy.set(k, m); };
+  for (const E of edges) if (item.get(E.from)!.lane !== item.get(E.to)!.lane) mark(E.from, outward(item.get(E.from)!.col));
+  for (const A of arrows) { const a = item.get(A.from)!, b = item.get(A.to)!, d = b.col === a.col ? outward(a.col) : b.col > a.col ? 1 : -1; mark(A.from, d); mark(A.to, -d); }
+  for (const E of edges) {
+    const a = item.get(E.from)!, b = item.get(E.to)!, takes = (d: number) => !!busy.get(E.from)?.has(d) || !!busy.get(E.to)?.has(d);
+    E.side = a.lane !== b.lane ? outward(a.col) : takes(1) && !takes(-1) ? -1 : 1;
+    E.shown = !!E.label && (!o.strip || (E.live && a.y + a.h / 2 > o.strip.top));
+  }
+  // lanes: the line you started on in the middle, the others beside it (to the left in the first
+  // equation when there are several, so the equations sit close)
+  let x0 = 0;
+  const heads: Head[] = [];
+  cols.forEach(({ mine, lanes }, c) => {
+    // how far each lane reaches either side of its middle: its steps, and the labels of the arrows into them
+    const reach = (d: 1 | -1) => Array.from({ length: lanes + 1 }, (_, l) => Math.max(12, ...mine.filter(i => i.lane === l).map(i => (i.w || 44) / 2),
+      ...(o.label ? edges.filter(E => E.shown && E.side === d && item.get(E.to)!.col === c && item.get(E.to)!.lane === l).map(E => LABEL_GAP + o.label!(E)) : [])));
+    const L = reach(-1), R = reach(1), side = outward(c), off = [0];
+    for (let l = 1; l <= lanes; l++) off.push(off[l - 1] + side * ((side > 0 ? R : L)[l - 1] + o.laneGap + (side > 0 ? L : R)[l]));
+    // the number sits over where you are in the strip, and over the equation's start in the big view
+    const lead = (o.strip ? mine.find(i => i.now) : null) ?? mine[0], over = off[lead?.lane ?? 0], half = (o.head?.(c) ?? 0) / 2;
+    const left = Math.max(half - over, ...off.map((v, l) => -v + L[l])), right = Math.max(half + over, ...off.map((v, l) => v + R[l]));
+    const cx = x0 + left;
+    x0 = cx + right + o.colGap;
+    for (const it of mine) {
+      it.x = cx + off[it.lane];
+      if (!it.w) { it.w = 56; it.h = 18; }
+    }
+    heads.push({ col: c, x: lead ? lead.x : cx, y: Math.min(...mine.map(i => i.y - i.h / 2)) });
+    items.push(...mine);
+  });
   const height = Math.max(0, ...items.map(i => i.y + i.h / 2)) + pitch / 2;
   return { items, edges, arrows, heads, width: Math.max(0, x0 - o.colGap), height, itemOf };
 }

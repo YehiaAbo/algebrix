@@ -326,19 +326,14 @@ export function quad(f: (x: number) => number, a: number, b: number): number {
 }
 
 function integral(n: Int, env: Env): number {
-  // a triple integral is thousands of inner ones, and each checked step asks again for the same
-  // ones, so remember what each was worth (by its shape and the values it depends on)
-  let memo = SHAPE.get(n);
-  if (!memo) { let calls = false; walk(n, m => { if (m.k === 'call') calls = true; }); memo = { key: calls ? '' : key(n), vars: symbols(n) }; SHAPE.set(n, memo); }
-  const at = memo.key && memo.key + memo.vars.map(v => env[v]).join(',');
-  if (at && WORTH.has(at)) return WORTH.get(at)!;
-  const a = evaluate(n.lo!, env), b = evaluate(n.hi!, env);
-  const f = (x: number) => evaluate(n.arg, { ...env, [n.v]: x });
-  // a corner inside (|x − 1| at 1) slows the quadrature to a stop: integrate up to each corner
-  const cuts = Number.isNaN(a) || Number.isNaN(b) ? [] : corners(n, env, a, b);
-  const r = Number.isNaN(a) || Number.isNaN(b) ? NaN : cuts.length ? [a, ...cuts, b].slice(1).reduce((s, hi, i, arr) => s + quad(f, i ? arr[i - 1] : a, hi), 0) : quad(f, a, b);
-  if (at) { if (WORTH.size > 50000) WORTH.clear(); WORTH.set(at, r); }
-  return r;
+  return worth(n, env, () => {
+    const a = evaluate(n.lo!, env), b = evaluate(n.hi!, env);
+    if (Number.isNaN(a) || Number.isNaN(b)) return NaN;
+    const f = (x: number) => evaluate(n.arg, { ...env, [n.v]: x });
+    // a corner inside (|x − 1| at 1) slows the quadrature to a stop: integrate up to each corner
+    const cuts = corners(n, env, a, b);
+    return cuts.length ? [a, ...cuts, b].slice(1).reduce((s, hi, i, arr) => s + quad(f, i ? arr[i - 1] : a, hi), 0) : quad(f, a, b);
+  });
 }
 /** where an |…| inside an integral turns, strictly between finite bounds a < b */
 function corners(n: Int, env: Env, a: number, b: number): number[] {
@@ -360,8 +355,22 @@ function corners(n: Int, env: Env, a: number, b: number): number[] {
   }
   return [...new Set(out)].filter(x => Math.min(x - a, b - x) > 1e-9 * (1 + Math.abs(x))).sort((x, y) => x - y);
 }
+
 const SHAPE = new WeakMap<Node, { key: string; vars: string[] }>();
 const WORTH = new Map<string, number>();
+/** what a sum or an integral is worth, remembered by its shape and the values it depends on: a menu
+ *  checks a dozen moves on one equation, and a triple integral is thousands of the same inner ones */
+function worth(n: Node, env: Env, work: () => number): number {
+  let shape = SHAPE.get(n);
+  if (!shape) { let calls = false; walk(n, m => { if (m.k === 'call') calls = true; }); SHAPE.set(n, shape = { key: calls ? '' : key(n), vars: symbols(n) }); }
+  if (!shape.key) return work();
+  const at = shape.key + shape.vars.map(v => env[v]).join(','), had = WORTH.get(at);
+  if (had !== undefined) return had;
+  const r = work();
+  if (WORTH.size > 50000) WORTH.clear();
+  WORTH.set(at, r);
+  return r;
+}
 
 /* ---------- series ---------- */
 
@@ -369,6 +378,9 @@ const WORTH = new Map<string, number>();
  *  (geometric-like), or with the Euler-Maclaurin tail when they are smooth and one-signed,
  *  or by repeated averaging when they alternate. NaN otherwise. */
 function series(n: Sum, env: Env): number {
+  return worth(n, env, () => addUp(n, env));
+}
+function addUp(n: Sum, env: Env): number {
   const lo = evaluate(n.lo, env), hi = evaluate(n.hi, env);
   if (!Number.isInteger(lo) || !(Number.isInteger(hi) || hi === Infinity)) return NaN;
   // a range that runs backwards counts back: Σ from a to b is S(b) − S(a − 1) for every a and b

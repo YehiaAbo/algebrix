@@ -35,7 +35,7 @@ async function start() {
   // the first numeric integral the app works out costs about 200 ms (the engine's code warming up):
   // one is done while nothing else is happening, so the first Tab or C on an integral opens at once
   const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 300));
-  idle(() => { try { const e = parseEquation('I(t) = int_0^1 (x^t - 1)/ln(x) dx'); calcForms(e, null); formsFor(e, null); } catch { /* a warm-up only */ } });
+  idle(() => { try { const e = parseEquation('I(t) = int_0^1 x*e^(t*x) dx'); calcForms(e, null); formsFor(e, null); } catch { /* a warm-up only */ } });
   // a font arriving (a maths label in a new size) re-measures everything, but never cuts a move's
   // animation short: it waits for it to end
   // the system switching light and dark (theme set to follow it) swaps the maths font: measure again

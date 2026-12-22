@@ -26,7 +26,7 @@ export class Settings {
       { key: 'look', label: 'Look', options: LOOKS.map(l => ({ v: l.id, name: l.name, blurb: l.blurb })) },
       { key: 'graphAt', label: 'Graph', options: [{ v: 'right', name: 'Under the page' }, { v: 'below', name: 'Below', blurb: 'Under the work, with a wide sheet. Shift+G cycles. Drag the gaps between panels to resize.' }, { v: 'float', name: 'Floating', blurb: 'A window you move and stretch anywhere: drag its top bar, pull its edges.' }, { v: 'hidden', name: 'Hidden' }] },
       { key: 'size', label: 'Math size', options: [{ v: 0.85, name: 'Small' }, { v: 1, name: 'Normal' }, { v: 1.15, name: 'Large' }, { v: 1.3, name: 'Huge' }] },
-      { key: 'tempo', label: 'Speed', range: { min: 0.5, max: 3, step: 0.25, show: v => `${v}×`, blurb: 'How fast every move animates. z jumps to ⚡ flash and back.' } },
+      { key: 'tempo', label: 'Speed', range: { min: 0.5, max: 3, step: 0.25, show: v => `${v}×`, blurb: 'How fast every move animates. z jumps to flash speed and back.' } },
       { key: 'sounds', label: 'Sounds', options: SOUND_PACKS.map(p => ({ v: p.id, name: p.name, blurb: p.blurb })) },
       { key: 'volume', label: 'Volume', options: [{ v: 0.3, name: 'Low' }, { v: 0.55, name: 'Medium' }, { v: 0.8, name: 'Normal' }, { v: 1, name: 'Loud' }] },
       { key: 'muted', label: 'Sound', options: [{ v: false, name: 'On' }, { v: true, name: 'Off' }] },
@@ -39,7 +39,9 @@ export class Settings {
   }
 
   get isOpen() { return !$('settings').hidden; }
-  open() { $('settings').hidden = false; this.render(); sound.labels(); }
+  /** the settings by name, for Ctrl K */
+  names() { return this.rows.map(r => r.label); }
+  open(row = this.row) { this.row = row; $('settings').hidden = false; this.render(); sound.labels(); }
   close() { $('settings').hidden = true; }
   toggle() { if (this.isOpen) this.close(); else this.open(); }
 
