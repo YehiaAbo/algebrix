@@ -14,13 +14,18 @@
 @font-face { font-family: "Alx cmr8"; src: url(./fonts/cmr8.woff2) format("woff2"); }
 @font-face { font-family: "Alx cmr9"; src: url(./fonts/cmr9.woff2) format("woff2"); }
 @font-face { font-family: "Alx cmsl10"; src: url(./fonts/cmsl10.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmsl12"; src: url(./fonts/cmsl12.woff2) format("woff2"); }
 @font-face { font-family: "Alx cmss10"; src: url(./fonts/cmss10.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmss12"; src: url(./fonts/cmss12.woff2) format("woff2"); }
 @font-face { font-family: "Alx cmssbx10"; src: url(./fonts/cmssbx10.woff2) format("woff2"); }
 @font-face { font-family: "Alx cmti10"; src: url(./fonts/cmti10.woff2) format("woff2"); }
 @font-face { font-family: "Alx cmti12"; src: url(./fonts/cmti12.woff2) format("woff2"); }
 @font-face { font-family: "Alx cmti8"; src: url(./fonts/cmti8.woff2) format("woff2"); }
 @font-face { font-family: "Alx cmti9"; src: url(./fonts/cmti9.woff2) format("woff2"); }
 @font-face { font-family: "Alx cmtt10"; src: url(./fonts/cmtt10.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmtt12"; src: url(./fonts/cmtt12.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmtt8"; src: url(./fonts/cmtt8.woff2) format("woff2"); }
+@font-face { font-family: "Alx cmtt9"; src: url(./fonts/cmtt9.woff2) format("woff2"); }
 
 /* Maths: KaTeX's fonts with Computer Modern's own outlines (scripts/katexink.py). KaTeX's are drawn a third
    heavier than what pdflatex embeds, and stood out bold beside the page's words */

@@ -260,6 +260,11 @@ headings, maths blocks, box heads, list items, pictures, tables). A box (Theorem
 block plus the blocks carrying its id; a list item carries `list`. That maps one to one onto LaTeX
 environments. LaTeX out: `docLatex`/`bodyLatex`; `latexin.collapse` puts the author's macros back.
 
+`doc/front.ts` (Pure): the title, authors, date and headings as the words the caret writes in (a formula, a
+reference, `\and` and `\today` one step each), how their file writes them (sizes, emphasis, notes) kept
+beside them and following the words as they change (`follow`); `doc/said.ts` (Pure): a formula in plain
+letters (Rⁿ) for the title bar, a tab and a file's name.
+
 **LaTeX in** (every way in ends in `latexin.readLatex`):
 - typed paste of LaTeX into a line: `page.pasteLatex`; a whole .tex pasted on a blank page replaces
   the document, front matter after `\begin{document}` goes to the preamble;

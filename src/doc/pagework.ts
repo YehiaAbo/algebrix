@@ -4,6 +4,7 @@ import { readLatex } from './latexin';
 import { ImgBlock, MBlock, MathRun, blockId, relAt, shownLines } from './model';
 import type { WorkLine } from './port';
 import type { Page } from './page';
+import { runsOf } from './edit';
 import { Said, saidFor } from './givens';
 import { asRow, lastLine, workable } from './pagetools';
 import { motion } from './papertools';
@@ -48,19 +49,19 @@ export function workOnInline(this: Page, span: HTMLElement) {
  *  worked out on a line of its own under its paragraph (the same as the blocks editor does) */
 export function workFromPaper(this: Page, id: string, run: number) {
   const i = this.doc.blocks.findIndex(x => x.id === id), b = this.doc.blocks[i];
-  if (!b) return;
+  const runs = runsOf(this.doc, id), r0 = runs[run], none = 'No maths here: put the caret beside a formula';
+  if (!b) return this.note(r0 ? 'A title stays as it is: write the formula in a paragraph to work on it' : none);
   const at = this.paper.placeOf(id, run);
   this.render();
   this.sheetFor(id);
   const el = this.sheet.querySelector<HTMLElement>(`.pb[data-id="${id}"]`);
   if (b.k === 'math') { if (el) this.workOn(el, Math.max(0, run), at); return; }
-  if (b.k !== 'p') return;
-  const r0 = b.runs[run];
+  if (b.k !== 'p' && b.k !== 'h') return;
   if (r0?.t !== 'math') {
     // no formula in this line, but the lines right above it are being worked on: back to them
     const above = this.doc.blocks[i - 1];
     if (above?.k === 'math' && above.work && this.port.has(above.work)) return this.port.focus(above.work);
-    return this.note('No maths here: put the caret beside a formula');
+    return this.note(none);
   }
   const latex = workable([r0.latex], 0);
   if (!latex) return this.note('Nothing to work on in this formula yet');
@@ -69,8 +70,8 @@ export function workFromPaper(this: Page, id: string, run: number) {
   if (next?.k === 'math' && next.work && next.latex === latex && this.port.has(next.work)) return this.port.focus(next.work);
   const r = this.port.open(latex, at);
   if ('error' in r) { this.note(r.error); return; }
-  const n = b.runs.slice(0, run).filter(r => r.t === 'math').length;
-  this.doc.blocks.splice(i + 1, 0, { id: blockId(), k: 'math', latex, lines: [], work: r.work, from: this.port.current(r.work)?.latex, of: { id: b.id, n, was: r0.latex }, ...(b.box ? { box: b.box } : {}) });
+  const n = runs.slice(0, run).filter(r => r.t === 'math').length;
+  this.doc.blocks.splice(i + 1, 0, { id: blockId(), k: 'math', latex, lines: [], work: r.work, from: this.port.current(r.work)?.latex, ...(b.k === 'p' ? { of: { id: b.id, n, was: r0.latex }, ...(b.box ? { box: b.box } : {}) } : {}) });
   this.writeOn();
   this.save(); this.remember(); this.render();
   this.port.focus(r.work);

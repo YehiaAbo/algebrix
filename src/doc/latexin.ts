@@ -4,8 +4,9 @@
 // preamble is kept as it is, so the file's own commands still work when the page goes back out as
 // LaTeX; simple \newcommand macros are expanded in the maths so the page can draw them.
 // Pure: no DOM (tests/latexin.test.ts).
-import { FontTag, SIZES, TextSize, BREAK, CTRL, DOTTED, FILL, QUAD, RULED, THIN, TIE, Doc, Block, Run, TextRun, blockId, tidyRuns, relAt } from './model';
+import { FontTag, SIZES, TextSize, BREAK, CTRL, DOTTED, FILL, QUAD, RULED, THIN, TIE, Doc, Block, Run, TextRun, blockId, tidyRuns, runsLatex, relAt } from './model';
 import { group } from './braces';
+import { AND, cut, fields, flat, follow, plain, trimmed } from './front';
 
 /** a file's macros: how many arguments, the first one's default when it is optional ([2][x]) */
 type Macros = Map<string, { n: number; body: string; opt?: string }>;
@@ -258,6 +259,57 @@ let depth = 0;
 /** words written in LaTeX (a \thanks, an \address) as runs */
 export const wordsOf = (s: string): Run[] => inline(s, new Map());
 
+export type FrontId = 'title' | 'author' | 'date';
+const READ = new Map<string, Run[]>();
+/** the title, the authors or the date as the preamble writes it. Of several \\title or \\date the last holds, as in TeX; so with
+ *  \\author in article itself (amsart, authblk and most journals' classes list them all) */
+function frontSource(pre: string, id: FrontId): Run[] {
+  const key = `${id}|${pre}`, had = READ.get(key);
+  if (had) return had;
+  const macros = readMacros(pre), all = fields(pre, id);
+  const one = id !== 'author' || (/\\documentclass\s*(?:\[[^\]]*\])?\s*\{article\}/.test(pre) && !pre.includes('{authblk}'));
+  const runs = (one ? all.slice(-1) : all).flatMap(f => f.src.replace(/(^|[^\\])%[^\n]*\n?[ \t]*/g, '$1').split(/\\(?:and|And|AND)(?![a-zA-Z])/))
+    .flatMap((x, k): Run[] => [...(k ? [{ t: 'text' as const, s: AND }] : []), ...trimmed(inline(x, macros))]);
+  if (READ.size > 60) READ.clear();
+  // (article with no \\date sets today's)
+  READ.set(key, !all.length && id === 'date' && /\\documentclass\s*(?:\[[^\]]*\])?\s*\{article\}/.test(pre) ? [{ t: 'ref', to: '\\today' }] : tidyRuns(runs));
+  return READ.get(key)!;
+}
+/** the same as the document has it now */
+export const frontRuns = (d: Doc, id: FrontId): Run[] => follow(frontSource(d.preamble ?? '', id), id === 'title' && d.title === 'Untitled' ? '' : d[id] ?? '');
+
+/** the size its last line is set in, switched to outside a group (\title{Analysis \\ \large Problem set 4}) */
+export const frontSize = (d: Doc, id: FrontId): TextSize | undefined => { const f = fields(d.preamble ?? '', id).pop(); return f && endSize(f.src); };
+
+/** the document with its title, authors and date, if they were changed on the page, in its preamble again */
+export function withFront(d: Doc): Doc {
+  let pre = d.preamble;
+  if (pre === undefined) return d;
+  for (const id of ['title', 'author', 'date'] as const) {
+    const now = frontRuns(d, id), at = fields(pre, id);
+    if (flat(now) === flat(frontSource(pre, id))) continue;
+    // (a size its last line was switched to is switched to again: that is how far its lines are apart)
+    const size = frontSize(d, id), end = size && new RegExp(`\\{\\\\${size}\\s([^{}]*)\\}$`);
+    const each = cut(now, /\s*\\and\s*/).map(a => runsLatex(a.runs).replace(/\\footnote\{/g, '\\thanks{')).map(s => (end ? s.replace(end, (_, x: string) => `\\${size} ${x}`) : s));
+    if (!at.length) { pre += `\n\\${id}{${each.join(AND)}}`; continue; }
+    // (as many \\author as there were, one each; else all of them in the last)
+    const apart = each.length === at.length;
+    for (let k = at.length - 1; k >= 0; k--) pre = pre.slice(0, at[k].at) + (apart ? each[k] : k === at.length - 1 ? each.join(AND) : '') + pre.slice(at[k].end);
+  }
+  return pre === d.preamble ? d : { ...d, preamble: pre };
+}
+
+/** a page saved before its title kept its lines and its maths, and its authors were all read: as its preamble has them */
+export function refront(d: Doc): Doc {
+  if (d.preamble === undefined) return d;
+  const bare = (s: string) => s.replace(/[$\s]+/g, ' ').trim();
+  for (const id of ['title', 'author', 'date'] as const) {
+    const runs = frontSource(d.preamble, id), src = flat(runs), had = d[id];
+    if (had === undefined ? src : had !== src && (bare(had) === bare(src) || id === 'author' && bare(had) === bare(flat(cut(runs, /\s*\\and\s*/)[0].runs)))) d[id] = src;
+  }
+  return d;
+}
+
 type Marks = { b?: true; i?: true; u?: true; f?: FontTag; sw?: true; size?: TextSize };
 const switched = (marks: Marks, name: string): Marks => {
   const m = { ...marks, ...SWITCH[name], ...(SWITCH[name].b || SWITCH[name].i || SWITCH[name].f ? { sw: true as const } : {}) };
@@ -283,11 +335,14 @@ function endSize(s: string): TextSize | undefined {
   return size;
 }
 
+/** a formula without the spaces round it, a last \  left whole */
+const formula = (m: string) => { const t = m.trim(); return /(?:^|[^\\])(?:\\\\)*\\$/.test(t) ? t + ' ' : t; };
+
 function inline(s: string, macros: Macros, marks: Marks = {}, nested = false): Run[] {
   const out: Run[] = [];
   let text = '';
   const push = () => { if (text) out.push({ t: 'text', s: text, ...marks } as TextRun); text = ''; };
-  const math = (m: string) => { push(); out.push({ t: 'math', latex: expand(m.trim(), macros), ...(marks.size ? { size: marks.size } : {}) }); };
+  const math = (m: string) => { push(); out.push({ t: 'math', latex: expand(formula(m), macros), ...(marks.size ? { size: marks.size } : {}) }); };
   for (let i = 0; i < s.length;) {
     const c = s[i];
     if (c === '$' && s[i + 1] !== '$') {
@@ -359,7 +414,8 @@ function inline(s: string, macros: Macros, marks: Marks = {}, nested = false): R
         if (name === 'hspace') { while (s[j] === ' ') j++; [by, j] = s[j] === '{' ? group(s, j) : ['0pt', j]; }
         else if (name === 'hskip') { const l = /^\s*(-?[\d.]+\s*[a-z]{2})(?:\s*(?:plus|minus)\s*[\d.]+\s*[a-z]{2,5})*/.exec(s.slice(j, j + 60)); by = l?.[1] ?? '0pt'; j += l?.[0].length ?? 0; }
         if (/\\(?:fill|stretch)/.test(by)) text += FILL; else { push(); out.push({ t: 'text', s: QUAD, ...marks, gap: star + by.trim() }); }
-        i = j; continue;
+        i = j; if (name !== 'hspace') while (/\s/.test(s[i] ?? '')) i++;
+        continue;
       }
       // \today: the day it is set, a word the page fills in as it does a reference
       if (name === 'today') { push(); out.push({ t: 'ref', to: '\\today' }); i = j; while (/\s/.test(s[i] ?? '')) i++; continue; }
@@ -384,7 +440,7 @@ function inline(s: string, macros: Macros, marks: Marks = {}, nested = false): R
           i = e; continue;
         }
       }
-      if (name === 'footnote') {
+      if (name === 'footnote' || name === 'thanks') {
         // \footnote[3]{…}: its words as runs of their own, set at the foot of the page
         const [, j2] = optional(s, j); j = j2;
         while (s[j] === ' ') j++;
@@ -479,7 +535,8 @@ function inline(s: string, macros: Macros, marks: Marks = {}, nested = false): R
     if (c === '}') { i++; continue; }
         if (c === "'" && s[i + 1] === "'") { text += '”'; i += 2; continue; }
     if (c === '-' && s[i + 1] === '-') { const three = s[i + 2] === '-'; text += three ? '—' : '–'; i += three ? 3 : 2; continue; }
-    if (/\s/.test(c)) { if (!/\s$/.test(text) && (text || out.length || nested)) text += ' '; i++; while (/\s/.test(s[i] ?? '')) i++; continue; }
+    // (after \  and \\ TeX passes over spaces; after ~ and \, it doesn't)
+    if (/\s/.test(c)) { if (!/[ \n\u2005\u2028]$/.test(text) && (text || out.length || nested)) text += ' '; i++; while (/\s/.test(s[i] ?? '')) i++; continue; }
     text += c; i++;
   }
   push();
@@ -779,9 +836,9 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
       // verbatim: its lines as they are, each a line of the box (kept raw before comments were taken out)
       if (/^(?:verbatim\*?|lstlisting|Verbatim|minted|BVerbatim|alltt)$/.test(env)) {
         const id = blockId(), raw = VERB[Number(/\x00(\d+)\x00/.exec(s.slice(inner0, end))?.[1] ?? -1)] ?? s.slice(inner0, end);
-        add({ id, k: 'box', kind: 'verbatim', title: '', box: id });
+        add({ id, k: 'box', kind: 'verbatim', title: '', box: id, ...apart });
         for (const line of raw.replace(/^[ \t]*\n|\n[ \t]*$/g, '').split('\n')) add({ id: blockId(), k: 'p', runs: line ? [{ t: 'text', s: line }] : [], box: id });
-        i = after; continue;
+        i = after; on = true; continue;
       }
       // a table float: its tabular, numbered Table 1 by its caption (above or below, as written)
       if (/^table\*?$/.test(env)) {
@@ -835,14 +892,15 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
       const lab = /^\s*\\label\s*\{([^}]*)\}/.exec(s.slice(e2, end))?.[1].trim();
       add({ id, k: 'box', kind: env, title: title ? inline(title, macros).map(r => (r.t === 'text' ? r.s : r.t === 'math' ? `$${r.latex}$` : '')).join('') : '', box: id, ...(lab ? { label: lab } : {}) });
       blocks(s.slice(e2, end), { box: id }, macros, out);
-      i = after; continue;
+      i = after; on = env === 'abstract'; continue;
     }
     // \section{…} and friends
     const level: 1 | 2 | 3 = /^\\(?:section|chapter)/.test(tok) ? 1 : /^\\paragraph/.test(tok) ? 3 : 2;
     const [title, e] = group(s, at + tok.length - 1);
     // \section*{…} has no number; a \label right after it is what \ref{…} to it says
     const star = /\*\s*\{$/.test(tok), lab = /^\s*\\label\s*\{([^}]*)\}/.exec(s.slice(e));
-    add({ id: blockId(), k: 'h', text: inline(title, macros).map(r => (r.t === 'text' ? r.s : r.t === 'math' ? `$${r.latex}$` : '')).join(''), ...(level > 1 ? { level } : {}), ...(star ? { star: true as const } : {}), ...(lab ? { label: lab[1].trim() } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
+    const runs = trimmed(inline(title, macros));
+    add({ id: blockId(), k: 'h', text: flat(runs), ...(plain(runs) ? {} : { src: runs }), ...(level > 1 ? { level } : {}), ...(star ? { star: true as const } : {}), ...(lab ? { label: lab[1].trim() } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
     i = lab ? e + lab[0].length : e;
   }
 }
@@ -1019,13 +1077,10 @@ export function readLatex(src: string, name = 'Untitled'): Doc {
   }
   front += bodyDefs.map(d => d + '\n').join('');
   const pre = (b >= 0 ? clean.slice(0, b) : '') + '\n' + front;
-  // (\title[short]{long}: the long one is the title)
-  const field = (k: string) => { const m = new RegExp(`\\\\${k}\\s*(?:\\[[^\\]]*\\]\\s*)?\\{`).exec(pre); return m ? group(pre, m.index + m[0].length - 1)[0].replace(/\\\\/g, ' ').replace(/\s+/g, ' ').trim() : undefined; };
-  // (as words: \anon{A. Name} is the name, \textbf{x} is x; \and between authors stays)
-  const words = (f: string | undefined) => f === undefined ? undefined : f.split(/\\and\b/).map(x => inline(x, macros).map(r => (r.t === 'text' ? r.s : r.t === 'math' ? `$${r.latex}$` : '')).join('').replace(/\s+/g, ' ').trim()).join(' \\and ');
-  const title = words(field('title')) ?? name;
+  const said = (id: FrontId) => flat(frontSource(pre, id)) || (fields(pre, id).length ? '' : undefined);
+  const title = said('title') || name;
   // the author and date \maketitle sets, and the class and size the page is drawn in (article or amsart)
-  const author = words(field('author')), date = /\\today/.test(field('date') ?? '') ? field('date') : words(field('date'));
+  const author = said('author'), date = said('date');
   const dc = /\\documentclass\s*(?:\[([^\]]*)\])?\s*\{\s*(article|amsart)\s*\}/.exec(b >= 0 ? clean.slice(0, b) : '');
   const size = dc?.[1]?.match(/\b(10|11|12)pt\b/)?.[1];
   const paper = dc ? { cls: dc[2] as 'article' | 'amsart', pt: (size ? +size : 10) as 10 | 11 | 12 } : undefined;

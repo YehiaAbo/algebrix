@@ -1,0 +1,25 @@
+1 132.77  250.50 Real  294.01 Analysis
+1 150.77  263.18 Problem  319.78 Set
+1 186.39  292.65 Student
+1 214.54  265.83 October
+1 267.55  101.44 Continuity
+1 293.94  72.27 Definition  174.15 function  277.60 is  289.47 uniformly  343.08 continuous  402.94 if  413.77 for  431.78 every  494.20 there  524.28 is
+1 308.44  103.52 such  130.03 that  247.29 whenever
+1 332.88  72.27 Theorem  151.43 (Heine–Cantor)  239.86 If  292.34 is  305.01 compact  350.40 and  433.30 is  445.98 continuous,  508.77 then
+1 347.38  72.27 is  84.87 uniformly  138.43 continuous.
+1 371.83  72.27 Proof.  109.06 Suppose  154.56 not.  179.83 Then  209.93 there  239.38 is  250.61 an  296.86 and  319.14 sequences  422.48 in  449.80 with
+1 386.33  72.27 but  201.27 By  219.72 compactness  287.73 some  317.17 subsequence  458.53 and  481.39 then
+1 439.22  72.27 so  131.93 as  146.36 well.  174.75 By  193.19 continuity  370.20 contradiction.
+1 462.70  72.27 Remark.  120.18 Theorem  188.73 fails  213.28 on  264.23 take
+1 502.78  101.44 Series
+1 536.66  72.27 Problem  142.64 Let
+1 528.44  242.43 odd
+1 545.84  242.43 even.
+1 536.66  273.66 Does  333.01 converge?
+1 566.84  72.27 Answer.  117.37 No:
+1 591.29  101.64 the  121.88 partial  159.76 sums  189.26 satisfy  314.38 and
+1 615.77  101.64 the  121.88 harmonic  173.46 series  204.92 diverges,  253.29 because
+1 698.25  72.27 By  109.81 the  130.05 sums  159.55 grow  187.95 past  213.47 any  235.69 bound.
+1 722.70  72.27 Claim.  226.90 for  245.66 all
+2 84.27  72.27 Proof  103.78 of  117.58 the  137.08 claim.  174.16 Square  213.00 both  240.76 sides  268.94 and  291.79 use  312.10 Cauchy–Schwarz:
+2 183.01  319.88 bound

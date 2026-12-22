@@ -1,0 +1,12 @@
+1 177.27  156.46 On  188.35 the  222.06 existence  305.49 and  343.02 uniqueness  441.44 of
+1 199.27  146.79 solutions  228.05 to  251.83 the  300.44 Laplace  371.22 equation  450.59 in
+1 221.27  148.35 domains  224.90 with  285.14 very  328.43 rough  383.91 boundary
+1 250.27  219.22 Ann  245.00 Example
+1 264.27  181.98 Department  247.43 of  260.81 Mathematics
+1 278.27  212.58 Some  243.91 University
+1 250.27  363.84 Bob  388.47 Sample
+1 264.27  357.96 Another  403.98 Place
+1 301.80  272.34 October
+1 313.80  282.91 Version
+1 350.80  149.27 Some  175.93 words  204.63 here  226.32 come  251.87 first.
+1 675.24  149.57 Supported  190.88 by  209.76 grant.

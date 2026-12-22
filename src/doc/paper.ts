@@ -3,14 +3,15 @@
 // the document (edit.ts) and the pages are set again. Maths is written in place, in the same drawing
 // as the set page: ` switches between words and maths, and the formula's tree (mathed/) takes the
 // keys while the caret is in it. Nothing here decides a length: the layout does.
-import { Doc, MBlock, PBlock, DEFAULT_CLASS, blockId, blockOf, numbering, shownLines } from './model';
+import { BREAK, Doc, MBlock, PBlock, DEFAULT_CLASS, blockId, blockOf, numbering, shownLines } from './model';
 import type { Checked } from './port';
 import { claims, Claim } from './steps';
 import { layout, wants, mathSize, paperFont, forgetPages, Page, PAPER, TEXT, Draw, relayoutPar, relayoutPars } from './tex/layout';
 import { measure } from './tex/metrics';
 import { measurer, drawPage, patchPage, settle, setPaperPt, setPaperFont, setDocMacros, setMathRefs, fontsReady } from './tex/render';
 import { stops, find, Stop } from './tex/caret';
-import { Pos, insertRef, linkRange, start, end, normal, writable, runsOf, HEAD_IDS, isHead, compare, ordered, styleRange, wordAt, toFlat, fromFlat } from './edit';
+import { Pos, insertRef, linkRange, start, end, normal, writable, runsOf, setMath, HEAD_IDS, isHead, compare, ordered, styleRange, wordAt, toFlat, fromFlat } from './edit';
+import { flat, headRuns, plain } from './front';
 import { marked } from './mathed/edit';
 import { Choice } from './mathed/words';
 import { definitionsOf } from './latexin';
@@ -422,12 +423,18 @@ export class Paper {
       row.splice(i, 1);
       e.caret.i--;
     } else m = marked(e);
+    if (w.run >= 0) {
+      // (a formula among words: a paragraph's, a heading's, the title's)
+      const now = { ...doc, blocks: doc.blocks.map(b => (b.id !== w.id ? b : b.k === 'p' ? { ...b, runs: b.runs.map(r => ({ ...r })) } : { ...b })) };
+      setMath(now, w.id, w.run, m);
+      return now;
+    }
     return {
       ...doc, blocks: doc.blocks.map(b => b.id !== w.id ? b
-        : b.k === 'math' && w.run < 0 ? (w.cd ? { ...b, latex: this.cdWith(w.cd, m) }
+        : b.k === 'math' ? (w.cd ? { ...b, latex: this.cdWith(w.cd, m) }
           : !b.lines.length ? { ...b, latex: m }
           : (k => ({ ...b, ...(k ? { lines: b.lines.map((l, i) => (i === k - 1 ? { ...l, latex: m } : l)) } : { latex: m }), edit: k }))(w.row ?? 0))
-        : b.k === 'p' ? { ...b, runs: b.runs.map((r, i) => i === w.run && r.t === 'math' ? { ...r, latex: m } : r) } : b),
+        : b),
     };
   }
 
@@ -697,6 +704,12 @@ export class Paper {
     // a space straight after a formula isn't a stop of its own either: the caret stands where the formula ends
     if (!best && q.at === 0) for (const s of mine) if (s.id === q.id && s.run === q.run - 1 && (!best || s.at > best.at)) best = s;
     if (best && best.run !== q.run) return best;
+    // nothing written yet after a \\ (TeX sets no line there): the caret stands where it would be
+    const r = best && runsOf(this.h.doc(), q.id)[q.run];
+    if (best && r?.t === 'text' && r.s.slice(best.at, q.at).includes(BREAK)) {
+      const xs = mine.filter(s => !isHead(q.id) || s.page === best!.page && Math.abs(s.y - best!.y) < 0.5).map(s => s.x), a = Math.min(...xs), b = Math.max(...xs);
+      return { ...best, at: q.at, x: isHead(q.id) ? (a + b) / 2 : a, y: best.y + 1.2 * best.h / 0.75 };
+    }
     return best && { ...best, at: q.at, x: best.x + (q.at - best.at) * 0.333 * (best.h / 0.75) };
   }
 
@@ -847,12 +860,11 @@ export class Paper {
       return;
     }
     if (!b || HEAD_IDS.includes(b.id as never) || (b.k !== 'p' && b.k !== 'h')) return;
-    const text = b.k === 'h' ? b.text : b.runs.map(r => (r.t === 'text' ? r.s : '')).join('');
     const at = toFlat(doc, normal(doc, p)), keep = b.box ? { box: b.box } : {};
     if (c === 'ul' || c === 'ol') { if (b.k !== 'p') return; b.list = b.list === c ? undefined : c; }
-    else if (c === 'p') { if (b.k === 'p') return; doc.blocks[i] = { id: b.id, k: 'p', runs: text ? [{ t: 'text', s: text }] : [], ...keep }; }
-    else { if (b.k === 'h' && (b.level === 2) === (c === 'h2')) return; doc.blocks[i] = { id: b.id, k: 'h', text, ...(c === 'h2' ? { level: 2 as const } : {}), ...keep }; }
-    this.edit(fromFlat(doc, b.id, Math.min(at, text.length)), true);
+    else if (c === 'p') { if (b.k === 'p') return; doc.blocks[i] = { id: b.id, k: 'p', runs: b.text ? headRuns(b) : [], ...keep }; }
+    else { if (b.k === 'h' && (b.level === 2) === (c === 'h2')) return; const runs = b.k === 'h' ? headRuns(b) : b.runs; doc.blocks[i] = { id: b.id, k: 'h', text: flat(runs), ...(plain(runs) ? {} : { src: runs }), ...(c === 'h2' ? { level: 2 as const } : {}), ...keep }; }
+    this.edit(fromFlat(doc, b.id, at), true);
   }
 
   /** the caret kept in view, in the next frame: the page is laid out once there, for this and the paint,

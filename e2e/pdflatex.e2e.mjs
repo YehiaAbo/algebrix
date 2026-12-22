@@ -35,7 +35,8 @@ function astray({ words, maths }, tex) {
     if (word && beside(word, w) && w.x > word.x && plain(word.s).startsWith(sofar + s) && sofar.length < plain(word.s).length) { sofar += s; continue; }
     const at = tex.find(t => beside(t, w) && Math.abs(t.x - w.x) < .5 && plain(t.s).startsWith(s));
     if (at) { found.add(at); word = at; sofar = s; }
-    else if (s.length > 1) out.push(`"${w.s}" on page ${w.page} at ${w.x.toFixed(1)}, ${w.y.toFixed(1)}`);
+    // (scripts/pdflatex.py keeps the words with two letters side by side)
+    else if (/[A-Za-z]{2}/.test(w.s)) out.push(`"${w.s}" on page ${w.page} at ${w.x.toFixed(1)}, ${w.y.toFixed(1)}`);
   }
   for (const t of tex) if (plain(t.s).length > 3 && !found.has(t) && !maths.includes(plain(t.s))) out.push(`pdflatex's "${t.s}" on page ${t.page} at ${t.x}, ${t.y}`);
   return out;

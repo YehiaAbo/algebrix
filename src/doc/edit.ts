@@ -4,6 +4,7 @@
 // run of words.
 import { sameMarks, titled, Doc, Block, Run, TextRun, blockId, blockOf } from './model';
 import { Pos } from './tex/caret';
+import { flat, inRuns } from './front';
 
 export type { Pos };
 /** the parts of \maketitle written on the paper itself */
@@ -16,22 +17,29 @@ export function writable(doc: Doc): string[] {
   return [...(titled(doc) ? HEAD_IDS : []), ...doc.blocks.filter(b => b.k === 'p' || b.k === 'h').map(b => b.id)];
 }
 
-/** a place's runs (a heading or the title as one run of words) */
+/** a place's runs (of a heading or the title: its words and formulas) */
 export function runsOf(doc: Doc, id: string): Run[] {
-  if (isHead(id)) return [{ t: 'text', s: (id === 'title' ? (doc.title === 'Untitled' ? '' : doc.title) : doc[id]) ?? '' }];
+  if (isHead(id)) return inRuns((id === 'title' ? (doc.title === 'Untitled' ? '' : doc.title) : doc[id]) ?? '');
   const b = blockOf(doc, id);
   if (!b) return [];
   if (b.k === 'p') return b.runs;
-  if (b.k === 'h') return [{ t: 'text', s: b.text }];
+  if (b.k === 'h') return inRuns(b.text);
   return [];
 }
 
 function setRuns(doc: Doc, id: string, runs: Run[]) {
-  const words = () => runs.map(r => (r.t === 'text' ? r.s : '')).join('');
-  if (isHead(id)) { if (id === 'title') doc.title = words() || 'Untitled'; else doc[id] = words(); return; }
+  if (isHead(id)) { if (id === 'title') doc.title = flat(runs) || 'Untitled'; else doc[id] = flat(runs); return; }
   const b = blockOf(doc, id);
   if (b?.k === 'p') b.runs = runs;
-  else if (b?.k === 'h') b.text = words();
+  else if (b?.k === 'h') b.text = flat(runs);
+}
+
+/** what the formula at run `run` says, written back; null: it goes */
+export function setMath(doc: Doc, id: string, run: number, latex: string | null) {
+  const runs = runsOf(doc, id), r = runs[run];
+  if (r?.t !== 'math') return;
+  if (latex === null) runs.splice(run, 1); else { r.latex = latex; delete r.src; }
+  setRuns(doc, id, runs);
 }
 
 const runLen = (r: Run | undefined) => (!r ? 0 : r.t === 'text' ? r.s.length : 1);
@@ -120,7 +128,6 @@ export function insert(doc: Doc, p: Pos, s: string): Pos {
 /** a formula put in at a place; the caret stands just before it (where its box opens) */
 export function insertMath(doc: Doc, p: Pos, latex = ''): Pos {
   const runs = runsOf(doc, p.id).map(r => ({ ...r }));
-  if (isHead(p.id) || blockOf(doc, p.id)?.k !== 'p') return p;
   const { run, at } = normal(doc, p);
   const r = runs[run];
   let k: number;
@@ -140,10 +147,9 @@ export function insertMath(doc: Doc, p: Pos, latex = ''): Pos {
 
 /** a reference (\ref) at a place, where a formula would go; the place after it */
 export function insertRef(doc: Doc, p: Pos, to: string): Pos {
-  const q = insertMath(doc, p);
-  const b = blockOf(doc, q.id);
-  if (b?.k !== 'p' || b.runs[q.run]?.t !== 'math') return p;
-  b.runs[q.run] = { t: 'ref', to };
+  const q = insertMath(doc, p), runs = runsOf(doc, q.id);
+  if (runs[q.run]?.t !== 'math') return p;
+  setRuns(doc, q.id, runs.map((r, i) => (i === q.run ? { t: 'ref', to } : r)));
   return { id: q.id, run: q.run, at: 1 };
 }
 
@@ -237,8 +243,7 @@ export function split(doc: Doc, p: Pos): Pos {
     k += l;
   }
   const nb: Block = { id: blockId(), k: 'p', runs: mergeText(c), ...(b.k === 'p' && b.size ? { size: b.size } : {}), ...(b.box ? { box: b.box } : {}), ...(b.list ? { list: b.list } : {}) };
-  if (b.k === 'h') b.text = a.map(r => (r.t === 'text' ? r.s : '')).join('');
-  else if (b.k === 'p') b.runs = mergeText(a);
+  setRuns(doc, p.id, mergeText(a));
   doc.blocks.splice(i + 1, 0, nb);
   return start(doc, nb.id);
 }

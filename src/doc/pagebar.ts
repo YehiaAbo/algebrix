@@ -101,13 +101,15 @@ export function toolsHtml(this: Page): string {
     const m = onPaper ? this.paper.marks() : null;
     const bold = m ? m.b : w ? document.queryCommandState('bold') : false, ital = m ? m.i : w ? document.queryCommandState('italic') : false;
     const under = m ? m.u : w ? document.queryCommandState('underline') : false;
+    // (on the paper a heading and the title take maths too)
+    const inWords = b?.k === 'p' || onPaper && (!b || b.k === 'h');
     if (onPaper && !w) h += '<span class="mode" title="Writing words: ` switches to maths"><i></i>Words</span>' + sep;
     h += `<button type="button" class="drop" data-k="style" title="Text style">${esc(style)}<span class="caret">▾</span></button>` + sep
       + btn('b', '<b>B</b>', 'Bold (Ctrl+B)', bold, b?.k !== 'p') + btn('i', '<em class="it">I</em>', 'Italic (Ctrl+I)', ital, b?.k !== 'p') + btn('u', '<u class="un">U</u>', 'Underline (Ctrl+U)', under, b?.k !== 'p') + sep
-      + btn('$', '<em>x</em>', 'Maths in the line ($)', false, b?.k !== 'p') + btn('$$', '<em>x</em>=', 'A line of maths ($$)') + sep
+      + btn('$', '<em>x</em>', 'Maths in the line ($)', false, !inWords) + btn('$$', '<em>x</em>=', 'A line of maths ($$)') + sep
       + btn('ul', svg('ul'), 'Bulleted list (- and a space)', b?.list === 'ul') + btn('ol', svg('ol'), 'Numbered list (1. and a space)', b?.list === 'ol') + sep
       + `<button type="button" class="drop" data-k="boxes" title="Theorem, definition, example…">${svg('box')}<span>${b?.box ? esc(boxName((blockOf(this.doc, b.box) as BoxBlock).kind)) : 'Box'}</span><span class="caret">▾</span></button>` + sep
-      + btn('@', '@', 'Refer to an equation, theorem or figure (@)', false, b?.k !== 'p') + btn('k', svg('link'), inLink ? 'Change the link (Ctrl+K)' : 'Link (Ctrl+K)', inLink, b?.k !== 'p') + btn('pic', svg('pic'), 'Insert a picture (or paste or drop one)');
+      + btn('@', '@', 'Refer to an equation, theorem or figure (@)', false, b?.k !== 'p' && !(onPaper && b?.k === 'h')) + btn('k', svg('link'), inLink ? 'Change the link (Ctrl+K)' : 'Link (Ctrl+K)', inLink, b?.k !== 'p') + btn('pic', svg('pic'), 'Insert a picture (or paste or drop one)');
   }
   return h;
 }

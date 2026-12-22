@@ -1,0 +1,45 @@
+\documentclass{article}
+\usepackage{amsmath, amsthm}
+\newtheorem{theorem}{Theorem}
+\pdfpagewidth=8.5in \pdfpageheight=11in
+\begin{document}
+Words before the code, in the same paragraph as it:
+\begin{verbatim}
+for i in range(10):
+    print(i, i*i)   # squares
+\end{verbatim}
+and words after it, which go on in the same paragraph.
+
+Words of a paragraph that ends.
+
+\begin{verbatim}
+x = 1
+
+y = 2
+\end{verbatim}
+
+A new paragraph after it.
+\subsection{A smaller head}
+\begin{verbatim}
+z = 3
+\end{verbatim}
+Then words again.
+\subsection{Another head}
+\begin{theorem}
+A theorem right after its head.
+\end{theorem}
+Words under the theorem.
+\subsection{A third head}
+\begin{proof}
+A proof right after its head.
+\end{proof}
+Words under the proof.
+\begin{verbatim}
+last line of code
+\end{verbatim}
+\section{Big head}
+\begin{verbatim}
+after a big head
+\end{verbatim}
+The end.
+\end{document}

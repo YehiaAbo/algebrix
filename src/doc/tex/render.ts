@@ -177,10 +177,12 @@ const TRUST = (c: { command: string }) => c.command === '\\htmlId' || c.command 
 /** what TeX takes and KaTeX doesn't, written the way KaTeX takes it: a script on a kern (\Lambda^\mu\!_\nu
  *  puts _\nu on an empty atom after the kern) */
 const tidy = (s: string) => paired(s.replace(/(\\[!,:;> ]|\\[mk]?kern\s*-?[\d.]+\s*[a-z]{2})(\s*[_^])/g, '$1{}$2')
-  // (and a lone \ at the very end, a control space whose space the reading trimmed)
-  .replace(/(^|[^\\])\\\s*$/, '$1')
+  // (and a lone \ at the very end)
+  .replace(/(^|[^\\])\\$/, '$1')
   // (an array's or aligned's place, [t] or [b]: KaTeX sets them centred, and doesn't take the option)
-  .replace(/(\\begin\{(?:array|aligned|alignedat|gathered|subarray)\})\s*\[[tbc]\]/g, '$1'));
+  .replace(/(\\begin\{(?:array|aligned|alignedat|gathered|subarray)\})\s*\[[tbc]\]/g, '$1')
+  // (amsmath's own thin space on either side of a small matrix)
+  .replace(/\\begin\{smallmatrix\}/g, '{}\\,$&').replace(/\\end\{smallmatrix\}/g, '$&\\,'));
 /** \left and \right made to pair up (a row cut out of an aligned block keeps one of them: \right\} alone) */
 function paired(s: string): string {
   const l = s.match(/\\left(?![a-zA-Z])/g)?.length ?? 0, r = s.match(/\\right(?![a-zA-Z])/g)?.length ?? 0;

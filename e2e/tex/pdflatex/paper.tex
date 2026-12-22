@@ -1,0 +1,73 @@
+\documentclass[12pt]{article}
+\pdfpagewidth=8.5in \pdfpageheight=11in
+\usepackage[utf8]{inputenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath, amsthm, amssymb, amsfonts}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem*{claim}{Claim}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\left\lVert #1 \right\rVert}
+\newcommand{\eps}{\varepsilon}
+\title{Real Analysis\\ \large Problem Set 4}
+\author{A. Student}
+\date{October 2026}
+\begin{document}
+\maketitle
+\section{Continuity}
+\begin{definition}
+A function $f : \R \to \R$ is \emph{uniformly continuous} if for every $\eps > 0$ there is a $\delta > 0$ such that $|f(x) - f(y)| < \eps$ whenever $|x - y| < \delta$.
+\end{definition}
+\begin{theorem}[Heine--Cantor]\label{thm:hc}
+If $K \subset \R$ is compact and $f : K \to \R$ is continuous, then $f$ is uniformly continuous.
+\end{theorem}
+\begin{proof}
+Suppose not. Then there is an $\eps > 0$ and sequences $(x_n), (y_n)$ in $K$ with $|x_n - y_n| < \frac{1}{n}$ but $|f(x_n) - f(y_n)| \geq \eps$. By compactness some subsequence $x_{n_k} \to x \in K$, and then
+\[
+|y_{n_k} - x| \leq |y_{n_k} - x_{n_k}| + |x_{n_k} - x| \to 0,
+\]
+so $y_{n_k} \to x$ as well. By continuity $f(x_{n_k}) - f(y_{n_k}) \to 0$, a contradiction.
+\end{proof}
+\begin{remark}
+Theorem~\ref{thm:hc} fails on $(0,1)$: take $f(x) = 1/x$.
+\end{remark}
+\section{Series}
+\noindent\textbf{Problem 1.} Let $a_n = \begin{cases} 1/n & n \text{ odd} \\ 0 & n \text{ even.} \end{cases}$ Does $\sum a_n$ converge?
+
+\medskip
+\noindent \underline{Answer.} No:
+\begin{itemize}
+  \item the partial sums satisfy $s_{2N} \geq \frac12 \sum_{n=1}^{N} \frac1n$, and
+  \item the harmonic series diverges, because
+  \begin{equation}\label{eq:h}
+    \sum_{n=2^k+1}^{2^{k+1}} \frac1n \;\geq\; 2^k \cdot \frac{1}{2^{k+1}} = \frac12.
+  \end{equation}
+\end{itemize}
+By \eqref{eq:h} the sums grow past any bound.
+\begin{claim}
+$\norm{x + y} \leq \norm{x} + \norm{y}$ for all $x, y \in \R^n$.
+\end{claim}
+\begin{proof}[Proof of the claim]
+Square both sides and use Cauchy--Schwarz:
+\begin{align}
+\norm{x+y}^2 &= \norm{x}^2 + 2\langle x, y\rangle + \norm{y}^2 \\
+&\leq \norm{x}^2 + 2\norm{x}\norm{y} + \norm{y}^2 = \left(\norm{x} + \norm{y}\right)^2. \qedhere
+\end{align}
+\end{proof}
+\bigskip
+\begin{center}
+\begin{tabular}{|c|c|c|}
+\hline
+$n$ & $s_n$ & bound \\
+\hline
+1 & 1 & 1 \\
+2 & 1.5 & 1.5 \\
+4 & 2.083 & 2 \\
+\hline
+\end{tabular}
+\end{center}
+\end{document}

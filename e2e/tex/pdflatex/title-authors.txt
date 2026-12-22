@@ -1,0 +1,15 @@
+1 185.17  217.01 Homework  315.28 Eigenvalues
+1 215.60  178.53 Ann  204.31 Example
+1 229.59  167.55 ann@example.org
+1 215.60  289.92 Bob  330.06 Sample  397.01 Cy  415.61 Third
+1 249.47  194.84 Dee  218.17 Fourth  256.86 of  280.04 Long  309.58 Name  373.68 Ed  392.11 Fifth
+1 274.02  257.72 December
+1 326.44  284.27 Abstract
+1 344.69  168.65 We  185.86 do  199.75 things.
+1 367.30  126.27 Some  155.46 words  186.89 here  210.64 come  238.62 first.
+1 389.89  138.43 centred  177.09 paragraph  229.49 that  253.22 is  264.23 long  287.96 enough  325.68 to  339.07 need  364.62 more  392.02 than  417.58 one  437.66 line  458.34 of  470.81 the
+1 403.50  138.10 page,  166.69 so  180.13 that  203.86 its  219.13 breaking  263.89 can  283.96 be  298.86 compared  348.77 with  373.73 what  401.10 TeX  424.82 does  449.51 when
+1 417.10  216.71 nothing  256.87 has  276.41 to  289.79 stretch  326.07 or  339.49 shrink  372.75 in  385.52 it.
+1 649.36  142.92 For  159.52 Math
+1 660.65  142.92 Thanks  176.11 too.
+1 671.65  152.95 usual  177.15 note.

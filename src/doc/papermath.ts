@@ -1,8 +1,8 @@
 // Writing maths on the paper: formulas opened in place, their rows, commutative diagrams, and the menu of symbols.
 // Methods of Paper, kept in their own file; paper.ts puts them on Paper.prototype.
-import { MBlock, PBlock, MathRun, blockId, blockOf } from './model';
+import { MBlock, blockId, blockOf } from './model';
 import { mathHtml } from './tex/render';
-import { Pos, insertMath, start, end, normal, writable } from './edit';
+import { Pos, insertMath, setMath, start, end, normal, runsOf, writable } from './edit';
 import { MathEdit, marked } from './mathed/edit';
 import { suggest as wordsFor, now, ends } from './mathed/words';
 import { ownWords } from './latexin';
@@ -17,16 +17,14 @@ export function openMath(this: Paper, run?: number, at: 'start' | 'end' = 'end')
   const doc = this.h.doc();
   if (!this.pos) return;
   if (run === undefined) {
-    const b = blockOf(doc, this.pos!.id);
-    if (b?.k !== 'p') return;
+    if (!writable(doc).includes(this.pos.id)) return;
     this.pos = insertMath(doc, this.pos);
     run = this.pos.run;
     this.h.changed();
     // (drawn once, by write)
   }
-  const b = blockOf(doc, this.pos!.id) as PBlock;
-  const r = b.runs[run] as MathRun;
-  this.write(b.id, run, r.latex, at);
+  const r = runsOf(doc, this.pos.id)[run];
+  if (r?.t === 'math') this.write(this.pos.id, run, r.latex, at);
 }
 
 /** \\ or Shift+Enter: a new row under the one being written; what was after the caret goes with it */
@@ -444,7 +442,7 @@ export function sync(this: Paper, step = false) {
   const w = this.writing;
   if (!w) return;
   const doc = this.h.doc(), b = blockOf(doc, w.id), latex = w.e.latex;
-  if (b?.k === 'p' && b.runs[w.run]?.t === 'math') { const r = b.runs[w.run] as MathRun; r.latex = latex; delete r.src; }
+  if (w.run >= 0) setMath(doc, w.id, w.run, latex);
   else if (b?.k === 'math' && w.cd) { setPart(w.cd.cd, w.cd.at, latex); b.latex = cdLatex(w.cd.cd); }
   else if (b?.k === 'math') setRow(b, w.row ?? 0, latex);
   this.suggest();
@@ -711,10 +709,10 @@ export function close(this: Paper, back: boolean, dir: -1 | 1 = 1) {
   const empty = w.cd ? !w.cd.cd.rows.some(r => r.some(c => c.obj.trim() || c.arrows.length)) : b1?.k === 'math' && w.run < 0 ? !b1.latex.trim() && !b1.lines.length : !w.e.root.length;
   if (empty && w.cd) { const b0 = blockOf(this.h.doc(), w.id); if (b0?.k === 'math') b0.latex = ''; }
   let p: Pos | null = null;
-  if (b?.k === 'p' && w.run >= 0) {
-    if (empty) { b.runs.splice(w.run, 1); }
-    p = empty ? normal(doc, { id: b.id, run: Math.max(0, w.run - 1), at: Infinity }) : normal(doc, { id: b.id, run: w.run, at: dir > 0 ? 1 : 0 });
-    if (empty && w.run === 0) p = start(doc, b.id);
+  if (w.run >= 0) {
+    if (empty) setMath(doc, w.id, w.run, null);
+    p = empty ? normal(doc, { id: w.id, run: Math.max(0, w.run - 1), at: Infinity }) : normal(doc, { id: w.id, run: w.run, at: dir > 0 ? 1 : 0 });
+    if (empty && w.run === 0) p = start(doc, w.id);
   } else if (b?.k === 'math' && empty && !b.lines.length) {
     // an empty line of maths goes back to being an empty line
     doc.blocks[doc.blocks.indexOf(b)] = { id: b.id, k: 'p', runs: [], ...(b.box ? { box: b.box } : {}) };

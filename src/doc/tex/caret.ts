@@ -19,6 +19,11 @@ export function stops(pages: Page[]): Stop[] {
         // a footnote's mark is one place wide, as a formula is: before it and after it
         const sz = d.face.size / 0.7, w = measure(d.face, d.s).w;
         here.push({ id: d.id, run: d.from, at: 0, page, x: d.x, y: d.y, h: 0.75 * sz, d: 0.25 * sz }, { id: d.id, run: d.from, at: 1, page, x: d.x + w, y: d.y, h: 0.75 * sz, d: 0.25 * sz });
+      } else if (d.k === 'text' && d.ref && d.id && d.from !== undefined && d.at !== undefined) {
+        // (so is a reference: its first word and its last hold the two)
+        const sz = d.face.size, on = { id: d.id, run: d.from, page, y: d.y, h: 0.75 * sz, d: 0.25 * sz };
+        if (!d.at) here.push({ ...on, at: 0, x: d.x });
+        if (d.at + d.s.length >= d.ref) here.push({ ...on, at: 1, x: d.x + measure(d.face, d.s).w });
       } else if (d.k === 'text' && d.id && d.from !== undefined && d.at !== undefined) {
         const sz = d.face.size;
         for (let k = 0; k <= d.s.length; k++) {

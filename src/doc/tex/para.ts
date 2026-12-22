@@ -24,7 +24,7 @@ export type MathSeg =
 /** what a paragraph is made of: text in a face, or something already set (maths, a reference) */
 export type Piece =
   /** room: how wide its \quad is (\hspace); kept: at the start of a line too (\hspace*) */
-  | { t: 'text'; s: string; face: Face; room?: number; kept?: true; /** the room after its last letter where slanted (or bold) words end (\textit's \/) */ ic?: number }
+  | { t: 'text'; s: string; face: Face; room?: number; kept?: true; /** boxed: a box as TeX sees it (\underline), no break in it and its spaces rigid */ boxed?: true; /** wide: \spaceskip, this many of the font's own spaces */ wide?: number; /** the room after its last letter where slanted (or bold) words end (\textit's \/) */ ic?: number }
   /** keepSf: the space after it counts as after what came before (LaTeX's \footnote keeps \spacefactor) */
   | { t: 'atom'; w: number; h: number; d: number; segs?: MathSeg[]; keepSf?: true; /** a heading's formula: drawn where the line sets it */ latex?: string }
   | { t: 'glue'; w: number; st: number; sh: number };
@@ -34,6 +34,8 @@ export interface Params {
   hyphenpenalty: number; exhyphenpenalty: number; adjdemerits: number; doublehyphendemerits: number; finalhyphendemerits: number;
   /** \sfcode`\.=1000 (a bibliography): no wider space after a full stop */
   dotSf?: boolean;
+  /** centred or flushed to one side: \leftskip or \rightskip takes what is left over, however much */
+  ragged?: boolean;
 }
 /** LaTeX's article class at 10pt */
 export const ARTICLE: Params = {
@@ -76,11 +78,12 @@ export function items(pieces: Piece[], p: Params, opts: { indent: boolean; hyphe
         for (const sp of m[1].matchAll(/[ \t\n\r]+|[\s\S]/g)) space(out, sp[0], at + sp.index, pc, sf, opts.indent);
         continue;
       }
-      word(out, m[2], face, at, p, opts.hyphenate);
+      word(out, m[2], face, at, p, opts.hyphenate && !pc.boxed);
       if (pc.ic && !/\S/.test(pc.s.slice(re.lastIndex))) out.push({ t: 'box', w: pc.ic, h: 0, d: 0, from: at + m[2].length, to: at + m[2].length });
       for (const ch of m[2]) { const c = p.dotSf && ch === '.' ? 1000 : sfcode(ch); if (c) sf = c > 1000 && sf < 1000 ? 1000 : c; }
     }
     pos += pc.s.length;
+    if (pc.boxed) sf = 1000;
   }
   // the end: no glue left over, then \penalty10000 \parfillskip \penalty-10000 (TeX §816)
   while (out.length && out[out.length - 1].t === 'glue') out.pop();
@@ -110,9 +113,12 @@ function space(out: Item[], c: string, at: number, pc: Extract<Piece, { t: 'text
     if (pc.kept) out.push({ t: 'box', w: 0, h: 0, d: 0, ...none }, nobreak);
     out.push({ t: 'glue', w: pc.room ?? dimen(pc.face, 'QUAD'), st: 0, sh: 0, ...here });
   } else {
-    if (!prev || prev.t === 'glue') return;
+    // (none at the start, or after room the page put there itself; one after an \hspace adds to it)
+    if (!prev || prev.t === 'glue' && prev.to === prev.from) return;
     if (prev.t === 'box' && prev.to === 0 && prev.from === 0 && out.length === 1 && indented) return;
-    out.push({ t: 'glue', ...spaceGlue(pc.face, sf), ...here });
+    if (pc.boxed) { out.push(nobreak, { t: 'glue', w: spaceGlue(pc.face, sf).w, st: 0, sh: 0, ...here }); return; }
+    // (\spaceskip in place of the font's own space, whatever stood before it)
+    out.push({ t: 'glue', ...(pc.wide ? { w: pc.wide * dimen(pc.face, 'SPACE'), st: 0, sh: 0 } : spaceGlue(pc.face, sf)), ...here });
   }
 }
 
@@ -200,7 +206,7 @@ function tryBreak(it: Item[], p: Params, tol: number, final: boolean, hsize: (li
       const target = hsize(a.line);
       let b: number, fit: number, r: number;
       if (width < target) {
-        if (fil > 0) { b = 0; fit = 2; r = 0; }
+        if (fil > 0 || p.ragged) { b = 0; fit = 2; r = 0; }
         else { b = badness(target - width, st); r = st > 0 ? (target - width) / st : 0; fit = b > 99 ? 0 : b > 12 ? 1 : 2; }
       } else if (width > target) {
         if (target - width + sh < -1e-9) { b = 10001; r = -Infinity; fit = 3; }

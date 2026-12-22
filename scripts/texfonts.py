@@ -1,14 +1,15 @@
 # Builds the page's text fonts and their TeX metrics from a TeX Live install (run once; outputs are
 # committed): src/doc/tex/fonts/<name>.woff2 and src/doc/tex/metrics.json.
-#   fontforge -lang=py -script scripts/texfonts.py
+#   fontforge -lang=py -script scripts/texfonts.py [the fonts to build, none: all]
 # The woff2 files are the same Type 1 outlines pdflatex embeds (AMS cm-type1), with the AFM kerns, TeX's
 # ligatures (fi, ff, ``, --, ---…) as 'liga', ascent = descent = 1em, a space glyph as wide as the font's interword space, and
 # ASCII ' ` " mapped to the quotes TeX sets for them. metrics.json is the TFM data (exact widths,
 # heights, depths, kerns, ligatures, fontdimens) keyed by the Unicode character each glyph is typed as.
-import fontforge, subprocess, json, re, os
+import fontforge, subprocess, json, re, os, sys
 
 FONTS = ['cmr10', 'cmr12', 'cmr17', 'cmr8', 'cmr7', 'cmr9', 'cmbx10', 'cmbx12', 'cmti10', 'cmbxti10',
-         'cmsl10', 'cmtt10', 'cmcsc10', 'cmr6', 'cmr5', 'cmti12', 'cmti8', 'cmbx9', 'cmbx8', 'cmti9', 'cmss10', 'cmssbx10']
+         'cmsl10', 'cmtt10', 'cmcsc10', 'cmr6', 'cmr5', 'cmti12', 'cmti8', 'cmbx9', 'cmbx8', 'cmti9', 'cmss10', 'cmssbx10',
+         'cmtt8', 'cmtt9', 'cmtt12', 'cmsl12', 'cmss12']
 ROOT = os.path.join(os.path.dirname(__file__), '..', 'src', 'doc', 'tex')
 os.makedirs(os.path.join(ROOT, 'fonts'), exist_ok=True)
 # ASCII that TeX's OT1 fonts set as another glyph
@@ -62,8 +63,9 @@ def parse_pl(text):
             if line.startswith('(STOP'): labels = []
     return out
 
-metrics = {}
-for name in FONTS:
+only = [a for a in sys.argv[1:] if a in FONTS]
+metrics = json.load(open(os.path.join(ROOT, 'metrics.json'))) if only else {}
+for name in only or FONTS:
     pfb, afm = kpse(name + '.pfb'), kpse(name + '.afm')
     pl = parse_pl(subprocess.check_output(['tftopl', kpse(name + '.tfm')]).decode('latin-1'))
     chars = afm_chars(afm)

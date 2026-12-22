@@ -1526,4 +1526,49 @@ The square commutes:
     await till(s => s.on && s.seen === 3, 'every line came');
     await till(s => !s.on, 'and it is over');
   },
+
+  async 'the title, the authors and a heading take maths, lines and edits by the keys, and the file has them'(h) {
+    const { p, assert, key, wait } = h;
+    const src = '\\documentclass{article}\n\\title{Real Analysis\\\\ \\large Problem Set 4}\n\\author{Ann\\thanks{With help.} \\and Bob}\n\\date{\\today}\n\\begin{document}\n\\maketitle\n\\section{Spaces}\\label{s}\nWords.\n\\subsection{A \\emph{second} one after Section~\\ref{s}}\nMore.\n\\end{document}';
+    await p.evaluate(t => window.algebrix.pagePort.page.openFile(new File([t], 'a.tex')), src);
+    await wait(700);
+    const at = (id, end) => p.evaluate(([id, end]) => { const pg = window.algebrix.pagePort.page; pg.paper.focus({ id: pg.doc.blocks[id]?.id ?? id, run: end ? 99 : 0, at: end ? 9999 : 0 }); }, [id, end]);
+    const tex = () => p.evaluate(() => window.algebrix.pagePort.page.latex());
+    const has = async (what, why) => { const t = await tex(); assert(t.includes(what), `${why}: ${t}`); };
+    const caret = () => p.evaluate(() => document.querySelector('.tx-caret').getBoundingClientRect().toJSON());
+    // a heading: words, a formula opened with ` as in a paragraph, words after it
+    await at(0, true); await write(p, ' of `L^2');
+    assert(await p.locator('.tx-paper.tx-maths').count() === 1, 'the formula is being written, in the heading');
+    await key('Escape'); await write(p, ' functions');
+    await has('\\section{Spaces of $L^2$ functions}\\label{s}', 'in the heading');
+    // ⌫ goes over it in one step
+    for (let i = 0; i < 10; i++) await key('Backspace');
+    await key('Backspace');
+    await has('\\section{Spaces of }', 'gone in one step'); await key('Control+z');
+    await has('$L^2$', 'and back');
+    // the title: its first line written on, its second still \large; a third with Shift + Enter
+    await at('title'); await key('End'); await write(p, ' in `R^n'); await key('Escape');
+    await has('\\title{Real Analysis in $R^n$\\\\\n\\large Problem Set 4}', 'the first line');
+    assert(await p.inputValue('.page-title') === 'Real Analysis in Rⁿ Problem Set 4', `the bar says it in letters: ${await p.inputValue('.page-title')}`);
+    await at('title', true); const was = await caret();
+    await key('Shift+Enter'); await wait(150); const now = await caret();
+    assert(now.y > was.y + 8 && now.x < was.x, `the caret is on a line of its own: ${JSON.stringify([was, now])}`);
+    await write(p, 'Spring'); await has('\\large Problem Set 4\\\\\nSpring}', 'a third line, in its size');
+    // the bar edits the words and leaves the formula and the lines
+    await p.click('.page-title'); await key('End'); await write(p, ' 2026'); await key('Escape');
+    await has('$R^n$\\\\\n', 'its lines stay'); await has('Spring 2026}', 'and what the bar added');
+    // an author's name goes on before its note, their place under it; ⌫ over the \and makes one of two
+    await at('author'); await key('End', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft'); await write(p, ' Lee');
+    await has('\\author{Ann Lee\\thanks{With help.} \\and Bob}', 'the note stays at the name');
+    await key('Shift+Enter'); await write(p, 'Cairo'); await has('Cairo \\and Bob}', 'a line under it');
+    // the date: \today is one step
+    await at('date', true); await key('Backspace'); await write(p, 'May 2026'); await has('\\date{May 2026}', 'the date');
+    // a click opens the heading's formula, Ctrl + Enter takes it to the stage
+    const box = await p.evaluate(() => { const id = window.algebrix.pagePort.page.doc.blocks[0].id, r = document.querySelector(`.tx-pages .tx-m[data-id="${id}"] .katex-html`).getBoundingClientRect(); return { x: r.x + r.width / 3, y: r.y + r.height / 2 }; });
+    await p.mouse.click(box.x, box.y); await wait(200);
+    assert(await p.locator('.tx-paper.tx-maths').count() === 1, 'a click opens it');
+    await key('Control+Enter'); await wait(500);
+    assert(await p.evaluate(() => window.toText(window.algebrix.eq)) === 'L^2', 'on the stage');
+    await has('\\subsection{A \\emph{second} one after Section~\\ref{s}}', 'what was not touched is as it was');
+  },
 };

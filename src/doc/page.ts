@@ -11,7 +11,8 @@
 // on, here. Ctrl+B, Ctrl+I, Ctrl+Z, Ctrl+Y as in any editor. Esc gives the keyboard back.
 import { pack, unpack, keep, fill } from './pics';
 import { Doc, Block, Run, PBlock, MBlock, BoxBlock, ImgBlock, blockId, blockOf, readDoc, tidyRuns, docLatex, bodyLatex, boxName, relAt, lhsOf, numbering, Numbered, shownLines, PaperClass, DEFAULT_CLASS, refText } from './model';
-import { readLatex, collapse } from './latexin';
+import { readLatex, collapse, refront, withFront } from './latexin';
+import { plainWords, rewritten } from './front';
 import { CodeView } from './codeview';
 import { WorkPort, WorkLine, PageEvents } from './port';
 import { mathField, MathField } from '../ui/mathfield';
@@ -95,7 +96,7 @@ export class Page implements PageEvents {
       else if (e.key === 'Escape') { e.preventDefault(); done(); this.paper.focus(); }
     });
     go.addEventListener('blur', () => { if (!go.hidden) done(); });
-    this.doc = unpack(this.load());
+    this.doc = refront(unpack(this.load()));
     void fill(this.doc).then(got => { if (got) this.render(); });
     const paperHost = host.querySelector<HTMLElement>('.page-paper')!;
     paperHost.classList.add('on-paper');
@@ -106,7 +107,7 @@ export class Page implements PageEvents {
     host.addEventListener('keyup', e => e.stopPropagation());
     // a save still waiting is written when the window goes (it waits for a pause in the typing)
     window.addEventListener('pagehide', () => { if (this.saveTimer) this.flush(); });
-    this.titleEl.addEventListener('input', () => { this.doc.title = this.titleEl.value || 'Untitled'; this.sheet.dataset.title = this.doc.title; this.save(); if (this.titleEl.value.trim()) this.port.named(this.titleEl.value.trim()); });
+    this.titleEl.addEventListener('input', () => { this.doc.title = rewritten(this.doc.title === 'Untitled' ? '' : this.doc.title, this.titleEl.value) || 'Untitled'; this.sheet.dataset.title = plainWords(this.doc.title); this.save(); if (this.titleEl.value.trim()) this.port.named(this.titleEl.value.trim()); });
     this.titleEl.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); this.focusBlock(0, 'start'); } if (e.key === 'Escape') this.release(); });
     host.querySelectorAll<HTMLButtonElement>('.page-menus button').forEach(b => b.addEventListener('mousedown', e => { e.preventDefault(); this.openMenu(b); }));
     host.querySelectorAll<HTMLButtonElement>('.page-view button').forEach(b => b.addEventListener('mousedown', e => { e.preventDefault(); this.setView(b.dataset.v as 'visual' | 'code'); }));
@@ -188,7 +189,7 @@ export class Page implements PageEvents {
     if (this.saveTimer) this.flush();
     const there = this.load(key);
     if (!there && this.key === STORE) { try { localStorage.removeItem(STORE); } catch { /* fine */ } }
-    else { this.doc = unpack(there); void fill(this.doc).then(got => { if (got) this.render(); }); }
+    else { this.doc = refront(unpack(there)); void fill(this.doc).then(got => { if (got) this.render(); }); }
     this.key = key;
     this.history = []; this.hi = -1;
     try { localStorage.setItem(key, pack(this.doc)); } catch { /* this session only */ }
@@ -282,7 +283,7 @@ export class Page implements PageEvents {
   /** a key on the paper changed the document: saved (and a step for undo), the title in the bar */
   private paperChanged(step = false) {
     requestAnimationFrame(() => this.showPageNo());
-    const t = this.doc.title === 'Untitled' ? '' : this.doc.title;
+    const t = this.doc.title === 'Untitled' ? '' : plainWords(this.doc.title);
     if (this.titleEl.value !== t) { this.titleEl.value = t; if (t.trim()) this.port.named(t.trim()); }
     this.save();
     // a word written, a line split, a guess flipped: a step for Ctrl+Z (after this key is drawn)
@@ -296,8 +297,8 @@ export class Page implements PageEvents {
     for (const s of this.stops.values()) s();
     this.stops.clear();
     this.fields.clear();
-    this.titleEl.value = this.doc.title === 'Untitled' ? '' : this.doc.title;
-    this.sheet.dataset.title = this.doc.title;
+    this.titleEl.value = this.doc.title === 'Untitled' ? '' : plainWords(this.doc.title);
+    this.sheet.dataset.title = plainWords(this.doc.title);
     // the blocks editor is built only while it is shown: on the paper a long book would build ten
     // thousand hidden blocks (and their maths fields) for every change
     if (this.view === 'blocks') this.buildSheet();
@@ -1069,12 +1070,12 @@ export class Page implements PageEvents {
     const text = await file.text();
     let got: DocFile | null = null;
     try { const j = JSON.parse(text); if (j?.algebrix === 1 && j.doc) got = j; } catch { /* LaTeX */ }
-    const doc = got ? readDoc(JSON.stringify(got.doc)) : readLatex(text, file.name.replace(/\.(tex|txt)$/i, ''));
+    const doc = got ? refront(readDoc(JSON.stringify(got.doc))) : readLatex(text, file.name.replace(/\.(tex|txt)$/i, ''));
     if (got?.work) this.port.restore(got.work); else this.port.fresh();
     this.doc = doc;
     this.render();
     this.flush();
-    if (doc.title && doc.title !== 'Untitled') this.port.named(doc.title);
+    if (doc.title && doc.title !== 'Untitled') this.port.named(plainWords(doc.title));
     this.el.querySelector<HTMLElement>('.page-scroll')!.scrollTop = 0;
     (this.el.querySelector('.page-file') as HTMLInputElement).value = '';
   }
@@ -1085,11 +1086,11 @@ export class Page implements PageEvents {
 
   /* ---------- out ---------- */
 
-  latex() { return docLatex(this.doc, tex => collapse(tex, this.doc.preamble)); }
+  latex() { return docLatex(withFront(this.doc), tex => collapse(tex, this.doc.preamble)); }
   /** a formula through the maths tree, as typing or pasting it on the paper keeps it (scripts/fidelity.mjs) */
   mathTree(s: string) { return latex(parse(s)); }
 
-  fileName() { return (this.doc.title || 'page').replace(/[^\w\- ]+/g, '').trim() || 'page'; }
+  fileName() { return plainWords(this.doc.title || 'page').replace(/[^\p{L}\p{N}\-_ ]+/gu, '').trim() || 'page'; }
   downloadTex() { download(new Blob([this.latex()], { type: 'application/x-tex' }), `${this.fileName()}.tex`); }
   /** the document and its work in one file: open it later (or elsewhere) and every equation is where you left it */
   downloadDoc() {

@@ -531,5 +531,11 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     Page Up and Down by a screen; the caret's line keeps 44px off the view's edge.
     A 12pt paper opened over a 10pt one was drawn with 10pt formulas (the page's element kept its old size).
     Set by pdflatex again from what the page writes out, 34 of the first 35 are the same to the tenth of a point.
-    Thirty-seven documents now hold it there (`e2e/pdflatex.e2e.mjs`): each word within a tenth of a point.
+    Titles were one line of plain words: `\\`, sizes, maths, `\thanks`, several authors and amsart's own abstract are now set
+    as they are written. A long heading ran off the page; it breaks into lines under its first word, with maths, emphasis,
+    references and notes. Code keeps every space, in typewriter fonts at each size.
+    All of that is written on in place (`doc/front.ts`): ` opens maths in a title, a name or a heading as in a paragraph,
+    Shift + Enter starts another line in the title or under an author's name, and the file keeps the sizes, emphasis and
+    notes it had round the words that changed. The title bar says Rⁿ for `$R^n$` (`doc/said.ts`).
+    Forty-eight documents now hold it there (`e2e/pdflatex.e2e.mjs`): each word within a tenth of a point.
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").

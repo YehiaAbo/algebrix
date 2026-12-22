@@ -7,6 +7,7 @@
 // block inside a box carries the box's id; a block in a list carries the list kind. Flat keeps the
 // editor simple (one block after another) and maps straight onto LaTeX environments.
 // Maths is stored as LaTeX, the one format both sides speak.
+import { AND, headRuns } from './front';
 
 /** href: the words are a link */
 /** f: typewriter (\texttt, \verb, \url), small capitals (\textsc), sans serif (\textsf) or slanted (\textsl) */
@@ -60,7 +61,7 @@ interface Common {
 export type PBlock = Common & { k: 'p'; runs: Run[]; center?: true | 'left' | 'right'; flush?: true; qed?: true; size?: TextSize };
 /** star: \section* (no number); label: what \ref{…} to it says */
 /** level 3: \paragraph, a bold head run into its paragraph; app: the first section after \appendix (A, B, …) */
-export type HBlock = Common & { k: 'h'; text: string; level?: 1 | 2 | 3; star?: true; app?: true };
+export type HBlock = Common & { k: 'h'; text: string; level?: 1 | 2 | 3; star?: true; app?: true; /** its words as the file styles them, when it does (front.ts headRuns) */ src?: Run[] };
 /** work: the equation on the stage these lines are tied to; from: the line it started from, as Algebrix wrote it */
 /** since: how many lines it had when the work began: the ones after them were kept from it. row: the line
  *  worked on, when it isn't the first; of: the formula of a sentence it was opened from (its block, which
@@ -340,6 +341,7 @@ export function runsLatex(runs: Run[], refs?: Map<string, Numbered>, size?: Text
     if (r.t === 'note') return `\\footnote{${runsLatex(r.runs, refs)}}`;
     if (r.t === 'ref') {
       if (r.to === '\\today') return `\\today${next?.t === 'text' && /^[\sa-zA-Z]/.test(next.s) ? '{}' : ''}`;
+      if (r.to.includes('\\and')) return AND;
       const n = refs?.get(r.to);
       if (r.bare) return `\\ref{${r.to}}`;
       if (n?.kind === 'eq') return `\\eqref{${r.to}}`;
@@ -368,7 +370,7 @@ function parLatex(b: PBlock, refs?: Map<string, Numbered>): string {
 }
 
 export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
-  if (b.k === 'h') return `${b.app ? '\\appendix\n' : ''}\\${b.level === 3 ? 'paragraph' : b.level === 2 ? 'subsection' : 'section'}${b.star ? '*' : ''}{${texTitle(b.text)}}${b.label ? `\\label{${b.label}}` : ''}`;
+  if (b.k === 'h') return `${b.app ? '\\appendix\n' : ''}\\${b.level === 3 ? 'paragraph' : b.level === 2 ? 'subsection' : 'section'}${b.star ? '*' : ''}{${runsLatex(headRuns(b), refs)}}${b.label ? `\\label{${b.label}}` : ''}`;
   if (b.k === 'p') return parLatex(b, refs);
   if (b.k === 'box') return '';
   if (b.k === 'img') {
@@ -422,7 +424,7 @@ export function withinList(blocks: Block[], i: number): number {
 }
 
 /** the end of an environment whose paragraph the words or the display after it go on with */
-const AROUND = /\\end\{(?:enumerate|itemize|description|center|flushleft|flushright|quote|quotation)\}$/;
+const AROUND = /\\end\{(?:enumerate|itemize|description|center|flushleft|flushright|quote|quotation|verbatim)\}$/;
 /** the body: blocks in order, boxes as environments, runs of list items as itemize/enumerate */
 export function bodyLatex(blocks: Block[], pre = ''): string {
   const refs = numbering(blocks, pre);
@@ -441,7 +443,7 @@ export function bodyLatex(blocks: Block[], pre = ''): string {
       endBox();
       if (b.above) out.push('\u0004' + b.above);
       box = { id: b.id, kind: b.kind };
-      out.push(`\\begin{${b.kind}}${b.title.trim() ? `[${texTitle(b.title.trim())}]` : ''}${b.label ? `\\label{${b.label}}` : ''}`);
+      out.push(`${b.apart ? '\u0003' : ''}\\begin{${b.kind}}${b.title.trim() ? `[${texTitle(b.title.trim())}]` : ''}${b.label ? `\\label{${b.label}}` : ''}`);
       continue;
     }
     // verbatim: its lines as they are
@@ -479,7 +481,7 @@ export function bodyLatex(blocks: Block[], pre = ''): string {
   const bare = (t: string) => t.replace(/^\u0003/, '');
   const starts = (t: string, re: RegExp) => re.test(bare(t));
   const display = (t: string) => starts(t, /^\\\[|^\\begin\{(?:equation|align\*?)\}/);
-  const inner = (t: string) => starts(t, /^\\begin\{(?:enumerate|itemize|description|quote|quotation|center|flushleft|flushright)\}/);
+  const inner = (t: string) => starts(t, /^\\begin\{(?:enumerate|itemize|description|quote|quotation|verbatim|center|flushleft|flushright)\}/);
   const words = (t: string) => !starts(t, /^\\(?:begin|end|section|subsection|bibitem)\b/) && !display(t);
   let tex = '';
   out.forEach((s, i) => {
@@ -516,10 +518,12 @@ export function defaultPreamble(d: Doc): string {
   return `\\documentclass${p.pt === 10 ? '' : `[${p.pt}pt]`}{${p.cls}}
 ${pkgs.join('\n')}
 ${THEOREMS}
-\\title{${texText(d.title === 'Untitled' ? '' : d.title)}}
-\\author{${texText(d.author ?? '')}}
-\\date{${texText(d.date ?? '')}}`;
+\\title{${frontTex(d.title === 'Untitled' ? '' : d.title)}}
+\\author{${frontTex(d.author ?? '')}}
+\\date{${frontTex(d.date ?? '')}}`;
 }
+/** the title, the authors or the date in LaTeX */
+const frontTex = (s: string) => s.split(/(\\(?:and|today)\b)/).map((p, k) => (k % 2 ? p : texTitle(p))).join('');
 const hasLinks = (d: Doc) => d.blocks.some(b => (b.k === 'p' ? b.runs : b.k === 'img' ? b.caption : []).some(r => r.t === 'text' && r.href));
 const THEOREMS = `\\newtheorem{theorem}{Theorem}
 \\newtheorem{lemma}[theorem]{Lemma}

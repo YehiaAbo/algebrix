@@ -5,11 +5,12 @@
 // penalties) and TeX's page builder (least cost c = b + p, ties to the later break).
 // Pure: maths is measured by whoever calls (the page measures it in the DOM). Lengths in TeX points.
 import { readCD } from '../diagram';
-import { wordsOf } from '../latexin';
+import { frontRuns, frontSize, wordsOf } from '../latexin';
+import { AND, cut, fields, flat, headRuns, inRuns, placeIn } from '../front';
 import { setCD } from './cd';
 import { Folio, foliosOf, PageStyle } from './folio';
 import { Plot, plotMaths, readPlot, setPlot } from './plot';
-import { FontTag, SIZES, TextSize, DOTTED, QUAD, RULED, ruleInPt, withinList, Doc, PaperClass, DEFAULT_CLASS, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, titled, boxName, boxNumbered, italicKind, remarkKind, shownLines, fullRow, bareRows, relAt, kept, refText, pictureSize, texTitle } from '../model';
+import { FontTag, SIZES, TextSize, DOTTED, QUAD, RULED, ruleInPt, withinList, Doc, PaperClass, DEFAULT_CLASS, Block, HBlock, Run, MBlock, BoxBlock, ImgBlock, numbering, titled, boxName, boxNumbered, italicKind, remarkKind, shownLines, fullRow, bareRows, relAt, kept, refText, pictureSize, texTitle } from '../model';
 import { Face, measure, dimen, italicCorrection } from './metrics';
 import { breakLines, ARTICLE, Piece, glueWidth, Item, MathSeg } from './para';
 import { badness } from './para';
@@ -183,7 +184,7 @@ const listRoom = (v: VList, r: G) => { const a = plus(r, C.parskip); v.addv(a.w,
 
 /** something drawn on a page; y is the baseline (a rule's or picture's y is its top) */
 export type Draw =
-  | { k: 'text'; x: number; y: number; s: string; face: Face; id?: string; from?: number; to?: number; href?: string; at?: number; live?: true; atom?: true; rise?: number }
+  | { k: 'text'; x: number; y: number; s: string; face: Face; id?: string; from?: number; to?: number; href?: string; at?: number; live?: true; atom?: true; /** a reference's words, this many letters in all: one step for the caret */ ref?: number; rise?: number }
   | { k: 'math'; x: number; y: number; latex: string; display: boolean; w: number; h: number; d: number; id?: string; from?: number; part?: MathPart; live?: true; cell?: number; arrow?: number; side?: 'above' | 'below' | 'mid'; turn?: true; /** its size, when it isn't the paper's */ pt?: MathPt }
   | { k: 'rule'; x: number; y: number; w: number; h: number }
   /** a line or curve (an SVG path in pt from x, y): a diagram's arrows, a plot; under: the paper's colour (a
@@ -258,25 +259,34 @@ class VList {
 
 /** a face at another size: that size's own design, as LaTeX's font tables choose it (cmr12 at 14.4pt, cmr17 from 17.28) */
 const FACES = new Map<string, Face>();
-const DESIGNS: Record<string, number[]> = { cmr: [5, 6, 7, 8, 9, 10, 12, 17], cmti: [8, 9, 10, 12], cmbx: [8, 9, 10, 12] };
+const DESIGNS: Record<string, number[]> = { cmr: [5, 6, 7, 8, 9, 10, 12, 17], cmti: [8, 9, 10, 12], cmbx: [8, 9, 10, 12], cmtt: [8, 9, 10, 12], cmsl: [10, 12], cmss: [10, 12] };
 function faceIn(f: Face, size: number): Face {
   if (Math.abs(f.size - size) < 0.01) return f;
   const k = `${f.name}@${size}`, had = FACES.get(k);
   if (had) return had;
-  const family = /^(cmr|cmti|cmbx)\d+$/.exec(f.name)?.[1];
+  const family = /^(cmr|cmti|cmbx|cmtt|cmsl|cmss)\d+$/.exec(f.name)?.[1];
   // (10.95pt is still the 10pt design, 14.4pt the 12pt one)
   const design = family && DESIGNS[family].reduce((a, d) => (d <= size * 1.01 ? d : a));
   const face = { name: (family ? family + design : f.name) as Face['name'], size };
   FACES.set(k, face);
   return face;
 }
+const typewriter = (size: number) => faceIn({ name: 'cmtt10', size: 10 }, size);
 const faceOf = (r: { b?: true; i?: true; f?: FontTag }, base: Face): Face => faceIn(faceAt(r, base), base.size);
 const faceAt = (r: { b?: true; i?: true; f?: FontTag }, base: Face): Face =>
-  r.f === 'tt' ? { name: 'cmtt10', size: base.size } : r.f === 'sc' ? { name: fam('cmcsc10'), size: base.size } :
-  r.f === 'sf' ? { name: r.b ? 'cmssbx10' : 'cmss10', size: base.size } : r.f === 'sl' ? { name: 'cmsl10', size: base.size } :
+  !r.f && r.i && /^(?:cmbx\d|futb$)/.test(base.name) ? F.bfit :
+  r.f === 'tt' ? typewriter(base.size) : r.f === 'sc' ? { name: fam('cmcsc10'), size: base.size } :
+  r.f === 'sf' ? faceIn({ name: r.b ? 'cmssbx10' : 'cmss10', size: 10 }, base.size) : r.f === 'sl' ? faceIn({ name: 'cmsl10', size: 10 }, base.size) :
   /^cmti/.test(base.name) || base.name === 'futri' ? (r.b ? F.bfit : r.i ? F.rm : F.it) : r.b && r.i ? F.bfit : r.b ? F.bf : r.i ? F.it : base;
 
-interface ParOpts { indent: boolean; afterHead?: boolean; beforeDisplay?: boolean; leadId?: string; leadText?: number; base?: Face; lead?: Piece[]; leadDraw?: (x: number) => Draw[]; width?: number; left?: number; center?: true | 'left' | 'right'; sloppy?: boolean }
+interface Place { run: number; at: number }
+interface ParOpts { indent: boolean; afterHead?: boolean; beforeDisplay?: boolean; leadId?: string; base?: Face; lead?: Piece[]; leadDraw?: (x: number) => Draw[]; width?: number; left?: number; center?: true | 'left' | 'right'; sloppy?: boolean;
+  /** which run of the head each piece of the lead is, and where in it (a run-in head is written on) */ leadAt?: (Place | null)[];
+  /** what stands before the first line is this tall and deep */ first?: { h: number; d: number };
+  /** no page ends inside it */ whole?: true;
+  /** centred: how far apart its lines stand where no size is said */ bs?: number;
+  /** \spaceskip (Piece.wide) */ wide?: number;
+  /** its notes are \thanks: marked with signs, the mark over the space after it */ thanks?: true }
 
 const BREAKS = new Map<string, ReturnType<typeof breakLines>>();
 
@@ -386,7 +396,7 @@ function paragraphSet(v: VList, id: string, runs: Run[], refs: Map<string, { tex
   const rk = JSON.stringify(runs);
   const hasNote = runs.some(r => r.t === 'note');
   const refsK = runs.map(r => (r.t === 'ref' ? refs.get(r.to)?.text ?? '?' : '')).join('|');
-  const key = `${C.pt}${C.ams}${TEXT.width}|${C.parindent}|${id}|${hasNote ? noteNo : ''}|${o.indent}${o.afterHead ?? ''}${o.beforeDisplay ?? ''}${o.center ?? ''}${o.sloppy ? 's' : ''}|${o.leadId ?? ''}|${o.leadText ?? ''}|${o.base ? o.base.name + o.base.size : ''}|${o.width ?? ''}|${o.left ?? ''}|${o.lead ? JSON.stringify(o.lead) : ''}|${o.leadDraw ? JSON.stringify(o.leadDraw(o.left ?? 0)) : ''}|${refsK}|${rk}`;
+  const key = `${C.pt}${C.ams}${TEXT.width}|${C.parindent}|${id}|${hasNote ? noteNo : ''}|${o.indent}${o.afterHead ?? ''}${o.beforeDisplay ?? ''}${o.center ?? ''}${o.sloppy ? 's' : ''}|${o.leadId ?? ''}|${o.leadAt ? JSON.stringify(o.leadAt) : ''}|${o.base ? o.base.name + o.base.size : ''}|${o.width ?? ''}|${o.left ?? ''}|${o.lead ? JSON.stringify(o.lead) : ''}|${o.leadDraw ? JSON.stringify(o.leadDraw(o.left ?? 0)) : ''}|${refsK}|${rk}`;
   const had = PARS.get(key);
   if (had) {
     for (const op of had.ops) {
@@ -428,11 +438,11 @@ function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { tex
   /** the face and the maths size of words set in \Large and the like */
   const sized = (r: Run) => ((r.t === 'text' || r.t === 'math') && r.size ? faceIn(base, C.sizes[r.size][0]) : base);
   runs.forEach((r, ri) => {
-    if (r.t === 'text') { pieces.push({ t: 'text', s: r.s.replace(/\n/g, ' '), face: faceOf(r, sized(r)), ...(r.gap && r.s === QUAD ? { room: len(r.gap.replace('*', '')) ?? 0, ...(r.gap[0] === '*' ? { kept: true as const } : {}) } : {}) }); src.push({ run: ri, at: 0 }); marks.push(r); }
+    if (r.t === 'text') { pieces.push({ t: 'text', s: r.s.replace(/\n/g, ' '), face: faceOf(r, sized(r)), ...(r.u && measure(faceOf(r, sized(r)), r.s).w <= width ? { boxed: true as const } : {}), ...(o.wide ? { wide: o.wide } : {}), ...(r.gap && r.s === QUAD ? { room: len(r.gap.replace('*', '')) ?? 0, ...(r.gap[0] === '*' ? { kept: true as const } : {}) } : {}) }); src.push({ run: ri, at: 0 }); marks.push(r); }
     else if (r.t === 'math') { const x = m(tex(r.latex), false, r.size ? mathAt(sized(r)) : pt); pieces.push({ t: 'atom', ...x }); src.push({ run: ri, at: 0 }); marks.push(r); }
     else if (r.t === 'note') {
-      const n = ++noteNo, mk = measure(C.note.mark, String(n));
-      pieces.push({ t: 'atom', w: mk.w + C.note.after, h: mk.h + C.note.raise, d: 0, keepSf: true }); src.push({ run: ri, at: 0 }); marks.push(r);
+      const n = o.thanks ? ++thanksNo : ++noteNo, mk = o.thanks ? { ...m(thanksMark(n), false, pt), w: 0 } : measure(C.note.mark, String(n));
+      pieces.push(o.thanks ? { t: 'atom', w: 0, h: mk.h, d: 0, keepSf: true } : { t: 'atom', w: mk.w + C.note.after, h: mk.h + C.note.raise, d: 0, keepSf: true }); src.push({ run: ri, at: 0 }); marks.push(r);
       noteAt.set(pieces.length - 1, n);
     }
     else { const n = refs.get(r.to); pieces.push({ t: 'text', s: (n ? refText(n.text, r.bare) : '??').replace(/ /g, ' '), face: base }); src.push({ run: ri, at: 0 }); marks.push(r); }
@@ -448,10 +458,9 @@ function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { tex
   });
   const left = o.left ?? 0;
   // the same words at the same width break the same way: a key in one paragraph re-breaks only that one
-  const bk = `${C.pt}${C.ams}|${width}|${C.parindent}|${o.indent}${o.sloppy ? 's' : ''}|${JSON.stringify(pieces)}`;
-  // (a centred line keeps its spaces as they are: \leftskip and \rightskip take what is left over)
+  const bk = `${C.pt}${C.ams}|${width}|${C.parindent}|${o.indent}${o.sloppy ? 's' : ''}${o.center ? 'c' : ''}|${JSON.stringify(pieces)}`;
   let br = BREAKS.get(bk);
-  if (!br) { br = breakLines(pieces, { ...ARTICLE, hsize: width, parindent: C.parindent, ...(o.sloppy ? { tolerance: 9999, dotSf: true } : {}) }, { indent: o.indent }); if (BREAKS.size > 30000) BREAKS.clear(); BREAKS.set(bk, br); }
+  if (!br) { br = breakLines(pieces, { ...ARTICLE, hsize: width, parindent: C.parindent, ...(o.sloppy ? { tolerance: 9999, dotSf: true } : {}), ragged: !!o.center }, { indent: o.indent }); if (BREAKS.size > 30000) BREAKS.clear(); BREAKS.set(bk, br); }
   const { items, lines } = br;
   // where each piece starts, in item positions
   const starts: number[] = [];
@@ -463,7 +472,7 @@ function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { tex
   lines.forEach((ln, li) => {
     const draws: Draw[] = [], lineNotes: V[][] = [];
     let under = null as { pk: number; rule: Extract<Draw, { k: 'rule' }> } | null;
-    let x = left, h = 0, d = 0;
+    let x = left, { h, d } = li === 0 && o.first || { h: 0, d: 0 };
     if (li === 0 && o.leadDraw) draws.push(...o.leadDraw(left));
     // the formula being drawn on this line, piece by piece
     let fm: { pk: number; draw: Extract<Draw, { k: 'math' }> } | null = null;
@@ -477,7 +486,7 @@ function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { tex
           draws.push(fm.draw);
         }
         const dr = fm.draw, part = dr.part!;
-        if (g.k === 'glue' && it.t === 'glue') { const w = glueWidth(it, o.center ? 0 : ln.r); part.spaces[g.sp] = w; x += w; }
+        if (g.k === 'glue' && it.t === 'glue') { const w = glueWidth(it, ln.r); part.spaces[g.sp] = w; x += w; }
         else if (g.k === 'box') {
           part.b0 = Math.min(part.b0, g.base); part.b1 = Math.max(part.b1, g.base);
           x += g.w; dr.h = Math.max(dr.h, g.h); dr.d = Math.max(dr.d, g.d);
@@ -487,7 +496,7 @@ function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { tex
         continue;
       }
       if (it.t === 'glue') {
-        const w = glueWidth(it, o.center ? 0 : ln.r, ln.fill), pc = it.lead && pieces[pieceAt(it.from)];
+        const w = glueWidth(it, ln.r, ln.fill), pc = it.lead && pieces[pieceAt(it.from)];
         if (pc && pc.t === 'text') { draws.push(...leaders(it.lead!, x, w, pc.face)); if (it.lead === 'rule') h = Math.max(h, 0.4); }
         x += w; continue;
       }
@@ -496,21 +505,24 @@ function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { tex
       const pk = pieceAt(it.from), pc = pieces[pk];
       // the lead (a theorem's head) is drawn as it is set, without a source position
       if (pk < lead) {
-        if (pc.t === 'text') draws.push({ k: 'text', x, y: 0, s: pc.s.slice(it.from - starts[pk], it.to - starts[pk]), face: pc.face, id: o.leadId ?? id, ...(pk === o.leadText ? { from: 0, at: it.from - starts[pk] } : {}) });
-        else if (pc.t === 'atom' && pc.latex) draws.push({ k: 'math', x, y: 0, latex: pc.latex, display: false, w: it.w, h: it.h, d: it.d });
+        const on = o.leadAt?.[pk];
+        if (pc.t === 'text') draws.push({ k: 'text', x, y: 0, s: pc.s.slice(it.from - starts[pk], it.to - starts[pk]), face: pc.face, id: o.leadId ?? id, ...(on ? { from: on.run, at: on.at + it.from - starts[pk] } : {}) });
+        else if (pc.t === 'atom' && pc.latex) draws.push({ k: 'math', x, y: 0, latex: pc.latex, display: false, w: it.w, h: it.h, d: it.d, ...(on ? { id: o.leadId ?? id, from: on.run } : {}), ...(pt ? { pt } : {}) });
         x += it.w; h = Math.max(h, it.h); d = Math.max(d, it.d); continue;
       }
       const nn = noteAt.get(pk);
       if (nn !== undefined) {
         // a footnote's mark, raised; its words go to the foot of the page this line is on
-        draws.push({ k: 'text', x, y: 0, rise: C.note.raise, s: String(nn), face: C.note.mark, id, from: src[pk]!.run, at: 0, atom: true });
-        lineNotes.push(footnote(nn, (runs[src[pk]!.run] as Extract<Run, { t: 'note' }>).runs, refs, m));
+        const words = (runs[src[pk]!.run] as Extract<Run, { t: 'note' }>).runs;
+        if (o.thanks) { const latex = thanksMark(nn), b = m(latex, false, pt); draws.push({ k: 'math', x, y: 0, latex, display: false, w: b.w, h: b.h, d: b.d, ...(pt ? { pt } : {}) }); }
+        else draws.push({ k: 'text', x, y: 0, rise: C.note.raise, s: String(nn), face: C.note.mark, id, from: src[pk]!.run, at: 0, atom: true });
+        lineNotes.push(footnote(nn, words, refs, m, o.thanks && thanksMark(nn)));
       } else if (pc.t === 'atom') {
         const r = runs[src[pk]!.run] as Extract<Run, { t: 'math' }>;
         draws.push({ k: 'math', x, y: 0, latex: tex(r.latex), display: false, w: it.w, h: it.h, d: it.d, id, from: src[pk]!.run, ...at(r) });
       } else if (pc.t === 'text') {
         const mk = marks[pk] as Run;
-        draws.push({ k: 'text', x, y: 0, s: pc.s.slice(it.from - starts[pk], it.to - starts[pk]), face: pc.face, id, from: src[pk]!.run, at: it.from - starts[pk], ...(mk.t === 'text' && mk.href ? { href: mk.href } : {}) });
+        draws.push({ k: 'text', x, y: 0, s: pc.s.slice(it.from - starts[pk], it.to - starts[pk]), face: pc.face, id, from: src[pk]!.run, at: it.from - starts[pk], ...(mk.t === 'text' && mk.href ? { href: mk.href } : mk.t === 'ref' ? { ref: pc.s.length } : {}) });
         // \underline: one rule under the run's words and the spaces between them, 3 rule widths under
         // the deepest letter of the run
         if (mk.t === 'text' && mk.u) {
@@ -536,14 +548,14 @@ function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { tex
       // \displaywidowpenalty (50) before a display
       if (li === lines.length - 1) p += o.beforeDisplay ? 50 : C.widow;
       if (lines[li - 1].hyph) p += 100;
-      if (p) v.pen(Math.min(p, 10000));
+      if (p || o.whole) v.pen(o.whole ? 10000 : Math.min(p, 10000));
     }
     // an empty paragraph still has a place to write: where its first word would start
     if (!runs.length && li === 0 && id !== o.leadId) draws.push({ k: 'text', x, y: 0, s: '', face: base, id, from: 0, at: 0 });
     if (o.center) { const sh = (left + width - x) / (o.center === true ? 2 : o.center === 'right' ? 1 : Infinity); if (sh > 0) for (const dr of draws) dr.x += sh; }
     // the \\ that ends this line, if one does; centred, it ends a paragraph, whose lines are as far apart as the size there says
     const by = brk.t === 'pen' && brk.p <= -10000 && li < lines.length - 1 ? marks[pieceAt(brk.from)] : null, hand = by?.t === 'text' ? by : null;
-    if (o.center) v.bs = !hand ? own : hand.size ? C.sizes[hand.size][1] : C.bs;
+    if (o.center) v.bs = !hand ? own : hand.size ? C.sizes[hand.size][1] : o.bs ?? C.bs;
     v.box(h, d, draws, id);
     if (lineNotes.length) (v.items[v.items.length - 1] as Extract<V, { t: 'box' }>).notes = lineNotes;
     // \\[2pt]: that much more under the line (its \vadjust, before the penalty and the glue between lines)
@@ -556,35 +568,38 @@ function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { tex
 
 /** the footnotes so far (layout() starts them again at 1) */
 let noteNo = 0;
+/** the \thanks so far, and the signs that mark them (\@fnsymbol) */
+let thanksNo = 0;
+const thanksMark = (n: number) => `{}^{${['*', '\\dagger', '\\ddagger', '\\mathsection', '\\mathparagraph', '\\|', '**', '\\dagger\\dagger', '\\ddagger\\ddagger'][(n - 1) % 9]}}`;
+
+/** the \strut at a note's end: .7 of its \baselineskip above the line, .3 below (a line under another is as low either way) */
+const strut = (lines: { h: number; d: number }[]) => {
+  const last = lines[lines.length - 1], d = C.note.strutD;
+  last.d = Math.max(last.d, d);
+  if (lines.length === 1) last.h = Math.max(last.h, d * 7 / 3);
+};
 
 /** a footnote as LaTeX's \@footnotetext sets it: \footnotesize, its mark first, the first line at least
  *  \footnotesep tall and the last a \strut deep. Its words are not places to write on the paper */
-function footnote(n: number, runs: Run[], refs: Map<string, { text: string }>, m: Measure): V[] {
+function footnote(n: number, runs: Run[], refs: Map<string, { text: string }>, m: Measure, sign?: string): V[] {
   const N = C.note, nv = new VList();
   nv.bs = N.bs; nv.lsl = C.lsl;
-  const mk = measure(N.foot, String(n)), at = N.box ? N.box * dimen(N.face, 'QUAD') - mk.w - N.after : N.indent;
-  const markDraw: Draw = { k: 'text', x: at, y: 0, rise: N.footRaise, s: String(n), face: N.foot };
+  const pt = mathAt(N.face), mk = sign ? m(sign, false, pt) : measure(N.foot, String(n)), after = sign ? 0 : N.after;
+  const at = N.box ? N.box * dimen(N.face, 'QUAD') - mk.w - after : N.indent;
+  const markDraw: Draw = sign ? { k: 'math', x: at, y: 0, latex: sign, display: false, w: mk.w, h: mk.h, d: mk.d, ...(pt ? { pt } : {}) } : { k: 'text', x: at, y: 0, rise: N.footRaise, s: String(n), face: N.foot };
   paragraph(nv, '', runs.filter(r => r.t !== 'note'), refs, m, {
     indent: false, base: N.face,
-    lead: [{ t: 'glue', w: at + mk.w + N.after, st: 0, sh: 0 }],
+    lead: [{ t: 'glue', w: at + mk.w + after, st: 0, sh: 0 }],
     leadDraw: () => [markDraw],
   });
   const boxes = nv.items.filter((x): x is Extract<V, { t: 'box' }> => x.t === 'box');
-  if (boxes.length) { boxes[0].h = Math.max(boxes[0].h, N.sep, N.footRaise + mk.h); const z = boxes[boxes.length - 1]; z.d = Math.max(z.d, N.strutD); }
+  if (boxes.length) { boxes[0].h = Math.max(boxes[0].h, N.sep, (sign ? 0 : N.footRaise) + mk.h); strut(boxes); }
   for (const b of boxes) for (const d of b.draws) { delete (d as { id?: string }).id; delete (d as { from?: number }).from; }
   return nv.items;
 }
 
 /** the arguments of a title-page command in the preamble (\thanks{…}, \address[opt]{…}), in order */
-function front(pre: string, name: string): string[] {
-  const out: string[] = [];
-  for (const m of pre.matchAll(new RegExp(`\\\\${name}\\s*(?:\\[[^\\]]*\\]\\s*)?\\{`, 'g'))) {
-    let d = 0, j = m.index! + m[0].length - 1;
-    for (; j < pre.length; j++) { if (pre[j] === '\\') { j++; continue; } if (pre[j] === '{') d++; else if (pre[j] === '}' && --d === 0) break; }
-    out.push(pre.slice(m.index! + m[0].length, j));
-  }
-  return out;
-}
+const front = (pre: string, name: string): string[] => fields(pre, name).map(f => f.src);
 
 /** a \thanks note: \footnotesize, indented, no mark */
 function thanksNote(s: string, refs: Map<string, { text: string }>, m: Measure): V[] {
@@ -592,7 +607,7 @@ function thanksNote(s: string, refs: Map<string, { text: string }>, m: Measure):
   nv.bs = N.bs; nv.lsl = C.lsl;
   paragraph(nv, 'thanks', wordsOf(s), refs, m, { indent: false, base: N.face, lead: [{ t: 'glue', w: C.parindent, st: 0, sh: 0 }] });
   const boxes = nv.items.filter((x): x is Extract<V, { t: 'box' }> => x.t === 'box');
-  if (boxes.length) { boxes[0].h = Math.max(boxes[0].h, N.sep); const z = boxes[boxes.length - 1]; z.d = Math.max(z.d, N.strutD); }
+  if (boxes.length) { boxes[0].h = Math.max(boxes[0].h, N.sep); strut(boxes); }
   for (const b of boxes) for (const d of b.draws) { delete (d as { id?: string }).id; delete (d as { from?: number }).from; }
   return nv.items;
 }
@@ -600,25 +615,27 @@ function thanksNote(s: string, refs: Map<string, { text: string }>, m: Measure):
 /** amsart's end of the document: each \address in small capitals, each \email after "E-mail address:",
  *  \footnotesize, a \bigskip before the first */
 function addresses(v: VList, pre: string, refs: Map<string, { text: string }>, m: Measure) {
-  if (!/\\(?:address|email|urladdr)\b/.test(pre)) return;
-  const fn = C.note.face, sc = { name: fam('cmcsc10'), size: fn.size } as Face, tt = { name: 'cmtt10', size: fn.size } as Face;
+  if (!/\\(?:address|curraddr|email|urladdr)\b/.test(pre)) return;
+  const fn = C.note.face, sc = { name: fam('cmcsc10'), size: fn.size } as Face, tt = typewriter(fn.size);
   v.bs = C.fnBs;
   const line = (lead: Piece[], runs: Run[], base: Face, skip: boolean) => {
-    if (skip) v.addv(12, 4, 4);
+    // (\bigskip as \footnotesize has it)
+    if (skip) v.addv(0.7 * C.fnBs, 0.7 * C.fnBs);
     parskip(v);
     const at = v.items.length;
     paragraph(v, 'address', runs, refs, m, { indent: false, base, lead: [{ t: 'glue', w: C.parindent, st: 0, sh: 0 }, ...lead] });
     for (const it of v.items.slice(at)) if (it.t === 'box') { delete it.id; for (const d of it.draws) { delete (d as { id?: string }).id; delete (d as { from?: number }).from; } }
   };
   // (in the order written: each \address after a \bigskip, \email and \urladdr on the lines after it;
-  // E-mail address\/: the italic correction before the colon)
+  // Email address\/: the italic correction before the colon)
   const label = (s: string): Piece[] => [{ t: 'text', s, face: F.fnit }, { t: 'glue', w: italicCorrection(F.fnit, s[s.length - 1]), st: 0, sh: 0 }, { t: 'text', s: ': ', face: fn }];
   let k = 0;
-  for (const m of pre.matchAll(/\\(address|email|urladdr)\b/g)) {
+  for (const m of pre.matchAll(/\\(address|curraddr|email|urladdr)\b/g)) {
     const arg = front(pre.slice(m.index), m[1])[0];
     if (arg === undefined) continue;
     if (m[1] === 'address') line([], wordsOf(arg.replace(/\\\\/g, ', ')), sc, true);
-    else line(label(m[1] === 'email' ? 'E-mail address' : 'URL'), [{ t: 'text', s: arg.trim() }], tt, !k);
+    else if (m[1] === 'curraddr') line(label('Current address'), wordsOf(arg.replace(/\\\\/g, ', ')), fn, !k);
+    else line(label(m[1] === 'email' ? 'Email address' : 'URL'), [{ t: 'text', s: arg.trim() }], tt, !k);
     k++;
   }
   v.bs = C.bs;
@@ -761,6 +778,7 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
   C = cls.cls === 'amsart' ? amsart(cls.pt) : article(cls.pt); F = C.F;
   Object.assign(TEXT, C.text);
   geometry(doc.preamble ?? '');
+  if (!C.ams) C.note.rule.w = 0.4 * TEXT.width;
   paragraphs(doc.preamble ?? '');
   // [leqno], [reqno]: an option of the class or of amsmath
   const side = /\\(?:documentclass|usepackage)\s*\[[^\]]*\b([lr])eqno\b/.exec(doc.preamble ?? '');
@@ -768,16 +786,21 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
   PINFO.clear(); lastPar = '';
   // (\today as LaTeX writes it: December 5, 2026)
   const today = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-  HEAD.title = doc.title || ''; HEAD.author = (doc.author ?? '').trim(); HEAD.date = (doc.date ?? '').replace(/\\today\b/g, today);
+  HEAD.date = NO_LINE;
   const v = new VList();
   v.bs = C.bs; v.lsl = C.lsl;
   const refs = new Map<string, { text: string }>(numbering(doc.blocks, doc.preamble)).set('\\today', { text: today });
-  noteNo = 0;
-  if (!titled(doc)) { C.titleTopskip = C.topskip; HEAD.date = ''; }
+  noteNo = 0; thanksNo = 0;
+  if (!titled(doc)) C.titleTopskip = C.topskip;
   else if (C.ams) {
-    amsTitle(v, doc);
-    // \thanks: amsart sets them at the foot of the first page, with no mark, after the date
-    const thanks = front(doc.preamble ?? '', 'thanks');
+    amsTitle(v, doc, refs, m);
+    // \subjclass, \keywords and each \thanks: amsart sets them at the foot of the first page, with no mark, after the date
+    const pre = doc.preamble ?? '', year = /\\subjclass\s*\[([^\]]*)\]/.exec(pre)?.[1] ?? '2020', stop = (s: string) => s.trim() + (/[.?!]$/.test(s.trim()) ? '' : '.');
+    const enspace = `\\hspace{${dimen(F.fn, 'QUAD') / 2}pt}`, thanks = [
+      ...front(pre, 'subjclass').map(s => `${year}\\textit{ Mathematics Subject Classification.}${enspace}${stop(s)}`),
+      ...front(pre, 'keywords').map(s => `\\textit{Key words and phrases.}${enspace}${stop(s)}`),
+      ...front(pre, 'thanks').map(stop),
+    ];
     const tb = v.items.find((x): x is Extract<V, { t: 'box' }> => x.t === 'box' && x.id === 'title');
     if (tb && thanks.length) tb.notes = thanks.map(t => thanksNote(t, refs, m));
   }
@@ -789,19 +812,18 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
   v.glue(2 * C.em);
   listRoom(v, plus(C.topsep, C.partopsep));
   parskip(v);
-  v.bs = C.titleBs;
-  centred(v, shownTitle(doc), F.title, 'title');
+  const last = frontSize(doc, 'title');
+  v.bs = last ? C.sizes[last][1] : C.titleBs;
+  centred(v, 'title', frontRuns(doc, 'title'), F.title, C.titleBs, refs, m);
   v.glue(1.5 * C.em);
   parskip(v);
   v.bs = C.largeBs;
-  // the author's tabular: a strut row (.7 and .3 of \large's \baselineskip) with the name centred
-  // (\and: the next author a little way on, as its tabulars stand side by side; as long as it is written, so the caret keeps its place)
-  { const s = (doc.author ?? '').replace(/\\and\b/g, '    '), w = measure(F.large, s).w; v.box(0.7 * C.largeBs, 0.3 * C.largeBs, [{ k: 'text', x: (TEXT.width - w) / 2, y: 0, s, face: F.large, id: 'author', from: 0, at: 0 }], 'author'); }
+  authors(v, frontRuns(doc, 'author'), refs, m);
   v.glue(C.em);
   if ((doc.date ?? '').trim()) {
     parskip(v);
     v.bs = C.bs;
-    centred(v, HEAD.date, F.large, 'date');
+    centred(v, 'date', frontRuns(doc, 'date'), F.large, C.largeBs, refs, m);
     v.pen(-51);
     v.glue(C.topsep.w + C.partopsep.w, C.topsep.st + C.partopsep.st, C.topsep.sh + C.partopsep.sh);
   } else {
@@ -809,19 +831,21 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
     // meets the \vskip 1em and keeps the larger. The place to write the date stands where its line would
     // be, on the author's line, taking no room
     const a = [...v.items].reverse().find(x => x.t === 'box');
-    if (a?.t === 'box') a.draws.push({ k: 'text', x: TEXT.width / 2, y: C.em + C.largeBs, s: '', face: F.large, id: 'date', from: 0, at: 0 });
+    if (a?.t === 'box') a.draws.push({ k: 'text', x: TEXT.width / 2, y: a.d + C.em + 0.7 * C.largeBs, s: '', face: F.large, id: 'date', from: 0, at: 0 });
     v.bs = C.bs;
     v.addpen(-51);
     v.addv(C.topsep.w + C.partopsep.w, C.topsep.st + C.partopsep.st, C.topsep.sh + C.partopsep.sh);
   }
   v.glue(1.5 * C.em);
+  // (the notes \@thanks puts in here: what comes next adds its own room to this one)
+  if (thanksNo) v.items.push({ t: 'mark' });
   }
   /** past \appendix: amsart says Appendix A. */
   let inApp = false;
   /** an amsart subsection's head, waiting for the paragraph it runs into */
-  /** a run-in head waiting for its paragraph (maths: its formulas, text: which piece is its words, -1 none) */
-  let runIn: { id: string; lead: Piece[]; text: number } | null = null;
-  const riOpts = (ri: NonNullable<typeof runIn>) => ({ lead: ri.lead, leadId: ri.id, ...(ri.text === -1 ? {} : { leadText: ri.text }) });
+  /** a run-in head waiting for its paragraph */
+  let runIn: { id: string; lead: Piece[]; at: (Place | null)[] } | null = null;
+  const riOpts = (ri: NonNullable<typeof runIn>) => ({ lead: ri.lead, leadId: ri.id, leadAt: ri.at });
   const flushRunIn = () => {
     if (!runIn) return;
     const ri = runIn; runIn = null;
@@ -830,7 +854,7 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
   };
   let afterHead = false, inPar = false, afterDisplay = false, lastW = 0;
   /** where a box (theorem) is: its kind, and whether its first paragraph is still to come */
-  let box: { b: BoxBlock; first: boolean } | null = null;
+  let box: { b: BoxBlock; first: boolean; /** verbatim: the room under it */ add?: G } | null = null;
   /** the lists open here, outermost first (a list inside an item is one deeper) */
   const lists: { kind: 'ul' | 'ol' | 'dl' | 'bib'; n: number; add: G | null }[] = [];
   /** labels (a theorem's head) waiting for the first line of the list that starts right after them */
@@ -861,10 +885,12 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
     if (!box) return;
     if (box.b.kind === 'proof') qed(v, lastW, afterDisplay, inPar);
     // \endtrivlist: \addvspace{\topsep} with a \penalty-51 in front (remark style: half)
-    v.addpen(-51);
+    if (!(box.b.kind === 'abstract' && C.ams)) v.addpen(-51);
     const t = C.thm(box.b.kind), pt = C.partopsep;
-    if (box.b.kind === 'proof') v.addv(6 + pt.w, 6 + pt.st, pt.sh);
-    else if (box.b.kind === 'abstract' && !C.ams) v.addv(C.small.topsep.w + pt.w, C.small.topsep.st + pt.st, C.small.topsep.sh + pt.sh);
+    if (box.add) v.addv(box.add.w, box.add.st, box.add.sh);
+    else if (box.b.kind === 'proof') v.addv(6 + pt.w, 6 + pt.st, pt.sh);
+    else if (box.b.kind === 'abstract' && C.ams) { amsAbstract(v, false); if (box.b === blocks[0] && titled(doc)) underTitle(v); }
+    else if (box.b.kind === 'abstract') v.addv(C.small.topsep.w + pt.w, C.small.topsep.st + pt.st, C.small.topsep.sh + pt.sh);
     else v.addv(t.w, t.st, t.sh);
     box = null; inPar = false; afterDisplay = false;
   };
@@ -903,12 +929,24 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
     if (b.above && !runIn && !box?.first && steer(v, b.above)) afterHead = false;
     if (b.k === 'box') {
       endBox();
-      // \begin{theorem}: \addvspace{\topsep} (remark: half of it), \penalty-51 before it
-      v.addpen(-51);
-      // the proof is a trivlist with \topsep 6pt plus 6pt, after a paragraph (\partopsep, \parskip)
-      const t = C.thm(b.kind), pt = C.partopsep;
-      if (b.kind === 'proof') listRoom(v, plus(g(6, 6), pt)); else { v.addv(t.w, t.st, t.sh); if (!C.parskipPkg) unskip(v); }
+      if (runIn) { flushRunIn(); afterHead = false; }
+      if (b.kind === 'abstract' && C.ams) {
+        amsAbstract(v, true);
+        v.bs = C.note.bs;
+        box = { b, first: true }; afterHead = false; inPar = false;
+        if (blocks[i + 1]?.box !== b.id) paragraph(v, b.id, [], refs, m, { indent: false, left: 36, width: TEXT.width - 72, ...amsAbstractName() });
+        continue;
+      }
       box = { b, first: true };
+      if (b.kind === 'verbatim') box.add = openTrivlist(b, C.list(1), C.parskip, C.parskip);
+      else if (!afterHead) {
+        // \begin{theorem}: \addvspace{\topsep} (remark: half of it), \penalty-51 before it (none right after a head)
+        v.addpen(-51);
+        // the proof is a trivlist with \topsep 6pt plus 6pt, after a paragraph (\partopsep, \parskip); article's
+        // abstract has its name in a \begin{center}
+        const t = b.kind === 'abstract' ? plus(C.topsep, C.partopsep) : C.thm(b.kind), pt = C.partopsep;
+        if (b.kind === 'proof') listRoom(v, plus(g(6, 6), pt)); else { v.addv(t.w, t.st, t.sh); if (!C.parskipPkg) unskip(v); }
+      }
       afterHead = false; inPar = false;
       // a box with nothing in it still shows its head
       if (blocks[i + 1]?.box !== b.id) theoremPar(v, b, [], refs, m, true);
@@ -925,7 +963,8 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
         // amsart's in the text's own face with no skip, then an interword space
         if (!afterHead) { v.addpen(-300); if (!C.ams) v.addv(3.25 * C.ex, C.ex, 0.2 * C.ex); }
         parskip(v);
-        runIn = { id: b.id, lead: [{ t: 'text', s: b.text, face: C.ams ? F.rm : F.bf }, { t: 'glue', w: C.ams ? measure(F.rm, ' ').w : C.em, st: 0, sh: 0 }], text: 0 };
+        const head = headPieces(b, C.ams ? F.rm : F.bf, refs, m);
+        runIn = { id: b.id, lead: [...head.pieces, ...(C.ams ? [fullStop(b, F.rm)] : []), { t: 'glue', w: C.ams ? measure(F.rm, ' ').w : C.em, st: 0, sh: 0 }], at: head.at };
         afterHead = true; inPar = false;
         continue;
       }
@@ -940,23 +979,14 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
         if (level === 1) {
           parskip(v);
           // (the number is \textup: upright roman, and so is its \enspace)
-          const f = F.sec, ns = num ? `${inApp ? 'Appendix ' : ''}${num}.` : '', nw = num ? measure(F.rm, ns).w + 0.5 * C.em : 0;
-          const tm = headBits(b.text, f, m, b.id), nm = measure(F.rm, ns), x = (TEXT.width - nw - tm.w) / 2;
-          v.box(Math.max(tm.h, nm.h), Math.max(tm.d, nm.d), [
-            { k: 'text', x, y: 0, s: ns, face: F.rm, id: b.id },
-            ...tm.draws.map(d => ({ ...d, x: d.x + x + nw })),
-          ], b.id);
+          heading(v, b, num && `${inApp ? 'Appendix ' : ''}${num}.`, F.rm, 0.5 * C.em, F.sec, refs, m, true);
           v.pen(10000);
           v.glue(0.5 * C.bs);
           afterHead = true; inPar = false;
         } else {
-          const hb = b.text.includes('$') ? headBits(b.text, F.bf, m, b.id) : null;
-          const pre: Piece[] = num ? [{ t: 'text', s: `${num}.`, face: F.rm }, { t: 'glue', w: 0.5 * C.em, st: 0, sh: 0 }] : [];
-          runIn = { id: b.id, lead: [
-            ...pre,
-            ...(hb ? hb.pieces : [{ t: 'text', s: b.text, face: F.bf } as Piece]), { t: 'text', s: /[.?!]$/.test(b.text) ? '' : '.', face: F.bf },
-            { t: 'glue', w: 0.5 * C.em, st: 0, sh: 0 },
-          ], text: hb ? -1 : pre.length };
+          const head = headPieces(b, F.bf, refs, m), enspace: Piece = { t: 'glue', w: 0.5 * C.em, st: 0, sh: 0 };
+          const pre: Piece[] = num ? [{ t: 'text', s: `${num}.`, face: F.rm }, enspace] : [];
+          runIn = { id: b.id, lead: [...pre, ...head.pieces, fullStop(b, F.bf), enspace], at: [...pre.map(() => null), ...head.at] };
           afterHead = true; inPar = false;
         }
         continue;
@@ -972,12 +1002,7 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
       }
       parskip(v);
       v.bs = level === 1 ? C.secBs : C.subsecBs;
-      const nw = measure(face, num).w, quad = num ? dimen(face, 'QUAD') : 0;
-      const tm = headBits(b.text, face, m, b.id), nm = measure(face, num);
-      v.box(Math.max(tm.h, nm.h), Math.max(tm.d, nm.d), [
-        { k: 'text', x: 0, y: 0, s: num, face, id: b.id },
-        ...tm.draws.map(d => ({ ...d, x: d.x + nw + quad })),
-      ], b.id);
+      heading(v, b, num, face, dimen(face, 'QUAD'), face, refs, m);
       v.bs = C.bs;
       v.pen(10000);
       // 2.3ex plus .2ex (subsection: 1.5ex)
@@ -1118,17 +1143,16 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
     if (box?.b.kind === 'abstract' && b.k === 'p') {
       const first = box.first, bs = v.bs;
       box.first = false;
-      if (C.ams || first) parskip(v);
       if (C.ams) {
         v.bs = C.note.bs;
-        const sc = { name: fam('cmcsc10'), size: F.fn.size } as Face;
-        lastW = paragraph(v, b.id, b.runs, refs, m, { indent: !first, base: F.fn, left: 36, width: TEXT.width - 72, ...(first ? { lead: [{ t: 'text', s: 'Abstract.', face: sc }, { t: 'glue', w: 0.5 * F.fn.size, st: 0, sh: 0 }] as Piece[] } : {}) });
+        lastW = paragraph(v, b.id, b.runs, refs, m, { indent: !first, base: F.fn, left: 36, width: TEXT.width - 72, ...(first ? amsAbstractName() : {}) });
       } else {
+        if (first) parskip(v);
         // \small: its name centred, half an em drawn back under it, then a quotation
         // (the centring still has the paper's own \topsep, the quotation \small's)
         const S = C.small, em = dimen(S.rm, 'QUAD'), add = g(C.topsep.w + C.partopsep.w, C.topsep.st + C.partopsep.st, C.topsep.sh + C.partopsep.sh);
         v.bs = S.bs;
-        if (first) { centred(v, 'Abstract', S.bf, box.b.id); v.glue(-0.5 * dimen(S.bf, 'QUAD')); v.glue(0); v.addpen(-51); v.addv(add.w, add.st, add.sh); v.less(g(0, 1)); }
+        if (first) { centred(v, box.b.id, [{ t: 'text', s: 'Abstract' }], S.bf, S.bs, refs, m); v.glue(-0.5 * dimen(S.bf, 'QUAD')); v.glue(0); v.addpen(-51); v.addv(add.w, add.st, add.sh); v.less(g(0, 1)); }
         v.glue(0, 1); v.glue(0);
         lastW = paragraph(v, b.id, b.runs, refs, m, { indent: false, base: S.rm, lead: [{ t: 'glue', w: 1.5 * em, st: 0, sh: 0 }], left: C.lm, width: TEXT.width - 2 * C.lm });
       }
@@ -1140,7 +1164,7 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
     if (box?.b.kind === 'verbatim' && b.k === 'p') {
       box.first = false;
       const line = b.runs.map(r => (r.t === 'text' ? r.s : '')).join('').replace(/\t/g, '        ');
-      const tt = { name: 'cmtt10', size: F.rm.size } as Face, cw = 0.525 * tt.size;
+      const tt = typewriter(F.rm.size), cw = measure(tt, 'x').w;
       const draws: Draw[] = [...line.matchAll(/\S+/g)].map(w => ({ k: 'text' as const, x: w.index! * cw, y: 0, s: w[0], face: tt, id: b.id }));
       v.box(0.694 * tt.size, 0.222 * tt.size, draws, b.id);
       inPar = false;
@@ -1253,88 +1277,164 @@ function folioDraws(style: PageStyle, fancy: Folio, plain: Folio | null, says: {
   return out;
 }
 
+const NO_LINE: OneLine = { draws: [], w: 0, h: 0, d: 0 };
 /** what the running heads and the first page's footnote show (set by layout()) */
-const HEAD = { title: '', author: '', date: '', /** amsart's own heads: no \pagestyle asked for others */ own: false };
+const HEAD = { title: NO_LINE, author: NO_LINE, date: NO_LINE, /** amsart's own heads: no \pagestyle asked for others */ own: false };
 
-/** a line in capitals as amsart sets its title and running heads (\@upprep: spaces 1.3 times the font's) */
-function capsLine(f: Face, s: string, id?: string): { draws: Draw[]; w: number; h: number; d: number } {
-  const draws: Draw[] = [];
-  let x = 0, h = 0, d = 0;
-  let i = 0;
-  for (const m of s.matchAll(/\S+/g)) {
-    if (i++) x += 1.3 * dimen(f, 'SPACE');
-    const word = m[0].toUpperCase(), mm = measure(f, word);
-    draws.push({ k: 'text', x, y: 0, s: word, face: f, ...(id ? { id, from: 0, at: m.index } : {}) } as Draw);
-    x += mm.w; h = Math.max(h, mm.h); d = Math.max(d, mm.d);
-  }
-  if (!i && id) draws.push({ k: 'text', x: 0, y: 0, s: '', face: f, id, from: 0, at: 0 });
-  return { draws, w: x, h, d };
+/** words in capitals (a letter whose capital is two, ß, stays: the caret counts letters) */
+const capitals = (runs: Run[]): Run[] => runs.filter(r => r.t !== 'note').map(r => (r.t === 'text' ? { ...r, s: [...r.s].map(c => (c.toUpperCase().length === c.length ? c.toUpperCase() : c)).join('') } : r));
+/** \@upprep: the space between words in amsart's capitals */
+const WIDE = 1.3;
+
+/** amsart's list of authors: A, A and B, A, B, and C. With where each run is written (the words between are not) */
+function listed(runs: Run[]): { runs: Run[]; at: (Place | null)[] } {
+  const own = inRuns(flat(runs)), each = cut(runs, /\s*\\and\s*/), out: { runs: Run[]; at: (Place | null)[] } = { runs: [], at: [] };
+  each.forEach((a, k) => {
+    if (k) { out.runs.push({ t: 'text', s: each.length < 3 ? ' and ' : k === each.length - 1 ? ', and ' : ', ' }); out.at.push(null); }
+    out.at.push(...placesIn(own, a.runs, a.at)); out.runs.push(...a.runs);
+  });
+  return out;
 }
 
 /** amsart's \maketitle: the title centred in bold capitals (\topskip 42pt on this page), the authors in
  *  \footnotesize capitals 30pt under it, then 34pt less a \baselineskip; the date goes to a footnote */
-function amsTitle(v: VList, doc: Doc & Partial<Head>) {
-  const t = capsLine(F.title, shownTitle(doc), 'title');
+function amsTitle(v: VList, doc: Doc & Partial<Head>, refs: Map<string, { text: string }>, m: Measure) {
+  const pre = doc.preamble ?? '', title = frontRuns(doc, 'title'), names = listed(frontRuns(doc, 'author'));
+  // the running heads: the short title and names where \title[…] and \author[…] give them
+  const short = fields(pre, 'title').pop()?.short, given = fields(pre, 'author').map(f => f.short);
+  const line = (runs: Run[], wide?: number) => unplaced(oneLine(capitals(runs).map(r => (r.t === 'text' ? { ...r, s: r.s.replace(/\u2028/g, ' ') } : r)), F.script, refs, m, '', wide));
+  const date = frontRuns(doc, 'date'), on = placesIn(inRuns(flat(date)), date);
+  if (date.length) { const l = oneLine([...date, { t: 'text', s: /[.?!]\s*$/.test(flat(date)) ? '' : '.' }], F.fn, refs, m, 'date'); HEAD.date = { ...l, draws: placed(l.draws, on) }; }
+  HEAD.title = line(short ? wordsOf(short) : title, WIDE);
+  HEAD.author = line(given.length && given.every(x => x) ? listed(given.flatMap((x, i): Run[] => [...(i ? [{ t: 'text' as const, s: AND }] : []), ...wordsOf(x!)])).runs : names.runs);
   v.bs = C.titleBs;
-  const author = (doc.author ?? '').trim();
+  const author = !!names.runs.length;
   // (where an empty author or date would be written, so a caret can stand there)
-  const marks: Draw[] = [];
-  if (!author) marks.push({ k: 'text', x: TEXT.width / 2, y: 30, s: '', face: F.fn, id: 'author', from: 0, at: 0 });
-  if (!(doc.date ?? '').trim()) marks.push({ k: 'text', x: TEXT.width / 2, y: author ? 45 : 40, s: '', face: F.fn, id: 'date', from: 0, at: 0 });
-  v.box(t.h, t.d, [...t.draws.map(d => ({ ...d, x: d.x + (TEXT.width - t.w) / 2 })), ...marks], 'title');
+  const under = (id: 'author' | 'date', y: number) => (v.items[v.items.length - 1] as Extract<V, { t: 'box' }>).draws.push({ k: 'text', x: TEXT.width / 2, y, s: '', face: F.fn, id, from: 0, at: 0 });
+  const undated = !(doc.date ?? '').trim();
+  centred(v, 'title', capitals(title), F.title, C.titleBs, refs, m, WIDE);
+  if (!author) { under('author', 30); if (undated) under('date', 40); }
   v.pen(-51);
   if (author) {
     v.glue(30 - C.fnBs);
     v.bs = C.fnBs;
-    // (\and is the word AND between two authors)
-    const shown = author.replace(/\\and\b/g, 'and ').toUpperCase(), mm = measure(F.fn, shown);
-    v.box(mm.h, mm.d, [{ k: 'text', x: (TEXT.width - mm.w) / 2, y: 0, s: shown, face: F.fn, id: 'author', from: 0, at: (doc.author ?? '').indexOf(author) }], 'author');
+    centred(v, 'author', capitals(names.runs), F.fn, C.fnBs, refs, m, undefined, names.at);
+    if (undated) under('date', 15);
     v.pen(-51);
   }
   v.glue(C.topsep.w, C.topsep.st);
   v.bs = C.bs;
-  v.glue(34 - C.bs);
-  // \markboth: the skip above the first section adds to this one
-  v.items.push({ t: 'mark' });
+  if (!(doc.blocks[0]?.k === 'box' && doc.blocks[0].kind === 'abstract')) underTitle(v);
 }
+/** amsart's room under its title (or the abstract there). \markboth after it: the skip above the first section
+ *  adds to this one */
+const underTitle = (v: VList) => { v.glue(34 - C.bs); v.items.push({ t: 'mark' }); };
 
-/** the title as the paper shows it (a page never named has none) */
-const shownTitle = (doc: Doc) => (doc.title === 'Untitled' ? '' : doc.title || '');
+/** amsart's abstract, a box of its own whose top is 20pt under the last line, in \Small 3pc in from both sides,
+ *  with that size's \smallskipamount above and below. `begin`: above its words, else under them */
+function amsAbstract(v: VList, begin: boolean) {
+  const last = v.items[v.items.length - 1], room = 0.175 * C.note.bs;
+  if (begin) {
+    const was = last?.t === 'glue' ? last : g(0);
+    v.glue(20 - was.w - v.bs, -was.st, -was.sh);
+    v.box(0, 0, []); v.prev = -1000;
+    v.glue(room);
+  } else {
+    v.glue(room); v.prev = 0;
+    v.bs = C.bs;
+  }
+}
+/** its name, in small caps before its first words */
+const amsAbstractName = () => ({ lead: [{ t: 'text', s: 'Abstract.', face: { name: fam('cmcsc10'), size: F.fn.size } as Face }, { t: 'glue', w: 5, st: 0, sh: 0 }] as Piece[] });
 
 const italicBody = italicKind;
 
-/** a heading's words with its $…$ set as maths (\section{… in $\mathbb R^n$}): the pieces for a run-in
- *  head, and the draws of a line of its own from x = 0 (the words keep their place in the heading's text) */
-function headBits(text: string, face: Face, m: Measure, id: string): { pieces: Piece[]; draws: Draw[]; maths: Draw[]; w: number; h: number; d: number } {
-  const pieces: Piece[] = [], draws: Draw[] = [], maths: Draw[] = [];
-  let x = 0, h = 0, d = 0, at = 0;
-  for (const [k, part] of text.split(/(\$[^$]*\$)/).entries()) {
-    if (part && k % 2) {
-      const latex = part.slice(1, -1), b = m(latex, false), dr: Draw = { k: 'math', x, y: 0, latex, display: false, w: b.w, h: b.h, d: b.d };
-      pieces.push({ t: 'atom', w: b.w, h: b.h, d: b.d, latex }); maths.push(dr); draws.push(dr);
-      x += b.w; h = Math.max(h, b.h); d = Math.max(d, b.d);
-    } else if (part) {
-      const mm = measure(face, part);
-      pieces.push({ t: 'text', s: part, face });
-      draws.push({ k: 'text', x, y: 0, s: part, face, id, from: 0, at });
-      x += mm.w; h = Math.max(h, mm.h); d = Math.max(d, mm.d);
-    }
-    at += part.length;
-  }
-  return { pieces, draws, maths, w: x, h, d };
+const NO_REFS = new Map<string, { text: string }>();
+
+/** where each run set starts among those the caret goes through (`from`: how many letters stand before the first) */
+const placesIn = (own: Run[], runs: Run[], from = 0): (Place | null)[] =>
+  runs.map(r => { const here = from; from += flat([r]).length; return r.t === 'note' ? null : placeIn(own, here); });
+/** draws that say their place by that, not by the run they were set from (none: no place to write) */
+const placed = (draws: Draw[], at: (Place | null)[]): Draw[] => draws.map((d): Draw => {
+  if (!('from' in d) || d.from === undefined) return d;
+  const on = at[d.from];
+  if (!on) return d.k === 'text' && !d.s ? d : unplaced({ draws: [d] }).draws[0];
+  return d.k === 'text' ? { ...d, from: on.run, at: on.at + (d.at ?? 0) } : { ...d, from: on.run } as Draw;
+});
+
+/** a heading on lines of its own: \@hangfrom puts its number before the first, and the rest stand under its words */
+function heading(v: VList, b: HBlock, num: string, numFace: Face, gap: number, base: Face, refs: Map<string, { text: string }>, m: Measure, center?: true) {
+  const nm = measure(numFace, num), hang = num ? nm.w + gap : 0, n = v.items.length, runs = b.text ? headRuns(b) : [];
+  setParagraph(v, b.id, runs, refs, m, { indent: false, base, left: hang, width: TEXT.width - hang, whole: true, first: nm, ...(center ? { center } : {}) });
+  const at = placesIn(inRuns(b.text), runs), lines = v.items.slice(n).filter((x): x is Extract<V, { t: 'box' }> => x.t === 'box');
+  for (const l of lines) l.draws = placed(l.draws, at);
+  if (num && lines[0]) lines[0].draws.unshift({ k: 'text', x: Math.min(...lines[0].draws.map(d => d.x)) - hang, y: 0, s: num, face: numFace, id: b.id });
 }
 
-/** a line set centred (the title, the date) */
-function centred(v: VList, s: string, face: Face, id: string) {
-  const mm = measure(face, s), draws: Draw[] = [];
-  let x = 0, at = 0;
-  // (after a full stop or a colon the space is a little wider, as in a paragraph)
-  for (const part of s.match(/.+?[.:?!]["')\]’”]* +|.+$/g) ?? ['']) {
-    draws.push({ k: 'text', x, y: 0, s: part, face, id, from: 0, at });
-    at += part.length; x += measure(face, part).w + (at < s.length ? dimen(face, 'EXTRASPACE') : 0);
+/** \@addpunct: amsart's run-in heads end in a full stop */
+const fullStop = (b: HBlock, face: Face): Piece => ({ t: 'text', s: /[.?!:;,]$/.test(b.text) ? '' : '.', face });
+
+/** a run-in head's words and formulas, for the front of the paragraph it runs into */
+function headPieces(b: HBlock, base: Face, refs: Map<string, { text: string }>, m: Measure): { pieces: Piece[]; at: (Place | null)[] } {
+  const runs = headRuns(b), pieces = runs.map((r): Piece => {
+    if (r.t === 'math') { const { w, h, d } = m(r.latex, false, mathAt(base)); return { t: 'atom', latex: r.latex, w, h, d }; }
+    if (r.t === 'text') return { t: 'text', s: r.s, face: faceOf(r, base) };
+    return { t: 'text', s: r.t === 'ref' ? refText(refs.get(r.to)?.text ?? '??', r.bare) : '', face: base };
+  });
+  return { pieces, at: placesIn(inRuns(b.text), runs) };
+}
+
+const unplaced = <T extends { draws: Draw[] }>(l: T): T => ({ ...l, draws: l.draws.map(d => { const { id: _i, from: _f, ...rest } = d as Extract<Draw, { k: 'text' }>; return rest as Draw; }) });
+
+/** the title, the authors or the date, centred: `bs` how far apart its lines are (the last as v.bs says) */
+function centred(v: VList, id: string, runs: Run[], base: Face, bs: number, refs: Map<string, { text: string }>, m: Measure, wide?: number, at = placesIn(inRuns(flat(runs)), runs)) {
+  const n = v.items.length;
+  setParagraph(v, id, runs, refs, m, { indent: false, center: true, base, bs, thanks: true, ...(wide ? { wide } : {}) });
+  for (const x of v.items.slice(n)) if (x.t === 'box') x.draws = placed(x.draws, at);
+}
+
+/** words and maths on one line, however long (the draws from x = 0) */
+interface OneLine { draws: Draw[]; w: number; h: number; d: number; notes?: V[][] }
+function oneLine(runs: Run[], base: Face, refs: Map<string, { text: string }>, m: Measure, id = '', wide?: number): OneLine {
+  const nv = new VList(), w = setParagraph(nv, id, runs, refs, m, { indent: false, width: 1e5, base, thanks: true, ...(wide ? { wide } : {}) });
+  const b = nv.items.find((x): x is Extract<V, { t: 'box' }> => x.t === 'box');
+  return b ? { draws: b.draws, w, h: b.h, d: b.d, ...(b.notes ? { notes: b.notes } : {}) } : NO_LINE;
+}
+
+/** article's authors: each a \begin{tabular}[t]{c}, its lines centred in it, \hskip 1em plus .17fil between one and
+ *  the next, as many side by side as fit */
+function authors(v: VList, runs: Run[], refs: Map<string, { text: string }>, m: Measure) {
+  const gap = dimen(F.large, 'QUAD'), sep = 6, up = 0.7 * C.largeBs, down = 0.3 * C.largeBs;
+  const own = inRuns(flat(runs)), tabs = cut(runs, /\s*\\and\s*/).map(a => {
+    const rows = cut(a.runs, /\u2028/, a.at).map(l => {
+      const o = oneLine(l.runs, F.large, refs, m, 'author');
+      // (a line with nothing on it: a place to write)
+      return { ...o, draws: l.runs.length ? placed(o.draws, placesIn(own, l.runs, l.at)) : placed(o.draws, [placeIn(own, l.at)]) };
+    });
+    return { rows, w: Math.max(...rows.map(r => r.w)) + 2 * sep };
+  });
+  v.bs = C.largeBs; v.ls = gap / 2;
+  for (let i = 0; i < tabs.length;) {
+    let j = i + 1, w = tabs[i].w;
+    while (j < tabs.length && w + gap + tabs[j].w <= TEXT.width) w += gap + tabs[j++].w;
+    const fil = (TEXT.width - w) / (2 + 0.17 * (j - i - 1)), draws: Draw[] = [], notes: V[][] = [];
+    let x = fil, h = 0, d = 0;
+    for (const t of tabs.slice(i, j)) {
+      let y = 0, last = 0;
+      t.rows.forEach((r, k) => {
+        if (k) y += last + Math.max(up, r.h); else h = Math.max(h, up, r.h);
+        last = Math.max(down, r.d);
+        for (const e of r.draws) draws.push({ ...e, x: e.x + x + (t.w - r.w) / 2, y: e.y + y } as Draw);
+        notes.push(...r.notes ?? []);
+      });
+      d = Math.max(d, y + last);
+      x += t.w + gap + 0.17 * fil;
+    }
+    v.box(h, d, draws, 'author');
+    if (notes.length) (v.items[v.items.length - 1] as Extract<V, { t: 'box' }>).notes = notes;
+    i = j;
   }
-  for (const d of draws) d.x += (TEXT.width - x) / 2;
-  v.box(mm.h, mm.d, draws, id);
+  v.ls = 1;
 }
 
 /** amsthm's head: Theorem 1 (Heine). in bold, the note upright; Remark 2. in italics, its number upright;
@@ -1507,8 +1607,7 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
     split.forEach((s, k) => { if (!s.left) R[k] = m(`{}${s.right}`, true); });
   }
   // a move's name: words and maths, no caret in it
-  const T = rules.map(r => headBits(r, F.rm, m, b.id));
-  for (const t of T) for (const d of t.draws) if (d.k === 'text') { delete d.from; delete d.at; }
+  const T = rules.map(r => { const l = r ? unplaced(oneLine(inRuns(r), F.rm, NO_REFS, m)) : NO_LINE; return { ...l, draws: l.draws.map((d): Draw => (d.k === 'text' ? { ...d, id: b.id } : d)) }; });
   const lw = Math.max(...L.map(x => x.w)), rw = Math.max(...R.map(x => x.w)), tw = Math.max(...T.map(x => x.w));
   const pairs = rules.some(r => r) ? 2 : 1;
   const gap = (TEXT.width - lw - rw - tw) / (pairs + 1);
@@ -1685,7 +1784,7 @@ function pages(v: VList, key = ''): Page[] {
     let total = 0, st = 0, sh = 0, fills = 0, best = -1, bestCost = Infinity, k = 0, lastD = 0, glueSet = 0, fillSet = 0, ended = true, flat = false;
     // amsart's date is a footnote on the first page: \skip\footins (7pt plus 11pt) and its line come off
     // the page; in the page's box the note also takes the rule's 11pt less \footnotesep
-    const fn = !out.length && C.ams && !!HEAD.date;
+    const fn = !out.length && C.ams && HEAD.date.w > 0;
     if (fn) st = 11;
     const goal = TEXT.height - (fn ? 7 + C.fnBs : 0);
     const first = all[at] as Extract<V, { t: 'box' }>;
@@ -1773,7 +1872,7 @@ function drawPage(items: V[], topskip: number, no: number, r = 0, fill = 0, ragg
   // right under its last line
   const notes = items.flatMap(it => (it.t === 'box' ? it.notes ?? [] : []));
   // amsart's first page has the date as its first footnote: the notes come after its line
-  const dated = C.ams && no === 1 && !!HEAD.date;
+  const dated = C.ams && no === 1 && HEAD.date.w > 0;
   let dateY = TEXT.top + TEXT.height;
   if (notes.length) {
     const N = C.note, net = -N.rule.above + 0.4 + N.rule.below;
@@ -1805,22 +1904,22 @@ function drawPage(items: V[], topskip: number, no: number, r = 0, fill = 0, ragg
     // amsart's first page: the number in \scriptsize at the foot, the date as a footnote at the bottom of the
     // text (\footnoterule 5pc wide; the note's line is a \footnotesize strut, \footnotesep from its top)
     if (HEAD.own) draws.push({ k: 'text', x: TEXT.left + (TEXT.width - measure(F.script, s).w) / 2, y: foot, s, face: F.script });
-    if (HEAD.date) {
+    if (HEAD.date.w) {
       const y = dateY, x0 = TEXT.left + C.parindent;
       const lab = measure(F.fnit, 'Date'), ic = italicCorrection(F.fnit, 'e'), colon = measure(F.fn, ':').w;
-      const date = HEAD.date.trim() + (/[.?!]$/.test(HEAD.date.trim()) ? '' : '.');
+      const x1 = x0 + lab.w + ic + colon + dimen(F.fn, 'SPACE');
       draws.push(
         { k: 'rule', x: TEXT.left, y: y - 0.7 * C.fnBs - (11 - C.fnsep) - 0.4, w: 60, h: 0.4 },
         { k: 'text', x: x0, y, s: 'Date', face: F.fnit },
         { k: 'text', x: x0 + lab.w + ic, y, s: ':', face: F.fn },
-        { k: 'text', x: x0 + lab.w + ic + colon + dimen(F.fn, 'SPACE'), y, s: date, face: F.fn, id: 'date', from: 0, at: 0 },
+        ...HEAD.date.draws.map((d): Draw => ({ ...d, x: d.x + x1, y: d.y + y } as Draw)),
       );
     }
   } else if (HEAD.own) {
     // later pages (amsart is two-sided): the running head in \scriptsize capitals, the authors on even
     // pages with the number at the left, the title on odd ones with the number at the right
     const y = TEXT.top - TEXT.headsep, even = no % 2 === 0;
-    const t = even && HEAD.author ? { ...measure(F.script, HEAD.author.toUpperCase()), draws: [{ k: 'text', x: 0, y: 0, s: HEAD.author.toUpperCase(), face: F.script } as Draw] } : capsLine(F.script, HEAD.title);
+    const t = even && HEAD.author.w ? HEAD.author : HEAD.title;
     for (const d of t.draws) draws.push({ ...d, x: d.x + TEXT.left + (TEXT.width - t.w) / 2, y } as Draw);
     draws.push({ k: 'text', x: TEXT.left + (even ? 0 : TEXT.width - measure(F.script, s).w), y, s, face: F.script });
   }

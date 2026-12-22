@@ -1,0 +1,11 @@
+1 126.48  155.31 long  183.12 heading  226.54 that  253.73 goes  280.43 on  296.70 for  318.00 more  347.20 than  375.28 one  397.13 line  420.77 of  436.26 the  457.66 page,
+1 138.49  244.47 as  258.96 those  291.29 of  306.79 real  333.43 papers  370.01 do
+1 156.48  139.15 Some  165.81 words  194.51 under  222.88 it.
+1 174.48  147.70 Another  193.21 long  218.11 one,  242.52 with  268.70 maths  358.72 in  372.11 it,  386.78 and  408.96 that  433.70 also  456.58 has  476.91 to
+1 186.48  127.15 be  142.96 broken  181.09 in  194.50 two  216.22 lines.  247.00 Words  278.20 under  306.57 the  323.79 second.
+1 204.48  147.70 The  171.19 case  227.10 Words  258.30 under  286.67 the  303.90 third.
+1 222.49  127.15 No  145.48 number  187.50 here,  216.00 but  246.00 heading  288.55 that  313.05 is  324.36 again  354.45 longer  389.13 than  415.55 one  436.54 line  458.16 of  471.00 the
+1 234.49  127.15 page  153.98 can  174.91 hold  200.46 on  216.43 it.  232.29 Words  263.49 under  291.86 the  309.09 fourth.
+1 254.89  262.60 spaces  297.85 and  320.14 other  347.35 things
+1 272.88  139.15 Words  170.35 under  198.72 the  215.94 last.
+1 284.89  137.98 run  156.36 in  168.03 head  191.92 with  244.84 and  264.29 its  278.24 words.

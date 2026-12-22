@@ -1,7 +1,8 @@
 import { readCD } from '../src/doc/diagram';
 import { describe, it, expect } from 'vitest';
 import { readLatex, collapse } from '../src/doc/latexin';
-import { BREAK, docLatex, bodyLatex, MBlock, PBlock, BoxBlock } from '../src/doc/model';
+import { BREAK, docLatex, bodyLatex, Doc, HBlock, MBlock, PBlock, BoxBlock } from '../src/doc/model';
+import { withFront } from '../src/doc/latexin';
 
 const BOOK = String.raw`\documentclass{book}
 \usepackage{amsmath}
@@ -545,5 +546,40 @@ describe('lines ended by hand, room and new pages, as pdflatex reads them', () =
     const d = readLatex(src);
     expect(d.preamble).toContain('\\setlength{\\parindent}{0pt}\n\\pagestyle{fancy}\n\\lhead{\\textbf{Me}}');
     expect(words(d.blocks[0])).toBe('Words.');
+  });
+});
+
+describe('the title page and the headings, in and out', () => {
+  const file = (head: string, body = 'Words.') => `\\documentclass{article}\n${head}\n\\begin{document}\n\\maketitle\n${body}\n\\end{document}`;
+  const out = (d: Doc) => docLatex(withFront(d));
+  it('a title of two lines, sizes and maths, several authors and a note come back as written', () => {
+    const src = file('\\title{Decay of $L^p$ norms\\\\ \\large Problem Set 4}\n\\author{Ann\\thanks{With help.}\\\\ Cairo \\and Bob}\n\\date{May 2026}');
+    const d = readLatex(src);
+    expect([d.title, d.author, d.date]).toEqual([`Decay of $L^p$ norms${BREAK}Problem Set 4`, `Ann${BREAK}Cairo \\and Bob`, 'May 2026']);
+    for (const x of ['\\title{Decay of $L^p$ norms\\\\ \\large Problem Set 4}', '\\author{Ann\\thanks{With help.}\\\\ Cairo \\and Bob}', '\\date{May 2026}']) expect(out(d)).toContain(x);
+  });
+  it('edited, what changed is in the file and the rest is written as it was', () => {
+    const d = readLatex(file('\\title{Decay\\\\ \\large Problem Set 4}\n\\author{Ann\\thanks{With help.} \\and Bob}\n\\date{\\today}'));
+    d.title = `Decay of $L^p$ norms${BREAK}Problem Set 5`; d.author = 'Ann Lee \\and Bob'; d.date = '';
+    const again = readLatex(out(d));
+    expect([again.title, again.author, again.date]).toEqual([d.title, d.author, '']);
+    expect(out(d)).toMatch(/\\large Problem Set 5\}/);
+    expect(out(d)).toContain('\\thanks{With help.}');
+  });
+  it('an author commented out is none', () => expect(readLatex(file('\\title{T}\n\\author{Ann}\n%\\author{Bob}')).author).toBe('Ann'));
+  it('a heading keeps its emphasis, its reference and its note', () => {
+    for (const h of ['\\section{A \\emph{second} one after Section~\\ref{s}}', '\\section{On $L^p$ spaces}', '\\subsection{Notes\\footnote{Here.}}']) {
+      const d = readLatex(file('\\title{T}', `${h}\n\nMore.`));
+      expect(out(d)).toContain(h);
+    }
+    const d = readLatex(file('\\title{T}', '\\section{A \\emph{big} one}')), b = d.blocks[0] as HBlock;
+    b.text = 'A $\\pi$ big one';
+    expect(out(d)).toContain('\\section{A $\\pi$ \\emph{big} one}');
+  });
+  it('words straight after code go on with no indent, after a blank line they are a paragraph', () => {
+    for (const gap of ['\n', '\n\n']) {
+      const src = `One.\n\n\\begin{verbatim}\nx = 1\n\\end{verbatim}${gap}Two.`;
+      expect(docLatex(readLatex(file('\\title{T}', src)))).toContain(`\\end{verbatim}${gap}Two.`);
+    }
   });
 });

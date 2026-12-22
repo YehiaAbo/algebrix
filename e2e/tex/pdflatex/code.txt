@@ -1,0 +1,18 @@
+1 135.27  149.27 Words  180.47 before  210.50 the  227.72 code,  253.56 in  265.23 the  282.45 same  307.50 paragraph  355.35 as  367.62 it:
+1 155.27  134.27 for  165.77 in  181.52 range(10):
+1 167.27  155.27 print(i,  249.77 squares
+1 187.27  134.27 and  153.72 words  182.42 after  206.06 it,  218.84 which  247.46 go  260.79 on  274.69 in  286.36 the  303.58 same  328.63 paragraph.
+1 199.27  149.27 Words  180.47 of  200.20 paragraph  248.05 that  269.72 ends.
+1 267.27  160.10 new  180.66 paragraph  228.51 after  252.15 it.
+1 295.26  179.74 smaller  226.57 head
+1 335.72  134.27 Then  160.38 words  189.08 again.
+1 363.71  165.04 Another  218.43 head
+1 382.17  134.27 Theorem  208.06 theorem  245.75 right  269.65 after  293.55 its  307.61 head.
+1 402.17  149.27 Words  180.47 under  208.84 the  226.07 theorem.
+1 430.17  179.74 third  213.77 head
+1 448.62  134.27 Proof.  176.43 proof  202.58 right  226.79 after  250.43 its  264.37 head.
+1 468.62  149.27 Words  180.47 under  208.84 the  226.07 proof.
+1 488.62  134.27 last  160.52 line  186.77 of  202.52 code
+1 521.69  158.58 Big  188.11 head
+1 543.60  134.27 after  176.27 big  197.27 head
+1 565.60  134.27 The  154.82 end.

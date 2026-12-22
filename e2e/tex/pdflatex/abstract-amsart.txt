@@ -1,0 +1,7 @@
+1 158.49  296.56 TITLE
+1 188.49  274.60 ANN  296.53 EXAMPLE
+1 215.79  163.15 Abstract.  209.25 This  229.26 is  238.42 the  253.66 abstract  287.37 of  297.66 the  312.90 paper,  339.87 long  358.88 enough  388.76 to  399.75 take  426.47 second
+1 225.79  163.15 line  179.20 on  191.00 the  205.64 page  225.46 as  235.89 it  244.39 is  252.93 set.
+1 235.79  184.35 second  211.77 paragraph.
+1 281.50  303.46 One
+1 299.50  139.15 Lead  163.73 words  192.43 here  214.12 come  239.67 first.

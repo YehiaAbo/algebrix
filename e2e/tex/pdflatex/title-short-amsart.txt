@@ -1,0 +1,17 @@
+1 158.49  143.80 LONGER  198.58 TITLE  238.40 THAT  276.11 SAYS  310.30 WHAT  351.90 THE  381.45 PAPER  426.07 IS  441.81 ABOUT
+1 188.49  207.94 ANN  229.88 EXAMPLE,  278.25 BOB  299.73 SAMPLE,  340.68 AND  362.73 CY  378.07 THIRD
+1 215.79  163.15 Abstract.  209.25 This  229.26 is  238.42 the  253.66 abstract  287.37 of  297.66 the  312.90 paper,  339.87 long  358.88 enough  388.76 to  399.75 take  426.47 second
+1 225.79  163.15 line  179.20 on  191.00 the  205.64 page  225.46 as  235.89 it  244.39 is  252.93 set.
+1 271.50  303.46 One
+1 289.50  139.15 Lead  163.73 words  192.43 here  214.12 come  239.67 first.
+1 670.48  139.15 Date  162.61 May
+1 680.49  159.22 Mathematics  209.94 Subject  239.36 Classification.  296.02 Primary  357.76 Secondary
+1 690.48  139.15 Key  156.93 words  181.19 and  197.88 phrases.  232.06 graphs,  261.85 surfaces.
+1 700.48  139.15 The  156.61 first  174.13 author  201.52 was  217.85 supported  257.79 by  276.68 grant.
+2 102.48  236.95 EXAMPLE,  292.52 SAMPLE,  330.68 AND  361.86 THIRD
+2 126.48  139.15 Second  173.04 page  196.38 words.
+3 102.48  279.42 SHORT  310.25 TITLE
+3 126.48  139.15 Third  167.52 page  190.86 words.
+3 143.49  139.15 Department  191.18 of  203.58 Mathematics,  261.42 Some  284.85 University
+3 153.49  139.15 Current  171.42 address  205.50 Elsewhere
+3 163.48  139.15 Email  164.28 address  198.38 ann@example.org

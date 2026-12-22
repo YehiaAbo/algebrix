@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Doc, PBlock } from '../src/doc/model';
-import { insert, insertMath, erase, split, step, wordStep, start, end, writable, plainBrackets, shortcut, eraseRange, styleRange, rangeText, wordAt, compare, toFlat, Pos } from '../src/doc/edit';
+import { insert, insertMath, insertRef, setMath, erase, split, step, wordStep, start, end, writable, plainBrackets, shortcut, eraseRange, styleRange, rangeText, wordAt, compare, toFlat, Pos } from '../src/doc/edit';
 
 const doc = (): Doc => ({ v: 1, title: 'T', author: 'A', date: '', blocks: [
   { id: 'h', k: 'h', text: 'Intro' },
@@ -117,7 +117,7 @@ describe('a stretch of the paper', () => {
     const e = doc();
     p = eraseRange(e, { id: 'h', run: 0, at: 2 }, { id: 'p', run: 0, at: 1 });
     expect(e.blocks.map(b => b.id)).toEqual(['h', 'q']);
-    expect((e.blocks[0] as { text: string }).text).toBe('Inb  cd');
+    expect((e.blocks[0] as { text: string }).text).toBe('Inb $x$ cd');
   });
   it('bold on, then off again; the word around the caret', () => {
     const d = doc();
@@ -127,5 +127,31 @@ describe('a stretch of the paper', () => {
     styleRange(d, { id: 'p', run: 0, at: 0 }, { id: 'p', run: 2, at: 3 }, 'b');
     expect((d.blocks[1] as PBlock).runs.some(r => r.t === 'text' && r.b)).toBe(false);
     expect(rangeText(d, ...wordAt(d, { id: 'p', run: 2, at: 2 }))).toBe('cd');
+  });
+});
+
+describe('maths in a heading, the title and the authors', () => {
+  const page = (): Doc => ({ title: 'Decay', author: 'Ann \\and Bob', date: '\\today', blocks: [{ id: 'h', k: 'h', level: 1, text: 'On spaces' }, { id: 'p', k: 'p', runs: [{ t: 'text', s: 'Words' }] }] } as unknown as Doc);
+  it('a formula goes in where the caret is, and what is written in it is the words\'', () => {
+    const d = page(), p = insertMath(d, { id: 'h', run: 0, at: 3 }, '');
+    expect(p).toMatchObject({ id: 'h', run: 1 });
+    setMath(d, 'h', 1, 'L^p');
+    expect((d.blocks[0] as { text: string }).text).toBe('On $L^p$spaces');
+    setMath(d, 'h', 1, null);
+    expect((d.blocks[0] as { text: string }).text).toBe('On spaces');
+    insertMath(d, end(d, 'title'), 'x^2');
+    expect(d.title).toBe('Decay$x^2$');
+  });
+  it('⌫ takes a formula, \\today or the \\and between two authors in one step', () => {
+    const d = page();
+    erase(d, end(d, 'date'), -1);
+    expect(d.date).toBe('');
+    erase(d, { id: 'author', run: 2, at: 0 }, -1);
+    expect(d.author).toBe('AnnBob');
+  });
+  it('a reference goes in a heading', () => {
+    const d = page();
+    insertRef(d, end(d, 'h'), 's');
+    expect((d.blocks[0] as { text: string }).text).toBe('On spaces\\ref{s}');
   });
 });

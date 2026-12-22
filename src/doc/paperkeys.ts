@@ -1,9 +1,9 @@
 // Keys, the mouse, copy and paste on the paper.
 // Methods of Paper, kept in their own file; paper.ts puts them on Paper.prototype.
-import { PBlock, blockOf } from './model';
+import { BREAK, PBlock, blockOf } from './model';
 import { PAPER } from './tex/layout';
 import { hit, vertical, screenful, lineEnd, Stop } from './tex/caret';
-import { Pos, insert, insertMath, erase, split, step, wordStep, start, end, normal, writable, runsOf, HEAD_IDS, shortcut, compare, ordered, eraseRange, styleRange, wordAt, rangeText, toFlat, fromFlat, insertRuns } from './edit';
+import { Pos, insert, insertMath, erase, split, step, wordStep, start, end, normal, writable, runsOf, HEAD_IDS, isHead, shortcut, compare, ordered, eraseRange, styleRange, wordAt, rangeText, toFlat, fromFlat, insertRuns } from './edit';
 import { parse, latex as latexOf } from './mathed/tree';
 import { readLatex, takeDefs } from './latexin';
 import type { Paper } from './paper';
@@ -158,7 +158,15 @@ export function key(this: Paper, e: KeyboardEvent) {
       this.fastId = to.id;
       return this.edit(to);
     }
-    case 'Enter': { e.preventDefault(); const had = this.takeSel(), from = this.pos!.id; const to = split(doc, this.pos!); if (!had) this.fastId = from; return this.edit(to, true); }
+    case 'Enter': {
+      e.preventDefault();
+      const had = this.takeSel(), from = this.pos!.id;
+      // a second line in the title, or an author's place under the name
+      if (e.shiftKey && isHead(from)) return this.edit(insert(doc, this.pos!, BREAK));
+      const to = split(doc, this.pos!);
+      if (!had) this.fastId = from;
+      return this.edit(to, true);
+    }
     case 'Escape': e.preventDefault(); if (this.anchor) { this.anchor = null; return this.place(); } this.input.blur(); return this.h.release();
     case 'Tab': e.preventDefault(); return;
   }
@@ -246,7 +254,7 @@ export function click(this: Paper, e: MouseEvent) {
     const b = m?.dataset.id ? blockOf(doc, m.dataset.id) : undefined;
     if (b?.k === 'math' && (!b.lines.length || handRows(b))) { this.openBlock(b, m); if (this.caretAt(e.clientX, e.clientY)) this.sync(); return; }
     if (b?.k === 'math') return this.pick(b.id);
-    if (b?.k === 'p' && m!.dataset.run !== undefined) { this.pos = { id: b.id, run: Number(m!.dataset.run), at: 0 }; this.openMath(Number(m!.dataset.run), 'end'); if (this.caretAt(e.clientX, e.clientY)) this.sync(); }
+    if (m?.dataset.run !== undefined && writable(doc).includes(m.dataset.id!)) { this.pos = { id: m.dataset.id!, run: Number(m.dataset.run), at: 0 }; this.openMath(Number(m.dataset.run), 'end'); if (this.caretAt(e.clientX, e.clientY)) this.sync(); }
   };
   window.addEventListener('mousemove', move);
   window.addEventListener('mouseup', up);
@@ -285,7 +293,7 @@ export function paste(this: Paper, t: string) {
     for (const [k, piece] of line.split(/(\$[^$]+\$)/).entries()) {
       if (k % 2) {
         const m = insertMath(doc, p, piece.slice(1, -1));
-        p = blockOf(doc, m.id)?.k === 'p' ? { ...m, at: 1 } : insert(doc, p, piece);
+        p = { ...m, at: 1 };
       } else if (piece) p = insert(doc, p, piece);
     }
   });

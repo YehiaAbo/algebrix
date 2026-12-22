@@ -3,6 +3,7 @@
 import { unzip, mainTex, findPicture, ZipFile } from './unzip';
 import { PBlock, MBlock, BoxBlock, ImgBlock, blockId, newLabel } from './model';
 import { readLatex } from './latexin';
+import { plainWords } from './front';
 import { escapeHtml as esc } from '../ui/shared';
 import type { Page } from './page';
 import { insertAtCaret, download, marked, shrink, zip } from './pagetools';
@@ -213,7 +214,7 @@ export async function openZip(this: Page, file: File) {
   this.doc = doc;
   this.render();
   this.flush();
-  if (doc.title && doc.title !== 'Untitled') this.port.named(doc.title);
+  if (doc.title && doc.title !== 'Untitled') this.port.named(plainWords(doc.title));
   this.el.querySelector<HTMLElement>('.page-scroll')!.scrollTop = 0;
   (this.el.querySelector('.page-file') as HTMLInputElement).value = '';
 }
