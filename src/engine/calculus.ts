@@ -5,10 +5,12 @@
 // estimated numerically, and give NaN (can't check) when the estimate isn't clean.
 import { mat, Node, Deriv, Lim, Int, Sum, Env, num, sym, add, mul, neg, frac, pow, fn, sqrt, call, sum, vec, int, evaluate, CALC, DEFS, primed, children, withChildren, cloneFresh, walk, key, symbols } from './ast';
 import { compile } from './compile';
+import { indexedBy, mentions, reindexed } from './letters';
+import { toText } from './print';
 
 /** does n change with v (directly, or through a variable that depends on v)? */
 export function dependsOn(n: Node, v: string, dep: string[] = []): boolean {
-  if (n.k === 'sym') return n.name === v || dep.includes(n.name);
+  if (n.k === 'sym') return n.name === v || dep.includes(n.name) || indexedBy(n.name, v);
   if (n.k === 'lim' && n.v === v) return dependsOn(n.to, v, dep);
   if (n.k === 'int' && !(n.lo && n.hi) && n.v === v) return true;
   if (((n.k === 'int' && n.lo) || n.k === 'at' || n.k === 'sum') && n.v === v) return children(n).some(c => c !== n.arg && dependsOn(c, v, dep));
@@ -152,7 +154,8 @@ export function derivative(n: Node, v: string, dep: string[] = []): Node | null 
 
 /** n with every free v replaced by a copy of what */
 export function substitute(n: Node, v: string, what: Node): Node {
-  if (n.k === 'sym') return n.name === v ? cloneFresh(what) : n;
+  // (and x_{i+1} is x_4 where i is 3)
+  if (n.k === 'sym') return n.name === v ? cloneFresh(what) : indexedBy(n.name, v) ? { ...n, name: reindexed(n.name, v, toText(what)) } : n;
   if ((n.k === 'lim' || (n.k === 'int' && n.lo) || n.k === 'at' || n.k === 'sum') && n.v === v) {
     return withChildren(n, children(n).map(c => (c === n.arg ? c : substitute(c, v, what))));
   }
@@ -405,7 +408,7 @@ const WORTH = new Map<string, number>();
  *  checks a dozen moves on one equation, and a triple integral is thousands of the same inner ones */
 function worth(n: Node, env: Env, work: () => number): number {
   let shape = SHAPE.get(n);
-  if (!shape) { let calls = false; walk(n, m => { if (m.k === 'call') calls = true; }); SHAPE.set(n, shape = { key: calls ? '' : key(n), vars: symbols(n) }); }
+  if (!shape) { let calls = false; walk(n, m => { if (m.k === 'call' || (m.k === 'sum' && indexed(m))) calls = true; }); SHAPE.set(n, shape = { key: calls ? '' : key(n), vars: symbols(n) }); }
   if (!shape.key) return work();
   const at = shape.key + shape.vars.map(v => env[v]).join(','), had = WORTH.get(at);
   if (had !== undefined) return had;
@@ -423,7 +426,29 @@ function worth(n: Node, env: Env, work: () => number): number {
 function series(n: Sum, env: Env): number {
   return worth(n, env, () => addUp(n, env));
 }
+/** does a sum's term hold a letter with its index in the subscript (x_i in Σ x_i)? */
+export const indexed = (n: Sum): boolean => { let yes = false; walk(n.arg, m => { if (m.k === 'sym' && mentions(m.name, n.v)) yes = true; }); return yes; };
+/** letters that count, so they take whole numbers: in the bounds of a Σ or ∏ (n terms), or in a subscript (x_{n+1}) */
+export function counts(trees: Node[]): Set<string> {
+  const out = new Set<string>(), all = new Set(trees.flatMap(symbols));
+  for (const t of trees) walk(t, n => { if (n.k === 'sum') [n.lo, n.hi].forEach(b => symbols(b).forEach(w => out.add(w))); });
+  const under = [...all].filter(w => w.includes('_'));
+  for (const v of all) if (under.some(w => indexedBy(w, v))) out.add(v);
+  return out;
+}
+/** the letters of an equation to solve for or to vary: not the ones that count, when there
+ *  are others; constants of integration last */
+export function unknowns(e: Node): string[] {
+  const all = symbols(e), whole = counts([e]), free = all.filter(v => !whole.has(v));
+  const C = (v: string) => Number(/^C(_\d+)?$/.test(v));
+  return (free.length ? free : all).sort((a, b) => C(a) - C(b));
+}
 function addUp(n: Sum, env: Env): number {
+  // (x_i outside the sum is another i: inside, each term has its own)
+  if (indexed(n)) {
+    if (evaluate(n.hi, env) === Infinity) return NaN;
+    env = Object.fromEntries(Object.entries(env).filter(([w]) => !mentions(w, n.v)));
+  }
   const lo = evaluate(n.lo, env), hi = evaluate(n.hi, env);
   if (!Number.isInteger(lo) || !(Number.isInteger(hi) || hi === Infinity)) return NaN;
   // a range that runs backwards counts back: Σ from a to b is S(b) − S(a − 1) for every a and b

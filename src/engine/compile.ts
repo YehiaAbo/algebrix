@@ -3,6 +3,7 @@
 // once and leaves plain arithmetic. The values are evaluate()'s own (tests/compile.test.ts holds the
 // two to each other); a limit, an integral or an endless sum is still worked out by evaluate. Pure.
 import { Node, Fn, Pow, Sum, CALC, CONSTS, DEFS, argsOf, evaluate, paramsOf, walk } from './ast';
+import { mentions } from './letters';
 
 /** the letters in scope: where each one's value is kept */
 type Scope = Map<string, number>;
@@ -108,6 +109,10 @@ function power(n: Pow, b: F, x: F): F {
 
 function total(n: Sum, scope: Scope, mem: number[], slot: (v: number) => number, depth: number, slow: F): F {
   const lo = build(n.lo, scope, mem, slot, depth), hi = build(n.hi, scope, mem, slot, depth);
+  let own = false;
+  walk(n.arg, m => { if (m.k === 'sym' && mentions(m.name, n.v)) own = true; });
+  // (x_i has a value for each i: evaluate() knows which)
+  if (own) return slow;
   const at = slot(NaN), inner: Scope = new Map(scope).set(n.v, at);
   const term = build(n.arg, inner, mem, slot, depth);
   return () => {

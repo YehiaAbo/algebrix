@@ -7,8 +7,11 @@ import { setOf, isSet, SetOp, EMPTY, ALL, mat, Mat, newId, Node, Eq, num, sym, a
 /** f, g, h, and any function you named (b, then I(t)) read as calls when a bracket follows */
 /** a letter this equation defines as a function (I in I(t) = …), while it is being read */
 let DEFINING: string | null = null;
-const isFnName = (name: string): boolean => FUNC_NAMES.includes(name) || DEFS.has(name) || name === DEFINING || (name.endsWith('⁻¹') && isFnName(name.slice(0, -2)));
+const isFnName = (name: string): boolean => FUNC_NAMES.includes(name) || DEFS.has(name) || name === DEFINING || (name.endsWith('⁻¹') && isFnName(name.slice(0, -2))) || ofFunctions(name);
+/** Φ(x), 𝔼(X), ℒ(f), f̂(ξ), g₁(x): letters papers write functions with (Δ aside: Δ(x + 1) is a product) */
+const ofFunctions = (name: string): boolean => { const p = nameParts(name); return !!p && !p.delta && (/^[ΓΘΛΞΦΨ]$/.test(p.base) || p.base !== 'Ω' && !!alphabetLatex(p.base) || (!!p.accent || !!p.sub) && FUNC_NAMES.includes(p.base)); };
 import { negate, gcd, isNeg } from './terms';
+import { LETTERISH, alphabetLatex, letterAt, nameParts, subscript } from './letters';
 import { simplify, newHints } from './simplify';
 
 type Tok = ({ t: 'num'; v: string } | { t: 'id'; v: string } | { t: 'op'; v: string } | { t: 'cmd'; v: string }) & { space?: boolean };
@@ -57,6 +60,7 @@ function inRadians(d: string): string {
 const GREEK: Record<string, string> = {
   alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', theta: 'θ', lambda: 'λ', mu: 'μ', pi: 'π',
   sigma: 'σ', phi: 'φ', omega: 'ω', tau: 'τ', rho: 'ρ', epsilon: 'ε',
+  Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Phi: 'Φ', Psi: 'Ψ', ell: 'ℓ', hbar: 'ℏ',
 };
 
 const SET_SIGNS: Record<string, string> = { '∪': '∪', '∩': '∩', '∖': '∖', '△': '△', 'ᶜ': 'ᶜ', '∁': 'ᶜ', '∅': EMPTY, 'Ω': ALL, '⦃': '⦃', '⦄': '⦄' };
@@ -78,7 +82,7 @@ function tokenize(src: string): Tok[] {
     // a space after a token is remembered: 4/3 π r³ reads as (4/3)·π r³
     if (/\s/.test(c)) { const last = out[out.length - 1]; if (last) last.space = true; i++; continue; }
     // calculus: d/dx, d²/dx², dy/dx (= y′), \frac{d}{dx}, lim, →, ∞
-    const rest = s.slice(i), prevLetter = i > 0 && /[a-zA-Zα-ω]/.test(s[i - 1]);
+    const rest = s.slice(i), prevLetter = i > 0 && LETTERISH.test(s.slice(Math.max(0, i - 2), i));
     const cal = prevLetter ? null
       : /^(?:d\/d|\\frac\{d\}\{d)([a-zA-Zα-ω])\}?/.exec(rest) ?? /^(?:d\^2\/d|d²\/d|\\frac\{d\^\{?2\}?\}\{d)([a-zA-Zα-ω])(?:\^\{?2\}?|²)\}?/.exec(rest);
     if (cal) { out.push({ t: 'cmd', v: `${/2|²/.test(cal[0]) ? 'deriv2' : 'deriv'}:${cal[1]}` }); i += cal[0].length; continue; }
@@ -201,14 +205,17 @@ function tokenize(src: string): Tok[] {
     // 50% is 50/100
     if (c === '%') { out.push({ t: 'op', v: '/' }, { t: 'num', v: '100' }); i++; continue; }
     if (s.startsWith('pi', i)) { out.push({ t: 'id', v: 'π' }); i += 2; continue; }
-    if (/[a-zA-Zα-ω]/.test(c)) {
-      // a subscript makes a new name: x_1, v_0, x_12, a_n, x_{max}
+    const letter = letterAt(rest);
+    if (letter) {
+      i += letter.length;
+      // a subscript makes a new name: x_1, v_0, x_12, a_n, x_{max}, x_{n+1}
       // (and like Desmos, digits straight after a letter: x1 is x_1, but 2e3 stays 2e·3)
-      const sub = /^_(?:\{([a-zA-Z0-9]+)\}|([0-9]+|[a-zA-Z]))/.exec(s.slice(i + 1)) ?? (c !== 'e' && !/[0-9.]/.test(s[i - 1] ?? '') ? /^()([0-9]+)(?![0-9.])/.exec(s.slice(i + 1)) : null);
-      let name = sub ? `${c}_${sub[1] || sub[2]}` : c;
-      i += sub ? 1 + sub[0].length : 1;
-      // primes: y′, f'(x), y''
+      const sub = /^_(?:\{((?:[^{}=<>]|\{[^{}]*\})+)\}|([0-9]+|[a-zA-Zα-ω]))/.exec(s.slice(i)) ?? (c !== 'e' && !/[0-9.]/.test(s[i - letter.length - 1] ?? '') ? /^()([0-9]+)(?![0-9.])/.exec(s.slice(i)) : null);
+      let name = sub ? letter + subscript(sub[1] || sub[2]) : letter;
+      i += sub ? sub[0].length : 0;
+      // primes: y′, f'(x), y''; a star, a dagger
       while (s[i] === "'" || s[i] === '′' || s[i] === '″') { name += s[i] === '″' ? '′′' : '′'; i++; }
+      while (s[i] === '⋆' || s[i] === '†') name += s[i++];
       // f⁻¹(x), f^-1(x): the inverse of a function (only of a function: x^-1(x + 1) is still a power)
       const inv = isFnName(name) ? /^\^(?:\{-1\}|-1|\(-1\))(?=\s*\()/.exec(s.slice(i)) : null;
       if (inv) { name += '⁻¹'; i += inv[0].length; }
@@ -356,7 +363,9 @@ class Parser {
     if (t.t === 'id') {
       if (t.v.startsWith('leib2:')) { const [, y, x] = t.v.split(':'); return frac(sym('d²' + y), pow(sym('d' + x), num(2))); }
       if (t.v.startsWith('leib:')) { const [, y, x] = t.v.split(':'); return frac(sym('d' + y), sym('d' + x)); }
-      if (isFnName(t.v.replace(/[′″‴]+$/, '')) && this.isOp('(')) {
+      // (a vector with one letter in brackets, v⃗(t), is that vector at t; v⃗(t₂ − t₁) is a product)
+      const at = this.toks[this.i + 1], moving = t.v.includes('\u20d7') && at?.t === 'id' && this.toks[this.i + 2]?.v === ')';
+      if ((isFnName(t.v.replace(/[′″‴]+$/, '')) || moving) && this.isOp('(')) {
         // f(x, y): several inputs
         this.i++;
         const as = [this.expr()];
@@ -798,9 +807,9 @@ export function parseLabel(src: string): Eq {
 }
 export function parseEquation(src: string, allowExpr = false): Eq {
   // F(t) = … with t on the right defines F, whatever letter F is (I(t) = ∫₀¹ … dx), not F·t
-  const dm = /^\s*([A-Za-zα-ωΑ-Ω](?:_\{?\w+\}?)?)\s*\(\s*([A-Za-zα-ω](?:\s*,\s*[A-Za-zα-ω])*)\s*\)\s*:?=([^=<>≤≥]*)$/.exec(src);
+  const dm = /^\s*([^\s()=_]{1,3}(?:_\{?\w+\}?)?)\s*\(\s*([A-Za-zα-ω](?:\s*,\s*[A-Za-zα-ω])*)\s*\)\s*:?=([^=<>≤≥]*)$/.exec(src), named = dm && letterAt(dm[1]);
   const dps = dm ? dm[2].split(',').map(x => x.trim()) : [];
-  if (dm && !DEFINING && !dps.includes(dm[1]) && dm[1] !== 'e' && dps.some(x => usesLetter(dm[3], x))) {
+  if (dm && named && dm[1].replace(/_.*/, '') === named && !DEFINING && !dps.includes(dm[1]) && dm[1] !== 'e' && dps.some(x => usesLetter(dm[3], x))) {
     DEFINING = dm[1].replace(/[{}]/g, '');
     try { return parseEquation(src.replace(/:=/, '='), allowExpr); } finally { DEFINING = null; }
   }

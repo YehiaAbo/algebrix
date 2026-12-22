@@ -1109,6 +1109,44 @@ See Appendix~\ref{p}.
     assert((await flat()).endsWith('now '), `Esc leaves the picker and puts nothing in: ${await flat()}`);
   },
 
+  async 'the paper: x̄, ℝ, Δx and xᵢ go to the stage as LaTeX has them, are worked on there, and come back as the same LaTeX'(h) {
+    const { load, p, key, hold, assert, wait, until } = h;
+    await load('2x + 3 = 7');
+    const tex = String.raw`\documentclass{article}
+\begin{document}
+The mean is $\bar{x}=\frac{1}{n}\sum_{i=1}^{n}x_i$, and the distances from it add up to
+\[ S=\sum_{i=1}^{n}(x_i-\bar{x}) \]
+while $\frac{\Delta y}{\Delta x}=\hat{\theta}\ell$ on $\mathbb{R}$.
+\end{document}`;
+    await p.setInputFiles('.page-file', { name: 'mean.tex', mimeType: 'text/x-tex', buffer: Buffer.from(tex) });
+    await wait(700);
+    const at = async i => { const b = await p.evaluate(i => { const r = document.querySelectorAll('.tx-pages .tx-m .katex-html')[i].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, i); await p.mouse.click(b.x, b.y); await wait(200); };
+    const out = () => p.evaluate(() => window.algebrix.pagePort.page.latex());
+    await at(1); await key('Control+Enter');
+    await until(s => s.eq === 'S = Σ_{i=1}^{n} (x_i − x̄)', 'the sum, each letter itself');
+    await wait(300);
+    // the bar of x̄ and the i of x_i are drawn, not typed out
+    const drawn = await p.evaluate(() => [...document.querySelectorAll('#stage .g')].map(g => g.textContent).join(''));
+    assert(!/bar|_|\\/.test(drawn) && drawn.includes('x'), `drawn as maths: ${drawn}`);
+    await hold('c', 's');
+    await until(s => s.eq === 'S = Σ_{i=1}^{n} x_i − Σ_{i=1}^{n} x̄', 'split');
+    await key('y');
+    await hold('c', 'k');
+    await until(s => s.eq === 'S = Σ_{i=1}^{n} x_i − nx̄', 'n equal terms');
+    await key('y'); await wait(200);
+    let t = await out();
+    assert(t.includes('&=\\sum_{i=1}^{n}x_{i}-n\\bar{x} && \\text{$n$ equal terms}') || t.includes('&=\\sum_{i=1}^{n}x_{i}-n\\bar{x} && \\text{n equal terms}'), `the lines, in LaTeX: ${t}`);
+    // the formula in the sentence: solved for Δy, letters by letters
+    await key('Control+Enter'); await wait(200);
+    const last = await p.locator('.tx-pages .tx-m .katex-html').count() - 2;
+    await at(last); await key('Control+Enter');
+    await until(s => s.eq === 'Δy/Δx = θ̂ℓ', 'a change is one letter');
+    await key('e'); await wait(150); await key('ArrowRight', 'Enter');
+    await until(s => /^Δ[xy] = /.test(s.eq), 'solved for a change');
+    t = await out();
+    assert(t.includes('$\\frac{\\Delta y}{\\Delta x}=\\hat{\\theta}\\ell$ on $\\mathbb{R}$'), `the sentence is as it was: ${t}`);
+  },
+
   async 'what the page says is in hand on the stage: ; writes the line with the givens and puts them in, each is ticked, and y writes the whole derivation'(h) {
     const { load, p, key, assert, wait, until } = h;
     await load('2x + 3 = 7');

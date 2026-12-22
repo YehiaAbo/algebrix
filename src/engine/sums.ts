@@ -3,13 +3,13 @@
 // partial sums, and turn a log of a product into a sum of logs. Then the known sums (facts): Σ 1,
 // Σ k, Σ k², Σ k³, geometric, telescoping, Σ xⁿ/n!, Σ 1/n², and ∏ k = n!. Every one is checked by
 // value, with the letters in the bounds put to whole numbers.
-import { Node, Eq, Sum, num, sym, add, neg, mul, frac, pow, fn, lim, sum, findPath, replace, walk, evaluate, symbols, key, Env } from './ast';
+import { Node, Eq, Sum, num, sym, add, neg, mul, frac, pow, fn, lim, sum, find, findPath, replace, walk, evaluate, symbols, key, Env } from './ast';
 import { CheckedResult, checked, isErr } from './moves';
-import { dependsOn, substitute, rateOf } from './calculus';
+import { dependsOn, indexed, substitute, rateOf } from './calculus';
 import { newHints } from './simplify';
 import { toText } from './print';
 import { plus } from './calcmoves';
-import { geometric, pSeries } from './seriesmoves';
+import { finiteTerms, geometric, pSeries } from './seriesmoves';
 import { telescopeOf, spreadOf } from './series';
 import { summandForms } from './summation';
 import { waveSeries } from './waves';
@@ -27,6 +27,35 @@ const plus1 = (n: Node, d: number) => tidy(add([fresh(n), num(d)]));
 const sumLike = (S: Sum, lo: Node, hi: Node, arg: Node): Sum => sum(S.v, lo, hi, arg, undefined, !!S.prod);
 
 export interface SumForm { name: string; node: Node; conditions?: string[] }
+
+/** a Σ or ∏ taken apart by its rules: split at + and −, constants out */
+function apart(S: Sum): SumForm[] {
+  const out: SumForm[] = [], v = S.v, a = S.arg;
+  // split: Σ(a − b) = Σa − Σb; ∏(ab) = ∏a·∏b
+  const total = (t: Node): Node => (t.k === 'neg' ? neg(total(t.arg)) : sum(v, fresh(S.lo), fresh(S.hi), fresh(t)));
+  if (!S.prod && a.k === 'add') out.push({ name: 'split the sum', node: add(a.terms.map(total)) });
+  if (S.prod && a.k === 'mul') out.push({ name: 'split the product', node: mul(a.factors.map(f => sum(v, fresh(S.lo), fresh(S.hi), fresh(f), undefined, true))) });
+  // constants out: Σ c·a = c Σ a; ∏ c·a = c^(number of terms) ∏ a
+  const parts = a.k === 'mul' ? a.factors : a.k === 'neg' ? [num(-1), a.arg] : a.k === 'frac' && !dependsOn(a.den, v) ? [frac(num(1), a.den), a.num] : [];
+  const cs = parts.filter(f => !dependsOn(f, v)), vs = parts.filter(f => dependsOn(f, v));
+  if (cs.length && vs.length) {
+    const c = tidy(cs.length === 1 ? fresh(cs[0]) : mul(cs.map(fresh)));
+    const inner = sumLike(S, fresh(S.lo), fresh(S.hi), vs.length === 1 ? fresh(vs[0]) : mul(vs.map(fresh)));
+    if (!S.prod) out.push({ name: 'constant out', node: mul([c, inner]) });
+    else if (!isInf(S.hi)) out.push({ name: 'constant out', node: mul([pow(c, count(S)), inner]) });
+  }
+  return out;
+}
+
+/** a letter of its own for each term, up to n (Σ xᵢ): no formula, and nothing to write out */
+const named = (S: Sum) => indexed(S) && typeof finiteTerms(S) === 'string' && !telescopeOf(S) && !spreadOf(S);
+/** a Σ that is a quantity by itself, like a letter: Σ xᵢ up to n, once it is taken apart */
+export const standing = (S: Sum): boolean => named(S) && !apart(S).length;
+/** such a Σ taken apart, one rule at a time: Σ (yᵢ − a − bxᵢ) is Σ yᵢ − Σ a − Σ bxᵢ (null: not one of those) */
+export function takeApart(e: Eq, S: Sum): CheckedResult | null {
+  const f = named(S) ? apart(S)[0] : null;
+  return f && checked(e, { eq: replace(e, S.id, f.node), label: f.name, hints: newHints(), factor: one, select: null, rule: f.name });
+}
 
 /** the general rewrites of a Σ or ∏ (or of a sum of Σs over one range: combined) */
 export function sumForms(n: Node): SumForm[] {
@@ -52,18 +81,7 @@ export function sumForms(n: Node): SumForm[] {
   // what makes it telescope (n/2ⁿ as a difference, 1/(√k + √(k + 1)) rationalized, 1 − 1/k² factored)
   const tel = telescoping(S);
   if (tel) out.push({ name: `telescopes, ${tel.name}`, node: sumLike(S, fresh(S.lo), fresh(S.hi), tel.node) });
-  // split: Σ(a + b) = Σa + Σb; ∏(ab) = ∏a·∏b
-  if (!S.prod && a.k === 'add') out.push({ name: 'split the sum', node: add(a.terms.map(t => sum(v, fresh(S.lo), fresh(S.hi), fresh(t)))) });
-  if (S.prod && a.k === 'mul') out.push({ name: 'split the product', node: mul(a.factors.map(f => sum(v, fresh(S.lo), fresh(S.hi), fresh(f), undefined, true))) });
-  // constants out: Σ c·a = c Σ a; ∏ c·a = c^(number of terms) ∏ a
-  const parts = a.k === 'mul' ? a.factors : a.k === 'neg' ? [num(-1), a.arg] : a.k === 'frac' && !dependsOn(a.den, v) ? [frac(num(1), a.den), a.num] : [];
-  const cs = parts.filter(f => !dependsOn(f, v)), vs = parts.filter(f => dependsOn(f, v));
-  if (cs.length && vs.length) {
-    const c = tidy(cs.length === 1 ? fresh(cs[0]) : mul(cs.map(fresh)));
-    const inner = sumLike(S, fresh(S.lo), fresh(S.hi), vs.length === 1 ? fresh(vs[0]) : mul(vs.map(fresh)));
-    if (!S.prod) out.push({ name: 'constant out', node: mul([c, inner]) });
-    else if (!isInf(S.hi)) out.push({ name: 'constant out', node: mul([pow(c, count(S)), inner]) });
-  }
+  out.push(...apart(S));
   // the first and last terms out
   if (!isInf(S.lo)) {
     const first = termAt(S, S.lo), rest = sumLike(S, plus1(S.lo, 1), fresh(S.hi), fresh(a));
@@ -121,10 +139,17 @@ function bySums(S: Sum): { check?: () => [number, number][] } {
   return isErr(r) ? {} : { check: () => [[evaluate(r.eq.lhs, {}), evaluate(some, {})]] };
 }
 
-/** C + k on a Σ or ∏: the known value, when one fits */
+/** C + k on a Σ or ∏: the known value, when one fits (with several aimed at, the first that has one) */
 export function knownSum(e: Eq, sel: string | null): CheckedResult {
   const S = target(e, sel);
   if (!S) return { error: 'No sum here.' };
+  const all: Sum[] = [S], within = sel && sel !== 'eq' ? find(e, sel) : e;
+  if (within && within !== S) walk(within, n => { if (n.k === 'sum' && n !== S) all.push(n); });
+  let first: CheckedResult | null = null;
+  for (const s of all) { const r = valueOf(e, s); if (!isErr(r)) return r; first ??= r; }
+  return first!;
+}
+function valueOf(e: Eq, S: Sum): CheckedResult {
   const v = S.v, a = S.arg;
   const done = (node: Node, label: string, conditions: string[] = []) => checked(e, { eq: replace(e, S.id, node), label, hints: newHints(), factor: one, select: null, rule: 'known sum', conditions, ...bySums(S) });
   // telescoping, any step d: Σ (g(k) − g(k + d)) leaves d terms at each end; ∏ g(k + d)/g(k) too
@@ -134,7 +159,8 @@ export function knownSum(e: Eq, sel: string | null): CheckedResult {
     const firsts = Array.from({ length: tel.d }, (_, j) => G(plus1(S.lo, j)));
     const lasts = isInf(S.hi) ? Array.from({ length: tel.d }, () => lim(v, sym('∞'), fresh(tel.g))) : Array.from({ length: tel.d }, (_, j) => G(plus1(S.hi, j + 1)));
     const one_ = (xs: Node[]) => (xs.length === 1 ? xs[0] : mul(xs));
-    if (!S.prod) return done(plus(...firsts, ...lasts.map(x => tidy(neg(x)))), tel.d === 1 ? 'telescoping: the middle terms cancel' : `telescoping in steps of ${tel.d}: ${tel.d} terms stay at each end`);
+    const ends = [...firsts, ...lasts.map(x => tidy(neg(x)))], minus = (x: Node) => x.k === 'neg';
+    if (!S.prod) return done(plus(...ends.filter(x => !minus(x)), ...ends.filter(minus)), tel.d === 1 ? 'telescoping: the middle terms cancel' : `telescoping in steps of ${tel.d}: ${tel.d} terms stay at each end`);
     const [t, b] = tel.flip ? [firsts, lasts] : [lasts, firsts];
     const bot = one_(b);
     return done(bot.k === 'num' && bot.v === 1 ? one_(t) : frac(one_(t), bot), 'telescoping product: the middle factors cancel');
@@ -179,7 +205,7 @@ export function knownSum(e: Eq, sel: string | null): CheckedResult {
     return done(downs.length ? frac(one_(ups), one_(downs)) : one_(ups), 'telescoping product: the shifted copies cancel in the middle');
   }
   if (S.prod) {
-    if (!dependsOn(a, v) && !isInf(S.hi)) return done(tidy(pow(fresh(a), count(S))), `∏ c = c^(number of factors)`);
+    if (!dependsOn(a, v) && !isInf(S.hi)) return done(tidy(pow(fresh(a), count(S))), `${toText(count(S))} equal factors`);
     if (a.k === 'sym' && a.name === v && isNum(S.lo, 1) && !isInf(S.hi)) return done(fn('fact', fresh(S.hi)), `∏ ${v} = n!`);
     const paired = pairedEnds(S);
     if (paired) return done(paired.value, paired.label);
@@ -187,7 +213,7 @@ export function knownSum(e: Eq, sel: string | null): CheckedResult {
     if (all) return done(all.value, `multiply all ${all.terms} factors`);
     return { error: 'No known product fits. Split it, take a factor out, or write it out (x).' };
   }
-  if (!dependsOn(a, v) && !isInf(S.hi)) return done(tidy(mul([fresh(a), count(S)])), `Σ c = c·(number of terms)`);
+  if (!dependsOn(a, v) && !isInf(S.hi)) return done(tidy(mul(a.k === 'num' ? [fresh(a), count(S)] : [count(S), fresh(a)])), `${toText(count(S))} equal terms`);
   const p = powerOfIndex(a, v);
   if (p && (isNum(S.lo, 1) || isNum(S.lo, 0)) && !isInf(S.hi)) {
     const n = () => fresh(S.hi), n1 = () => add([fresh(S.hi), num(1)]);

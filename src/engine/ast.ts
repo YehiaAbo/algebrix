@@ -1,5 +1,6 @@
 // Expression tree with stable node ids. Ids survive moves so the renderer can
 // animate "the same 3x" from its old place to its new one.
+import { indexedValue, mentions } from './letters';
 
 /** struck: crossed out, about to cancel with a partner (drawn with a line through; worth the same) */
 interface Base { id: string; from?: string; struck?: boolean }
@@ -356,7 +357,7 @@ export function evaluate(n: Node, env: Env): number {
   if (MATS.on && MATRIX_KINDS.has(n.k) && isMatrix(n)) { const M = matrixValue(n, env); return M ? project(M.flat()) : NaN; }
   switch (n.k) {
     case 'num': return n.v;
-    case 'sym': return n.name in env ? env[n.name] : n.name in CONSTS ? CONSTS[n.name] : NaN;
+    case 'sym': return n.name in env ? env[n.name] : n.name in CONSTS ? CONSTS[n.name] : indexedValue(n.name, env);
     case 'add': return n.terms.reduce((s, t) => s + evaluate(t, env), 0);
     case 'mul': {
       // two vectors in a product: their dot product
@@ -452,7 +453,8 @@ const LETTERS = new WeakMap<Node, string[]>();
 function lettersOf(n: Node): string[] {
   const s = new Set<string>();
   const visit = (m: Node, bound: Set<string>) => {
-    if (m.k === 'sym') { if (!(m.name in CONSTS) && !bound.has(m.name)) s.add(m.name); return; }
+    // (x_i in a sum over i is no letter of its own)
+    if (m.k === 'sym') { if (!(m.name in CONSTS) && !bound.has(m.name) && ![...bound].some(v => mentions(m.name, v))) s.add(m.name); return; }
     if (isTransposed(m)) { visit((m as Pow).base, bound); return; }
     if (m.k === 'lim') { visit(m.to, bound); visit(m.arg, new Set([...bound, ...m.v.split(',')])); return; }
     if ((m.k === 'int' && m.lo && m.hi) || m.k === 'at' || m.k === 'sum') { children(m).forEach(c => visit(c, c === m.arg ? new Set([...bound, m.v]) : bound)); return; }

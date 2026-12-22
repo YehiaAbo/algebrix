@@ -3,6 +3,7 @@
 // can animate glyphs between layouts and draw selection boxes.
 import { Node, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, logBase } from '../engine/ast';
 import { isNeg, absOf, signKey } from '../engine/terms';
+import { ACCENTS, nameParts, upright } from '../engine/letters';
 
 export type GlyphKind = 'text' | 'sign' | 'eq' | 'bar' | 'paren' | 'rad' | 'int' | 'sum' | 'prod';
 export interface Glyph {
@@ -36,7 +37,7 @@ export interface Layout { glyphs: Glyph[]; w: number; asc: number; desc: number;
 
 interface Box { w: number; asc: number; desc: number; gs: Glyph[] }
 
-export const MATH_FONT = '"STIX Two Text", "STIX Two Math", "Cambria Math", "Times New Roman", serif';
+export const MATH_FONT = '"Algebrix Letters", "STIX Two Text", "STIX Two Math", "Cambria Math", "Times New Roman", serif';
 let ctx: CanvasRenderingContext2D | null = null;
 const cache = new Map<string, number>();
 /** the math font in use: the --math-font token, so a look pack can swap it */
@@ -54,6 +55,16 @@ function measure(text: string, s: number, italic: boolean): number {
   return w * s;
 }
 export const clearMeasureCache = () => { cache.clear(); font = null; };
+/** how tall a letter is */
+function rise(t: string, s: number, italic: boolean): number {
+  const k = `^${italic ? 'i' : 'n'}|${t}`;
+  if (!cache.has(k)) {
+    measure(t, 1, italic);
+    ctx!.font = `${italic ? 'italic ' : ''}100px ${mathFont()}`;
+    cache.set(k, ctx!.measureText(t).actualBoundingBoxAscent / 100);
+  }
+  return cache.get(k)! * s;
+}
 
 /** font ascent/descent as fractions of the size, for placing text baselines in the DOM */
 export function fontMetrics() {
@@ -121,6 +132,35 @@ function room(h: Hole, s: number, own: string[]): Box {
   const w = h.w * s, asc = h.asc * s, desc = h.desc * s;
   return { w, asc, desc, gs: [{ key: HOLE, kind: 'text', text: '', x: 0, y: -asc, w, h: asc + desc, s, base: 0, owners: [...own, h.id] }] };
 }
+
+/** accents, where Computer Modern has them: over a letter as tall as an x */
+export const OVER: Record<string, string> = { bar: 'ˉ', hat: 'ˆ', tilde: '˜', dot: '˙', ddot: '¨', vec: '\ue0d7' };
+const X_HEIGHT = 0.431;
+/** a name as LaTeX sets it: Δ and the other capitals upright, the accent over the letter, what is under it small
+ *  and lower (letters in italics, digits and signs upright), a star after it raised */
+function named(name: string, s: number, id: string, me: string[], from?: string, own = 's'): Box {
+  const p = nameParts(name), as = (k: string) => from && `${own}${from}${k}`;
+  if (!p) return text(name, s, `${own}${id}`, me, true, as(''));
+  const { delta, base, accent, sub, tail } = p, slanted = !upright(base), primes = tail.replace(/[⋆†]/g, ''), star = tail.slice(primes.length);
+  // (a letter and its primes are one glyph, as long as nothing comes between them)
+  const lone = sub || accent ? base : base + primes, letter = text(lone, s, `${own}${id}`, me, slanted, as(''));
+  if (accent) {
+    const up = Math.max(0, rise(base, s, slanted) - X_HEIGHT * s), over = text(OVER[ACCENTS[accent]], s, `${own}${id}^`, me, false, as('^'));
+    // (TeX leans the accent with the letter)
+    letter.gs.push(...shift(over, (letter.w - over.w) / 2 + (slanted ? 0.045 * s : 0), -up));
+    letter.asc = Math.max(letter.asc, up + 0.72 * s);
+  }
+  const box = delta ? row([text('Δ', s, `${own}${id}Δ`, me, false, as('Δ')), letter]) : letter;
+  if (!sub && (!accent || !primes) && !star) return box;
+  const ss = 0.64 * s, drop = 0.24 * s, high = 0.36 * s;
+  const under = row((sub.match(/[0-9]+|[+\-]|[^0-9+\-]+/g) ?? []).map((t, i) => text(t === '-' ? '−' : t, ss, `${own}${id}_${i || ''}`, me, /^[^0-9+\-,]/.test(t), as(`_${i || ''}`))));
+  const after = row([primes && (sub || accent) ? text(primes, s, `${own}${id}'`, me, true, as("'")) : 0, star ? { ...shiftedUp(text(star === '⋆' ? '∗' : star, ss, `${own}${id}*`, me, false, as('*')), high) } : 0]);
+  return {
+    w: box.w + Math.max(under.w, after.w) + 0.02 * s, asc: Math.max(box.asc, after.asc), desc: Math.max(box.desc, sub ? drop + under.desc : 0),
+    gs: [...box.gs, ...shift(under, box.w, drop), ...shift(after, box.w, 0)],
+  };
+}
+const shiftedUp = (b: Box, by: number): Box => ({ ...b, asc: b.asc + by, desc: b.desc - by, gs: shift(b, 0, -by) });
 
 const fracSize = (s: number, c: Ctx) => Math.max(s * (s >= c.base * 0.9 ? 0.8 : 0.78), c.base * 0.42);
 
@@ -201,7 +241,6 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
       return n.v < 0 ? row([sign(true, s, `sg${n.id}`, me), 0.04 * s, digits]) : digits;
     }
     case 'sym': {
-      const u = n.name.indexOf('_');
       // a differential: an upright d, then the letter
       // d²y: an upright d, a raised 2, then the letter
       if (isDiff2(n.name)) {
@@ -211,13 +250,7 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
         return row([d, 0.015 * s, up, 0.03 * s, text(n.name.slice(2), s, `s${n.id}`, me, true, from && `s${from}`)]);
       }
       if (isDiff(n.name)) return row([text('d', s, `sd${n.id}`, me, false, from && `sd${from}`), 0.02 * s, text(n.name.slice(1), s, `s${n.id}`, me, true, from && `s${from}`)]);
-      if (u < 0) return text(n.name, s, `s${n.id}`, me, true, from && `s${from}`);
-      // x_1: the name, then its subscript smaller and lower (digits upright)
-      const base = text(n.name.slice(0, u), s, `s${n.id}`, me, true, from && `s${from}`);
-      const t = n.name.slice(u + 1), ss = 0.64 * s, drop = 0.24 * s;
-      const sub = text(t, ss, `s${n.id}_`, me, !/^[0-9]+$/.test(t), from && `s${from}_`);
-      for (const g of sub.gs) { g.x += base.w; g.y += drop; g.base! += drop; }
-      return { w: base.w + sub.w + 0.02 * s, asc: base.asc, desc: Math.max(base.desc, drop + sub.desc), gs: [...base.gs, ...sub.gs] };
+      return named(n.name, s, n.id, me, from);
     }
     case 'eq': {
       const l = L(n.lhs, s, me, c);
@@ -458,7 +491,7 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
       // f(x, y): the inputs with commas, no ⟨ ⟩ (the vector is only how they are held)
       const v = n.arg;
       const a = v.k === 'vec' ? row(v.items.flatMap((it, i) => i ? [text(',', s, `vc${v.id}.${i}`, me, false), 0.22 * s, L(it, s, me, c)] : [L(it, s, me, c)])) : L(n.arg, s, me, c);
-      const name = text(n.name, s, `f${n.id}`, me, true, from && `f${from}`);
+      const name = named(n.name, s, n.id, me, from, 'f');
       return row([name, 0.04 * s, parens(a, s, n.id, me, from)]);
     }
     case 'fn': {

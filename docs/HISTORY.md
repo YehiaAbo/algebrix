@@ -538,4 +538,11 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     Shift + Enter starts another line in the title or under an author's name, and the file keeps the sizes, emphasis and
     notes it had round the words that changed. The title bar says Rⁿ for `$R^n$` (`doc/said.ts`).
     Forty-eight documents now hold it there (`e2e/pdflatex.e2e.mjs`): each word within a tenth of a point.
+  - *The letters papers use, on the stage* (`engine/letters.ts`). Ctrl + Enter on a formula with 𝔼, ℝ, x̄, θ̂, Δx or x_{n+1}
+    in it put the commands on the stage as letters (m a t h b b R). Each is one name now, in the tree, the text form, LaTeX
+    both ways and drawn as LaTeX draws it (`scripts/stageletters.py`). A command it doesn't know is refused by its name.
+    A subscript of i, j, k, l, m or n is an index: Σ x_i written out is x₁ + x₂ + …, a_{i+1} − a_i telescopes, and the
+    check gives x_n and x_6 one value where n is 6. Σ x_i up to n is a quantity like a letter, so C m then `e` on
+    Σ (x_i − μ)² finds the mean. n counts, so it is never what is solved for or differentiated by while there is another.
+    "Solve for which letter?" took one key, so x_1 beside x_2 could not be chosen: it takes a name as it is typed, or ← →.
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").

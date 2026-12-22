@@ -4,6 +4,8 @@ import type { MenuState } from './menu/model';
 import { Eq } from '../engine/ast';
 import { Domain, Lean, MoveResult } from '../engine/moves';
 import { FNS, parseEquation } from '../engine/parse';
+import { ACCENTS, nameParts, upright } from '../engine/letters';
+import { OVER } from '../render/layout';
 import type { Aim } from '../engine/again';
 import { MoveName } from '../engine/moves';
 import { Form } from '../engine/forms';
@@ -66,7 +68,7 @@ export interface Tech {
 }
 /** calc: the calculus hub (C) rather than the algebra hub (Tab); there, menu is where you are in it
  *  (ui/menu/model.ts) and asking the technique waiting for typed input */
-export interface Hub { forms: Form[]; techs: Tech[]; sticky: boolean; awaitVar: boolean; pending?: string; calc?: boolean; /** ; : the same menu, over what is given (ui/givens.ts) */ given?: boolean; asking?: Tech; /** the card C's picture plays, pointed at or browsed */ shown?: number | null; /** C's picture of what you are working on */ lens?: Lens; menu: MenuState; typing?: boolean; typed?: string }
+export interface Hub { forms: Form[]; techs: Tech[]; sticky: boolean; awaitVar: boolean; /** what is typed of the letter asked for */ pending?: string; /** the one ← → are on */ letter?: string; calc?: boolean; /** ; : the same menu, over what is given (ui/givens.ts) */ given?: boolean; asking?: Tech; /** the card C's picture plays, pointed at or browsed */ shown?: number | null; /** C's picture of what you are working on */ lens?: Lens; menu: MenuState; typing?: boolean; typed?: string }
 
 /** words that are on their way while you type them: their first letters shouldn't show as a·b */
 const WORDS = [...FNS, 'int', 'integral', 'iint', 'iiint', 'lim', 'sum', 'prod', 'pi', 'grad', 'div', 'curl', 'inf',
@@ -126,10 +128,14 @@ export function livePreview(src: string): { eq: Eq; partial: boolean; exact: boo
   return null;
 }
 
-/** a variable name for HTML: x_1 shows as x with a subscript 1 */
+/** a variable name for HTML: x_1 shows as x with a subscript 1, x̄ with its bar over it, Δx with an upright Δ */
 export function varHtml(v: string) {
-  const u = v.indexOf('_');
-  return u < 0 ? escapeHtml(v) : `${escapeHtml(v.slice(0, u))}<sub>${escapeHtml(v.slice(u + 1))}</sub>`;
+  const p = nameParts(v), up = (c: string) => `<span class="v-up">${c}</span>`;
+  if (!p) return escapeHtml(v);
+  const base = upright(p.base) ? up(p.base) : p.base, over = p.accent && `<i class="${/[A-Zbdfhklt\u0391-\u03a9βδζθλξψ]/.test(p.base) ? 'tall' : ''}">${OVER[ACCENTS[p.accent]]}</i>`;
+  const star = p.tail.replace(/[′″‴]/g, '');
+  return (p.delta ? up('Δ') : '') + (over ? `<span class="v-acc">${base}${over}</span>` : base) + p.tail.slice(0, p.tail.length - star.length)
+    + (p.sub ? `<sub>${escapeHtml(p.sub.replace(/-/g, '−')).replace(/\d+/g, up)}</sub>` : '') + (star ? `<sup>${star.replace('⋆', '∗')}</sup>` : '');
 }
 
 /** a text form as HTML that reads like math: √( for sqrt(, powers raised */

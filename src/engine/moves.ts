@@ -9,7 +9,8 @@ import {
 } from './ast';
 import { negate, isNeg, coefOf } from './terms';
 import { simplify, newHints, Hints } from './simplify';
-import { derivative, substitute } from './calculus';
+import { counts, derivative, substitute } from './calculus';
+import { agree } from './letters';
 import { distributeNode, factorize } from './rewrite';
 import { factorFully } from './polytools';
 import { openUp } from './matrix';
@@ -652,9 +653,7 @@ function verifyAt(before: Eq, r: MoveOk): string | null {
     return verify(before, slope);
   }
   const vars = symbols(eq(before.lhs, add([before.rhs, r.eq.lhs, r.eq.rhs])));
-  // a letter in the bounds of a Σ or ∏ counts terms, so it takes whole numbers
-  const whole = new Set<string>();
-  for (const q of [before, r.eq]) walk(q, n => { if (n.k === 'sum') [n.lo, n.hi].forEach(b => symbols(b).forEach(w => whole.add(w))); });
+  const whole = counts([before, r.eq]);
   let checked = 0;
   // with nothing to vary, one look is enough (and integrals in several dimensions aren't cheap)
   const enough = vars.length ? 6 : 1;
@@ -663,6 +662,7 @@ function verifyAt(before: Eq, r: MoveOk): string | null {
     const span = i < 40 ? () => rand() * 9 - 4.5 : i < 80 ? () => rand() * 9 + 0.05 : () => rand() * 120 - 60;
     const env: Env = {};
     for (const v of vars) env[v] = whole.has(v) ? 1 + Math.floor(rand() * 8) : Math.round(span() * 1000) / 1000 + 0.137;
+    agree(env);
     // lhs − rhs before and after; how big the sides are sets the tolerance, so a side worked out
     // numerically (∫₀¹ x^t dx near its edge) isn't held to 10⁻⁶ when the sides are much bigger
     let size = 0;

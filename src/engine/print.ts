@@ -2,13 +2,15 @@
 // the pretty form is for labels like "÷ 7" and conditions like "x ≠ 0".
 import { Node, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, logBase } from './ast';
 import { isNeg, absOf } from './terms';
+import { letterAt } from './letters';
 
 export function toText(n: Node, ascii = false): string {
   const minus = ascii ? '-' : '−';
   const p = (m: Node, wrap: boolean) => (wrap ? `(${toText(m, ascii)})` : toText(m, ascii));
   switch (n.k) {
     case 'num': return n.v < 0 ? minus + Math.abs(n.v) : String(n.v);
-    case 'sym': return ascii && isDiff2(n.name) ? 'd^2' + n.name.slice(2) : n.name;
+    // (typed again it is the same name: x_{max}, where x_max would be x_m times a times x)
+    case 'sym': return !ascii ? n.name : isDiff2(n.name) ? 'd^2' + n.name.slice(2) : n.name.replace(/_([a-zA-Z0-9]*[a-zA-Z][a-zA-Z0-9]+|[0-9]+[a-zA-Z])(?![a-zA-Z0-9])/, '_{$1}');
     case 'eq': {
       const rel = n.rel ?? '=';
       if (rel === 'expr') return toText(n.lhs, ascii);
@@ -37,7 +39,8 @@ export function toText(n: Node, ascii = false): string {
         const needsDot = i > 0 && out !== '' && out !== minus && (f.k === 'num' || /^[\d.|]/.test(s) || /\|$/.test(out) || (/(?:^|[^a-zA-Zα-ω])d$/.test(out) && /^[a-zA-Zα-ω]/.test(s)));
         const fnLike = (f.k === 'fn' && f.name !== 'abs' && f.name !== 'fact') || f.k === 'deriv' || f.k === 'lim' || f.k === 'int' || f.k === 'sum' || (f.k === 'pow' && f.base.k === 'fn' && f.base.name !== 'abs');
         // after a subscripted name (a_n) a space keeps the next letter out of the subscript
-        const afterSub = i > 0 && /_[a-zA-Z0-9]+$/.test(out) && /^[a-zA-Zα-ω]/.test(s);
+        // (and one after Δ keeps the two apart: Δx is one quantity)
+        const afterSub = i > 0 && (/_[a-zA-Z0-9]+$/.test(out) && /^[a-zA-Zα-ω]/.test(s) || out.endsWith('Δ') && !!letterAt(s));
         // x dx, dx dy: a differential keeps a space on each side (xdx would read as x·d·x)
         const prevF = n.factors[i - 1];
         const diff = i > 0 && ((f.k === 'sym' && isDiff(f.name)) || leib || (prevF?.k === 'sym' && isDiff(prevF.name))) && /^[a-zA-Zα-ω(√]/.test(s);

@@ -11,7 +11,9 @@ import { splitCases, quadraticFormula } from '../engine/isolate';
 import { eliminate, compareCoefficients } from '../engine/systems';
 import { walk } from '../engine/ast';
 import { sound } from './sound';
-import { $, Tech, Hub, escapeHtml } from './shared';
+import { $, Tech, Hub, escapeHtml, varHtml } from './shared';
+import { fitting, keysOf } from '../engine/letters';
+import { unknowns } from '../engine/calculus';
 import type { Form } from '../engine/forms';
 import { areCases } from './sheet';
 import { appearsIn } from '../engine/general';
@@ -186,21 +188,23 @@ export function hubKey(this: App, e: KeyboardEvent): unknown {
   if (e.repeat) return;
   if (h.awaitVar) {
     if (['Shift', 'Control', 'Alt', 'Meta'].includes(k)) return;
-    const vars = symbols(this.eq);
-    // y′ is y then ′ (or '): a letter with primed ones beside it waits for the primes
-    const N = (s: string) => s.replace(/″/g, '′′').replace(/‴/g, '′′′');
-    const exact = (p: string) => vars.find(s => N(s) === p);
-    const longer = (p: string) => vars.some(s => N(s).startsWith(p) && N(s) !== p);
-    const pick = (p: string) => { h.pending = undefined; this.closeHub(false); return this.solveFor(exact(p)!); };
-    const wait = (p: string) => { h.pending = p; sound.tick(1); this.renderHub(); };
-    if (h.pending && (k === "'" || k === '′')) {
-      const p = h.pending + '′';
-      if (longer(p)) return wait(p);
-      if (exact(p)) return pick(p);
+    const vars = unknowns(this.eq), was = h.pending ?? '';
+    const pick = (v: string, rest = '') => { this.closeHub(false); this.unread = { keys: rest, till: performance.now() + 400 }; return this.solveFor(v); };
+    if (k.length > 1 && vars.includes(k)) return pick(k);
+    // ← → from one to the next, Enter takes it
+    if (k === 'ArrowLeft' || k === 'ArrowRight') {
+      const left = was ? fitting(vars, was).left : vars, d = k === 'ArrowRight' ? 1 : -1, i = left.indexOf(h.letter ?? '');
+      h.letter = left[(i < 0 ? (d > 0 ? 0 : left.length - 1) : i + d + left.length) % left.length];
+      sound.tick(1); this.renderHub(); return this.renderHints();
     }
+    if (k === 'Enter' && h.letter) return pick(h.letter);
+    // typed as anywhere else (x1, theta, xbar, y'): taken as soon as only one is left
+    const now = was + (k === '′' ? "'" : k), { left, whole } = k.length === 1 ? fitting(vars, now) : { left: [], whole: undefined };
+    if (left.length === 1) return pick(left[0], whole === left[0] ? '' : keysOf(left[0]).slice(now.length));
+    if (left.length) { h.pending = now; h.letter = undefined; sound.tick(1); this.renderHub(); return this.renderHints(); }
     // any other key: the letter as it stands
-    if (h.pending && exact(h.pending)) return pick(h.pending);
-    if (/^[A-Za-zα-ω]$/.test(k) && (exact(k) || longer(k))) return longer(k) ? wait(k) : pick(k);
+    const as = was && fitting(vars, was).whole;
+    if (as) return pick(as);
     if (k === 'Tab') return this.closeHub(true);
     // a question never holds the keys hostage: any other key closes it and does its usual job
     this.closeHub(true);
@@ -608,9 +612,10 @@ export function renderHub(this: App) {
     return;
   }
   if (h.awaitVar) {
+    const left = fitting(unknowns(this.eq), h.pending ?? '').left;
     const row = document.createElement('div');
     row.className = 'hub-row';
-    row.innerHTML = `<span class="hub-title">Solve for</span>` + [...symbols(this.eq)].sort((a, b) => Number(/^C(_\d+)?$/.test(a)) - Number(/^C(_\d+)?$/.test(b))).map(v => `<button class="chip var" data-k="${v}"><kbd>${v}</kbd></button>`).join('');
+    row.innerHTML = `<span class="hub-title">Solve for</span>` + unknowns(this.eq).map(v => `<button class="chip var${left.includes(v) ? '' : ' off'}${v === h.letter ? ' at' : ''}" data-k="${v}"><kbd><span class="nm">${varHtml(v)}</span></kbd></button>`).join('');
     host.append(row);
   } else {
     const spec = hubSpec(this, h), st = h.menu;

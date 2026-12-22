@@ -1,7 +1,7 @@
 // Moves on a series: a known sum, geometric, the ratio test, Taylor, each checked by numbers. Pure.
 import { Node, Env, Eq, Sum, add, cloneFresh, eq, evaluate, findPath, frac, mul, num, pow, replace, sym, symbols } from './ast';
 import { CheckedResult, checked } from './moves';
-import { dependsOn, derivative, substitute } from './calculus';
+import { dependsOn, derivative, indexed, substitute } from './calculus';
 import { fresh, one, powOf, ratNode, target } from './integrate';
 import { isNum, tidy } from './small';
 import { newHints } from './simplify';
@@ -43,6 +43,7 @@ export function geometric(e: Eq, sel: string | null): CheckedResult {
   if (S.prod) return { error: 'That is a product, not a sum.' };
   const env: Env = {};
   symbols(S).forEach((s, i) => (env[s] = 0.3 + 0.1 * i));
+  if (indexed(S)) return { error: `No formula for this total: the letters are different numbers for each ${S.v}. C then x writes the sum out.` };
   if (evaluate(S.hi, env) !== Infinity) return { error: 'The geometric series formula is for a sum to ∞.' };
   const r = ratio(S.arg, S.v);
   if (!r) return { error: 'Not geometric: the ratio between terms changes with ' + S.v + '.' };

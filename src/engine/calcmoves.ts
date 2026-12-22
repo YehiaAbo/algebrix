@@ -3,7 +3,7 @@
 // derivative. Every step goes through the same numeric check as an algebra move: the kernel
 // in calculus.ts says what a derivative or limit is worth.
 import { Node, Eq, Int, Deriv, Lim, num, sym, add, mul, neg, frac, pow, sqrt, fn, call, deriv, lim, eq, int, sum, findPath, replace, walk, cloneFresh, evaluate, symbols, relOf, primed, Env, children, withChildren, partial, vec, grad, varOrder, isVector, vectorValue, Grad, key } from './ast';
-import { dependsOn, derivative, substitute } from './calculus';
+import { counts, dependsOn, derivative, substitute, unknowns } from './calculus';
 import { checked, CheckedResult, Checked, isErr, indefiniteVars } from './moves';
 import { gcd } from './terms';
 import { newHints, simplify } from './simplify';
@@ -15,7 +15,7 @@ import { quick as known, intStep, uSub, byParts, plugBounds, backSub } from './i
 import { toText } from './print';
 import { brief, onlySome, timesOne } from './general';
 import { distributeNode, expandAll } from './rewrite';
-import { knownSum } from './sums';
+import { knownSum, standing, takeApart } from './sums';
 import { averaged } from './symmetry';
 import { knownIntegral } from './knownint';
 import { backwardsStep } from './backwards';
@@ -226,7 +226,7 @@ export function derivStep(e: Eq, sel: string | null): CheckedResult {
 /* ---------- e: finish all the calculus ---------- */
 
 /** derivatives, limits, integrals, bounds or sums still to work out */
-export const hasCalc = (n: Node) => { let f = false; walk(n, m => { if (CALC.includes(m.k) || isDot(m)) f = true; }); return f; };
+export const hasCalc = (n: Node) => { let f = false; walk(n, m => { if ((CALC.includes(m.k) && !(m.k === 'sum' && standing(m))) || isDot(m)) f = true; }); return f; };
 /** two vectors side by side: a dot product to work out */
 const isDot = (n: Node) => n.k === 'mul' && n.factors.filter(f => f.k === 'vec').length === 2;
 const CALC = ['deriv', 'lim', 'int', 'at', 'sum', 'grad'];
@@ -244,7 +244,7 @@ function nextCalc(n: Node): Node | null {
   // ∫ d/dx(F) dx: the fundamental theorem gives F back, with no need to work the derivative out
   if (n.k === 'int' && !n.lo && n.arg.k === 'deriv' && n.arg.v === n.v && !n.arg.partial) return n;
   for (const c of children(n)) { const t = nextCalc(c); if (t) return t; }
-  return CALC.includes(n.k) || isDot(n) ? n : null;
+  return (CALC.includes(n.k) && !(n.k === 'sum' && standing(n))) || isDot(n) ? n : null;
 }
 
 /** is there an ∫ in n with v in one of its bounds? */
@@ -324,6 +324,7 @@ function work(e: Eq, subs: Record<string, Node>, backwards: boolean): { steps: C
     } else if (t.k === 'at') r = plugBounds(cur, t.id);
     else if (t.k === 'sum') {
       r = typeof finiteTerms(t) === 'string' ? geometric(cur, t.id) : writeOut(cur, t.id);
+      if (isErr(r)) r = takeApart(cur, t) ?? r;
       if (isErr(r) && /^Not geometric/.test(r.error)) { const q = pSeries(cur, t.id); if (!isErr(q) || q.error !== 'Not a p-series.') r = q; }
       // a known sum (telescoping), else a fraction of polynomials split first: Σ 1/(n(n + 1)) = Σ (1/n − 1/(n + 1))
       if (isErr(r)) { const k = knownSum(cur, t.id); if (!isErr(k)) r = k; else { if (!/no simple closed form/.test(r.error)) r = telescopeSummand(cur, t) ?? (t.prod ? null : splitSummand(cur, t) ?? zetaSum(cur, t) ?? passed(sumAsIntegral(cur, t))) ?? r; } }
@@ -473,8 +474,8 @@ function tidyUp(e: Eq, ends: string | null, insides: boolean): Checked | null {
 
 /** the variable to differentiate by: aimed, else x, else t, else the only one */
 export function calcVar(e: Eq, aimed: string | null): string | null {
-  const vs = symbols(e).filter(v => !v.endsWith('′'));
-  if (aimed && vs.includes(aimed)) return aimed;
+  if (aimed && symbols(e).includes(aimed) && !aimed.endsWith('′')) return aimed;
+  const vs = unknowns(e).filter(v => !v.endsWith('′'));
   if (e.rel === 'def' && e.lhs.k === 'call' && e.lhs.arg.k === 'sym') return e.lhs.arg.name;
   return ['x', 't', 'θ'].find(v => vs.includes(v)) ?? (vs.length ? vs[0] : null);
 }
@@ -490,8 +491,8 @@ export function derivativeOf(e: Eq, v: string): Eq | { error: string } {
 /** the letters a course means as constants beside v: the a and b of x²/a² + y²/b² = 1. None when that
  *  would leave nothing to change with v (a² + b² = c²), and never one whose slope is written here (a′) */
 export function heldStill(e: Eq, v: string): string[] {
-  const all = symbols(e).filter(w => w !== v), names = all.filter(w => !/[′″‴]$/.test(w));
-  const held = names.filter(w => /^([a-dkmnpqABCKLMNR]|[αβγλμωσ])$/.test(w) && !all.includes(primed(w)));
+  const all = symbols(e).filter(w => w !== v), names = all.filter(w => !/[′″‴]$/.test(w)), whole = counts([e]);
+  const held = names.filter(w => (whole.has(w) || /^([a-dkmnpqABCKLMNR]|[αβγλμωσ])$/.test(w)) && !all.includes(primed(w)));
   return held.length < names.length ? held : [];
 }
 
@@ -540,7 +541,7 @@ export function definitionForm(e: Eq, sel: string | null): Checked | null {
 export function calcVars(e: Eq): string[] {
   const body = bodyOf(e) ?? e.lhs;
   if (relOf(e) === '=') return surfaceOf(e)?.vs ?? varOrder(symbols(body));
-  return varOrder(symbols(body).filter(v => !v.endsWith('′') && v !== 'λ'));
+  return varOrder(unknowns(body).filter(v => !v.endsWith('′') && v !== 'λ'));
 }
 
 /** what is worked on: the expression, the function's rule, or the height of z = f(x, y) */

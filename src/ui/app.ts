@@ -38,6 +38,8 @@ import { field } from './mathfield';
 import { toLatex } from '../engine/latex';
 import * as sheet from './sheet';
 import { hasCalc } from '../engine/calcmoves';
+import { unknowns } from '../engine/calculus';
+import { fitting, keysOf } from '../engine/letters';
 import { odeKind } from '../engine/ode';
 import { letterCard, fnCard, mathEl, kindOf, eqRows } from './railinfo';
 import { asPrime, hasDifferentials, slopeVar } from '../engine/leibniz';
@@ -116,6 +118,8 @@ export class App {
   resetArmed = 0;
   /** a key was pressed while Tab or f was held: letting go then closes the menu instead of pinning it open */
   chordUsed = false;
+  /** the rest of a name that was taken before it was typed to the end (the 1 of x1): those keys are not moves */
+  unread = { keys: '', till: 0 };
   /** the work tree across the top, and its big view (v) */
   tree: TreeView;
   treeBig: TreeBig;
@@ -464,7 +468,7 @@ export class App {
     fns.replaceChildren();
     for (const [name, d] of DEFS) {
       const li = document.createElement('li');
-      li.innerHTML = `<span class="var">${escapeHtml(name)}(${escapeHtml(d.param)})</span><span class="fn-body"></span>`;
+      li.innerHTML = `<span class="var">${varHtml(name)}(${escapeHtml(d.param)})</span><span class="fn-body"></span>`;
       li.querySelector('.fn-body')!.append(mathEl(d.body, 14));
       fns.append(li, ...this.railItem(li, `f:${name}`, () => fnCard(this, name)));
     }
@@ -524,8 +528,11 @@ export class App {
     const h = this.mode === 'hub' ? this.hub : null, key = !h ? 'f' : h.given ? ';' : h.calc ? 'C' : 'Tab', cap = `<kbd${key === 'Tab' ? ' class="wide"' : ''}>${key}</kbd>`;
     const hint = (keys: string, what: string) => `<span class="hint">${keys} ${what}</span>`;
     if (h?.awaitVar) {
-      const more = h.pending && symbols(this.eq).some(v => v.replace(/″/g, '′′') === h.pending);
-      return h.pending ? hint("<kbd>'</kbd>", `for ${h.pending}′`) + (more ? hint('<kbd class="wide">Enter</kbd>', `for ${h.pending}`) : '') : '<span class="hint">Solve for which letter? Press it.</span>' + hint('<kbd>Esc</kbd>', 'back');
+      const typed = h.pending ?? '', { left, whole } = fitting(unknowns(this.eq), typed), take = h.letter ?? whole;
+      if (!typed && !take) return '<span class="hint">Solve for which letter? Press it.</span>' + hint('<kbd>Esc</kbd>', 'back');
+      const nm = (v: string) => `for <span class="nm">${varHtml(v)}</span>`;
+      const next = typed && !h.letter ? left.filter(v => v !== whole).slice(0, 4).map(v => hint(`<kbd>${keysOf(v)[typed.length] ?? ''}</kbd>`, nm(v))).join('') : '';
+      return next + (take ? hint('<kbd class="wide">Enter</kbd>', nm(take)) : '');
     }
     if (h ? h.asking || h.typing : this.pal.ask) return hint('<kbd class="wide">Enter</kbd>', 'do it') + hint('<kbd>Esc</kbd>', 'back');
     const on = `<span class="hint">${!h ? 'Functions of both sides' : `${h.given ? 'What is given, for' : h.calc ? 'Calculus on' : 'Algebra on'}`}</span>${h ? this.aimHint() || whatHtml('whole equation', false) : ''}`;
@@ -1014,9 +1021,9 @@ export class App {
       if (f) { this.flush(); return this.apply(f, 1.15); }
       return this.refuse('An expression has nothing to solve, and this one is already tidy. Tab shows its other forms.');
     }
-    const vars = symbols(this.eq);
+    const vars = unknowns(this.eq);
     const aimed = this.sel && this.sel !== 'eq' ? find(this.eq, this.sel) : null;
-    const v = aimed?.k === 'sym' && vars.includes(aimed.name) ? aimed.name : vars.length === 1 ? vars[0] : null;
+    const v = aimed?.k === 'sym' && symbols(this.eq).includes(aimed.name) ? aimed.name : vars.length === 1 ? vars[0] : null;
     if (v) return this.solveFor(v);
     if (!vars.length) {
       // 2 = 3 has nothing to solve, but it can still be judged

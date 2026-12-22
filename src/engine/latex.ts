@@ -12,12 +12,9 @@ import { ungroup } from './select';
 import { toText } from './print';
 import { Node, Eq, FN_TEXT, beside, dOf, isDiff2, isLeibniz2, logBase } from './ast';
 import { isNeg, absOf } from './terms';
+import { ACCENTS, GREEK, TAILS, alphabetLatex, inAlphabet, letterAt, nameParts } from './letters';
 import { OPERATORS, parseEquation } from './parse';
 
-const GREEK: Record<string, string> = {
-  α: 'alpha', β: 'beta', γ: 'gamma', δ: 'delta', ε: 'epsilon', ζ: 'zeta', η: 'eta', θ: 'theta', ι: 'iota', κ: 'kappa',
-  λ: 'lambda', μ: 'mu', ν: 'nu', ξ: 'xi', π: 'pi', ρ: 'rho', σ: 'sigma', τ: 'tau', υ: 'upsilon', φ: 'phi', χ: 'chi', ψ: 'psi', ω: 'omega',
-};
 const FROM_GREEK = Object.fromEntries(Object.entries(GREEK).map(([g, w]) => [w, g]));
 const POWERED = ['sin', 'cos', 'tan', 'ln', 'log'];
 
@@ -27,13 +24,12 @@ function name(s: string): string {
   if (s === '∅') return '\\varnothing ';
   if (s === 'Ω') return '\\Omega ';
   if (isDiff2(s)) return `d^{2}${name(s.slice(2))}`;
-  const primes = /[′″‴]*$/.exec(s)![0];
-  const ticks = [...primes].map(p => (p === '′' ? "'" : p === '″' ? "''" : "'''")).join('');
-  const core = s.slice(0, s.length - primes.length);
-  const [base, sub] = core.split('_');
-  const b = [...base].map(c => (GREEK[c] ? `\\${GREEK[c]} ` : c)).join('').trimEnd();
-  return (sub !== undefined ? `${b}_{${name(sub)}}` : b) + ticks;
+  const p = nameParts(s);
+  if (!p) return letters(s);
+  const base = letters(p.base), b = (p.delta ? '\\Delta ' : '') + (p.accent ? `\\${ACCENTS[p.accent]}{${base}}` : base);
+  return (p.sub ? `${b}_{${name(p.sub)}}` : b) + [...p.tail].map(c => TAILS[c]).join('');
 }
+const letters = (s: string) => [...s].map(c => (GREEK[c] ? `\\${GREEK[c]} ` : alphabetLatex(c) ?? c)).join('').trimEnd();
 
 const paren = (s: string) => `\\left(${s}\\right)`;
 
@@ -112,7 +108,7 @@ export function toLatex(n: Node): string {
     case 'pow': {
       if (n.base.k === 'fn' && POWERED.includes(n.base.name) && n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v > 1)
         return `\\${n.base.name}^{${n.exp.v}}${paren(L(n.base.arg))}`;
-      const atomBase = (n.base.k === 'num' && n.base.v >= 0 && Number.isInteger(n.base.v)) || n.base.k === 'sym' || n.base.k === 'mat' || n.base.k === 'call' || (n.base.k === 'fn' && (n.base.name === 'abs'));
+      const atomBase = (n.base.k === 'num' && n.base.v >= 0 && Number.isInteger(n.base.v)) || (n.base.k === 'sym' && !/[⋆†]$/.test(n.base.name)) || n.base.k === 'mat' || n.base.k === 'call' || (n.base.k === 'fn' && (n.base.name === 'abs'));
       return `${wrapIf(n.base, !atomBase)}^{${L(n.exp)}}`;
     }
     case 'sqrt': return `\\sqrt{${L(n.arg)}}`;
@@ -192,6 +188,7 @@ const CMD_TEXT: Record<string, string> = {
   infty: '∞', to: '->', rightarrow: '->', le: '<=', leq: '<=', ge: '>=', geq: '>=', ne: '!=', neq: '!=',
   cdots: ' … ', ldots: ' … ', dots: ' … ', cdot: '*', times: '*', div: '/', partial: '∂', nabla: '∇', int: 'int', iint: 'int int', iiint: 'int int int', sum: 'sum', prod: 'prod',
   langle: '⟨', rangle: '⟩', lt: '<', gt: '>', square: '□', '{': '⦃', '}': '⦄', '%': '%', '#': '#',
+  prime: '′', ast: '⋆', star: '⋆', dagger: '†', '|': '|', lvert: '|', rvert: '|', vert: '|', lVert: '|', rVert: '|', Vert: '|',
   ' ': ' ', ',': ' ', ';': ' ', ':': ' ', '!': '', quad: ' ', qquad: ' ',
 };
 
@@ -220,6 +217,9 @@ function cells(ts: Tok[], from: number): { rows: Tok[][][]; end: number } | null
 }
 const MATRIX_ENVS = /^(?:[bBpvV]?matrix|smallmatrix|array)$/;
 
+const ACCENT: Record<string, string> = { ...Object.fromEntries(Object.entries(ACCENTS).map(([mark, c]) => [c, mark])), overline: '\u0304', widehat: '\u0302', widetilde: '\u0303' };
+/** \\max and the like, which the parser has its own words for */
+const SAID = /^(?:max|min|sup|inf|gcd|lcm|mod|bmod|arg|deg|dim|ker|sgn|floor|ceil|grad|curl)$/;
 /** the text of a group: an empty one is a slot still to fill, □ */
 function slot(ts: Tok[]): string {
   const s = conv(ts).trim();
@@ -238,6 +238,8 @@ function conv(ts: Tok[]): string {
   };
   for (let i = 0; i < ts.length; i++) {
     const t = ts[i];
+    /** what comes next, past the spaces TeX skips */
+    const after = (k: number) => { do k++; while (ts[k] && ('ch' in ts[k] ? /\s/.test((ts[k] as { ch: string }).ch) : 'cmd' in ts[k] && /^[,;:! ]$/.test((ts[k] as { cmd: string }).cmd))); return k; };
     const group = (k: number): Tok[] => { const g = ts[k]; return g && 'group' in g ? g.group : g ? [g] : []; };
     if ('group' in t) { push(conv(t.group)); continue; }
     if ('ch' in t) {
@@ -250,7 +252,10 @@ function conv(ts: Tok[]): string {
         // ∫ with both bounds empty (as the editor writes one before any are typed) has none
         const nx = ts[i + 1];
         if (t.ch === '_' && s === '□' && /(?:^|[^a-zA-Z])int$/.test(out) && nx && 'ch' in nx && nx.ch === '^' && slot(group(i + 2)) === '□') { i += 2; continue; }
-        if (t.ch === '_') { push(`_{${s}}`); continue; }
+        if (t.ch === '_') { push(`_{${s.replace(/\\([a-zA-Z]+)\s*/g, '$1')}}`); continue; }
+        // x^\\prime, x^*, A^\\dagger: part of the name; 90^\\circ: degrees
+        if (/^[′″‴]+$/.test(s) || /^[*⋆†]$/.test(s) && /[^\s(*/+\-=]$/.test(out)) { push(s.replace('*', '⋆')); continue; }
+        if (s === '\\circ') { push('°'); continue; }
         // a one-sided limit, x → 0⁺, is a ^{+} on where it goes
         if (s === '+' || s === '-') { push(s); continue; }
         // the bounds of ∫ and Σ stay braced; a power is (…) unless it is one plain thing
@@ -318,21 +323,37 @@ function conv(ts: Tok[]): string {
       // \left( … \right): the delimiter after it is what counts
       const d = ts[i + 1];
       if (d && 'ch' in d) { push(d.ch === '.' ? '' : d.ch); i++; }
-      else if (d && 'cmd' in d) { push(d.cmd === 'langle' ? '⟨' : d.cmd === 'rangle' ? '⟩' : d.cmd === 'vert' || d.cmd === 'lvert' || d.cmd === 'rvert' ? '|' : d.cmd === '{' ? '⦃' : d.cmd === '}' ? '⦄' : ''); i++; }
+      else if (d && 'cmd' in d) { push(d.cmd === 'langle' ? '⟨' : d.cmd === 'rangle' ? '⟩' : /^(?:\||[lr]?[vV]ert)$/.test(d.cmd) ? '|' : d.cmd === '{' ? '⦃' : d.cmd === '}' ? '⦄' : ''); i++; }
       continue;
     }
-    if (c === 'operatorname' || c === 'mathrm' || c === 'text' || c === 'mathit' || c === 'rm' || c === 'mathbf') {
+    if (c === 'operatorname' || c === 'mathrm' || c === 'text' || c === 'mathit' || c === 'rm' || c === 'mathbf' || c === 'boldsymbol' || c === 'bm' || c === 'mathsf' || c === 'mathnormal') {
       push(conv(group(i + 1)).replace(/\s+/g, '')); i++;
       continue;
     }
     if (c === 'displaystyle' || c === 'limits' || c === 'nolimits' || c === 'textstyle') continue;
+    // \\Delta x is one quantity, Δx (\\Delta alone, or before a bracket, a letter)
+    if (c === 'Delta') {
+      const j = after(i), nx = ts[j];
+      if (nx && ('ch' in nx ? /[a-zA-Z]/.test(nx.ch) : 'cmd' in nx && (FROM_GREEK[nx.cmd] || ACCENT[nx.cmd]))) i = j - 1;
+      push('Δ');
+      continue;
+    }
     if (FROM_GREEK[c]) { push(FROM_GREEK[c]); continue; }
+    // \\bar{x} is a letter of its own, x̄ (and \\bar{x_1}, x̄_1), as are \\mathbb{R} and \\mathcal{L}
+    if (ACCENT[c]) {
+      const j = after(i), a = conv(group(j)).trim(), base = letterAt(a);
+      if (base && nameParts(a.replace(/_\{(\w)\}/g, '_$1')) && !nameParts(base)!.accent) { push(base + ACCENT[c] + a.slice(base.length)); i = j; continue; }
+    }
+    if (/^math(?:bb|cal|scr|frak)$/.test(c)) {
+      const j = after(i), a = inAlphabet(c, conv(group(j)).trim());
+      if (a) { push(a); i = j; continue; }
+    }
     if (c === 'varphi') { push('φ'); continue; }
     if (c === 'varepsilon') { push('ε'); continue; }
     if (WORDS.includes(c)) { if (/[a-zA-Z0-9α-ωπ]$/.test(out)) out += ' '; push(c === 'arcsin' || c === 'arccos' || c === 'arctan' ? c.slice(3) + '^-1' : c === 'exp' ? 'e^' : c); continue; }
     if (c in CMD_TEXT) { if (/^[a-z∞∂∇]/.test(CMD_TEXT[c]) && /[a-zA-Z0-9α-ωπ]$/.test(out)) out += ' '; push(CMD_TEXT[c]); continue; }
-    // anything else: its name, so the parser can say what it doesn't know
-    push(c);
+    // anything else: its name, so the parser can say what it doesn't know (never its letters, as a product)
+    push(SAID.test(c) ? c : `\\${c} `);
   }
   return out;
 }

@@ -22,6 +22,32 @@ export const tests = {
     await poll(p, () => p.evaluate(() => !window.algebrix.stage.root.querySelectorAll(':scope > .g.bar.strike').length), 'no strokes left on the equation after undo', 2000);
   },
 
+  async 'letters with an index: C m on Σ(xᵢ − μ)² then e finds the mean; e asks for a letter by its keys (x1, theta) or by arrows'({ p, load, hold, until, assert, key, wait }) {
+    await load('S = Σ_{i=1}^{n} (x_i − μ)^2');
+    await hold('c', 'm');
+    await until(s => s.eq === 'd/dμ(Σ_{i=1}^{n} (x_i − μ)^2) = 0', 'by μ, never by n, which counts');
+    await key('e');
+    await until(s => s.eq === 'μ = (Σ_{i=1}^{n} x_i)/n', 'the mean', 15000);
+    const chips = () => p.evaluate(() => [...document.querySelectorAll('.chip.var:not(.off)')].map(c => c.dataset.k).join(' '));
+    await load('2x_1 + 3x_2 − x̄ + θ = 4t');
+    await key('e'); await wait(150);
+    assert(await chips() === 't x_1 x_2 x̄ θ', `every letter is offered: ${await chips()}`);
+    assert(await p.evaluate(() => document.querySelector('.chip.var[data-k="x_1"] sub')?.textContent) === '1', 'drawn as maths, not typed out');
+    await key('x'); await wait(100);
+    assert(await chips() === 'x_1 x_2 x̄', `x: the ones that start with it stay: ${await chips()}`);
+    await key('2');
+    await until(s => s.eq.startsWith('x_2 = '), 'x then 2');
+    // θ is alone with its t once 4t is 4: one key; and the rest of a name typed on is not a move
+    await load('2x_1 + 3y + θ = 4');
+    await key('e', 't', 'h');
+    await until(s => s.eq === 'θ = 4 − 2x_1 − 3y', 'theta by its t');
+    await wait(500);
+    assert((await p.evaluate(() => window.algebrix.mode)) === 'solve', 'the h typed after it opened nothing');
+    await load('2x_1 + 3y + θ = 4');
+    await key('e', 'ArrowLeft', 'Enter');
+    await until(s => s.eq.startsWith('θ = '), '← starts from the last, Enter takes it');
+  },
+
   async 'C [ and ] write one more term at the start and the end, C } folds one back'({ p, load, aim, hold, until, assert }) {
     await load('S = sum_{k=1}^{n} k^2');
     await aim('Σ_{k=1}^{n} k^2');

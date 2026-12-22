@@ -6,7 +6,7 @@
 import { Node, Eq, Int, num, sym, add, neg, mul, frac, call, deriv, int, eq, find, findPath, replace, walk, cloneFresh, evaluate, symbols, key, relOf, isDiff, children, withChildren, Env, LETS, DEFS, CONSTS, fn, lim, holds, CALC, pow, runsIn, varOrder } from './ast';
 import { fresh } from './terms';
 import { CheckedResult, Checked, introduced, checked, isErr, solvedFor, applyBothChecked, applyMove, sampleIn, neverZero } from './moves';
-import { derivative, dependsOn, substitute } from './calculus';
+import { derivative, dependsOn, substitute, unknowns } from './calculus';
 import { newHints, simplify } from './simplify';
 import { solvedForm } from './systems';
 import { parseExpr } from './parse';
@@ -611,7 +611,7 @@ export function bothVar(e: Eq, sel: string | null): string | null {
   const l = letters(e);
   if (l) return l.x;
   // V = πr²h changes with r, not with V
-  const alone = solvedFor(e), vs = symbols(e).filter((w, _, all) => w !== 'C' && !/[′″‴]$/.test(w) && !(w === alone && all.length > 1));
+  const alone = solvedFor(e), vs = unknowns(e).filter((w, _, all) => w !== 'C' && !/[′″‴]$/.test(w) && !(w === alone && all.length > 1));
   return vs.includes('x') ? 'x' : vs.includes('t') ? 't' : runsIn(vs) ?? null;
 }
 

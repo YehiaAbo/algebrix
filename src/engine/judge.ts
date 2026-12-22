@@ -10,6 +10,8 @@ import { Eq, Env, Node, eq, evaluate, symbols, EVAL } from './ast';
 import { asSets, parseEquation } from './parse';
 import { toText } from './print';
 import { newHints } from './simplify';
+import { counts } from './calculus';
+import { agree } from './letters';
 import type { Checked, CheckedResult } from './moves';
 import { checkSets, counterexample, isSetEq, sameSet, spaceOf } from './sets';
 
@@ -107,9 +109,10 @@ export function follows(a: string, rel: string, b: string): Verdict {
   seed = 1;
   try {
     const vars = [...new Set([...symbols(p.lhs), ...symbols(q.lhs)])];
+    const whole = counts(tree);
     let seen = 0, bad = 0, first: Env | null = null;
     for (let i = 0; i < 60 && seen < 24; i++) {
-      const env = sample(vars, i), f = fails(env);
+      const env = sample(vars, i, whole), f = fails(env);
       // (both sides about 0, e^{5x} and e^{6x} far to the left: that place tells them apart from nothing)
       if (f === null || (f === false && Math.max(Math.abs(val(p.lhs, env)), Math.abs(val(q.lhs, env))) < 1e-6 && vars.length)) continue;
       seen++;
@@ -136,22 +139,23 @@ function nicer(vars: string[], fails: (env: Env) => boolean, env: Env): Env {
   return env;
 }
 
-/** random values for the letters (small first, then positive, then wide) */
-function sample(vars: string[], i: number): Env {
+/** random values for the letters (small first, then positive, then wide; whole ones for those that count) */
+function sample(vars: string[], i: number, whole: Set<string>): Env {
   const env: Env = {};
   for (const v of vars) {
+    if (whole.has(v)) { env[v] = 1 + Math.floor(rand() * 8); continue; }
     const x = i < 20 ? rand() * 9 - 4.5 : i < 40 ? rand() * 9 + 0.05 : rand() * 60 - 30;
     env[v] = Math.round(x * 1000) / 1000 + 0.137;
   }
-  return env;
+  return agree(env);
 }
 
 /** two expressions: the same values wherever both have one */
 function values(p: Node, q: Node): Verdict {
-  const vars = [...new Set([...symbols(p), ...symbols(q)])];
+  const vars = [...new Set([...symbols(p), ...symbols(q)])], whole = counts([p, q]);
   let seen = 0;
   for (let i = 0; i < 60 && seen < 8; i++) {
-    const env = sample(vars, i), x = val(p, env), y = val(q, env);
+    const env = sample(vars, i, whole), x = val(p, env), y = val(q, env);
     if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
     seen++;
     if (!near(x, y)) return { k: 'wrong', at: nicer(vars, e => { const a = val(p, e), b = val(q, e); return Number.isFinite(a) && Number.isFinite(b) && !near(a, b); }, env) };
@@ -190,29 +194,29 @@ function roots(f: (env: Env) => number, size: (env: Env) => number, u: string, e
 /** two equations: each one's solutions solve the other */
 function equations(p: Eq, q: Eq): Verdict {
   const F = diff(p), G = diff(q), sF = scale(p), sG = scale(q);
-  const vars = [...new Set([...symbols(p), ...symbols(q)])];
+  const vars = [...new Set([...symbols(p), ...symbols(q)])], whole = counts([p, q]);
   const holds = (h: (e: Env) => number, s: (e: Env) => number, env: Env) => { const v = h(env); return Number.isFinite(v) && Math.abs(v) <= 1e-6 * (1 + s(env)); };
   if (!vars.length) {
     const x = holds(F, sF, {}), y = holds(G, sG, {});
     return x === y ? { k: 'same' } : x ? { k: 'loses', at: {} } : { k: 'gains', at: {} };
   }
   // an identity (true for every value) on either line
-  const always = (h: typeof F, s: typeof sF) => { let n = 0; for (let i = 0; i < 40 && n < 6; i++) { const env = sample(vars, i), v = h(env); if (!Number.isFinite(v)) continue; n++; if (Math.abs(v) > 1e-6 * (1 + s(env))) return false; } return n > 0; };
+  const always = (h: typeof F, s: typeof sF) => { let n = 0; for (let i = 0; i < 40 && n < 6; i++) { const env = sample(vars, i, whole), v = h(env); if (!Number.isFinite(v)) continue; n++; if (Math.abs(v) > 1e-6 * (1 + s(env))) return false; } return n > 0; };
   const idP = always(F, sF), idQ = always(G, sG);
   if (idP || idQ) {
     if (idP && idQ) return { k: 'same' };
     // one holds everywhere, the other somewhere: where the other fails
-    for (let i = 0; i < 60; i++) { const env = sample(vars, i); if (idP && !holds(G, sG, env) && Number.isFinite(G(env))) return { k: 'loses', at: env }; if (idQ && !holds(F, sF, env) && Number.isFinite(F(env))) return { k: 'gains', at: env }; }
+    for (let i = 0; i < 60; i++) { const env = sample(vars, i, whole); if (idP && !holds(G, sG, env) && Number.isFinite(G(env))) return { k: 'loses', at: env }; if (idQ && !holds(F, sF, env) && Number.isFinite(F(env))) return { k: 'gains', at: env }; }
     return { k: 'unknown', why: 'could not compare' };
   }
   // the letter to solve for: one in both lines, the one used most
   const count = (e: Eq, v: string) => JSON.stringify(e).split(`"name":"${v}"`).length - 1;
-  const both = vars.filter(v => count(p, v) && count(q, v));
-  const u = (both.length ? both : vars).sort((x, y) => count(p, y) + count(q, y) - count(p, x) - count(q, x))[0];
+  const solve = vars.some(v => !whole.has(v)) ? vars.filter(v => !whole.has(v)) : vars, both = solve.filter(v => count(p, v) && count(q, v));
+  const u = (both.length ? both : solve).sort((x, y) => count(p, y) + count(q, y) - count(p, x) - count(q, x))[0];
   const rest = vars.filter(v => v !== u);
   let lost: Env | null = null, gained: Env | null = null, found = 0;
   for (let i = 0; i < (rest.length ? 10 : 1); i++) {
-    const env = sample(rest, i);
+    const env = sample(rest, i, whole);
     for (const r of roots(F, sF, u, env)) {
       const e = { ...env, [u]: r };
       if (!Number.isFinite(G(e))) continue;
@@ -235,7 +239,7 @@ function equations(p: Eq, q: Eq): Verdict {
 
 /** two inequalities: where each holds */
 function inequalities(p: Eq, q: Eq): Verdict {
-  const vars = [...new Set([...symbols(p), ...symbols(q)])];
+  const vars = [...new Set([...symbols(p), ...symbols(q)])], whole = counts([p, q]);
   const holds = (e: Eq, env: Env): boolean | null => {
     const l = val(e.lhs, env), r = val(e.rhs, env);
     if (!Number.isFinite(l) || !Number.isFinite(r)) return null;
@@ -244,7 +248,7 @@ function inequalities(p: Eq, q: Eq): Verdict {
   };
   let lost: Env | null = null, gained: Env | null = null, n = 0;
   for (let i = 0; i < 300; i++) {
-    const env = sample(vars, i % 60), x = holds(p, env), y = holds(q, env);
+    const env = sample(vars, i % 60, whole), x = holds(p, env), y = holds(q, env);
     if (x === null || y === null) continue;
     n++;
     if (x && !y) lost ??= env;

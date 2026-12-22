@@ -173,6 +173,10 @@ export function key(this: App, e: KeyboardEvent) {
   if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return;
   const k = e.key;
   const ctrl = e.ctrlKey || e.metaKey;
+  // the rest of a name typed on at speed (theta, taken at its t)
+  const { keys, till } = this.unread, now = performance.now(), rest = keys && !ctrl && now < till && keys[0] === (k === '′' ? "'" : k);
+  this.unread = { keys: rest ? keys.slice(1) : '', till: now + 400 };
+  if (rest) return e.preventDefault();
   if (this.mode === 'hub') { e.preventDefault(); if (this.hub && openKeyOf(this.hub) !== k.toLowerCase()) this.chordUsed = true; return this.hubKey(e); }
   if (this.mode === 'fnpal') { e.preventDefault(); if (k.toLowerCase() !== 'f') this.chordUsed = true; return this.palKey(e); }
   if (this.mode === 'labels') {

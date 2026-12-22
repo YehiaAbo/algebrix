@@ -91,6 +91,7 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `ast.ts` | Node types, constructors, walk/find/replace, `evaluate`, `key`, and the shared registries (see below). |
 | `small.ts` | The one-liners every engine file uses (`tidy`, `has`, `fresh`, `isNum` …). |
 | `compile.ts` | An expression as a fast function of numbers, for anything evaluated at many points. |
+| `letters.ts` | What a name can be: accents (x̄), other alphabets (ℝ), Δx, any subscript, a star; and a subscript as an index (x_{i+1} is x_4 where i is 3). The stage draws them in `render/layout.ts` (`named`), with a font from `scripts/stageletters.py`. |
 | `parse.ts`, `print.ts`, `latex.ts` | Text → tree (any reasonable typing), tree → text, tree ↔ LaTeX (MathQuill and export). |
 | `terms.ts`, `select.ts` | Signs and the coefficient × monomial view of a term; grouping a run of terms. |
 
