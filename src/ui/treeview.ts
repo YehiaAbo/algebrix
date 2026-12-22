@@ -18,6 +18,8 @@ export interface TreeViewOpts {
   pick: (col: number, id: string | null) => void;
   /** the background (or a fold) was clicked */
   open?: (col?: number, id?: string) => void;
+  /** a step is pressed: dragged from here it is a line in hand (ui/carry.ts) */
+  take?: (col: number, eq: Eq, drawn: HTMLElement, e: MouseEvent) => void;
 }
 
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -136,6 +138,7 @@ export class TreeView {
           if (it.id) this.o.pick(Number(el.dataset.col), el.dataset.id!);
           else this.o.open?.(Number(el.dataset.col), it.ids[0]);
         });
+        if (it.id && this.o.take) el.addEventListener('mousedown', e => { if (!e.button) this.o.take!(Number(el.dataset.col), this.trees[Number(el.dataset.col)].nodes.get(el.dataset.id!)!.eq, el.querySelector<HTMLElement>('.mini')!, e); });
         this.layer.append(el);
         // a new step is born where it belongs, out of the tip of its arrow
         s = { el, x: it.x, y: it.y, w: it.w, h: it.h, born: fresh ? null : now, gone: null };

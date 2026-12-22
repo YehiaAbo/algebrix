@@ -16,6 +16,7 @@ const PAGES: Page[] = [
     lines: [
       ['[←] [→]', 'the piece before, or after'], ['[↑] [↓]', 'aim at more, or at a part inside'], ['[Space] then a letter', 'jump to any piece'], ['[a]', 'aim at the whole equation'], ['[Shift]+[Tab]', 'the other side'],
       ['[Ctrl]+[←] [→]', 'grow the aim over the next piece; or drag a box with the mouse'],
+      ['drag the aimed piece', 'pick it up and put it down where it goes: across the =, onto a like term, into a bracket, under the d. The line shows what that makes; far off the line it goes back'],
       ['[m]', 'move it across the equals sign, the right way for what it is'], ['[s]', 'simplify; a dashed box marks what can be'], ['[d]', 'multiply brackets out'], ['[q]', 'keep this form, and take the marks away'], ['[x]', 'swap the two sides'],
       ['[u] [r]', 'undo, and redo'],
     ], tries: ['3x + 7 = 22', '2(x + 1) = x + 5'], tour: 'basics',

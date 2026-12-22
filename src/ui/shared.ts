@@ -25,7 +25,7 @@ export interface StepFx { absorbs: [string, string][]; flights: Flight[]; passes
 /** named: this equation is a name made with b (u = x², t = 2, I(t) = …, x = sin θ) */
 /** focus: a piece taken aside to work on by itself (slot uid and the piece's id there), put back when done */
 export interface Slot { steps: Step[]; at: number; sel: string | null; origin?: Eq; bad?: string; uid?: string; alts?: Step[][]; from?: Link; named?: 'letter' | 'param' | 'fn' | 'expr'; focus?: { slot: string; piece: string } }
-export type Mode = 'write' | 'solve' | 'labels' | 'op' | 'in' | 'hub' | 'fnpal' | 'fnask' | 'find';
+export type Mode = 'write' | 'solve' | 'labels' | 'op' | 'in' | 'carry' | 'hub' | 'fnpal' | 'fnask' | 'find';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 /** run fn after el changes size, once per frame: a callback that changes layout inside the

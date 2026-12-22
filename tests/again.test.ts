@@ -10,6 +10,7 @@ import { tidy, splitCases, leadPositive, quadraticFormula } from '../src/engine/
 import { formsFor } from '../src/engine/forms';
 import { givenMoves } from '../src/engine/givens';
 import { ungroup } from '../src/engine/select';
+import { eliminate } from '../src/engine/systems';
 
 const E = (s: string) => parseEquation(s, true);
 const both = (e: Eq, t: string) => applyBothChecked(e, t);
@@ -67,6 +68,13 @@ describe('the work plays again when a number changes', () => {
     const r = w.again('x^2 + y^2', p => (p === 'p:1' ? E('x y = 12') : facts[0]));
     expect(r.lines[r.lines.length - 1]).toBe('25');
     expect(r.lines[2]).toBe('7^2 − 2·12');
+  });
+  it('a given put in while something else was aimed at, or added to the line', () => {
+    const w = new Work(E('x - y = 1')), f = E('x + y = 7');
+    w.take(eliminate(w.now, f, 1), { given: [{ at: 'p:0', eq: f }] });
+    const r = w.again('x - y = 1', () => E('x + y = 9'));
+    expect(r.stopped).toBeUndefined();
+    expect(r.lines[0]).toContain('9');
   });
   it('a tidying step with nothing left to tidy is left out, and the ones after it go on', () => {
     const w = new Work(E('3x + 5 = 20')).on('5', moveAny);

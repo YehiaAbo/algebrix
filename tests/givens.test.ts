@@ -64,6 +64,12 @@ describe('a line written with the facts', () => {
     expect(writeWith(E('x^2 + 3y').lhs, [E('x + y').lhs, E('x y').lhs])).toBeNull();
     expect(lines('z^2 + 1', s, p)).toEqual([]);
   });
+  it('aimed at a piece no fact says anything about, the rest of the line is looked at', () => {
+    const e = useGiven(E('(x + y)^2 - 2 x y'), null, E(s));
+    if (isErr(e)) throw new Error(e.error);
+    expect(toText(find(e.eq, e.select!)!)).toBe('7');
+    expect(toText(givenMoves(e.eq, F(s, p), e.select!)[0].step.eq)).toBe('7^2 − 2·10');
+  });
   it('says which facts each move leans on', () => {
     expect(givenMoves(E('x^2 + y^2'), F(s, p), null)[0].facts).toEqual([0, 1]);
   });

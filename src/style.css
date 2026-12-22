@@ -283,6 +283,21 @@ kbd {
 .writein-note { position: absolute; z-index: 3; display: flex; gap: 16px; padding: 7px 13px; font-size: 14px; color: var(--ink); background: var(--desk); border-radius: 10px; box-shadow: 0 0 0 1px var(--line), 0 12px 32px var(--shadow); animation: pop .16s var(--ease); white-space: nowrap; }
 .writein-note.no { color: var(--bad); }
 
+/* a piece in hand (ui/carry.ts): it follows the pointer over everything, and the place it would take
+   shows it faint */
+.carry { position: fixed; left: 0; top: 0; z-index: 40; pointer-events: none; will-change: transform; }
+.carry-lift, .carry-name { transition: scale .18s var(--ease), translate .18s var(--ease); }
+.carry-lift { transform-origin: 0 0; scale: 1.08; filter: drop-shadow(0 10px 14px var(--shadow)); }
+.carry-lift .g { color: var(--sel); }
+.carry.over .carry-lift { scale: .8; translate: 0 -52px; }
+.carry.over .carry-name { translate: 0 -48px; }
+.carry-name { position: absolute; transform: translate(-50%, -100%); padding: 3px 9px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 12.5px; white-space: nowrap; }
+.carry-name:empty { display: none; }
+.g.carried { opacity: .2 !important; }
+.g.landing { visibility: hidden; }
+.stage.can-carry { cursor: grab; }
+body[data-mode='carry'], body[data-mode='carry'] * { cursor: grabbing !important; }
+
 .hints {
   /* two lines of keys at most, most useful first: what doesn't fit is in Ctrl K and the manual */
   display: flex; align-items: center; align-content: safe center; flex-wrap: wrap; gap: 6px 16px;

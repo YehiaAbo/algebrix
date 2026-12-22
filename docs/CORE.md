@@ -29,7 +29,7 @@ Every line holds on messy input too (divergent integrals, pieces with no value, 
 - [ ] **Arrows:** ← → siblings, ↑ grow, ↓ shrink; on a fraction ↓ top, ↓ again bottom.
 - [ ] **Ctrl + ← →:** grow the highlight on that side; let go and it stays.
 - [ ] **Shift + ← →:** reorder a term; slide a factor out or in one level per press (fraction, √, power, |…|, ln, ∫, Σ, d/dx, lim; d/dt into ∫ is Leibniz).
-- [ ] **Mouse:** click aims; a box takes part of a side.
+- [ ] **Mouse:** click aims; a box takes part of a side. The aimed piece, a given and another equation in the tree can be dragged to where they go; the line shows what it makes before it is let go.
 - [ ] **m:** move it across (a term subtracts, a factor divides, a bottom multiplies, a power or function is undone).
 - [ ] **x:** swap sides.
 - [ ] **= - . /** (and `o`): both-sides box, prefilled, live preview. `=` is +, `.` is ×, no Shift.

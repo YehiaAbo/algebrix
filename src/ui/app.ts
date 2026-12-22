@@ -60,6 +60,7 @@ import * as graphPart from './graphwork';
 import * as givensPart from './givens';
 import * as againPart from './again';
 import * as writeInPart from './writein';
+import * as carryPart from './carry';
 import { Aim, pathOf } from '../engine/again';
 import { goUnder, loneD, partsAt, placesFromD } from '../engine/under';
 import { cardMath, mathLabel, mathProse, upgradeMath } from './mathlabel';
@@ -127,6 +128,8 @@ export class App {
   oneAt: string | null = null;
   /** the piece being written where it stands (ui/writein.ts) */
   writeIn: writeInPart.WriteIn | null = null;
+  /** the piece (or the given) in hand, on its way to where it is put down (ui/carry.ts) */
+  carry: carryPart.Carry | null = null;
   graphTimer = 0;
   /** Shift+P playing the steps back: where it stops, and the next beat */
   replaying: { to: number; timer: number } | null = null;
@@ -134,7 +137,7 @@ export class App {
   pal = { menu: { section: 0, at: null, sticky: false, chordUsed: false } as MenuState, ask: null as WrapItem | null, started: '', startedTex: '', primes: 0 };
   constructor() {
     this.stage = new Stage($('stage'));
-    this.tree = new TreeView($('tree'), { size: 16, strip: true, pick: (c, id) => this.goStep(c, id), open: (c, id) => this.openTree(c, id) });
+    this.tree = new TreeView($('tree'), { size: 16, strip: true, pick: (c, id) => this.goStep(c, id), open: (c, id) => this.openTree(c, id), take: (c, eq, el, e) => this.grab(e, () => this.pickLine(c, eq, el, e), () => {}) });
     this.treeBig = new TreeBig((c, id) => this.goStep(c, id));
     onResize($('tree'), () => { if (!$('tree').hidden) this.renderTree(false); });
     this.graph = new GraphPane(document.querySelector<HTMLElement>('.side')!, this.graphHost());
@@ -211,8 +214,21 @@ export class App {
     if (!this.preview) $('stage').classList.remove('preview');
     const eq = this.shown;
     if (!eq) { this.stage.clear(); return; }
-    const host = $('stage');
-    const W = host.clientWidth, H = host.clientHeight;
+    const host = $('stage'), all = !this.preview && !this.peek ? allAnswers(this) : null, { lay, ox, oy } = this.setOut(eq, !!all);
+    this.stage.show(lay, ox, oy, tr);
+    this.placeWriteIn();
+    this.dimCarried();
+    this.pagePort?.stageMoved(tr);
+    renderAnswer(this, { top: Math.round(oy + lay.asc + lay.desc + 22), mid: ox + lay.w / 2 }, all);
+    host.classList.toggle('preview', !!this.preview || (!!this.peek && this.mode === 'op'));
+    this.renderSelection();
+    this.renderSpot();
+    this.holdBubble();
+  }
+
+  /** where a line stands on the stage, and how big (answers: there are answers under it to leave room for) */
+  setOut(eq: Eq, answers = false) {
+    const W = $('stage').clientWidth, H = $('stage').clientHeight;
     const pad = 32;
     let S = Math.min(68, Math.max(30, W / 15)) * prefs.size;
     const hole = this.writeIn?.hole;
@@ -233,18 +249,10 @@ export class App {
     if (at) ox = Math.max(Math.min(pad, ox), Math.min(this.writeIn!.left - at.x, W - pad - lay.w));
     if (this.room && $('forms').hidden && $('op').hidden && !this.writeIn) this.room = 0;
     // in a short stage a tall line (a matrix) moves up rather than under the bar below
-    const all = !this.preview && !this.peek ? allAnswers(this) : null;
-    const tall = lay.asc + lay.desc, low = Math.max(8, H - tall - (all || this.step?.answer ? 62 : 12));
+    const tall = lay.asc + lay.desc, low = Math.max(8, H - tall - (answers || this.step?.answer ? 62 : 12));
     const free = Math.min(low, Math.max(H * 0.56 - tall / 2, Math.min(230, H * 0.4)));
     const oy = Math.round(this.writeIn ? Math.max(8, Math.min(low, this.writeIn.base - lay.asc)) : free) + this.room;
-    this.stage.show(lay, Math.round(ox), oy, tr);
-    this.placeWriteIn();
-    this.pagePort?.stageMoved(tr);
-    renderAnswer(this, { top: Math.round(oy + lay.asc + lay.desc + 22), mid: ox + lay.w / 2 }, all);
-    host.classList.toggle('preview', !!this.preview || (!!this.peek && this.mode === 'op'));
-    this.renderSelection();
-    this.renderSpot();
-    this.holdBubble();
+    return { lay, ox: Math.round(ox), oy };
   }
 
   renderSelection() {
@@ -253,7 +261,7 @@ export class App {
     const el = $('sel');
     const at = this.hub && !this.hub.calc ? this.hub.menu.at : null;
     const browsing = at !== null ? this.browsedForm() : null;
-    const id = browsing ? browsing.select ?? 'eq' : this.mode === 'op' && this.peek ? null : this.sel;
+    const id = browsing ? browsing.select ?? 'eq' : this.carry ? this.carry.at : this.mode === 'op' && this.peek ? null : this.sel;
     const r = id ? this.stage.box(id) : null;
     if (!r || this.mode === 'write') { el.classList.remove('on'); return; }
     const S = this.stage.layout ? this.stage.layout.glyphs[0]?.s ?? 60 : 60;
@@ -510,6 +518,7 @@ export class App {
     if (this.mode === 'hub' || this.mode === 'fnpal') return this.menuHints();
     if (this.mode === 'fnask') return `<span class="aside">Type the number. The preview is live. <kbd>Enter</kbd> applies, <kbd>Esc</kbd> goes back.</span>`;
     if (this.mode === 'in') return this.writeInHints();
+    if (this.mode === 'carry') return '<span class="aside">Put it down where it goes: the line shows what it makes there.</span><span class="hint"><kbd>Esc</kbd> back</span>';
     if (this.mode === 'op') return `<span class="aside">${({ both: 'Type what to apply to both sides.', name: 'Type a name: a letter (u), a function (I(t), or I(5) to make the 5 its letter), or what it equals.', value: 'Type a value: 0, t = 0, or a = 1, b = 2.', divide: 'Type the factor to take out.', one: 'Type what to multiply by over itself.', row: 'A row operation: + or − a multiple of another row (3R1), or × ÷ by a number.' })[this.opKind]} The preview is live. <kbd>Enter</kbd> applies, <kbd>Esc</kbd> cancels.</span>`;
     const inMatrix = this.matrixHints() ?? this.setHints();
     if (inMatrix) return inMatrix;
@@ -999,6 +1008,8 @@ export class App {
     if (e.button !== 0) return;
     const host = $('stage').getBoundingClientRect();
     this.drag = { x: e.clientX - host.left, y: e.clientY - host.top, on: false };
+    // the aimed piece itself is picked up; anywhere else draws a box around pieces
+    if (this.overAim(this.drag.x, this.drag.y)) { const at = this.drag; this.drag = null; return this.grab(e, () => this.pickUp(at.x, at.y), () => this.click(e)); }
     const box = $('marquee');
     const move = (m: MouseEvent) => {
       const d = this.drag;
@@ -1029,6 +1040,7 @@ export class App {
     if (this.mode === 'write') this.cancelEdit();
     if (this.mode === 'op') this.closeOp();
     if (this.mode === 'in') this.closeWriteIn();
+    if (this.mode === 'carry') this.putDown(true);
     if (this.mode === 'hub') this.closeHub(true);
     if (this.mode === 'fnpal' || this.mode === 'fnask') this.closePal(true);
     if (this.mode === 'find') this.finder.close();
@@ -1292,8 +1304,8 @@ function runOf(e: Eq, id: string | null): [string, string] | null {
 
 /** the methods that live in their own files */
 type Part<M> = { [K in keyof M]: M[K] };
-export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart>, Part<typeof setPart>, Part<typeof graphPart>, Part<typeof givensPart>, Part<typeof againPart>, Part<typeof writeInPart> {}
-for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, generalPart, replayPart, matrixPart, setPart, graphPart, givensPart, againPart, writeInPart]) Object.assign(App.prototype, part);
+export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart>, Part<typeof setPart>, Part<typeof graphPart>, Part<typeof givensPart>, Part<typeof againPart>, Part<typeof writeInPart>, Part<typeof carryPart> {}
+for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, generalPart, replayPart, matrixPart, setPart, graphPart, givensPart, againPart, writeInPart, carryPart]) Object.assign(App.prototype, part);
 
 /** solved for a letter, but what it equals has no finite value (∫₀¹ dx/x, a limit that doesn't exist) */
 const valueless = new Map<string, boolean>();

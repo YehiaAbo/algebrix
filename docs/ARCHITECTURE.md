@@ -134,6 +134,7 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `limits.ts`, `leading.ts` | The moves on lim (L'Hôpital, conjugates, squeezing); the leading term near a point or far out. |
 | `integrate.ts`, `trigint.ts` | Antiderivatives a rule at a time, u-sub, by parts, bounds; the ones with trig in them. |
 | `holes.ts` | A form with ? in it filled in so that it equals the piece: numbers (least squares, then read as fractions, roots, π), one ? of any kind (undone from the outside in), several in the other letters (coefficients). |
+| `carry.ts` | A piece in hand: every place it can be put down and the move that is (across, along, into a like term, through a bracket, out of an ∫), found by trying them; and the pieces a fact can be put down on. |
 | `under.ts` | A factor under the d and out again (x dx = ½ d(x²)), an integral against d(g): read off in g, its two sides traded (by parts). |
 | `backwards.ts` | An integral read backwards: an answer built from the integral's own pieces with unknown numbers, solved for. `e` turns to it when the rules get stuck or take the long way. |
 | `definite.ts`, `symmetry.ts`, `substitutions.ts`, `knownint.ts`, `swaps.ts` | Definite integrals when no rule fits: split, by symmetry, by a substitution that isn't written, along the other axis, by name; Σ and ∫ trading places. |
@@ -194,6 +195,7 @@ A new move in C gets its picture in `pick.ts`: by its key or rule, one line that
 | File | Owns |
 |---|---|
 | `keys.ts` | All mouse and key routing, the hint bar at the bottom, pasting onto the stage. |
+| `carry.ts` | The mouse's way to every move: the aimed piece (or a given, or a line of the tree) is picked up, the line opens where it is held and shows what it makes, and letting go takes the step. |
 | `writein.ts` | Shift + I: the aimed piece (or the whole line) written another way where it stands. The layout leaves a `Hole` for it, the maths field sits in it on the line, `rewriteAs`/`nextLine` judge it, and `Transition.wrote` lands the letters from where they were typed. |
 | `ops.ts`, `general.ts` | The small box (both sides, a value, a factor …); b, p, sub in, multiply by 1, chains. |
 | `hub.ts`, `calc.ts`, `calcforms.ts`, `fnpal.ts`, `fntabs.ts` | What Tab, C and f offer (6.2); `lens.ts` plays C's picture. |

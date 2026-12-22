@@ -47,7 +47,8 @@ export function renderGivens(this: App) {
       b.className = 'given'; b.type = 'button'; b.dataset.at = f.at; b.title = 'What the page says. Click to use it here';
       b.append(cardMath(f.eq, 17, 220, 40));
       b.insertAdjacentHTML('beforeend', '<svg class="gv-tick" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.5 5 9l4.5-6"/></svg>');
-      b.addEventListener('mousedown', ev => { ev.preventDefault(); this.takeFact(f.at); });
+      // a click puts it in; dragged, it goes where it is put down
+      b.addEventListener('mousedown', ev => { ev.preventDefault(); this.grab(ev, () => this.pickFact(f, b.querySelector<HTMLElement>('.mini')!, ev), () => this.takeFact(f.at)); });
       b.addEventListener('mouseenter', () => this.touch(f));
       b.addEventListener('mouseleave', () => this.touch(null));
       return b;
@@ -105,14 +106,14 @@ export function takeFact(this: App, at: string) {
 export function openGivens(this: App, sticky: boolean) {
   if (!this.eq) return;
   if (!this.facts().length) return this.refuse('Nothing given yet. Write it on the page above this problem (x + y = 7), or press n and add it as another equation.');
-  if (!this.givenTechs().length) return this.refuse(this.sel && this.sel !== 'eq' ? 'What is given says nothing about this piece. Aim at more of the line (a).' : 'What is given is not in this line, and this line can’t be written with it.');
+  if (!this.givenTechs().length) return this.refuse('What is given is not in this line, and this line can’t be written with it.');
   this.openHub(sticky, true, true);
 }
 
 export function takeGiven(this: App, m: GivenMove, all: Fact[]) {
   const of = m.facts.map(i => all[i]), was = this.eq;
   // the given itself flies in, to every place it is written; a line written with some of them has them glow
-  if (m.kind === 'use' && of[0].slot === undefined) this.flyGiven(of[0], givenAt(was, this.sel, of[0].eq)?.hits ?? []);
+  if (m.kind === 'use' && of[0].slot === undefined) this.flyGiven(of[0], (givenAt(was, this.sel, of[0].eq) ?? givenAt(was, null, of[0].eq))?.hits ?? []);
   if (m.kind === 'use' && of[0].slot !== undefined) this.flyFrom(of[0].slot);
   if (m.kind === 'write') for (const f of of) this.chipOf(f)?.animate([{ transform: 'none', boxShadow: '0 0 0 0 var(--copy)' }, { transform: 'translateY(-3px)', boxShadow: '0 0 0 2px var(--copy)' }, { transform: 'none', boxShadow: '0 0 0 0 transparent' }], { duration: ms(520), easing: SMOOTH });
   this.apply({ ...m.step, given: of.map(({ at, eq }) => ({ at, eq })) }, m.kind === 'use' ? 1.25 : 0.9);

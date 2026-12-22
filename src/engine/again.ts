@@ -6,6 +6,7 @@
 import { Eq, Node, children, key, relOf, symbols, withChildren } from './ast';
 import { formsFor } from './forms';
 import { givenMoves, useGiven } from './givens';
+import { eliminate } from './systems';
 import { isolate, leadPositive, quadraticFormula, splitCases, tidy, Cases } from './isolate';
 import { Checked, CheckedResult, Lean, MoveName, MoveResult, applyMove, checked, isErr } from './moves';
 import { parseExpr } from './parse';
@@ -91,7 +92,9 @@ export function stepAgain(was: Eq, step: Past, now: Eq, facts: (l: Lean) => Eq |
   if (step.given?.length) {
     const olds = step.given.map(g => g.eq), news = step.given.map(g => facts(g) ?? g.eq), lean = step.given.map((g, i) => ({ at: g.at, eq: news[i] }));
     const put = (r: CheckedResult): Replay => ({ step: isErr(r) ? r : { ...r, given: lean } });
-    if (olds.length === 1 && hit(useGiven(A.eq, A.sel, olds[0]))) return put(useGiven(B.eq, B.sel, news[0]));
+    // on the piece aimed at, or anywhere in the line; or the two lines added so a letter is gone
+    const one = olds.length === 1 && [(e: Eq, sel: string | null, f: Eq) => useGiven(e, sel, f), (e: Eq, _: string | null, f: Eq) => useGiven(e, null, f), (e: Eq, _: string | null, f: Eq) => eliminate(e, f, 1)].find(way => hit(way(A.eq, A.sel, olds[0])));
+    if (one) return put(one(B.eq, B.sel, news[0]));
     const old = givenMoves(A.eq, olds, A.sel), i = old.findIndex(m => hit(m.step));
     if (i >= 0) { const like = givenMoves(B.eq, news, B.sel).filter(m => m.kind === old[i].kind && m.facts.length === old[i].facts.length), nth = old.slice(0, i).filter(m => m.kind === old[i].kind && m.facts.length === old[i].facts.length).length; return put(like[nth]?.step ?? { error: 'What is given says nothing about this line any more.' }); }
   }

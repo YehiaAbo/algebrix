@@ -1,0 +1,81 @@
+// A piece in hand: dragged with the real mouse to where it goes. The line shows what it makes there
+// while it is held, and letting go takes the step.
+const at = (p, text) => p.evaluate(t => {
+  const a = window.algebrix, S = document.querySelector('#stage').getBoundingClientRect(), hits = [];
+  if (t === '=') { const g = a.stage.layout.glyphs.find(g => g.key === 'eq'); return { x: S.left + a.stage.ox + g.x + g.w / 2, y: S.top + a.stage.oy + g.y + g.h / 2 }; }
+  const visit = n => { if (!n || typeof n !== 'object') return; if (n.k && n.k !== 'eq' && window.toText(n) === t) hits.push(n.id); for (const v of Object.values(n)) if (Array.isArray(v)) v.forEach(visit); else if (v && typeof v === 'object' && v.k) visit(v); };
+  visit(a.eq);
+  const r = hits.length && a.stage.box(hits[0]);
+  return r && { x: S.left + r.x + r.w / 2, y: S.top + r.y + r.h / 2, id: hits[0] };
+}, text);
+const shown = p => p.evaluate(() => window.toText(window.algebrix.shown));
+/** press on it and take it there; the button stays down */
+const take = async ({ p, until, wait }, piece, to) => {
+  const from = await at(p, piece);
+  await p.evaluate(id => window.algebrix.select(id), from.id);
+  await until(s => s.aim === piece, `aimed at ${piece}`);
+  const s = await at(p, piece), q = typeof to === 'string' ? await at(p, to) : { x: s.x + to[0], y: s.y + to[1] };
+  await p.mouse.move(s.x, s.y);
+  await p.mouse.down();
+  await p.mouse.move(q.x, q.y, { steps: 6 });
+  await wait(60);
+};
+
+export const tests = {
+  async 'a term is dragged across the =, a like term onto its like, x under the d: shown while held, one step when let go'(h) {
+    const { load, key, until, p, assert } = h;
+    await load('2x + 3 = 7');
+    await take(h, '3', [130, 0]);
+    assert(await shown(p) === '2x = 7 − 3', `the line shows it: ${await shown(p)}`);
+    await until(s => s.eq === '2x + 3 = 7', 'but nothing is done yet');
+    await p.mouse.up();
+    await until(s => s.eq === '2x = 7 − 3' && s.mode === 'solve', 'let go, it is a step');
+    await key('u');
+    await until(s => s.eq === '2x + 3 = 7', 'one undo');
+    await load('2x + 5 + 3x = 10');
+    await take(h, '3x', '2x');
+    await p.mouse.up();
+    await until(s => s.eq === '5x + 5 = 10' && s.aim === '5x', 'the two like terms are one');
+    await load('int 2x cos(x^2) dx');
+    await take(h, 'x', [260, 0]);
+    await p.mouse.up();
+    await until(s => /d\(x\^2\)$/.test(s.eq), 'x went under the d');
+  },
+
+  async 'Esc, or far off the line, and it is back where it was; the hand is gone and the keys work'(h) {
+    const { load, key, until, p, assert, wait } = h;
+    await load('2(x + 3) = 10');
+    await take(h, '2', 'x + 3');
+    assert(await shown(p) === '2x + 6 = 10', `over the bracket it goes through it: ${await shown(p)}`);
+    await key('Escape');
+    await p.mouse.up();
+    await until(s => s.eq === '2(x + 3) = 10' && s.mode === 'solve', 'Esc puts it back');
+    await take(h, '2', [150, 230]);
+    await p.mouse.up();
+    await until(s => s.eq === '2(x + 3) = 10' && s.mode === 'solve', 'far off the line it goes home');
+    await wait(400);
+    assert(await p.locator('.carry, .g.carried, .g.landing').count() === 0, 'nothing is left in the hand');
+    await key('m');
+    await until(s => s.eq === 'x + 3 = 10/2', 'the 2 is still aimed at, and m moves it');
+  },
+
+  async 'another equation is taken from the tree: onto its letter it goes in, onto the = the two are added and the letter is gone'(h) {
+    const { load, key, until, p, wait } = h;
+    const line = async to => {
+      const r = await p.locator('#tree .titem[data-col="1"]').first().boundingBox();
+      await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+      await p.mouse.down();
+      const q = await at(p, to);
+      await p.mouse.move(q.x, q.y, { steps: 6 });
+      await wait(60);
+      await p.mouse.up();
+    };
+    const two = async (a, b) => { await load(a); await key('n'); await p.keyboard.type(b); await key('Enter'); await p.waitForFunction(() => window.algebrix.slots.length === 2 && window.algebrix.cur === 1); await key('1'); await p.waitForFunction(() => window.algebrix.cur === 0); await wait(300); };
+    await two('x^2 + y = 7', 'y = 3x + 1');
+    await line('y');
+    await until(s => s.eq === 'x^2 + 3x + 1 = 7' && s.aim === '3x + 1', 'what y is, where y was');
+    await two('x + y = 7', '2x - y = 5');
+    await line('=');
+    await until(s => s.eq === '3x = 12', 'the two together');
+  },
+};

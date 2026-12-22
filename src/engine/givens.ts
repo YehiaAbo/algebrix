@@ -70,17 +70,17 @@ export function givenAt(e: Eq, sel: string | null, fact: Eq): { B: Node; A: Node
 export function useGiven(e: Eq, sel: string | null, fact: Eq): CheckedResult {
   const w = givenAt(e, sel, fact);
   if (w) {
-    const { A, B, at, gone, hits } = w, hints = newHints();
+    const { A, B, at, gone, hits } = w, hints = newHints(), came: string[] = [];
     // what it stood for goes into what comes
     let k = 0;
     const filled = (n: Node): Node => {
-      if (n.k === 'sym' && n.name === HOLE) { const b = fresh(B); for (const id of hits[k++] ?? []) { const was = find(at, id); if (was) walk(was, m => { hints.absorbs.set(m.id, b.id); }); } return b; }
+      if (n.k === 'sym' && n.name === HOLE) { const b = fresh(B); came.push(b.id); for (const id of hits[k++] ?? []) { const was = find(at, id); if (was) walk(was, m => { hints.absorbs.set(m.id, b.id); }); } return b; }
       return children(n).length ? withChildren(n, children(n).map(filled)) : n;
     };
     const put = filled(gone), next = at === e ? put as Eq : replace(e, at.id, put) as Eq;
     const sides = (n: Node): Node[] => (n.k === 'eq' ? [n.lhs, n.rhs] : [n]);
     return checked(e, {
-      eq: next, label: `given ${toText(fact)}`, rule: 'use a given', hints, factor: () => 1, select: null,
+      eq: next, label: `given ${toText(fact)}`, rule: 'use a given', hints, factor: () => 1, select: came.length === 1 ? came[0] : null,
       // the line is the same with A in the holes, and the new one is that with B: the fact is what joins them
       check: env => sides(gone).flatMap((g, i): [number, number][] => { const v = (n: Node) => evaluate(g, { ...env, [HOLE]: evaluate(n, env) }); return [[evaluate(sides(at)[i], env), v(A)], [evaluate(sides(put)[i], env), v(B)]]; }),
     });
@@ -169,7 +169,8 @@ function built(terms: { e: number[]; c: [number, number] }[], pieces: Node[]): N
 
 /* ---------- what can be done now ---------- */
 
-/** everything these facts can do to this line (or the piece aimed at), the most useful first */
+/** everything these facts can do to this line (or the piece aimed at; when they say nothing about it,
+ *  the line), the most useful first */
 export function givenMoves(e: Eq, facts: Eq[], sel: string | null): GivenMove[] {
   const out: GivenMove[] = [], seen = new Set([key(e)]);
   const take = (kind: GivenMove['kind'], r: CheckedResult, of: number[]) => { if (isErr(r) || seen.has(key(r.eq))) return false; seen.add(key(r.eq)); out.push({ kind, step: r, facts: of }); return true; };
@@ -184,7 +185,7 @@ export function givenMoves(e: Eq, facts: Eq[], sel: string | null): GivenMove[] 
   if (!done) { const uses = out.splice(0); for (const w of writes) take('write', w.r, w.of); out.push(...uses); }
   // a fact written here neither whole nor hidden still gives one letter in terms of the others
   if (!sel || sel === 'eq') for (const { f, i } of ready) if (!direct.has(i) && !out.some(m => m.kind === 'write' && m.facts.includes(i)) && letters(f).some(v => letters(e).includes(v))) take('use', subIn(e, f, sel, toText(f)), [i]);
-  return out.slice(0, 9);
+  return out.length || !sel || sel === 'eq' ? out.slice(0, 9) : givenMoves(e, facts, null);
 }
 
 /** the pieces of e that can be written with some of these, whole sides first */

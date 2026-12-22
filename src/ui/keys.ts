@@ -118,6 +118,8 @@ export function hover(this: App, e: MouseEvent) {
   const id = this.drag || this.mode !== 'solve' ? null : this.hit(e);
   const r = id && id !== this.sel ? this.stage.box(id) : null;
   el.classList.toggle('on', !!r);
+  const S = $('stage').getBoundingClientRect();
+  $('stage').classList.toggle('can-carry', this.overAim(e.clientX - S.left, e.clientY - S.top));
   if (r) Object.assign(el.style, { left: `${r.x - 4}px`, top: `${r.y - 3}px`, width: `${r.w + 8}px`, height: `${r.h + 6}px` });
 }
 
@@ -144,6 +146,7 @@ export function toggleSound(this: App) {
 }
 
 export function key(this: App, e: KeyboardEvent) {
+  if (this.mode === 'carry') { e.preventDefault(); if (e.key === 'Escape') this.putDown(true); return; }
   if (this.mode === 'write' || this.mode === 'op' || this.mode === 'in' || this.mode === 'fnask') {
     // the box has the keys while it has focus; one that lost it (a click on the tree, a resize)
     // must never leave the app stuck: Esc closes it, anything else brings the focus back
