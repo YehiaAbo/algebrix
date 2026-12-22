@@ -260,7 +260,10 @@ export class App {
     const sl = this.slots[i], st = sl.steps[sl.at];
     if (relOf(e) === '≟') return isProved(e) ? { text: '∎', cls: 'solved' } : { text: 'prove', cls: 'goal' };
     if (relOf(e) === 'def') return { text: 'definition', cls: 'goal' };
-    if (st.answer) return /^every solution/.test(st.answer) ? { text: 'every solution', cls: 'solved' } : { text: st.answer, cls: 'solved ans' };
+    if (st.answer) {
+      const ways = / or /.test(st.answer) ? st.answer.split(' or ').length : 1;
+      return /^every solution/.test(st.answer) ? { text: 'every solution', cls: 'solved' } : ways > 1 && st.answer.includes('≈') ? { text: `${ways} answers`, cls: 'solved' } : { text: st.answer, cls: 'solved ans' };
+    }
     // A = a matrix is given, not solved for
     if ([e.lhs, e.rhs].some(s => s.k === 'mat' || s.k === 'vec')) return null;
     if (solvedFor(e)) return sl.bad ? { text: 'not a solution', cls: 'solved no' } : noValue(e) ? { text: 'no value', cls: 'solved no' } : { text: '✓', cls: 'solved' };
@@ -382,7 +385,8 @@ export class App {
     $('work-name').textContent = works.get(this.workId)?.name ?? 'Untitled';
     const eq = this.eq;
     const vars = $('vars');
-    const solved = eq && this.mode === 'write' ? null : eq && solvedFor(eq);
+    // an answer kept beside the line (x ≈ 0.739085, x ∈ [1, 2]) solves it too
+    const solved = eq && this.mode === 'write' ? null : eq && (solvedFor(eq) ?? /^(\S+) [≈∈]/.exec(this.step?.answer ?? '')?.[1] ?? null);
     // the rail only changes when what it shows changes: skip the rebuild otherwise
     const sig = eq ? `${key(eq)}|${defsSig.v}|${solved}|${this.slot?.bad}|${JSON.stringify(this.domains)}|${(this.step?.conditions ?? []).join(';')}|${this.step?.answer}|${this.railOpen}|${this.cur}|${this.slots.map((_, j) => key(this.eqOf(j))).join(';')}|${document.documentElement.dataset.accent ?? ''}|${this.sideNames().map(key).join(';')}` : '';
     const same = sig === this.railSig;

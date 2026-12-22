@@ -342,8 +342,7 @@ export function isolate(e: Eq, v: string, depth = 0): Isolated {
   const round = failed ? /in circles/.test(failed) : mixed(e, v) && has(end.lhs, v) && has(end.rhs, v) && end.lhs.k === 'fn' && end.lhs.name === 'abs';
   if (!round && (!failed || /no real|cancel|Already solved|There is no/.test(failed))) return r;
   const edge = touching(e, v), met = Array.isArray(edge) ? thenIsolate(edge, v, depth) : edge ?? crossing(e, v);
-  // a polynomial says where itself, unless squaring made it and added places that don't count
-  if (met) return !(Array.isArray(met) && !met[met.length - 1].answer) && failed && /no nice factors/.test(failed) && !(Array.isArray(r) && r.some(s => /^square/.test(s.label))) ? r : met;
+  if (met) return met;
   const sq = squared(e, v, depth);
   if (sq) return sq;
   const at = round || /can't isolate/.test(failed!) ? meeting(e, v) : null;

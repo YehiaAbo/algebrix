@@ -66,9 +66,10 @@ describe('isolate', () => {
     ['x^3 = 8', 'x = 2'],
   ])('%s ends at %s', (src, want) => expect(last(ok(isolate(parseEquation(src), 'x')))).toBe(want));
   it('stops when the variable cancels', () => expect(isErr(isolate(parseEquation('x - x + 1 = y'), 'x') as never)).toBe(true));
-  it('a fifth power with no nice factors says where it crosses instead of going round', () => {
-    const r = isolate(parseEquation('x^5 = x + 1'), 'x') as { error: string };
-    expect(r.error).toMatch(/^x⁵ − x − 1 = 0 has no nice factors.*x ≈ 1\.167/);
+  it.each([['x^5 = x + 1', 'one real root', 'x ≈ 1.1673'], ['x^5 - 5x + 2 = 0', '3 real roots', 'x ≈ −1.58204 or x ≈ 0.402102 or x ≈ 1.37188'], ['(x^2 + 1)^3 = x + 2', '2 real roots', 'x ≈ −0.409121 or x ≈ 0.61451']])('%s has no nice factors: how many roots, and each as a decimal', (src, count, answer) => {
+    const r = ok(isolate(parseEquation(src), 'x')), end = r[r.length - 1];
+    expect(end.label).toContain(count);
+    expect(end.answer).toBe(answer);
   });
   it.each([
     ['x^2 = -4', 'x² is never negative, so it can\'t be −4: no real x works.'],

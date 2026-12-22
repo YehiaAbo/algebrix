@@ -261,6 +261,10 @@ export const tests = {
     assert((await answer()) === 'x ≈ 0.739085', `the decimal stays under the equation: ${await answer()}`);
     await key('e'); await wait(200);
     assert(/Already solved/.test(await p.evaluate(() => window.said(document.getElementById('hints')))), 'and e again says it is solved');
+    assert(await p.evaluate(() => /solved/.test(document.getElementById('vars').textContent)), 'and the letter is solved');
+    await load('x^5 - 5x + 2 = 0');
+    await key('e'); await wait(900);
+    assert((await answer()) === 'x ≈ −1.58204 or x ≈ 0.402102 or x ≈ 1.37188', `a fifth power: every root as a decimal: ${await answer()}`);
     await load('x^2 + 4x cos(x) + 4 = 0');
     await key('e'); await wait(6000);
     assert(/x = 0 and x = π both fail the original equation/.test(await answer()), `no case fits: ${await answer()}`);

@@ -8,6 +8,7 @@ import { newHints } from './simplify';
 import { negate } from './terms';
 import { knownNumber } from './limits';
 import { spanOf } from './ranges';
+import { expandAll, polyOf } from './rewrite';
 import { derivative } from './calculus';
 import { toText } from './print';
 import { Checked, checked, introduced, isErr } from './moves';
@@ -102,6 +103,22 @@ function mostZeros(terms: Node[], v: string): number | null {
   return signs.filter((s, i) => i && s !== signs[i - 1]).length;
 }
 
+/** how many real roots a polynomial has (constant first), each counted once: Sturm's chain, P, P′ and the
+ *  remainders turned round, changes sign that many more times far left than far right */
+function realRoots(c: number[]): number {
+  const trim = (p: number[]) => { const top = Math.max(...p.map(Math.abs)), q = p.map(x => (Math.abs(x) < 1e-10 * top ? 0 : x / top)); while (q.length > 1 && !q[q.length - 1]) q.pop(); return q; };
+  const chain = [trim(c), trim(c.slice(1).map((x, i) => x * (i + 1)))];
+  for (let a = chain[0], b = chain[1]; b.length > 1; [a, b] = [b, chain[chain.length - 1]]) {
+    const r = [...a];
+    for (let i = r.length - b.length; i >= 0; i--) { const k = r[i + b.length - 1] / b[b.length - 1]; b.forEach((x, j) => { r[i + j] -= k * x; }); }
+    const rest = r.slice(0, b.length - 1).map(x => -x);
+    if (Math.max(...rest.map(Math.abs)) < 1e-10) break;
+    chain.push(trim(rest));
+  }
+  const changes = (side: 1 | -1) => { const at = chain.map(p => Math.sign(p[p.length - 1]) * (side < 0 && p.length % 2 === 0 ? -1 : 1)).filter(Boolean); return at.filter((x, i) => i && x !== at[i - 1]).length; };
+  return changes(-1) - changes(1);
+}
+
 /** D goes one way when its slope never changes sign (x − cos x), and is 0 at most twice when the slope of
  *  that doesn't (x² − cos x), and so on. Only for a D with a value on one unbroken stretch */
 function bySlopes(D: Node, v: string): number | null {
@@ -183,7 +200,7 @@ function overOnePower(e: Eq, terms: Node[], v: string): Checked | null {
 export function crossing(e: Eq, v: string): Checked[] | null {
   if (relOf(e) !== '=' || symbols(e).some(s => s !== v && s !== 'π' && s !== 'e')) return null;
   const D = tidy(isZero(e.rhs) ? fresh(e.lhs) : add([fresh(e.lhs), negate(fresh(e.rhs))])), terms = D.k === 'add' ? D.terms : [D];
-  const V: Letter = { name: v, above: floorOf(e, v) }, way = wayOf(D, V), most = way ? 1 : mostZeros(terms, v) ?? bySlopes(D, v);
+  const V: Letter = { name: v, above: floorOf(e, v) }, way = wayOf(D, V), P = way ? null : polyOf(expandAll(fresh(D), newHints())), most = way ? 1 : P?.v === v ? realRoots(P.c.map(r => r.p / r.q)) : mostZeros(terms, v) ?? bySlopes(D, v);
   if (!most) return null;
   const { f, size } = level(D, v), found = zeros(f);
   if (found.length !== most) return null;
@@ -191,7 +208,8 @@ export function crossing(e: Eq, v: string): Checked[] | null {
   const first = neat && most === 1 && !way ? overOnePower(e, terms, v) : null, from = first?.eq ?? e;
   const places = found.map((x, i) => placed(v, x, roots[i])), at = (s: string) => (neat ? `${s} at ${places[0]}` : s);
   const ways = [wayOf(from.lhs, V), wayOf(from.rhs, V)], say = (w: Way | null) => (w === 1 ? 'up' : 'down');
-  const why = most > 1 ? `the sides can meet at most ${most === 2 ? 'twice' : `${most} times`}${neat ? `, and ${listed(places)} work` : ''}`
+  const why = P?.v === v && !neat ? `no nice factors, and ${most === 1 ? 'one real root' : `${most} real roots`} by Sturm’s count`
+    : most > 1 ? `the sides can meet at most ${most === 2 ? 'twice' : `${most} times`}${neat ? `, and ${listed(places)} work` : ''}`
     : ways[0] && ways[1] === 0 ? at(`the left only goes ${say(ways[0])}, so it is ${toText(from.rhs)} once${neat ? ':' : ''}`)
     : ways[1] && ways[0] === 0 ? at(`the right only goes ${say(ways[1])}, so it is ${toText(from.lhs)} once${neat ? ':' : ''}`)
     : ways[0] && ways[1] ? at(`one side only goes up and the other only down, so they meet once${neat ? ':' : ''}`)
