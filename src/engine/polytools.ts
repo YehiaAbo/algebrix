@@ -1,7 +1,7 @@
 // Rewrites for rational expressions and trig: polynomial long division, partial
 // fractions, rationalizing a denominator, and a pack of trig identities. Each returns
 // an equivalent expression (or null); the forms strip checks every one numerically.
-import { isMatrix, Node, Eq, num, sym, add, mul, neg, frac, pow, fn, cloneFresh, key, find, symbols as symbolsOf, sqrt as sqrtN, evaluate as evaluateNode } from './ast';
+import { isMatrix, Node, Eq, num, sym, add, mul, neg, frac, pow, fn, cloneFresh, key, find, symbols as symbolsOf, sqrt as sqrtN, evaluate as evaluateNode, walk, replace } from './ast';
 import { rat, Rat, rmul, radd, rdiv, negate, coefOf, gcd, safe } from './terms';
 import { simplify, newHints, Hints } from './simplify';
 import { expandAll, polyOf, factorize } from './rewrite';
@@ -370,14 +370,8 @@ export function trigForms(n: Node): TrigForm[] {
   }
   if (n.k === 'add') {
     const ts = n.terms;
-    // sin²u + cos²u → 1
-    for (let i = 0; i < ts.length; i++) for (let j = 0; j < ts.length; j++) {
-      const u = sq(ts[i], 'sin'), w = sq(ts[j], 'cos');
-      if (i !== j && u && w && key(u) === key(w)) {
-        const rest = ts.filter((_, k) => k !== i && k !== j);
-        offer('Pythagorean', rest.length ? add([num(1), ...rest]) : num(1));
-      }
-    }
+    // sin²u + cos²u → 1, and 9 sin²u + 9 cos²u → 9
+    for (const one of ones(n)) offer('Pythagorean', one);
     // 1 − sin²u → cos²u, 1 − cos²u → sin²u
     const oneI = ts.findIndex(t => t.k === 'num' && t.v === 1);
     if (oneI >= 0) for (let i = 0; i < ts.length; i++) {
@@ -392,7 +386,38 @@ export function trigForms(n: Node): TrigForm[] {
       }
     }
   }
+  // under a root, over a line, inside a length: the first sum in there that is one of these
+  const one = out.length || n.k === 'add' ? null : oneInside(n);
+  if (one) offer('Pythagorean', one);
   return out;
+}
+
+/** the first sum in n with a sin²u + a cos²u in it, written with a instead; null without one */
+export function oneInside(n: Node): Node | null {
+  let at: Extract<Node, { k: 'add' }> | null = null;
+  walk(n, m => { if (!at && m.k === 'add' && ones(m).length) at = m; });
+  return at && replace(n, (at as Node).id, ones(at)[0]);
+}
+
+/** a sin²u + a cos²u in a sum, as a: the sum with each such pair put together */
+function ones(n: Extract<Node, { k: 'add' }>): Node[] {
+  // a term as a number of sin²u: what is in front, and u
+  const part = (t: Node, f: 'sin' | 'cos'): { u: Node; by: Node } | null => {
+    const u = sq(t, f);
+    if (u) return { u, by: num(1) };
+    if (t.k === 'neg') { const p = part(t.arg, f); return p && { u: p.u, by: neg(p.by) }; }
+    if (t.k === 'frac') { const p = part(t.num, f); return p && { u: p.u, by: frac(p.by, cloneFresh(t.den)) }; }
+    const at = t.k === 'mul' ? t.factors.findIndex(x => sq(x, f)) : -1;
+    if (t.k !== 'mul' || at < 0) return null;
+    const rest = t.factors.filter((_, i) => i !== at).map(cloneFresh);
+    return { u: sq(t.factors[at], f)!, by: rest.length > 1 ? mul(rest) : rest[0] };
+  };
+  const S = n.terms.map(t => part(t, 'sin')), C = n.terms.map(t => part(t, 'cos'));
+  return S.flatMap((s, i) => C.flatMap((c, j) => {
+    if (i === j || !s || !c || key(s.u) !== key(c.u) || key(s.by) !== key(c.by)) return [];
+    const at = Math.min(i, j), all = n.terms.flatMap((t, k) => (k === at ? [s.by] : k === i || k === j ? [] : [t]));
+    return [all.length > 1 ? add(all) : all[0]];
+  }));
 }
 
 /** x³ − 4x → x(x − 2)(x + 2), x⁴ − 5x² + 4 → (x − 1)(x + 1)(x − 2)(x + 2): every rational root

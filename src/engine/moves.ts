@@ -11,7 +11,7 @@ import { negate, isNeg, coefOf } from './terms';
 import { simplify, newHints, Hints } from './simplify';
 import { counts, derivative, substitute } from './calculus';
 import { agree } from './letters';
-import { distributeNode, factorize } from './rewrite';
+import { distributeNode, factorize, onlyExpandable } from './rewrite';
 import { factorFully } from './polytools';
 import { openUp } from './matrix';
 import { unlike, workedOut } from './vectors';
@@ -189,14 +189,14 @@ function distribute(e: Eq, sel: string | null): MoveResult {
   // matrices: rows times columns, a number into every entry, ad − bc
   const M = MATS.on ? openUp(e, sel) : null;
   if (M) return M;
-  let n = sel && sel !== 'eq' ? find(e, sel) : null;
+  let n = sel && sel !== 'eq' ? find(e, sel) : onlyExpandable(e);
   // aimed at the bracket of −(5 − x): the minus goes through it
   const up = n && n.k === 'add' ? findPath(e, n.id)?.slice(-2)[0] : null;
   if (up && up.k === 'neg') n = up;
   const h = newHints();
   const out = n ? distributeNode(n, h) : null;
   if (!n || !out) return { error: 'Nothing to distribute. Select a product with a bracket, like 2(x + 3), or a sum over a denominator.' };
-  return { eq: replace(e, n.id, out), label: n.k === 'frac' ? 'split fraction' : n.k === 'cross' && ![n.a, n.b].some(m => m.k === 'add') ? 'BAC − CAB' : 'distribute', hints: h, factor: one, select: out.id };
+  return { eq: replace(e, n.id, out), label: n.k === 'frac' ? 'split fraction' : n.k === 'cross' && ![n.a, n.b].some(m => m.k === 'add') ? 'BAC − CAB' : 'distribute', hints: h, factor: one, select: sel ? out.id : null };
 }
 
 /* ---------- simplify the selection ---------- */

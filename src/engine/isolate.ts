@@ -1,6 +1,6 @@
 // Solving for a letter as a short chain of moves: clear fractions, collect, factor, the quadratic
 // formula, split into cases (|X| = B, A·B = 0), tidy, and every solution of a trig equation.
-import { Node, Eq, logBase, children, withChildren, findPath, num, sym, add, mul, frac, pow, fn, eq, evaluate, Env, symbols, hasSymbols, walk, key, replace, relOf } from './ast';
+import { Node, Eq, logBase, children, withChildren, findPath, num, sym, add, mul, frac, pow, fn, eq, evaluate, Env, symbols, hasSymbols, walk, key, replace, relOf, isVector } from './ast';
 import { parseExpr } from './parse';
 import { Rat, negate, isNeg, coefOf, gcd, rat, rmul, rdiv, radd, fresh } from './terms';
 import { simplify, newHints, nonneg as isNonneg } from './simplify';
@@ -765,6 +765,7 @@ export function splitCases(e: Eq, v?: string): Cases | null {
     if (S.k === 'fn' && S.name === 'abs' && (!v || has(S, v))) {
       if (B.k === 'num' && B.v <= 0) return null;
       const X = S.arg;
+      if (isVector(X)) return null; // a length, not a number's size
       const A = eq(X, B);
       const other = eq(fresh(X), negate(fresh(B)));
       const first: MoveOk = {

@@ -838,7 +838,7 @@ export function parseLabel(src: string): Eq {
 }
 export function parseEquation(src: string, allowExpr = false): Eq {
   // F(t) = … with t on the right defines F, whatever letter F is (I(t) = ∫₀¹ … dx), not F·t
-  const dm = /^\s*([^\s()=_]{1,3}(?:_\{?\w+\}?)?)\s*\(\s*([A-Za-zα-ω](?:\s*,\s*[A-Za-zα-ω])*)\s*\)\s*:?=([^=<>≤≥]*)$/.exec(src), named = dm && letterAt(dm[1]);
+  const dm = /^\s*([^\s()=_]{1,3}(?:_\{?\w+\}?)?)\s*\(\s*([A-Za-zα-ω](?:\s*,\s*[A-Za-zα-ω])*)\s*\)\s*:?=((?:[^=<>≤≥]|<[^=<>≤≥]*,[^=<>≤≥]*>)*)$/.exec(src), named = dm && letterAt(dm[1]);
   const dps = dm ? dm[2].split(',').map(x => x.trim()) : [];
   if (dm && named && dm[1].replace(/_.*/, '') === named && !DEFINING && !dps.includes(dm[1]) && dm[1] !== 'e' && dps.some(x => usesLetter(dm[3], x))) {
     DEFINING = dm[1].replace(/[{}]/g, '');

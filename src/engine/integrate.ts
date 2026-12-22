@@ -2,7 +2,7 @@
 // the bounds of a definite integral, and series (geometric sums, Taylor polynomials, the ratio
 // test). Checked like everything else: a definite integral by its value, an indefinite one by
 // its slope (calculus.ts and verify in moves.ts).
-import { Node, Eq, Int, At, num, sym, add, mul, neg, frac, pow, fn, call, int, at, lim, eq, findPath, replace, walk, cloneFresh, evaluate, symbols, key, Env, children, withChildren, sqrt as sqrtN, linkedTo, LETS, dOf } from './ast';
+import { Node, Eq, Int, At, num, sym, add, mul, neg, frac, pow, fn, call, int, at, lim, eq, findPath, replace, walk, cloneFresh, evaluate, symbols, key, Env, children, withChildren, sqrt as sqrtN, linkedTo, LETS, dOf, vec, isVector, asVectors, vectorValue } from './ast';
 import { readOff, trade } from './under';
 import { toText } from './print';
 import { dependsOn, derivative, substitute } from './calculus';
@@ -11,9 +11,9 @@ import { newHints, nonneg, simplify } from './simplify';
 import { knownNumber } from './limits';
 import { times, plus, prettyDerivative } from './calcmoves';
 import { negate } from './terms';
-import { partialFractions, partialLetters, longDivide, slopeSplit } from './polytools';
+import { partialFractions, partialLetters, longDivide, oneInside, slopeSplit } from './polytools';
 import { expandAll } from './rewrite';
-import { isNum, newLetter, tidy } from './small';
+import { isNum, isZero, newLetter, tidy } from './small';
 
 export const one = () => 1;
 /** a letter raised, for labels: eˣ, eʸ, eᵗ */
@@ -194,6 +194,8 @@ function dividedBy(was: Node, now: Node, vs: string[], said: string[] = []): str
 }
 function rule(u: Node, v: string): Known | null {
   const V = () => sym(v);
+  // a vector written out is integrated entry by entry
+  if (u.k === 'vec') { const qs = u.items.map(x => rule(x, v)); return qs.every(Boolean) ? { F: vec(qs.map(q => q!.F)), label: 'entry by entry', conditions: qs.flatMap(q => q!.conditions ?? []) } : null; }
   // what was differentiated comes back (the fundamental theorem): ∫ y′ dx = y, ∫ I′(t) dt = I(t), ∫ (uv)′ dx = uv
   if (u.k === 'sym' && /^[a-zA-Zα-ω]′$/.test(u.name) && u.name[0] !== v) return { F: sym(u.name.slice(0, -1)), label: 'fundamental theorem' };
   if (!dependsOn(u, v)) return { F: isNum(u, 1) ? V() : times(fresh(u), V()), label: 'constant rule' };
@@ -372,6 +374,10 @@ export function intStep(e: Eq, sel: string | null): CheckedResult {
   const v = T.v, def = !!(T.lo && T.hi);
   const tied = tiedIn(e, T);
   if (tied) return tied;
+  // a vector's length under it: as a root first, then sin² + cos² as 1
+  const long = lengthIn(T.arg), h0 = newHints(), trig = long ? null : oneInside(T.arg);
+  if (long) return checked(e, { eq: replace(e, long.id, simplify(long, h0)), label: 'the length, as a root', hints: h0, factor: one, select: null, rule: 'length' });
+  if (trig) return checked(e, { eq: replace(e, T.arg.id, simplify(trig, h0)), label: 'sin² + cos² = 1', hints: h0, factor: one, select: null, rule: 'Pythagorean' });
   const wrap = (F: Node): Node => (def ? at(v, F, fresh(T.lo!), fresh(T.hi!)) : F);
   const piece = (w: Node): Node => { const q = quick(w, v); return q ? wrap(q.F) : int(v, fresh(w), T.lo && fresh(T.lo), T.hi && fresh(T.hi)); };
   const u = T.arg;
@@ -382,6 +388,7 @@ export function intStep(e: Eq, sel: string | null): CheckedResult {
   const q = quick(u, v);
   if (q) { next = wrap(q.F); label = q.label; if (q.conditions) return finish(e, T, next, label, { conditions: q.conditions }); }
   else if (u.k === 'add') { next = plus(...u.terms.map(piece)); label = 'sum rule'; }
+  else if (u.k === 'vec') { next = vec(u.items.map((w, i) => { const p = piece(w); return def || p.k === 'int' ? p : plus(p, nthC(i)); })); label = 'entry by entry'; }
   else if (u.k === 'neg') { next = times(num(-1), piece(u.arg)); label = 'constant multiple'; }
   else if (u.k === 'frac' && u.num.k === 'neg') { next = times(num(-1), piece(frac(fresh(u.num.arg), fresh(u.den)))); label = 'constant multiple'; }
   else if (u.k === 'mul' && u.factors.some(f => !dependsOn(f, v))) {
@@ -493,9 +500,22 @@ export function tiedIn(e: Eq, T: Int): { error: string } | null {
 const letDef = (u: string, v: string) => (LETS.has(u) ? `${u} = ${toText(LETS.get(u)!)}` : LETS.has(v) ? `${v} = ${toText(LETS.get(v)!)}` : `${u} depends on ${v}`);
 
 /** the integral replaced by its antiderivative, with + C when it was the last indefinite one, checked */
+/** the first |⟨…⟩| in n */
+const lengthIn = (n: Node): Node | null => { let at: Node | null = null; walk(n, m => { if (!at && m.k === 'fn' && m.name === 'abs' && m.arg.k === 'vec') at = m; }); return at; };
+/** the constant of a vector's i-th entry */
+const nthC = (i: number): Node => sym(`C_${i + 1}`);
+/** how many entries it has when it is a vector, 0 when it is a number */
+const sizeOf = (n: Node): number => asVectors([n], () => (isVector(n) ? vectorValue(n, Object.fromEntries(symbols(n).map((v, i) => [v, 1.3 + 0.37 * i])))?.length ?? 0 : 0));
 export function finish(e: Eq, T: Int, next: Node, label: string, extra: Partial<MoveOk> = {}): CheckedResult {
+  const inside = T.lo && T.hi ? undefined : findPath(e, T.id)?.reverse().find(n => n.k === 'vec'), size = inside || (T.lo && T.hi) ? 0 : sizeOf(T.arg);
+  // a vector's constant is a vector: one number for each entry
+  if (size && !indefiniteVars(next).length) return checked(e, { eq: replace(e, T.id, next.k === 'vec' ? { ...next, items: next.items.map((x, i) => plus(x, nthC(i))) } : plus(next, vec(Array.from({ length: size }, (_, i) => nthC(i))))), label: label + ', and a constant in each', hints: newHints(), factor: one, select: null, rule: label, ...extra });
+  if (inside?.k === 'vec') {
+    const i = inside.items.findIndex(x => findPath(x, T.id)), x = replace(inside.items[i], T.id, next);
+    if (!indefiniteVars(x).length && !symbols(x).includes(`C_${i + 1}`)) return checked(e, { eq: replace(e, inside.items[i].id, plus(x, nthC(i))), label: `${label}, + C${'₁₂₃'[i] ?? ''}`, hints: newHints(), factor: one, select: null, rule: label, ...extra });
+  }
   let out = replace(e, T.id, next);
-  if (!(T.lo && T.hi) && !indefiniteVars(out).length && !symbols(out).includes('C')) {
+  if (!inside && !(T.lo && T.hi) && !indefiniteVars(out).length && !symbols(out).includes('C')) {
     const inL = !!findPath(e.lhs, T.id);
     const C = sym('C');
     out = inL ? eq(plus(out.lhs, C), out.rhs, out.rel) : eq(out.lhs, plus(out.rhs, C), out.rel);
@@ -537,8 +557,10 @@ export function uSub(e: Eq, sel: string | null, taken: string[] = []): { move: C
   for (const g of cands) {
     const dg = derivative(g, v);
     if (!dg) continue;
+    const slope = tidy(dg);
+    if (isZero(slope)) continue; // sin²x + cos²x never changes, so it can't be u
     const swap = (n: Node): Node => (key(n) === key(g) ? sym(u) : withKids(n, swap));
-    let Q = tidy(frac(swap(fresh(f)), tidy(dg)));
+    let Q = tidy(frac(swap(fresh(f)), slope));
     // what's left may be a power of g: x² with u = x² (∫ x³ e^(x²)), e^(2x) with u = eˣ
     if (dependsOn(Q, v)) Q = tidy(powersOf(Q, g, v, u));
     // x is still written there but doesn't change anything ((x + 1)/(u(2x + 2)) is 1/(2u)): put

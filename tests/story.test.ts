@@ -79,7 +79,10 @@ const SECTIONS: [string, string, string[]][] = [
   ['Several variables', 'z = 4 - x^2 - y^2', ['d', 'n', 'm', 'p', 'a']],
   ['Several variables', 'z = ln(x) + 1/y', ['d', 'n', 'm', 'p', 'a']],
   ['Differential equations', "y' = x y", ['s', 'f']], ['Differential equations', "y'' + y = 0", ['r', 'g']], ['Differential equations', "y'' + 2y' + 5y = 0", ['g']], ['Differential equations', 'dy/dx = x/y', ['s']], ['Differential equations', 'y dy = x dx', ['i']],
-  ['Vector fields', '(-y, x, 0)', ['v', 'w']], ['Vector fields', '(x, y)', ['v', 'w']],
+  ['Vectors', '(-y, x, 0)', ['v', 'w']], ['Vectors', '(x, y)', ['v', 'w']],
+  ...['<cos(t), sin(t)>', '<cos(t), sin(t), t/3>', '<t, t^2>', '<t, t^2, t^3>', '<1, 3> + t<2, -1>', '<a cos(t), b sin(t)>', '<ln(t), 1/t>', 'r(t) = <e^t, t>'].map((s): [string, string, string[]] => ['Vectors', s, ['d', 's', 'u', 'a', 't', 'k', 'i', 'b', 'l']]),
+  ['Vectors', '<3, 4>', ['n', 'u', 'a', 'o', 'p']], ['Vectors', '<1, 2, 2>', ['n', 'u', 'a', 'o', 'p', 'x']], ['Vectors', '<-1, 0, 0>', ['n', 'a', 'x']],
+  ['Derivatives', 'd/dt <cos(t), t^2>', ['d']], ['Derivatives', 'd/dt d/dt <cos(t), t^2>', ['d']], ['Integrals', 'int_0^π |d/dt <cos(t), sin(t), t>| dt', ['i']], ['Integrals', 'int <cos(t), t> dt', ['i']], ['Limits', 'lim t->0 <sin(t)/t, t>', ['p']],
   ['Matrices', '[1 2 | 5; 3 4 | 6]', ['r', 's', 'k']], ['Matrices', '[2 1; 1 2]', ['d', 'i', 'v', 't', 'r', 'p', 'n']], ['Matrices', '[-1 3; 0 2]', ['p']], ['Matrices', '[1 2; 2 4]', ['n', 'p']], ['Matrices', 'A = [2 1; 1 2]', ['d', 'i']], ['Matrices', '[1 2 1 | 8; 2 1 3 | 13; 1 1 1 | 6]', ['r', 's']], ['Matrices', '[1 2 | 5; 2 4 | 10]', ['r']],
 ];
 describe('a picture for every section of C', () => {

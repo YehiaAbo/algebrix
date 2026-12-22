@@ -1,6 +1,6 @@
 // The calculus hub (C): derivatives a rule at a time, limits, both sides, critical points.
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
-import { find, relOf, key, Eq, Node, Sum, sym, symbols, walk, int, num, lim, cloneFresh, dOf, eq as mkEq, grad, fieldOp, findPath, replace } from '../engine/ast';
+import { find, relOf, key, Eq, Node, Sum, sym, symbols, walk, int, num, lim, cloneFresh, dOf, eq as mkEq, grad, findPath, replace } from '../engine/ast';
 import { toText } from '../engine/print';
 import { parseExpr } from '../engine/parse';
 import { odeKind, separate, linearSteps, generalSolution } from '../engine/ode';
@@ -47,7 +47,7 @@ export const CALC_GROUPS: { name: string; example: string }[] = [
   { name: 'Series', example: 'sum_{n=1}^∞ 1/n^2 or prod_{k=1}^5 k' },
   { name: 'Several variables', example: 'an expression in x and y, like x^2 y + y^3' },
   { name: 'Differential equations', example: "y' = x y, or y'' + 4y = cos(x)" },
-  { name: 'Vector fields', example: '(-y, x, 0)' },
+  { name: 'Vectors', example: 'a path <cos(t), sin(t)>, an arrow <3, 4>, or a field <-y, x>' },
   { name: 'Matrices', example: '[1 2; 3 4], or [1 2 | 5; 3 4 | 6]' },
 ];
 
@@ -61,6 +61,8 @@ export function calcTechniques(this: App): Tech[] {
   // A shortcut is a chain of the general moves (it plays each one into the tree); the rest are
   // single facts: one rule, definition or theorem, where you aimed.
   const add = (group: string, t: Omit<Tech, 'group'>) => out.push({ ...t, group });
+  // a path, an arrow or a field: cards of its own
+  if (this.vectorTechniques(add)) return out;
   const isFn = rel === 'expr' || rel === 'def';
   const isEq = rel === '=' || rel === 'def';
   // z = f(x, y): a height over a plane, with slopes, a gradient and a plane that touches it
@@ -189,7 +191,7 @@ export function calcTechniques(this: App): Tech[] {
     add('Integrals', { key: 'i', label: `∫ both sides d${bv}`, ok: !isErr(r), why: isErr(r) ? r.error : undefined, move: r, run: () => this.integrateBothKey() });
   } else if (fresh || multi) {
     const iv = fresh ? v! : (aimed?.k === 'sym' && vs.includes(aimed.name) ? aimed.name : vs[0]);
-    add('Integrals', { key: 'i', label: `antiderivative ∫ d${iv}`, ok: true, makes: () => eqOf(int(iv, cloneFresh(body(eq)))), run: () => this.addWork(eqOf(int(iv, cloneFresh(body(this.eq)))), 'antiderivative') });
+    add('Integrals', { key: 'i', label: fresh ? 'antiderivative' : `antiderivative in ${iv}`, ok: true, makes: () => eqOf(int(iv, cloneFresh(body(eq)))), run: () => this.addWork(eqOf(int(iv, cloneFresh(body(this.eq)))), 'antiderivative') });
     if (fresh) add('Integrals', { key: 'a', label: 'definite integral (area)', ok: true, run: () => {}, ask: this.asks('from, to', 'two numbers, like 0, 1', text => definiteOf(this.eq, v!, text), 'definite integral') });
   }
   if (has(eq, 'at')) {
@@ -266,12 +268,6 @@ export function calcTechniques(this: App): Tech[] {
     add('Differential equations', { key: 'g', label: 'general solution (a theorem)', ok: true, run: () => this.addWork(generalSolution(asPrime(this.eq), slopeVar(this.eq)), 'general solution, checked in the equation', true) });
   }
 
-  // Vector fields
-  if (field && eq.lhs.k === 'vec') {
-    const F = eq.lhs;
-    add('Vector fields', { lead: true, key: 'v', label: 'divergence ∇·', ok: F.items.length >= 2, makes: () => eqOf(fieldOp('div', cloneFresh(F))), run: () => this.addWork(eqOf(fieldOp('div', cloneFresh(F))), 'divergence') });
-    add('Vector fields', { key: 'w', label: 'curl ∇×', ok: F.items.length === 2 || F.items.length === 3, makes: () => eqOf(fieldOp('curl', cloneFresh(F))), run: () => this.addWork(eqOf(fieldOp('curl', cloneFresh(F))), 'curl') });
-  }
   this.matrixTechniques(add);
   return out;
 }
@@ -303,7 +299,7 @@ function definiteOf(e: Eq, v: string, text: string): Eq | { error: string } {
 }
 
 /** numbers typed with commas between them (or "0 to 1") */
-function listed(text: string): Node[] | { error: string } {
+export function listed(text: string): Node[] | { error: string } {
   try { return text.split(/,|\bto\b/).map(t => t.trim()).filter(Boolean).map(t => parseExpr(t.replace(/^(-?)inf(inity)?$/i, '$1∞'))); } catch (err) { return { error: (err as Error).message }; }
 }
 

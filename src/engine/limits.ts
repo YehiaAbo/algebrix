@@ -1,7 +1,7 @@
 // Limits: the moves on lim (from the definition, L'Hôpital, conjugates, squeezing, the leading terms), each checked by numbers. Pure.
 import { Checked, CheckedResult, MoveResult, checked, domainOf, isErr } from './moves';
 import { Ctx, fresh, hasDeriv, inner, ofProduct, one } from './calcmoves';
-import { Env, Eq, Lim, Node, add, children, cloneFresh, evaluate, find, findPath, fn, frac, key, lim, mul, neg, newId, num, pow, replace, sqrt, sym, symbols, walk, withChildren } from './ast';
+import { Env, Eq, Lim, Node, add, children, cloneFresh, evaluate, find, findPath, fn, frac, key, lim, mul, neg, newId, num, pow, replace, sqrt, sym, symbols, vec, walk, withChildren } from './ast';
 import { biggestPower, leading, leadingStep, outgrown } from './leading';
 import { combineFractions, expandAll, hasExpandable, polyOf } from './rewrite';
 import { combineLogs } from './isolate';
@@ -119,6 +119,8 @@ export function plugIn(e: Eq, sel: string | null): CheckedResult {
   if (!L) return { error: 'No limit here.' };
   if (L.v.includes(',')) return limit2Step(e, sel);
   if (hasDeriv(L.arg)) return { error: 'Work out the derivatives inside first (C + d).' };
+  // a vector goes where its entries go
+  if (L.arg.k === 'vec') return checked(e, { eq: replace(e, L.id, vec(L.arg.items.map(x => (dependsOn(x, L.v) ? { ...L, id: newId(), to: cloneFresh(L.to), arg: x } : x)))), label: 'entry by entry', hints: newHints(), factor: one, select: null, rule: 'limit of each entry' });
   const env = sampleEnv(L);
   const a = evaluate(L.to, env);
   if (!Number.isFinite(a)) {

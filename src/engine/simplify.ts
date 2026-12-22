@@ -268,12 +268,34 @@ export function nonneg(n: Node): boolean {
   }
 }
 
+/** the factors of n that can cancel. Two vectors side by side are one number, their dot product: in (𝐚·𝐛)/(𝐛·𝐛) no 𝐛 cancels */
+function atoms(n: Node): Node[] {
+  if (n.k !== 'mul') return [n];
+  const vs = n.factors.filter(pointed);
+  return vs.length === 2 && vs.length < n.factors.length ? [...n.factors.filter(f => !vs.includes(f)), mul(vs)] : vs.length === 2 ? [n] : [...n.factors];
+}
+
+/** x², written the way you would: (−3 sin t)² as 9 sin² t, (t²)² as t⁴, and (a + b)² left for d */
+function squared(x: Node): Node {
+  switch (x.k) {
+    case 'num': return num(x.v * x.v, x.id);
+    case 'neg': return squared(x.arg);
+    case 'mul': return { ...x, factors: x.factors.map(squared) };
+    case 'frac': return { ...x, num: squared(x.num), den: squared(x.den) };
+    case 'sqrt': return nonneg(x.arg) ? x.arg : pow(x, num(2));
+    case 'pow': if (x.exp.k === 'num') return { ...x, exp: num(2 * x.exp.v, x.exp.id) };
+      return x.base.k === 'sym' && x.base.name === 'e' ? { ...x, exp: times2(x.exp) } : pow(x, num(2));
+    default: return pow(x, num(2));
+  }
+}
+const times2 = (n: Node): Node => (n.k === 'neg' ? { ...n, arg: times2(n.arg) } : n.k === 'mul' && n.factors[0].k === 'num' ? { ...n, factors: [num(2 * n.factors[0].v, n.factors[0].id), ...n.factors.slice(1)] } : mul([num(2), n]));
+
 function fnRule(name: string, a: Node, id: string, h: Hints): Node | null {
   switch (name) {
     case 'abs':
       if (a.k === 'num') return num(Math.abs(a.v), a.id);
       // a vector's length: |⟨3, 4⟩| = √(3² + 4²), and 1 for 𝐢
-      if (a.k === 'vec') return sqrt(add(a.items.map(x => pow(x, num(2)))), id);
+      if (a.k === 'vec') return sqrt(add(a.items.map(squared)), id);
       if (a.k === 'sym' && UNITS.names.has(a.name)) return num(1, a.id);
       // |1 − √2| is √2 − 1: a number whose sign is known
       if (!aVector(a) && !symbols(a).some(s => s !== 'π' && s !== 'e')) { const x = evaluate(a, {}); if (Math.abs(x) > 1e-9 && Number.isFinite(x)) return x > 0 ? a : negate(a); }
@@ -341,7 +363,9 @@ function mulRule(fs: Node[], id: string, h: Hints): Node | null {
     const ds = others.filter(isD), rest = others.filter(f => !isD(f));
     // (a dx below cancels with the one beside it: dy/dx · dx is dy)
     const keepOut = ds.length && !symbols(F.den).some(isDiff);
-    if (keepOut && !rest.length) { /* x²/y² dx stays as it is */ }
+    // (𝐚·𝐛/𝐛·𝐛)𝐛: how much of 𝐛 is worked out before 𝐛 goes in
+    const waits = rest.some(pointed) && [F.num, F.den].some(n => n.k === 'mul' && n.factors.filter(pointed).length === 2);
+    if (waits || (keepOut && !rest.length)) { /* x²/y² dx stays as it is */ }
     else if (keepOut) return mul([frac(mul([...rest, F.num]), F.den, F.id), ...ds], id);
     else return frac(mul([...others, F.num], id), F.den, F.id);
   }
@@ -382,12 +406,12 @@ function mulRule(fs: Node[], id: string, h: Hints): Node | null {
     const merged = pow(cloneFresh(a.arg), add([b.k === 'pow' ? b.exp : num(1), frac(num(1), num(2))]), b.id);
     return mulOf(fs.flatMap((f, k) => (k === j ? [merged] : k === i ? [] : [f])), id);
   }
-  // x·x → x², x·x² → x³
+  // x·x → x², x·x² → x³ (⟨1, 2⟩·⟨1, 2⟩ is a dot product to work out)
   const baseOf = (f: Node) => (f.k === 'pow' && f.exp.k === 'num' ? f.base : f);
   const expOf = (f: Node) => (f.k === 'pow' && f.exp.k === 'num' ? f.exp.v : 1);
   const seen = new Map<string, number>();
   for (let i = 0; i < fs.length; i++) {
-    if (fs[i].k === 'num') continue;
+    if (fs[i].k === 'num' || fs[i].k === 'vec') continue;
     const k = key(baseOf(fs[i]));
     if (!seen.has(k)) { seen.set(k, i); continue; }
     const first = fs[seen.get(k)!];
@@ -517,8 +541,7 @@ function fracRule(a: Node, d: Node, id: string, h: Hints): Node | null {
   const g = gcd(content(a), content(d));
   if (g > 1 && !(d.k === 'num' && d.v === 0)) return frac(divideContent(a, g), divideContent(d, g), id);
   // cancel identical factors top and bottom
-  const nf = a.k === 'mul' ? [...a.factors] : [a];
-  const df = d.k === 'mul' ? [...d.factors] : [d];
+  const nf = atoms(a), df = atoms(d);
   let cancelled = false;
   for (let i = df.length - 1; i >= 0; i--) {
     if (df[i].k === 'num') continue;

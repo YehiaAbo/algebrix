@@ -18,14 +18,19 @@ import { OnHill, hillScene } from './hill';
 import { Along, relationScene } from './relation';
 import { given, said } from './given';
 import { Scene, name, part } from './scene';
+import { Ride, curveScene } from './curve';
+import { Ask, arrowScene } from './arrows';
+import { entries } from '../engine/calcmoves';
+import { arrowIn, curveOf } from '../engine/curves';
 import { css } from '../graph/paint';
 
-/** a move as its card has it: its key, its name, its rule and the equation it makes; typed: what its card was given so far */
-export interface Told { key: string; label: string; rule?: string; eq?: Eq; typed?: string }
+/** a move as its card has it: its key, its name, its rule and the equation it makes; typed: what its card was given so far;
+ *  made: the new line it adds instead */
+export interface Told { key: string; label: string; rule?: string; eq?: Eq; typed?: string; made?: Node }
 
 /** the picture of a section for this equation (`aim`: the piece aimed at), and of one of its moves. work: the other
- *  lines, for a guess that is a guess of one of them */
-export function sceneFor(section: string, eq: Eq, aim: string | null, v: string | null, m: Told | null, work: Eq[] = []): Scene | null {
+ *  lines, for a guess that is a guess of one of them; from: the line this one was worked out of */
+export function sceneFor(section: string, eq: Eq, aim: string | null, v: string | null, m: Told | null, work: Eq[] = [], from?: Eq): Scene | null {
   // bounds or a target typed so far: the picture of what they give
   if (m?.typed && m.eq && (section === 'Integrals' || section === 'Limits')) return sceneFor(section, m.eq, null, v, section === 'Limits' ? { key: 'p', label: m.label } : null);
   try {
@@ -36,7 +41,7 @@ export function sceneFor(section: string, eq: Eq, aim: string | null, v: string 
       case 'Series': return series(eq, aim, v, m);
       case 'Several variables': return hills(eq, m);
       case 'Differential equations': return odes(eq, m);
-      case 'Vector fields': return field(eq, m);
+      case 'Vectors': return vectors(eq, m, from);
       case 'Matrices': return matrices(eq, m);
     }
   } catch { /* a picture is never worth an error: C works without one */ }
@@ -72,6 +77,12 @@ function integrals(eq: Eq, aim: string | null, v: string | null, m: Told | null)
     const b = bodyOf(eq); return b && !has(b, 'mat') ? { arg: b, v: letterOf(b, v) } : null;
   })();
   if (!T) return null;
+  // a length or a vector under it: the path itself
+  let P: ReturnType<typeof pathUnder> = null;
+  walk(T.arg, n => { P ??= pathUnder(n); });
+  const ends = T.lo && T.hi ? [T.lo, T.hi].map(b => evaluate(b, {})) : [];
+  if (P) return along((P as { r: Node }).r, T.v, m ? RIDES.a : ['still', ''], ends);
+  if (entries(T.arg)) return along(T.arg, T.v, m ? RIDES.i : ['still', '']);
   const told = againstD(T, m) ?? (m ? turnOf(T, m) : { turn: { k: 'still' } as Turn, say: '' });
   return integralScene(T, told.turn, told.say);
 }
@@ -119,7 +130,9 @@ function undo(g: Fn1): Fn1 {
 /* ---------- d/dx ---------- */
 
 function slopes(eq: Eq, aim: string | null, v: string | null, m: Told | null, work: Eq[]): Scene | null {
-  const D = target(eq, aim, 'deriv') as Deriv | null, X = D ? null : crossingOf(eq), guess = D || X ? null : nextGuess(eq, work);
+  const D = target(eq, aim, 'deriv') as Deriv | null, P = D && pathUnder(D);
+  if (P) return along(P.r, P.v, !m ? ['still', ''] : P.times > 1 ? ['turned', 'how its velocity changes, over that moment'] : RIDES.d);
+  const X = D ? null : crossingOf(eq), guess = D || X ? null : nextGuess(eq, work);
   if (guess) return slopeScene(guess.of.f, guess.of.v, m?.key === 'n' ? 'newton' : 'guess', m?.key === 'n' ? 'down the tangent to the axis, and again from there' : '', evaluate(guess.from, {}));
   if (X) return m?.key === 'n' ? slopeScene(X.f, X.v, 'newton', 'down the tangent to the axis, and again from there', numbersIn(m.typed)[0]) : slopeScene(X.f, X.v, 'still', m ? 'it holds where the curve crosses 0' : '');
   const body = D?.arg ?? bodyOf(eq);
@@ -167,6 +180,7 @@ function limits(eq: Eq, aim: string | null, v: string | null, m: Told | null): S
   const L = target(eq, aim, 'lim') as Lim | null;
   if (!L) { const b = bodyOf(eq); return b ? limitScene(b, letterOf(b, v), 1, NaN, 'still', '') ?? null : null; }
   if (symbols(L).some(s => s !== L.v && !(s in CONSTS))) return null;
+  if (entries(L.arg)) return along(L.arg, L.v, m ? RIDES.l : ['still', ''], [evaluate(L.to, {})]);
   const to = evaluate(L.to, {}), value = evaluate(L, {});
   if (!m) return limitScene(L.arg, L.v, to, value, 'still', '');
   if (m.key === 'l' && L.arg.k === 'frac' && Number.isFinite(to)) return limitScene(L.arg, L.v, to, value, 'closer', 'close up, both are straight: only their slopes count', [L.arg.num, L.arg.den]);
@@ -242,6 +256,38 @@ function field(eq: Eq, m: Told | null): Scene | null {
   if (eq.lhs.k !== 'vec') return null;
   const names = eq.lhs.items.length === 3 ? ['x', 'y', 'z'] : ['x', 'y'], what = !m ? 'still' : m.key === 'v' ? 'swell' : m.key === 'w' ? 'spin' : 'still';
   return fieldScene(eq.lhs.items, names, what, what === 'swell' ? 'does a ring of dust swell as it is carried?' : what === 'spin' ? 'does a ring of dust turn as it is carried?' : '');
+}
+/** what each card of a path does to it */
+const RIDES: Record<string, [Ride, string]> = {
+  d: ['velocity', 'to a point a moment later, over that moment'], s: ['speed', 'how long its velocity is, all along it'], u: ['unit', 'the way it goes, and always one long'],
+  a: ['pulled', 'the path, pulled straight'], t: ['touch', 'two points close up on one, and the line through them is the one that touches'], k: ['bend', 'the circle that fits it best: the smaller, the more it bends'],
+  i: ['added', 'its arrows laid tip to tail'], b: ['added', 'its arrows laid tip to tail'], l: ['near', 'both sides head for the same place'],
+};
+const ASKS: Record<string, [Ask, string]> = {
+  n: ['long', 'its two steps are the sides of a right triangle'], u: ['one', 'the same way, one long'], a: ['angle', 'how far one turns to reach the other'], o: ['dot', 'the shadow of one on the other, times how long that one is'],
+  p: ['shadow', 'straight down onto the other one'], x: ['cross', 'square to both, and as long as the area between them'],
+};
+function vectors(eq: Eq, m: Told | null, from?: Eq): Scene | null {
+  const C = curveOf(eq, from), A = arrowIn(eq);
+  if (C) return along(C.r, C.v, m?.key === 'd' && C.order ? ['turned', 'how its velocity changes, over that moment'] : m && RIDES[m.key] || ['still', ''], numbersIn(m?.typed));
+  if (!A) return field(eq, m);
+  const all = given(A, []), at = (n: Node) => entries(n)!.map(x => evaluate(x, all)), a = at(A);
+  // the other one is in what the card makes
+  let b: number[] | null = null;
+  const made = m?.eq ?? m?.made;
+  if (made && 'aopx'.includes(m!.key)) walk(made, n => { if (n.k === 'vec' && n.items.length === a.length) { const q = at(n); if (!b && String(q) !== String(a)) b = q; } });
+  const [ask, say] = m && ASKS[m.key] || ['still', ''];
+  return noted(arrowScene(a, b, ask as Ask, m?.key === 'n' && a.length === 3 ? 'three steps, one along each axis' : say), all);
+}
+function along(r: Node, v: string, [ride, say]: [Ride, string], at: number[] = []): Scene | null {
+  const rest = given(r, [v]);
+  return Object.keys(rest).length > 3 ? null : noted(curveScene(r, v, rest, ride, say, at), rest);
+}
+/** the vector n takes the derivative or the length of, and how often it was differentiated */
+function pathUnder(n: Node): { r: Node; v: string; times: number } | null {
+  let of: Node = n, times = 0, v = '';
+  while (of.k === 'deriv' && (!v || of.v === v)) { v = of.v; of = of.arg; times++; }
+  return times && entries(of) ? { r: of, v, times } : null;
 }
 function matrices(eq: Eq, m: Told | null): Scene | null {
   // A = [1 2; 3 4] is the picture of its matrix

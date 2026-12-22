@@ -144,8 +144,8 @@ export const aVector = (n?: Node) => pointing(n) && !matrixNamed(n!);
  *  fields E, F and G, and anything at a point */
 export const dotted = (a: Node | undefined, b: Node) => (a?.k === 'vec' || aVector(a)) && (b.k === 'vec' || pointing(b));
 /** a dot product beside another vector is a number of its own, and its brackets say which: (𝐚·𝐛)𝐜, not 𝐚(𝐛·𝐜) */
-export const setApart = (f: Node, fs: Node[]) => isDot(f) && fs.some(g => g !== f && (isDot(g) || aVector(g)));
-const isDot = (n: Node) => n.k === 'mul' && n.factors.filter(aVector).length === 2;
+export const setApart = (f: Node, fs: Node[]) => isDot(f) && fs.some(g => g !== f && (isDot(g) || g.k === 'vec' || aVector(g)));
+const isDot = (n: Node) => n.k === 'mul' && n.factors.filter(f => f.k === 'vec' || aVector(f)).length === 2;
 /** the factors of a product, with the products among them opened (the same list when there is nothing to open) */
 export const opened = (fs: Node[]): Node[] => (fs.some(f => f.k === 'mul' && !setApart(f, fs)) ? fs.flatMap(f => (f.k === 'mul' && !setApart(f, fs) ? f.factors : [f])) : fs);
 /** a differential: dx, dy, dt (a letter of its own, d + one letter; written with an upright d) */
@@ -412,7 +412,7 @@ export function evaluate(n: Node, env: Env): number {
       return n.factors.reduce((s, t) => s * evaluate(t, env), 1);
     }
     case 'neg': return -evaluate(n.arg, env);
-    case 'frac': return EVAL.vectors && (isVector(n.den) || matrixNamed(n.den)) ? NaN : evaluate(n.num, env) / evaluate(n.den, env);
+    case 'frac': return isVector(n.den) || (EVAL.vectors && matrixNamed(n.den)) ? NaN : evaluate(n.num, env) / evaluate(n.den, env);
     case 'pow': {
       const b = evaluate(n.base, env), x = evaluate(n.exp, env);
       // 𝐮² is 𝐮·𝐮, and a vector has no other power
@@ -668,8 +668,8 @@ export function isVector(n: Node): boolean {
     case 'frac': return isVector(n.num) && !isVector(n.den);
     case 'add': return n.terms.length > 0 && n.terms.every(isVector);
     case 'sym': case 'call': return EVAL.vectors && vectorName(n.name) && !matrixNamed(n);
-    case 'deriv': case 'int': case 'lim': return EVAL.vectors && isVector(n.arg);
-    case 'sum': return EVAL.vectors && !n.prod && isVector(n.arg);
+    case 'deriv': case 'int': case 'lim': return isVector(n.arg);
+    case 'sum': return !n.prod && isVector(n.arg);
     default: return false;
   }
 }

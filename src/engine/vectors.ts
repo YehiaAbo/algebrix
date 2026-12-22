@@ -33,7 +33,9 @@ export function putIn(n: Node, h: Hints, whole = false): Node | null {
     return { ...v, items: v.items.map(x => num(worth([...top, x]) / worth(low), x.id)) };
   }
   return { ...v, items: v.items.map((x, i) => {
-    const as = i ? cloneFresh : (f: Node) => f, m = isNeg(x) ? negate(x) : x, k = product([...rest.map(as), ...(m.k === 'mul' ? m.factors : [m])]), one = low.length ? frac(k, product(low.map(as))) : k;
+    // (its numbers together in front, as you'd write it: 2t⟨3, x⟩ is ⟨6t, 2tx⟩)
+    const as = i ? cloneFresh : (f: Node) => f, m = isNeg(x) ? negate(x) : x, fs = [...rest.map(as), ...(m.k === 'mul' ? m.factors : [m])], ns = fs.filter(f => f.k === 'num'), others = fs.filter(f => f.k !== 'num'), w = worth(ns);
+    const k = w === 0 ? num(0, x.id) : product([...(w !== 1 || !others.length ? [ns.length === 1 ? ns[0] : num(w)] : []), ...others]), one = low.length ? frac(k, product(low.map(as))) : k;
     return !!minus !== isNeg(x) ? neg(one) : one;
   }) };
 }
@@ -259,7 +261,7 @@ export function namedVector(e: Eq): { name: string; of: Vec } | null {
 export function vectorLetters(lines: Eq[]): Map<string, number> {
   const was = VECTORS.size, out = VECTORS.size = new Map(lines.flatMap(e => namedVector(e) ?? []).map(({ name, of }): [string, number] => [name, of.items.length]));
   try {
-    for (let more = out.size > 0; more;) {
+    for (let more = true; more;) {
       more = false;
       for (const e of lines) {
         if (relOf(e) !== '=' || e.lhs.k !== 'sym' || out.has(e.lhs.name) || symbols(e.rhs).includes(e.lhs.name) || !pointed(e.rhs)) continue;

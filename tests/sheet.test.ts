@@ -52,6 +52,29 @@ describe('undo and redo', () => {
   });
 });
 
+describe('an equation a move made', () => {
+  const made = () => { const s = start('y = x^2'); addStep(s, move('y = x x')); place(s, parseEquation("y' = 2x"), true, { slot: s.slots[0].uid!, step: s.slots[0].steps[1].id! }); return s; };
+  it('undo at its start takes it back, redo brings it again with its steps', () => {
+    const s = made();
+    addStep(s, move("y'/2 = x"));
+    undo(s); expect(s.slots.length).toBe(2);
+    undo(s); expect([s.slots.length, now(s)]).toEqual([1, 'y = xx']);
+    redo(s); expect([s.slots.length, s.cur]).toEqual([2, 1]);
+    redo(s); expect(now(s)).toBe('y′/2 = x');
+  });
+  it('a move made since, a typed equation, and one something else came out of all stay', () => {
+    const s = made();
+    undo(s); addStep(s, move('x x = y')); undo(s);
+    redo(s); expect([s.slots.length, now(s)]).toEqual([1, 'xx = y']);
+    place(s, parseEquation('x = 3'), true);
+    expect(undo(s)).toBe(false);
+    const t = made();
+    place(t, parseEquation('z = 2'), true, { slot: t.slots[1].uid!, step: t.slots[1].steps[0].id! });
+    t.cur = 1;
+    expect(undo(t)).toBe(false);
+  });
+});
+
 describe('equations', () => {
   it(`at most ${MAX_EQUATIONS}`, () => {
     const s = start('x = 1');

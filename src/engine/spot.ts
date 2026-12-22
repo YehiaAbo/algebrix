@@ -4,6 +4,7 @@ import { said } from './said';
 import { Node, Eq, find, children, allIds, findPath, symbols, walk, key, replace } from './ast';
 import { simplify, newHints } from './simplify';
 import { toText } from './print';
+import { workedOut } from './vectors';
 import { Checked, isErr, checked } from './moves';
 import { isSubject } from './isolate';
 
@@ -29,6 +30,14 @@ export function simplifySpot(e: Eq, kept: Set<string> = new Set()): Spot | null 
     if (key(r) !== key(n) && toText(r) !== toText(n)) hit = { n, r, h };
   };
   visit(e);
+  // nothing to tidy: two vectors written out, to be dotted or crossed
+  const did: string[] = [], pair = (n: Node) => {
+    for (const c of children(n)) { pair(c); if (hit) return; }
+    if (hit || (n.k !== 'mul' && n.k !== 'cross') || skip(n)) return;
+    const h = newHints(), w = workedOut(n, did);
+    if (did.length) hit = { n, r: simplify(w, h), h };
+  };
+  if (!hit) pair(e);
   if (!hit) return null;
   // plain arithmetic goes all the way in one press: the largest piece with no letters around it
   const found = hit as { n: Node; r: Node; h: ReturnType<typeof newHints> };
@@ -40,7 +49,7 @@ export function simplifySpot(e: Eq, kept: Set<string> = new Set()): Spot | null 
     }
   }
   const { n, r, h } = hit as { n: Node; r: Node; h: ReturnType<typeof newHints> };
-  const next = replace(e, n.id, r) as Eq, move = checked(e, { eq: next, label: said(e, next), rule: 'simplify', hints: h, factor: one, select: null });
+  const next = replace(e, n.id, r) as Eq, move = checked(e, { eq: next, label: did[0] ?? said(e, next), rule: 'simplify', hints: h, factor: one, select: null });
   if (isErr(move)) return null;
   const left = new Set(allIds(move.eq));
   const marks: string[] = [];

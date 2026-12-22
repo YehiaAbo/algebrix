@@ -9,6 +9,7 @@ import { parseEquation, ParseError, setRedefining, SETS } from '../engine/parse'
 import { toText } from '../engine/print';
 import { applyMove, previewMove, isErr, CheckedResult, Checked, solvedFor } from '../engine/moves';
 import { formsFor } from '../engine/forms';
+import { unlike } from '../engine/vectors';
 import { moveAny } from '../engine/wrap';
 import { WrapItem } from './fntabs';
 import type { MenuState } from './menu/model';
@@ -58,6 +59,7 @@ import * as calcPart from './calc';
 import * as generalPart from './general';
 import * as replayPart from './replay';
 import * as matrixPart from './matrixkeys';
+import * as vectorPart from './vectorkeys';
 import { isSetEq } from '../engine/sets';
 import * as setPart from './setkeys';
 import * as graphPart from './graphwork';
@@ -739,17 +741,19 @@ export class App {
   }
 
   undo() {
-    const from = this.at, was = this.slot;
+    const from = this.at, was = this.slot, n = this.slots.length;
     this.fromHere();
     if (this.undoAway()) return;
     if (!sheet.undo(this)) { this.refuse('Nothing to undo. This is the original.'); return; }
+    if (this.slots.length < n) return this.stepInto(() => sound.undo(), 'That equation is taken back. r brings it again.');
     if (was) this.restored(was);
     this.afterJump(this.slot === was ? this.played(this.at + 1, from, true) : { quick: true });
   }
 
   redo() {
-    const from = this.at, was = this.slot;
+    const from = this.at, was = this.slot, n = this.slots.length;
     if (!sheet.redo(this)) { this.refuse('Nothing to redo.'); return; }
+    if (this.slots.length > n) return this.stepInto(() => sound.commit());
     if (was) this.restored(was);
     this.afterJump(this.slot === was ? this.played(from + 1, this.at, false) : { quick: true });
   }
@@ -857,7 +861,7 @@ export class App {
     }
     if (this.spot) return this.apply(this.spot.move, 1.2);
     const other = formsFor(this.eq, this.sel).length;
-    this.refuse(other ? 'Nothing left to simplify. Other forms (factored, divided out…) are under Tab.' : 'Already as simple as it gets.');
+    this.refuse(unlike(this.eq) ?? (hasCalc(this.eq) ? 'The algebra is done. What is left is calculus: hold C.' : other ? 'Nothing left to simplify. Other forms (factored, divided out…) are under Tab.' : 'Already as simple as it gets.'));
   }
 
   /* ---------------- the system of equations ---------------- */
@@ -886,6 +890,17 @@ export class App {
     this.save();
   }
 
+  /** another equation takes the stage, out of its step in the tree */
+  private stepInto(ring: () => void, says?: string) {
+    const to = { slot: this.slot!, id: visibleAt(this.slot!) }, from = this.cardOf(to);
+    this.message = null; this.sel = null;
+    ring();
+    this.stage.clear();
+    this.renderAll(null);
+    this.growFrom(to, from);
+    this.save();
+    if (says) this.say(says);
+  }
   /** where a step stands in the tree */
   private cardOf(s: { slot: Slot; id: string }) { return this.tree.elOf(this.slots.indexOf(s.slot), s.id)?.querySelector<HTMLElement>('.mini')?.getBoundingClientRect(); }
   /** the line just drawn grows out of its step in the tree: every glyph from where it sat in it */
@@ -1365,8 +1380,8 @@ function runOf(e: Eq, id: string | null): [string, string] | null {
 
 /** the methods that live in their own files */
 type Part<M> = { [K in keyof M]: M[K] };
-export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart>, Part<typeof setPart>, Part<typeof graphPart>, Part<typeof givensPart>, Part<typeof againPart>, Part<typeof writeInPart>, Part<typeof carryPart> {}
-for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, generalPart, replayPart, matrixPart, setPart, graphPart, givensPart, againPart, writeInPart, carryPart]) Object.assign(App.prototype, part);
+export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart>, Part<typeof vectorPart>, Part<typeof setPart>, Part<typeof graphPart>, Part<typeof givensPart>, Part<typeof againPart>, Part<typeof writeInPart>, Part<typeof carryPart> {}
+for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, generalPart, replayPart, matrixPart, vectorPart, setPart, graphPart, givensPart, againPart, writeInPart, carryPart]) Object.assign(App.prototype, part);
 
 /** what a solved line's letter equals, as a number: NaN with letters in it, or no finite value. Worked out once */
 const amounts = new Map<string, number>();

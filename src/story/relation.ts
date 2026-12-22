@@ -8,7 +8,7 @@ import { css, hue } from '../graph/paint';
 import { Fn2, contour, level } from '../graph/sample';
 import { compile } from '../engine/compile';
 import { given } from './given';
-import { Scene, dot, mix, name, part, stroke } from './scene';
+import { Scene, arrow, dot, mix, name, part, stroke } from './scene';
 
 const PAD = 16;
 
@@ -114,10 +114,4 @@ export function relationScene(sides: [Node, Node], [x, y]: string[], along: Alon
       c.restore();
     },
   };
-}
-function arrow(c: CanvasRenderingContext2D, [a, b]: Pt, [u, v]: Pt, color: string, alpha: number) {
-  const l = Math.hypot(u, v);
-  if (l < 2.5) return;
-  const [p, q] = [u / l, v / l], z: Pt = [a + u, b + v];
-  stroke(c, [[a, b], z], color, 2.4, alpha); stroke(c, [[z[0] - p * 6 - q * 4, z[1] - q * 6 + p * 4], z, [z[0] - p * 6 + q * 4, z[1] - q * 6 - p * 4]], color, 2.4, alpha);
 }

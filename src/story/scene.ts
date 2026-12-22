@@ -51,6 +51,13 @@ export function dot(c: CanvasRenderingContext2D, x: number, y: number, color: st
   c.strokeStyle = ring ? color : css('--bg'); c.lineWidth = 2; c.stroke();
   c.restore();
 }
+/** from a point, this far */
+export function arrow(c: CanvasRenderingContext2D, [a, b]: Pt, [u, v]: Pt, color: string, alpha: number) {
+  const l = Math.hypot(u, v);
+  if (l < 2.5) return;
+  const [p, q] = [u / l, v / l], z: Pt = [a + u, b + v];
+  stroke(c, [[a, b], z], color, 2.4, alpha); stroke(c, [[z[0] - p * 6 - q * 4, z[1] - q * 6 + p * 4], z, [z[0] - p * 6 + q * 4, z[1] - q * 6 - p * 4]], color, 2.4, alpha);
+}
 /** a letter or a small formula beside something in the picture: letters lean, the rest stands */
 export function name(c: CanvasRenderingContext2D, text: string, x: number, y: number, color = css('--ink'), size = 14, alpha = 1, align: 'left' | 'center' | 'right' = 'center', halo = true) {
   if (alpha <= 0) return;

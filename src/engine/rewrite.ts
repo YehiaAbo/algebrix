@@ -276,17 +276,26 @@ export function factorize(n: Node, h: Hints): Node | null {
   try { return factorize(out, h) ?? out; } finally { depth--; }
 }
 
-export function findExpandable(n: Node): Node | null {
-  if (n.k === 'mul' && n.factors.some(f => f.k === 'add')) return n;
-  if (openCross(n) ?? putIn(n, newHints())) return n;
-  if (n.k === 'neg' && n.arg.k === 'add') return n;
-  if (n.k === 'pow' && lengthOf(n.base)?.k === 'add' && n.exp.k === 'num' && n.exp.v === 2) return n;
-  if (n.k === 'pow' && n.base.k === 'add' && n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v >= 2 && n.exp.v <= 6) return n;
+/** does n itself multiply out? */
+function opens(n: Node): boolean {
+  if (n.k === 'mul' && n.factors.some(f => f.k === 'add')) return true;
+  if (openCross(n) ?? putIn(n, newHints())) return true;
+  if (n.k === 'neg' && n.arg.k === 'add') return true;
+  if (n.k === 'pow' && lengthOf(n.base)?.k === 'add' && n.exp.k === 'num' && n.exp.v === 2) return true;
+  if (n.k === 'pow' && n.base.k === 'add' && n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v >= 2 && n.exp.v <= 6) return true;
   // ((x + 1)/2)²: the top multiplies out once it is a square over a square
-  if (n.k === 'pow' && n.base.k === 'frac' && n.base.num.k === 'add' && n.base.den.k === 'num' && n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v >= 2 && n.exp.v <= 6) return n;
-  if (productPower(n)) return n;
+  if (n.k === 'pow' && n.base.k === 'frac' && n.base.num.k === 'add' && n.base.den.k === 'num' && n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v >= 2 && n.exp.v <= 6) return true;
+  return productPower(n);
+}
+export function findExpandable(n: Node): Node | null {
+  if (opens(n)) return n;
   for (const c of children(n)) { const r = findExpandable(c); if (r) return r; }
   return null;
+}
+/** the one place in n that multiplies out; null when there are several (which one is yours to say) or none */
+export function onlyExpandable(n: Node): Node | null {
+  const at = (m: Node): Node[] => (opens(m) ? [m] : children(m).flatMap(at)), all = at(n);
+  return all.length === 1 ? all[0] : null;
 }
 /** |𝐮 + 𝐯|: the vector whose length it is, whose square is the vector dotted with itself */
 const lengthOf = (n: Node) => (n.k === 'fn' && n.name === 'abs' && aVector(n.arg) ? n.arg : null);

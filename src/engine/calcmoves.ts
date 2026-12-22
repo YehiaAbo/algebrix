@@ -2,7 +2,7 @@
 // limits (plug in, L'Hôpital), differentiating both sides, and the definition of the
 // derivative. Every step goes through the same numeric check as an algebra move: the kernel
 // in calculus.ts says what a derivative or limit is worth.
-import { Node, Cross, Eq, Int, Deriv, Lim, num, sym, add, mul, neg, frac, pow, sqrt, fn, call, deriv, lim, eq, int, sum, findPath, replace, walk, cloneFresh, evaluate, symbols, relOf, primed, Env, children, withChildren, partial, vec, grad, varOrder, isVector, vectorValue, Grad, key } from './ast';
+import { Node, Cross, Eq, Int, Deriv, Lim, num, sym, add, cross, mul, neg, frac, pow, sqrt, fn, call, deriv, lim, eq, int, sum, findPath, replace, walk, cloneFresh, evaluate, symbols, relOf, primed, Env, children, withChildren, partial, vec, grad, varOrder, isVector, vectorValue, Grad, key } from './ast';
 import { counts, dependsOn, derivative, substitute, unknowns } from './calculus';
 import { checked, CheckedResult, Checked, isErr, indefiniteVars } from './moves';
 import { gcd, negate } from './terms';
@@ -103,6 +103,8 @@ const dep = (n: Node, c: Ctx) => dependsOn(n, c.v, c.dep);
 
 /** the derivatives you'd just write down: constants, x, xⁿ, c·xⁿ, sin x, eˣ, ln x, and sums of them */
 function quick(u: Node, c: Ctx): { d: Node; label: string } | null {
+  // a vector written out changes entry by entry
+  if (u.k === 'vec') { const qs = u.items.map(x => quick(x, c)); return qs.every(Boolean) ? { d: vec(qs.map(q => q!.d)), label: 'entry by entry' } : null; }
   if (!dep(u, c)) return { d: num(0), label: 'constant rule' };
   if (u.k === 'sym') return u.name === c.v ? { d: num(1), label: `d/d${c.v} ${c.v} = 1` } : { d: sym(primed(u.name)), label: `${u.name} depends on ${c.v}` };
   if (u.k === 'pow' && u.base.k === 'sym' && u.base.name === c.v && !dep(u.exp, c)) return { d: times(fresh(u.exp), powOf(fresh(u.base), minusOne(u.exp))), label: 'power rule' };
@@ -115,6 +117,8 @@ function quick(u: Node, c: Ctx): { d: Node; label: string } | null {
     return { d: times(num(-1), frac(times(num(n), fresh(u.num)), pow(sym(c.v), num(n + 1)))), label: 'power rule' };
   }
   if (u.k === 'neg') { const q = quick(u.arg, c); return q && { d: times(num(-1), q.d), label: q.label }; }
+  // t/3 is t times a number, like 3t
+  if (u.k === 'frac' && !dep(u.den, c)) { const q = quick(u.num, c); return q && { d: frac(q.d, fresh(u.den)), label: q.label }; }
   if (u.k === 'mul') {
     const consts = u.factors.filter(f => !dep(f, c)), vars = u.factors.filter(f => dep(f, c));
     if (vars.length !== 1) return null;
@@ -148,6 +152,8 @@ function rule(u: Node, c: Ctx): { d: Node; label: string } | { error: string } {
   const q = quick(u, c);
   if (q) return q;
   switch (u.k) {
+    case 'vec': return { d: vec(u.items.map(x => inner(x, c))), label: 'entry by entry' };
+    case 'cross': return { d: plus(...(dep(u.a, c) ? [cross(inner(u.a, c), fresh(u.b))] : []), ...(dep(u.b, c) ? [cross(fresh(u.a), inner(u.b, c))] : [])), label: 'product rule, in this order' };
     case 'add': return { d: plus(...u.terms.map(t => inner(t, c))), label: 'sum rule' };
     case 'neg': return { d: times(num(-1), inner(u.arg, c)), label: 'constant multiple' };
     case 'mul': {

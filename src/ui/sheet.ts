@@ -26,6 +26,8 @@ export const eqOf = (s: Sheet, i: number): Eq => { const sl = s.slots[i]; return
  *  so undo goes back past its start. Beside the slots, not in them: it is not saved */
 interface Other { slot: Slot; at: number }
 const WAS = new WeakMap<Slot, Other>(), THEN = new WeakMap<Slot, Other>();
+/** an equation made from a step of this one and taken back by undo, and the place it had */
+const MADE = new WeakMap<Slot, Other>();
 
 /** a typed equation: added as a new one, or replacing the current one. Null, or why not.
  *  from: the step it came out of, when a move made it (a derivative, a limit…) */
@@ -83,7 +85,7 @@ const take = (s: Sheet, to: Slot) => { const slot = s.slots[s.cur]; exchange(s, 
  *  (out.again) instead of copying it. link: the step in another equation the move used */
 export function addStep(s: Sheet, r: Checked, opts: { link?: Link | null; out?: { again: boolean; back?: number }; by?: By } = {}): Step {
   const slot = s.slots[s.cur];
-  THEN.delete(slot);
+  THEN.delete(slot); MADE.delete(slot);
   ensureIds(slot);
   const path = slot.steps.slice(0, slot.at + 1), k = key(r.eq);
   // back where you were a few steps ago (a reorder undone, x then ÷ x): go back to that step and
@@ -140,17 +142,35 @@ export function undo(s: Sheet): boolean {
   if (slot.at === 0) {
     const old = WAS.get(slot);
     if (old) take(s, old.slot);
-    return !!old;
+    return !!old || unmade(s, slot);
   }
   while (slot.at > 1 && slot.steps[slot.at].auto) slot.at--;
   slot.at--;
   return true;
 }
 
+/** an equation a move made out of another (a derivative, an arc length) goes back into it, unless something
+ *  came out of this one too */
+function unmade(s: Sheet, slot: Slot): boolean {
+  const home = s.slots.findIndex(o => o !== slot && o.uid === slot.from?.slot);
+  if (home < 0 || slot.origin || slot.steps[0].label.startsWith('case ') || s.slots.some(o => o.from?.slot === slot.uid)) return false;
+  const back = s.slots[home], at = s.slots.indexOf(slot);
+  MADE.set(back, { slot, at });
+  s.slots.splice(at, 1);
+  s.cur = s.slots.indexOf(back);
+  return true;
+}
+
 /** forward one step, through any automatic tidy steps that follow it. False at the end. */
 export function redo(s: Sheet): boolean {
-  const slot = s.slots[s.cur], then = THEN.get(slot);
+  const slot = s.slots[s.cur], then = THEN.get(slot), made = MADE.get(slot);
   if (then && then.at === slot.at) { take(s, then.slot); return true; }
+  if (made && made.slot.from!.step === slot.steps[slot.at].id && s.slots.length < MAX_EQUATIONS) {
+    MADE.delete(slot);
+    s.cur = Math.min(made.at, s.slots.length);
+    s.slots.splice(s.cur, 0, made.slot);
+    return true;
+  }
   if (slot.at >= slot.steps.length - 1) return false;
   slot.at++;
   while (slot.at < slot.steps.length - 1 && slot.steps[slot.at + 1].auto) slot.at++;
