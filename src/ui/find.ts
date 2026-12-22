@@ -107,8 +107,9 @@ export class Finder {
     for (const menu of ['File', 'View']) for (const it of page[menu]) if (it !== 'sep') out.push({ name: it.label, words: 'page document', keys: [], kind: `page, ${menu}`, take: it.run });
     a.settings.names().forEach((name, row) => out.push({ name, keys: [','], kind: 'setting', take: () => a.settings.open(row) }));
     for (const t of TOURS) out.push({ name: t.name, words: t.blurb, keys: ['g'], kind: 'tour', take: () => a.tour.start(t.id) });
-    const has = new Set(out.filter(o => o.ok !== false).map(o => o.name.toLowerCase()));
-    for (const [name, keys, needs] of ELSEWHERE) if (![...has].some(n => n.startsWith(name.toLowerCase()))) out.push({ name, keys, ok: false, kind: `needs ${needs}`, take: () => a.say(`${name[0].toUpperCase()}${name.slice(1)} needs ${needs}.`) });
+    // not when the menus have it here already, by this name or by its key (eliminate y with x + y = 5)
+    const here = out.filter(o => o.ok !== false).map(o => ({ name: o.name.toLowerCase(), keys: o.keys.join() }));
+    for (const [name, keys, needs] of ELSEWHERE) if (!here.some(h => h.name.startsWith(name.toLowerCase()) || (h.keys === keys.join() && h.name.split(' ')[0] === name.split(' ')[0].toLowerCase()))) out.push({ name, keys, ok: false, kind: `needs ${needs}`, take: () => a.say(`${name[0].toUpperCase()}${name.slice(1)} needs ${needs}.`) });
     return out;
   }
 

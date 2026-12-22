@@ -118,6 +118,7 @@ body.resizing .app { transition: none; }
 .answer.all b { color: var(--good); font-weight: 500; }
 .answer sup { font-size: .68em; line-height: 0; }
 .empty { margin: 0; color: var(--faint); font-size: 12.5px; }
+.empty kbd { margin-right: 5px; }
 .eqs li { display: block; }
 .eq-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 4px 8px; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; }
 .eq-row:hover { background: var(--desk); color: var(--ink); }
@@ -132,7 +133,7 @@ body.resizing .app { transition: none; }
   display: inline-flex; align-items: center; gap: 7px; justify-self: start;
   background: none; border: 0; padding: 4px 6px 4px 2px; border-radius: 6px; color: var(--muted); cursor: pointer; font-size: 12.5px;
 }
-.sound:hover { color: var(--ink); }
+.sound:hover, #graph-btn[aria-pressed="true"] { color: var(--ink); }
 .sound svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .sound.off .wave { opacity: 0; }
 
@@ -400,6 +401,7 @@ kbd.wide { padding: 0 7px; }
   max-width: 340px; padding: 6px 10px; border-radius: 8px;
   background: var(--ink); color: var(--desk); font-size: 12.5px; font-weight: 500; line-height: 1.35;
   box-shadow: 0 6px 18px var(--shadow);
+  transition: top calc(.28s * var(--pace, 1)) var(--ease), left calc(.28s * var(--pace, 1)) var(--ease);
 }
 .bubble::after { content: ""; position: absolute; left: 50%; bottom: -4px; width: 8px; height: 8px; background: inherit; transform: translateX(-50%) rotate(45deg); border-radius: 1px; }
 .bubble.bad { background: var(--bad); color: #fff; }
@@ -461,6 +463,7 @@ kbd.wide { padding: 0 7px; }
 .pal-lead .chip.off { display: none; }
 /* with sub menus it keeps one width as you go through them; with one, it is as wide as its cards */
 .forms.calc { min-width: 0; max-width: min(760px, calc(100% - 24px)); }
+.forms.calc:not(:has(> .pal-tabs)) { width: min(var(--cards) * 162px + 16px, 760px, 100% - 24px); }
 .forms.calc:has(> .pal-tabs) { min-width: min(560px, calc(100% - 24px)); }
 .forms.calc .pal-tabs { flex-wrap: wrap; }
 .forms.calc .pal-tab:not(.live) { opacity: .4; }

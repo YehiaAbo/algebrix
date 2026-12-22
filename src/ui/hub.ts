@@ -58,7 +58,7 @@ export function techniques(this: App): Tech[] {
     out.push({ key: k, label: `put back ${toText(d)}`, ok: true, move, run: () => this.applyTidy(subIn(this.eq, d, this.sel, toText(d)), 1.15) });
   }
   // a piece by itself on the side, and back again (user 2026-11-28)
-  if (this.sel && this.sel !== 'eq' && !this.slot?.focus) out.push({ key: '', label: 'work on it on the side', ok: true, run: () => this.focusAside() });
+  if (this.sel && this.sel !== 'eq' && !this.slot?.focus && !(relOf(eq) === 'expr' && this.sel === eq.lhs.id)) out.push({ key: '', label: 'work on it on the side', ok: true, run: () => this.focusAside() });
   for (const a of this.asideFor(this.cur)) {
     const k = out.some(t => t.key === 'u') ? '' : 'u';
     out.push({ key: k, label: `put back from (${a.from + 1})`, ok: true, move: a.move, run: () => { const m = this.asideFor(this.cur).find(b => b.from === a.from); if (m) this.applyTidy(m.move, 1.15); } });
@@ -417,7 +417,7 @@ function hubSpec(app: App, h: Hub): MenuSpec {
     : { id: 'tab', openKey: 'Tab', sections: [{ name: 'Tab', rows: [
       // what has no result to show yet (it asks first: solve for a letter, take out a factor) is a slim chip
       // on one line, as f's inverse and make a function; the cards are for what you can see (user 2026-11-28)
-      tabTechs(h).filter(t => !shows(t)).map(techCard), [
+      [...toCalc(app, h), ...tabTechs(h).filter(t => !shows(t))].map(techCard), [
       // the general forms; a sum's, an integral's or a limit's own moves are C's (user 2026-11-28)
       ...h.forms.filter(f => !partOf(f)).map(form => {
         const c: Card = { key: form.chord || undefined, label: form.name, ok: true, run: () => app.apply(form, 1.15) };
@@ -445,10 +445,21 @@ function techShows(t: Tech): { n: Node; note: string } | null {
   return out;
 }
 
+/** Tab with no result to show: an integral's, a sum's or a matrix's own moves are C's (user 2026-11-28), so a chip goes there */
+const OWN: Partial<Record<Node['k'], string>> = { int: 'an integral', sum: 'a sum', lim: 'a limit', deriv: 'a derivative', at: 'an integral', mat: 'a matrix', grad: 'a gradient' };
+function toCalc(app: App, h: Hub): Tech[] {
+  if (h.forms.some(f => !partOf(f)) || tabTechs(h).some(shows)) return [];
+  const aimed = app.sel && app.sel !== 'eq' ? find(app.eq, app.sel) : null;
+  let own: string | undefined;
+  walk(aimed ?? app.eq, n => { own ??= OWN[n.k]; });
+  return own ? [{ key: 'c', label: `the moves of ${own}`, ok: true, run: () => app.openHub(true, true) }] : [];
+}
+
 function renderCalcHub(this: App, host: HTMLElement) {
   const h = this.hub!;
   const spec = hubSpec(this, h), st = h.menu;
   host.classList.add('pal', 'tabmenu', 'calc');
+  host.style.setProperty('--cards', String(spec.sections[st.section] ? cardsOf(spec.sections[st.section]).length : 2));
   // the sub menus: only the sections with something here, each the same grid
   if (spec.sections.length > 1) host.append(tabsEl(spec, st));
   // the same cards as Tab: the key in the corner, what the step makes drawn as maths, its name under it
@@ -563,6 +574,7 @@ export function renderHub(this: App) {
       if (c0 && !FORM.get(c0) && !shows(TECH.get(c0)!)) first!.classList.add('tab-chips');
       host.append(el);
     }
+    else host.insertAdjacentHTML('beforeend', '<div class="calc-empty">Nothing to rewrite here. Aim at another piece with the arrows.</div>');
     if (h.typing) {
       const input = mathField($('hub-input'), {
         onKey: ev => {

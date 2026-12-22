@@ -4,7 +4,7 @@ import { applyMove, isErr } from '../engine/moves';
 import { shiftVertical } from '../engine/levels';
 import { moveAny } from '../engine/wrap';
 import { sound } from './sound';
-import { cycleGraph } from './panels';
+import { cycleGraph, toggleGraph } from './panels';
 import { $, MOVE_KEYS, OP_KEYS, escapeHtml } from './shared';
 import type { App } from './app';
 import { notationAt, noteTex } from './notation';
@@ -44,6 +44,7 @@ export function bind(this: App) {
   $('stage').addEventListener('mousedown', e => this.pointerDown(e));
   $('stage').addEventListener('mousemove', e => this.hover(e));
   $('stage').addEventListener('mouseleave', () => $('hover').classList.remove('on'));
+  $('graph-btn').addEventListener('click', () => { toggleGraph(); sound.tick(2); });
   $('manual-btn').addEventListener('click', () => this.manual.open());
   $('find-btn').addEventListener('click', () => this.finder.open());
   $('keys-btn').addEventListener('click', () => this.manual.open());

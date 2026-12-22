@@ -13,6 +13,8 @@ export function applyPanels() {
   app.style.setProperty('--page-fit', `${(prefs.sideW || wideW()) - 34}px`);
   app.style.setProperty('--tree-h', `${prefs.treeH}px`);
   app.dataset.graph = prefs.graphAt;
+  if (prefs.graphAt !== 'hidden') lastAt = prefs.graphAt;
+  document.getElementById('graph-btn')!.setAttribute('aria-pressed', String(prefs.graphAt !== 'hidden'));
   if (prefs.graphAt === 'float') placeFloat();
 }
 
@@ -74,6 +76,11 @@ export function cycleGraph(to?: typeof prefs.graphAt) {
   applyPanels();
   return prefs.graphAt;
 }
+
+/** where the graph was before it was hidden */
+let lastAt: typeof prefs.graphAt = 'right';
+/** the rail's Graph button: hide it, or bring it back where it was */
+export const toggleGraph = () => cycleGraph(prefs.graphAt === 'hidden' ? lastAt : 'hidden');
 
 /** a line between two parts that you drag: move gets how far and where it was, says where it is now */
 function dragLine(el: HTMLElement, dir: 'v' | 'h', move: (by: number, from: number) => number, at: () => number, done: (now: number) => void) {

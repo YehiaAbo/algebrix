@@ -249,6 +249,7 @@ export class App {
     host.classList.toggle('preview', !!this.preview || (!!this.peek && this.mode === 'op'));
     this.renderSelection();
     this.renderSpot();
+    this.holdBubble();
   }
 
   renderSelection() {
@@ -415,7 +416,7 @@ export class App {
     $('eqs').replaceChildren(...eqRows(this));
     $('eqs-tip').hidden = this.slots.length > 1;
     vars.replaceChildren();
-    if (!eq) { $('conds').replaceChildren(); return; }
+    if (!eq) { vars.parentElement!.hidden = true; $('conds').replaceChildren(); return; }
     // a hole, a constant of integration (a C you didn't write) and y′ are not variables you choose
     const added = (v: string) => /^C(_\d+)?$/.test(v) && !(v === 'C' && solvingPart.ownC(this));
     for (const v of symbols(eq).filter(v => v !== '□' && !(v === ALL && SETS.size) && !added(v) && !/[′″]$/.test(v) && !isDiff(v) && !v.startsWith('d²'))) {
@@ -429,6 +430,7 @@ export class App {
       if (conds.length) li.title = conds.join(', ');
       vars.append(li, ...this.railItem(li, `v:${v}`, () => letterCard(this, v)));
     }
+    vars.parentElement!.hidden = !vars.children.length;
     // the functions you defined: click one for its definition and a small graph
     const fns = $('fns');
     fns.replaceChildren();
@@ -1181,25 +1183,34 @@ export class App {
     requestAnimationFrame(() => { if (this.renders === n) this.renderMain({ quick: true }); });
   }
 
-  bubble(text: string, bad: boolean, id: string | null = this.sel) {
-    const r = (id ? this.stage.box(id) : null) ?? this.stage.box('eq');
+  /** the move's name on the stage and the piece it stands over: when the stage makes room, it goes along */
+  private saying: { el: HTMLElement; id: string | null; w: number } | null = null;
+  private holdBubble() {
+    const b = this.saying;
+    if (!b) return;
+    if (!b.el.isConnected) { this.saying = null; return; }
+    const r = (b.id ? this.stage.box(b.id) : null) ?? this.stage.box('eq');
     if (!r) return;
+    const W = $('stage').clientWidth, half = 12 + b.w / 2;
+    b.el.style.left = `${Math.max(half, Math.min(W - half, r.x + r.w / 2))}px`;
+    b.el.style.top = `${r.y - 14}px`;
+  }
+
+  bubble(text: string, bad: boolean, id: string | null = this.sel) {
+    if (!this.stage.box('eq')) return;
     // one move name at a time: a quick run of moves replaces the last name instead of piling up
     $('stage').querySelectorAll('.bubble').forEach(x => x.remove());
     const b = document.createElement('div');
     b.className = 'bubble' + (bad ? ' bad' : '');
     b.append(mathLabel(text, 13));
-    b.style.left = `${r.x + r.w / 2}px`;
-    b.style.top = `${r.y - 14}px`;
+    this.saying = { el: b, id, w: 0 };
     $('stage').append(b);
+    this.holdBubble();
     const life = bad ? 2600 : 1100;
     b.animate([{ opacity: 0, transform: 'translate(-50%, -80%) scale(.92)' }, { opacity: 1, transform: 'translate(-50%, -100%)' }], { duration: 160, easing: SMOOTH, fill: 'both' });
     // kept inside the stage, measured next frame: reading its width now would lay out the whole
     // page in the middle of the key press, before the rest of the press has changed it
-    requestAnimationFrame(() => {
-      const W = $('stage').clientWidth, w = b.offsetWidth;
-      b.style.left = `${Math.max(12 + w / 2, Math.min(W - 12 - w / 2, r.x + r.w / 2))}px`;
-    });
+    requestAnimationFrame(() => { if (this.saying?.el === b) { this.saying.w = b.offsetWidth; this.holdBubble(); } });
     setTimeout(() => {
       const a = b.animate([{ opacity: 1 }, { opacity: 0, transform: 'translate(-50%, -130%)' }], { duration: 260, fill: 'forwards' });
       a.onfinish = () => b.remove();

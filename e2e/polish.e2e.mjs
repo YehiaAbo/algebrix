@@ -242,4 +242,21 @@ export const tests = {
     assert(before === after, 'browsing C changes nothing until Enter');
     await p.setViewportSize({ width: 1280, height: 800 });
   },
+
+  async 'Tab on an integral points to C; a move\'s name never sits on the maths'({ load, key, p, assert, wait }) {
+    await load('int_0^pi x sin x dx');
+    await key('Tab'); await wait(200);
+    assert(/the moves of an integral/.test(await p.locator('#forms .chip').first().textContent()), 'says whose moves they are');
+    await key('c'); await wait(200);
+    assert(await p.evaluate(() => window.algebrix.hub?.calc === true), 'C is open');
+    await key('Escape');
+    // the first step brings the line it started from, so the stage gets shorter under the name
+    await load('sum_(k=1)^inf 1/k^2');
+    await key('e'); await wait(700);
+    const gap = await p.evaluate(() => {
+      const b = document.querySelector('#stage .bubble'), top = Math.min(...[...document.querySelectorAll('#stage > .g')].map(g => g.getBoundingClientRect().top));
+      return b ? top - b.getBoundingClientRect().bottom : null;
+    });
+    assert(gap === null || gap > 4, `the name stands clear of the maths (${gap})`);
+  },
 };

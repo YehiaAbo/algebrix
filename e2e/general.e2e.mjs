@@ -228,7 +228,7 @@ export const tests = {
     await type('3');
     await key('Enter');
     await wait(200);
-    const said = await p.evaluate(() => document.getElementById('hints').textContent);
+    const said = await p.evaluate(() => { const c = document.getElementById('hints').cloneNode(true); c.querySelectorAll('.mlabel').forEach(m => m.replaceWith(m.dataset.text)); return c.textContent; });
     assert(said.includes('9 = 4, false'), `x = 3 is tried, not put in: ${said}`);
     assert((await h.text()) === 'x^2 = 4', 'the equation is left as it was');
   },

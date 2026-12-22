@@ -63,6 +63,16 @@ export const tests = {
     await until(s => /1\/2/.test(s.eq) && !/a/.test(s.eq), 'put in on the stage');
   },
 
+  async 'the Graph button in the left panel hides the graph and brings it back where it was'({ p, load, wait, assert }) {
+    await load('y = x^2');
+    const at = () => p.evaluate(() => document.querySelector('.app').dataset.graph);
+    await p.locator('.graph-head button[data-at="below"]').click();
+    await p.locator('#graph-btn').click(); await wait(100);
+    assert(await at() === 'hidden', 'hidden');
+    await p.locator('#graph-btn').click(); await wait(100);
+    assert(await at() === 'below', 'back under the work');
+  },
+
   async 'Shift Y adds a curve of your own, from a hidden graph too; Backspace on an empty one removes it'({ p, load, key, wait, type, assert }) {
     await load('y = x^2');
     await p.locator('.graph-head button[data-at="hidden"]').click();

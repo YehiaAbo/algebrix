@@ -49,7 +49,7 @@ const MATHY = /[=<>≤≥≠↔₀-₉^_/√∫Σ∏+−*·′|()]|\d[a-zA-Zα-�
 type Piece = string | { math: string; sym?: string };
 const CACHE = new Map<string, Piece[]>();
 
-/** a run split at commas that are not inside brackets: "x ≠ 1, y > 0" is two pieces of maths */
+/** a run split at commas and colons that are not inside brackets: "x ≠ 1, y > 0" is two pieces of maths */
 function splitTop(run: string): string[] {
   const out: string[] = [];
   let depth = 0, from = 0;
@@ -57,7 +57,7 @@ function splitTop(run: string): string[] {
     const c = run[i];
     if ('([{'.includes(c)) depth++;
     else if (')]}'.includes(c)) depth--;
-    else if (c === ',' && depth === 0 && /\s/.test(run[i + 1] ?? '')) { out.push(run.slice(from, i + 1)); from = i + 1; }
+    else if ((c === ',' || c === ':') && depth === 0 && /\s/.test(run[i + 1] ?? '')) { out.push(run.slice(from, i + 1)); from = i + 1; }
   }
   out.push(run.slice(from));
   return out;
@@ -88,8 +88,8 @@ function pieces(text: string, prose: boolean): Piece[] {
     if (!ok && (sym = LEAD.exec(core))) { body = core.slice(sym[0].length); ok = !!body && parses(body); if (!ok) { sym = null; body = core; } }
     if (lead) out.push(lead);
     // x ≠ 0: the engine has no ≠ equation, so each side is drawn and the sign set between them
-    // (and R₁ ↔ R₂, two rows swapped, the same way; in x ∈ [1, 2] the interval is written out: [1, 2] by itself is a vector)
-    const ne = ok ? null : /^(.+?)\s*(≠|↔|∈)\s*(.+)$/.exec(core);
+    // (and R₁ ↔ R₂, two rows swapped, and x → π − x, the same way; in x ∈ [1, 2] the interval is written out: [1, 2] by itself is a vector)
+    const ne = ok ? null : /^(.+?)\s*(≠|↔|∈|→)\s*(.+)$/.exec(core);
     if (ne?.[2] === '∈' && parses(ne[1])) out.push({ math: ne[1] }, ` ∈ ${pretty(ne[3])}`);
     else if (ne && parses(ne[1]) && parses(ne[3])) out.push({ math: ne[1] }, ' ', { math: ne[3], sym: ne[2] });
     else if (ok) out.push({ math: body, sym: sym?.[1] });
@@ -118,10 +118,10 @@ function build(text: string, size: number, prose: boolean, maxH = size * 2.2): D
     const span = document.createElement('span');
     span.className = 'mlabel';
     // what it says, for screen readers and for reading the label back as text
-    const said = ((p.sym ? p.sym + (/[≠↔]/.test(p.sym) ? ' ' : '') : '') + p.math).replace(/\bsqrt\(/g, '√(');
+    const said = ((p.sym ? p.sym + (/[≠↔→]/.test(p.sym) ? ' ' : '') : '') + p.math).replace(/\bsqrt\(/g, '√(');
     span.setAttribute('aria-label', said);
     span.dataset.text = said;
-    if (p.sym) span.append(Object.assign(document.createElement('span'), { className: /[≠↔]/.test(p.sym) ? 'mlabel-sym rel' : 'mlabel-sym', textContent: p.sym }));
+    if (p.sym) span.append(Object.assign(document.createElement('span'), { className: /[≠↔→]/.test(p.sym) ? 'mlabel-sym rel' : 'mlabel-sym', textContent: p.sym }));
     try { span.append(cardMath(parseEquation(p.math, true), size, 360, maxH)); } catch { span.append(p.math); }
     f.append(span);
   }
