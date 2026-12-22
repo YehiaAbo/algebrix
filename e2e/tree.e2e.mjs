@@ -12,6 +12,31 @@ const tree = h => h.p.evaluate(() => ({
 }));
 
 export const tests = {
+  async 'the aimed piece is lit in the lines it came through, and the graph draws it'(h) {
+    const { p, load, key, until, wait, assert } = h;
+    const aim = t => p.evaluate(t => { const a = window.algebrix, hits = []; const go = n => { if (!n || typeof n !== 'object') return; if (n.k && n.k !== 'eq' && window.toText(n) === t) hits.push(n.id); for (const v of Object.values(n)) Array.isArray(v) ? v.forEach(go) : go(v); }; go(a.eq); a.select(hits[0]); }, t);
+    const lit = () => p.evaluate(() => [...document.querySelectorAll('#tree .titem')].map(i => [...i.querySelectorAll('.g.was')].map(g => g.textContent).join('')));
+    await load('2x + 3 = 7');
+    await aim('3');
+    await key('m');
+    await until(s => s.eq === '2x = 7 − 3', 'across');
+    await key('a', 's');
+    await until(s => s.eq === '2x = 4', 'worked out');
+    await aim('4');
+    await wait(300);
+    assert(JSON.stringify(await lit()) === '["37","73",""]', `the 4 is the 7 and the 3: ${JSON.stringify(await lit())}`);
+    await key('Escape');
+    await wait(60);
+    assert((await lit()).every(t => !t), 'nothing aimed, nothing lit');
+    await load('y = x^2 - 3x');
+    await aim('x^2');
+    await wait(300);
+    assert(await p.evaluate(() => window.algebrix.graph.graph.scene.lines.some(l => l.aim && window.toText(l.eq) === 'x^2')), 'x² has a curve of its own');
+    await key('Escape');
+    await wait(300);
+    assert(await p.evaluate(() => !window.algebrix.graph.graph.scene.lines.some(l => l.aim)), 'and goes with the aim');
+  },
+
   async 'a new move after undo branches, and the old line stays'(h) {
     await h.load('2x + 3 = 7');
     await both(h, '-', '3');

@@ -13,7 +13,7 @@ import { GraphList, RowView, Slider } from './list';
 import { niceStep } from './numbers';
 import { byColumn, column, matrixPicture } from './matrix';
 import { addRow, pointNode, putColumn, putRow, readPoint, readRow, rowEquation } from './rows';
-import { Line, Plan, integrand, isFree, joins, lettersOf, lone, planFor, plane, rootOf, shapeOf, slidersFor } from './scene';
+import { aimedCurve, Line, Plan, integrand, isFree, joins, lettersOf, lone, planFor, plane, rootOf, shapeOf, slidersFor } from './scene';
 import { vennPicture } from './venn';
 
 /** what the pane needs from the app */
@@ -49,6 +49,7 @@ export class GraphPane {
   private playing = new Map<string, { t0: number; from: number }>();
   private off = new Set<string>();
   private aim: string | null = null;
+  private soon = 0;
   /** the axes a set of letters had when they came up: a step never turns the picture round */
   private axes = new Map<string, string[]>();
   /** said over the picture: the app's warning about an answer */
@@ -88,11 +89,14 @@ export class GraphPane {
     this.around = around;
     this.update(animate, sameSet);
   }
-  /** the aim moved: a diagram of sets shades the new piece */
+  /** the aim moved: a diagram of sets shades the new piece, a plane draws it as a curve of its own */
   aimAt(id: string | null) {
     if (this.aim === id) return;
     this.aim = id;
-    if (this.main && this.graph.scene?.venn) this.update(true);
+    if (this.main && this.graph.scene?.venn) return this.update(true);
+    // not in the key press: an arrow held down walks the line without sampling a curve at every stop
+    clearTimeout(this.soon);
+    this.soon = window.setTimeout(() => { const s = this.graph.scene; if (this.main && s?.plan.kind === 'plane' && (s.lines.some(l => l.aim) || aimedCurve(this.main, this.aim, s.plan, s.values))) this.update(); }, 90);
   }
   zoom(f: number) { this.graph.zoom(f); }
 
@@ -125,7 +129,8 @@ export class GraphPane {
     const beside = plan.kind === 'plane' || plan.kind === 'space' ? others.filter(o => joins(o.eq, plan.axes, known) && !(plan.sides && relOf(o.eq) !== 'expr')).map((o): Line => ({ id: `slot${o.slot}`, eq: o.eq, hue: o.slot })) : [];
     const lines = [...(this.main ? [mainLine] : []), ...beside, ...mine];
     if (plan.kind !== 'none') for (const v of slidersFor(lines, plan.axes)) values[v] = given.get(v) ?? this.value(v).v;
-    return { id, main, mat, venn, values, plan, lines: lines.filter(l => this.shown(l.id)), sig: defsSig.v };
+    const aimed = main === shown ? aimedCurve(main, this.aim, plan, values) : null;
+    return { id, main, mat, venn, values, plan, lines: [...lines.filter(l => this.shown(l.id)), ...(aimed && this.shown('main') ? [aimed] : [])], sig: defsSig.v };
   }
   private shown(id: string) { const o = this.own.find(p => p.id === id); return o ? o.on : !this.off.has(id); }
 

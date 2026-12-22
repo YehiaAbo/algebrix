@@ -50,12 +50,13 @@ function mixed(P: Plane, from: Node, was: Values, to: Fn1, t: number, letter: st
 }
 
 export function drawPlane(P: Plane): Drawn {
-  const { plan } = P, [h, v] = plane(plan.axes), out: Drawn = { spots: [], tracks: [], facts: new Map() };
+  const { plan, pen } = P, [h, v] = plane(plan.axes), out: Drawn = { spots: [], tracks: [], facts: new Map() };
   // the line on the stage last, over the others
   const order = [...P.lines].sort((a, b) => +!!a.main - +!!b.main);
   for (const l of order) {
     const s = shapeOf(l, plan);
     if (!s) continue;
+    if (l.aim) { if (s.k === 'curve') { const g = pieces(P, s.of, s.swapped); if (g) pen.pieces(g.ps, css('--sel'), { width: 1.75, dash: [2, 5] }); } continue; }
     if (s.k === 'point') { drawPoint(P, l, s.at, out); continue; }
     if (s.k === 'sides') { drawSides(P, l, s, out); continue; }
     if (s.k === 'curve') { drawCurve(P, l, s, out); continue; }
@@ -180,7 +181,7 @@ function drawPoint(P: Plane, l: Line, at: Node[], out: Drawn) {
 
 /** where two lines cross, both hold: marked, and named when they are what is on the stage */
 function meetings(P: Plane, h: string, v: string, out: Drawn) {
-  const F = P.pen.F, eqs = P.lines.filter(l => !isIneq(l.eq) && relOf(l.eq) !== 'def' && ['curve', 'level'].includes(shapeOf(l, P.plan)?.k ?? ''));
+  const F = P.pen.F, eqs = P.lines.filter(l => !l.aim && !isIneq(l.eq) && relOf(l.eq) !== 'def' && ['curve', 'level'].includes(shapeOf(l, P.plan)?.k ?? ''));
   const zero = (l: Line): Fn2 | null => { const s = shapeOf(l, P.plan)!; if (s.k !== 'curve') return level(P, l.eq, h, v, P.values); const g = fn1(P, s.of, s.swapped ? v : h); return g && (s.swapped ? (x, y) => x - g.f(y) : (x, y) => y - g.f(x)); };
   if (eqs.length < 2 || P.lines.some(l => (P.before(l.id)?.t ?? 1) < 1)) return;
   const fs = eqs.map(zero), found: string[] = [];

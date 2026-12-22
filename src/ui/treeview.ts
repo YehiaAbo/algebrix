@@ -83,6 +83,14 @@ export class TreeView {
     return m;
   }
 
+  /** the pieces of each step (its id) that became what is aimed at now, lit where they stand */
+  trace(uid: string, pieces: Map<string, string[]>) {
+    for (const [k, m] of this.minis) {
+      const ids = k.startsWith(`${uid}:`) ? pieces.get(k.slice(uid.length + 1)) : undefined, lit = new Set((ids ?? []).flatMap(id => m.stage.elements(id)));
+      for (const el of m.el.children) el.classList.toggle('was', lit.has(el));
+    }
+  }
+
   /** a step's name beside its arrow. The strip has the short of it ("by parts"); the big view all of it ("by parts: u = ln x") */
   private name(E: Edge) {
     const text = (E.dir === '⇒' ? '⇒ ' : '') + (this.o.strip ? E.label.split(': ')[0] : E.label);

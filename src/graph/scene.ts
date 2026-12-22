@@ -1,11 +1,11 @@
 // What a graph is of: which letters are its axes, which become sliders, and what each line looks like
 // there (a curve, the two sides of an equation, a region, a surface). Pure.
-import { Eq, Node, Int, Lim, Sum, DEFS, symbols, walk, relOf, isIneq, isMatrix, evaluate, holds, paramsOf, num, sym, eq as mkEq } from '../engine/ast';
+import { Eq, Node, Int, Lim, Sum, DEFS, symbols, walk, findPath, relOf, isIneq, isMatrix, evaluate, holds, paramsOf, num, sym, eq as mkEq } from '../engine/ast';
 import { toText } from '../engine/print';
 
 /** one line of the graph: an equation on the stage, or a plot of your own. hue: which colour (0…5).
- *  root: the value solved for, when eq is the problem it answers */
-export interface Line { id: string; eq: Eq; hue: number; main?: boolean; own?: boolean; root?: number }
+ *  root: the value solved for, when eq is the problem it answers. aim: the piece aimed at on the stage */
+export interface Line { id: string; eq: Eq; hue: number; main?: boolean; own?: boolean; root?: number; aim?: boolean }
 
 /** none: nothing to draw, and why. fixed: the letters are not free to choose (a slope field, a definition) */
 export interface Plan { kind: 'plane' | 'space' | 'area' | 'limit' | 'sum' | 'slopes' | 'none'; axes: string[]; /** the main line has one letter: each side is its own curve */ sides?: boolean; why?: string }
@@ -125,6 +125,17 @@ export function planFor(e: Eq, others: Eq[] = [], kept?: string[]): Plan {
     if (with2) return { kind: 'plane', axes: with2 };
   }
   return { kind: 'plane', axes, sides: axes.length === 1 };
+}
+
+/** the aimed piece of e as a curve of its own (x² in y = x² + 3x), when it is one: it has the letter that
+ *  runs across and no other but the sliders', and it is not all there is to see already */
+export function aimedCurve(e: Eq, id: string | null, plan: Plan, values: Record<string, number>): Line | null {
+  const path = id && plan.kind === 'plane' ? findPath(e, id) : null, n = path?.[path.length - 1];
+  if (!path || !n || path.length < 2 || n.k === 'sym' || n.k === 'num' || n.k === 'eq') return null;
+  // a side is a curve there already; under an ∫, a Σ or a lim the letter is another one
+  if (path.length === 2 || path.some(m => m !== n && ['int', 'sum', 'lim', 'deriv', 'mat', 'vec'].includes(m.k))) return null;
+  const [h] = plane(plan.axes), L = symbols(n);
+  return L.includes(h) && L.every(v => v === h || v in values) ? { id: 'aim', eq: mkEq(n, num(0), 'expr'), hue: 0, aim: true } : null;
 }
 
 /** the plane's two letters: one that is not named is y (or x, when y runs across) */

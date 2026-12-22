@@ -49,7 +49,7 @@ function single(a: number): string | null {
   if (p) return over(p[0] === 1 ? 'π' : `${p[0]}π`, p[1]);
   const s = ratio(a * a, 90);
   // √(5/3) as √15/3: no root below the line
-  if (s && s[0] * s[1] < 5000) { const [k, n] = root(s[0] * s[1]), g = gcd(k, s[1]); return over(`${k / g === 1 ? '' : k / g}√${n}`, s[1] / g); }
+  if (s && s[0] && s[0] * s[1] < 5000) { const [k, n] = root(s[0] * s[1]), g = gcd(k, s[1]); return over(`${k / g === 1 ? '' : k / g}√${n}`, s[1] / g); }
   const e = ratio(a / Math.E, 12);
   return e ? over(e[0] === 1 ? 'e' : `${e[0]}e`, e[1]) : null;
 }

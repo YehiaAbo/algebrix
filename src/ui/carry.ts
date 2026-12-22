@@ -180,6 +180,8 @@ export function carryTo(this: App, dx: number, dy: number) {
   c.at = land?.at ?? this.sel;
   const h = land?.step.hints;
   this.renderMain(h ? { quick: true, absorbs: h.absorbs, flights: h.flights, passes: h.passes } : { quick: true });
+  // the graph too: both sides change, and where they meet stays
+  this.graph.draw(this.shown, true);
   // in the hand it is what it would be there: the 3 that goes across the = turns to − 3 as it passes.
   // Over the piece it goes into it stands off a little, so what the two make can be read
   const lift = c.el.firstElementChild as HTMLElement, box = land && !land.onto && !out(land) ? this.stage.box(land.at) : null;

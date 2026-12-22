@@ -74,7 +74,7 @@ describe('two letters', () => {
 describe('numbers', () => {
   it('names what a coordinate is exactly', () => {
     const want: [number, string | null][] = [[2, '2'], [-1.5, '−3/2'], [1 / 3, '1/3'], [Math.SQRT2, '√2'], [-Math.sqrt(12), '−2√3'], [Math.sqrt(5 / 3), '√15/3'], [Math.PI / 6, 'π/6'], [-2 * Math.PI / 3, '−2π/3'],
-      [(1 + Math.sqrt(5)) / 2, '(1 + √5)/2'], [(1 - Math.sqrt(5)) / 2, '(1 − √5)/2'], [2 + Math.sqrt(3), '2 + √3'], [-2 - Math.sqrt(3), '−2 − √3'], [Math.sqrt(3) - 1, '√3 − 1'], [Math.E, 'e'], [Math.log(2), 'ln(2)'], [0.1234567891, null]];
+      [(1 + Math.sqrt(5)) / 2, '(1 + √5)/2'], [(1 - Math.sqrt(5)) / 2, '(1 − √5)/2'], [2 + Math.sqrt(3), '2 + √3'], [-2 - Math.sqrt(3), '−2 − √3'], [Math.sqrt(3) - 1, '√3 − 1'], [Math.E, 'e'], [Math.log(2), 'ln(2)'], [0.1234567891, null], [3e-7, null]];
     for (const [x, t] of want) expect(exactly(x), String(x)).toBe(t);
   });
   it('gives no name to numbers taken at random', () => {

@@ -134,6 +134,7 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `limits.ts`, `leading.ts` | The moves on lim (L'Hôpital, conjugates, squeezing); the leading term near a point or far out. |
 | `integrate.ts`, `trigint.ts` | Antiderivatives a rule at a time, u-sub, by parts, bounds; the ones with trig in them. |
 | `holes.ts` | A form with ? in it filled in so that it equals the piece: numbers (least squares, then read as fractions, roots, π), one ? of any kind (undone from the outside in), several in the other letters (coefficients). |
+| `trace.ts` | Where a piece came from: the pieces it was in each line before, for the tree to light. |
 | `said.ts` | What a simplification did, said as the sum it was (7 − 3 = 4). |
 | `carry.ts` | A piece in hand: every place it can be put down and the move that is (across, along, into a like term, through a bracket, out of an ∫), found by trying them; and the pieces a fact can be put down on. |
 | `under.ts` | A factor under the d and out again (x dx = ½ d(x²)), an integral against d(g): read off in g, its two sides traded (by parts). |

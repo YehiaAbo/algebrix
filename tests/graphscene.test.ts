@@ -1,17 +1,32 @@
 // What the graph makes of an equation: its axes and sliders, what each line looks like, the words
 // under it, and the rows of a system read back into its matrix.
 import { describe, expect, it } from 'vitest';
-import { Sum, key } from '../src/engine/ast';
+import { Sum, key, walk } from '../src/engine/ast';
 import { parseEquation } from '../src/engine/parse';
 import { toText } from '../src/engine/print';
 import { totals } from '../src/graph/calculus';
 import { period, stretches, together, values, where } from '../src/graph/answers';
 import { addRow, putColumn, putRow, readPoint, readRow, rowEquation } from '../src/graph/rows';
-import { Line, integrand, numberPicture, planFor, rootOf, shapeOf, slidersFor } from '../src/graph/scene';
+import { Line, aimedCurve, integrand, numberPicture, planFor, rootOf, shapeOf, slidersFor } from '../src/graph/scene';
 import { clip, facing, EYE } from '../src/graph/space';
 
 const eq = (s: string) => parseEquation(s, true);
 const line = (s: string): Line => ({ id: 'main', eq: eq(s), hue: 0, main: true });
+
+describe('the aimed piece as a curve of its own', () => {
+  const aimed = (s: string, t: string, values = {}) => { const e = eq(s); let id = ''; walk(e, n => { if (!id && toText(n) === t) id = n.id; }); if (!id) throw new Error(`no ${t}`); const l = aimedCurve(e, id, planFor(e), values); return l && toText(l.eq); };
+  it('a part of a side, with the sliders’ letters', () => {
+    expect(aimed('y = x^2 - 3x', 'x^2')).toBe('x^2');
+    expect(aimed('x^2 - 9 = 2x', 'x^2')).toBe('x^2');
+    expect(aimed('y = a x^2 + 1', 'ax^2', { a: 2 })).toBe('ax^2');
+  });
+  it('not what is there already, a lone letter or number, or another letter’s', () => {
+    expect(aimed('y = x^2 - 3x', 'x^2 − 3x')).toBeNull();
+    expect(aimed('2x + 3 = 7', '3')).toBeNull();
+    expect(aimed('y = a x^2 + 1', 'a', { a: 2 })).toBeNull();
+    expect(aimed('y = x + int_0^1 t^2 dt', 't^2')).toBeNull();
+  });
+});
 
 describe('axes and sliders', () => {
   const see = (s: string) => { const p = planFor(eq(s)); return [p.kind, p.axes.join(''), slidersFor([line(s)], p.axes).join('')].join(' ').trim(); };

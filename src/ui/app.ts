@@ -42,6 +42,7 @@ import { letterCard, fnCard, mathEl, kindOf, eqRows } from './railinfo';
 import { asPrime, hasDifferentials, slopeVar } from '../engine/leibniz';
 import { TreeView, TreeBig, HeadInfo } from './treeview';
 import { treeOf, goto, here, visibleAt } from './tree';
+import { cameFrom } from '../engine/trace';
 import type { Link } from './shared';
 import type { NavView } from './nav';
 import * as opsPart from './ops';
@@ -126,6 +127,8 @@ export class App {
   /** the polynomial Tab q takes a factor out of */
   divideAt: string | null = null;
   oneAt: string | null = null;
+  /** the aim the tree is lit for */
+  private traced: string | null = null;
   /** the piece being written where it stands (ui/writein.ts) */
   writeIn: writeInPart.WriteIn | null = null;
   /** the piece (or the given) in hand, on its way to where it is put down (ui/carry.ts) */
@@ -258,6 +261,7 @@ export class App {
   renderSelection() {
     this.renderRowTags();
     this.graph.aimAt(this.mode === 'solve' ? this.sel : null);
+    if (this.traced !== this.sel) { this.traced = this.sel; this.traceAim(); }
     const el = $('sel');
     const at = this.hub && !this.hub.calc ? this.hub.menu.at : null;
     const browsing = at !== null ? this.browsedForm() : null;
@@ -327,6 +331,15 @@ export class App {
     // another workspace (or a fresh start): nothing glides in from the old one
     if (this.treeSlots !== this.slots) { this.tree.reset(); this.treeSlots = this.slots; animate = false; }
     this.tree.render(this.slots.map(treeOf), this.treeHeads(), this.cur, animate);
+    this.traceAim();
+  }
+
+  /** the aimed piece, lit in every line of the tree it came through */
+  traceAim() {
+    const sl = this.slot, sel = this.sel, at = sl && treeOf(sl).vis;
+    if (!sl || !at) return;
+    const steps = sl.steps.slice(0, sl.at + 1), back = sel && sel !== 'eq' && sl.at > 0 && this.mode !== 'write' ? cameFrom([...steps.slice(0, -1), { ...steps[sl.at], eq: this.eq }], sel) : [];
+    this.tree.trace(sl.uid!, new Map(back.map((ids, i): [string, string[]] => [at.get(steps[sl.at - 1 - i].id!)!, ids])));
   }
 
   /** a click on a step in the tree: that equation, at that step */
