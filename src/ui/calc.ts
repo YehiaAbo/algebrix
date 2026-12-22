@@ -296,8 +296,8 @@ export function finishCalculus(this: App) {
     const rel = relOf(this.eq);
     if (rel === 'expr' || rel === 'def') {
       // the tidiest of simplified and expanded: 1/(x + 1)², not 1/(x² + 2x + 1); never a longer expansion
-      const len = (e: Eq) => toText(e).length;
-      const cands: Checked[] = formsFor(this.eq, null).filter(x => x.name === 'simplified' || x.name === 'expanded');
+      const len = (e: Eq) => toText(e).length, now = toText(this.eq), looksNew = (e: Eq) => toText(e) !== now;
+      const cands: Checked[] = formsFor(this.eq, null).filter(x => (x.name === 'simplified' || x.name === 'expanded') && looksNew(x.eq));
       // a quotient rule's answer: multiply out the top only, so e^x/(1 + e^x)² keeps its bottom
       const side = rel === 'def' ? 'rhs' : 'lhs', L = this.eq[side];
       if (L.k === 'frac') {
@@ -309,12 +309,12 @@ export function finishCalculus(this: App) {
           if (i > 0) T = { ...T, num: { ...T.num, terms: [ts[i], ...ts.filter((_, j) => j !== i)] } };
         }
         const top = checked(this.eq, { eq: side === 'lhs' ? mkEq(T, this.eq.rhs, this.eq.rel) : mkEq(this.eq.lhs, T, this.eq.rel), label: 'simplified', hints: h, factor: () => 1, select: null });
-        if (!isErr(top) && key(top.eq) !== key(this.eq)) cands.push(top);
+        if (!isErr(top) && looksNew(top.eq)) cands.push(top);
       }
       const f = cands.sort((a, b) => len(a.eq) - len(b.eq))[0] as (Checked & { name?: string }) | undefined;
       if (f && !(f.name === 'expanded' && len(f.eq) > len(this.eq))) return this.apply(f, 1.15);
       const t = tidy(this.eq);
-      if (t && key(t.eq) !== key(this.eq)) this.applyTidy({ ...t, auto: true, label: 'simplify' }, 1.2);
+      if (t && looksNew(t.eq)) this.applyTidy({ ...t, auto: true, label: 'simplify' }, 1.2);
       return;
     }
     // already one function on its own (I′(t) = 1/(t + 1)): that is the answer
