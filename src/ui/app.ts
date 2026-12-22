@@ -140,8 +140,8 @@ export class App {
   pal = { menu: { section: 0, at: null, sticky: false, chordUsed: false } as MenuState, ask: null as WrapItem | null, started: '', startedTex: '', primes: 0 };
   constructor() {
     this.stage = new Stage($('stage'));
-    this.tree = new TreeView($('tree'), { size: 16, strip: true, pick: (c, id) => this.goStep(c, id), open: (c, id) => this.openTree(c, id), take: (c, eq, el, e) => this.grab(e, () => this.pickLine(c, eq, el, e), () => {}) });
-    this.treeBig = new TreeBig((c, id) => this.goStep(c, id));
+    this.tree = new TreeView($('tree'), { size: 16, strip: true, pick: (c, id) => this.goStep(c, id), open: (c, id) => this.openTree(c, id), take: (c, eq, el, e) => this.grab(e, () => this.pickLine(c, eq, el, e), () => {}), ink: (c, id) => this.pagePort.pressMark(c, id) });
+    this.treeBig = new TreeBig((c, id) => this.goStep(c, id), (c, id) => this.pagePort.pressMark(c, id));
     onResize($('tree'), () => { if (!$('tree').hidden) this.renderTree(false); });
     this.graph = new GraphPane(document.querySelector<HTMLElement>('.side')!, this.graphHost());
     this.pagePort = new PagePort(this, $('page'));
@@ -332,6 +332,7 @@ export class App {
     if (this.treeSlots !== this.slots) { this.tree.reset(); this.treeSlots = this.slots; animate = false; }
     this.tree.render(this.slots.map(treeOf), this.treeHeads(), this.cur, animate);
     this.traceAim();
+    this.pagePort?.markTree();
   }
 
   /** the aimed piece, lit in every line of the tree it came through */

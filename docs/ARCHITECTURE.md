@@ -214,6 +214,7 @@ Classes and modules of their own:
 |---|---|
 | `find.ts`, `menu/search.ts` | Ctrl+K: every move, key, setting, tour and page action by name; how words are matched. |
 | `manual.ts`, `tour.ts`, `settings.ts`, `library.ts`, `works.ts` | The manual, the tours, settings, your work as cards, and the workspaces themselves. |
+| `flight.ts` | A line crossing from the stage to the paper, or back. |
 | `treeview.ts`, `tree.ts`, `sheet.ts` | The work tree drawn, the tree as data, the equations and their steps as data (both pure). |
 | `nav.ts`, `notation.ts` | Aiming with the arrows; the notation cards while typing (both pure). |
 | `mathfield.ts`, `mathlabel.ts` | The live maths box; a move's name with its maths drawn as maths. Nothing on screen shows raw typed maths. |
@@ -275,7 +276,8 @@ in place on each key; the full layout runs 450 ms after typing stops; only pages
 
 `Page` is the shell around it: `page.ts` (files, undo, the LaTeX view in `codeview.ts`, saving),
 `pagebar.ts` (the toolbar and its menus), `pagerefs.ts` (references, links, pictures), `givens.ts` (what the page says in the problem a piece of work belongs to: told, not asked; `Page.said`), `pagework.ts` (a
-formula to the stage and its work back), `pagetools.ts` (what they share).
+formula to the stage and its work back, which of its lines show), `paperink.ts` (the paper moving with the work: a
+step goes there symbol by symbol, a kept line dries to ink), `pagetools.ts` (what they share).
 
 **The engine on the page.** `doc/steps.ts` (pure) reads what the rows of a display claim (a chain of
 =, or steps with the same solutions); `paper.ts` asks `port.check` in idle time, on drawn pages only.

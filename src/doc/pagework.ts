@@ -1,19 +1,22 @@
 // Maths going to the stage and back: opening a formula there, and writing its work under it.
 // Methods of Page, kept in their own file; page.ts puts them on Page.prototype.
-import { MBlock, MathRun, blockId } from './model';
+import { MBlock, MathRun, blockId, relAt, shownLines } from './model';
 import type { WorkLine } from './port';
 import type { Page } from './page';
 import { Said, saidFor } from './givens';
 import { asRow, lastLine, workable } from './pagetools';
+import { motion } from './papertools';
+import type { Landing } from './paperink';
 
-export function workOn(this: Page, el: HTMLElement, row = 0) {
+/** at: where it stands on the paper, when that is what you see */
+export function workOn(this: Page, el: HTMLElement, row = 0, at: DOMRect | null = null) {
   const b = this.blockOf(el);
   if (b?.k !== 'math') return;
   if (b.work && this.port.has(b.work)) return this.port.focus(b.work);
   const rows = [b.latex, ...b.lines.map(l => l.latex)];
   const latex = workable(rows, Math.max(0, Math.min(row, rows.length - 1)));
   if (!latex) return;
-  const r = this.port.open(latex);
+  const r = this.port.open(latex, at ?? el.querySelectorAll('.pm-line')[row]?.getBoundingClientRect());
   if ('error' in r) return this.refused(el, r.error);
   // every line stays as you wrote it; the lines you keep from here on go under them
   b.work = r.work;
@@ -31,7 +34,7 @@ export function workOnInline(this: Page, span: HTMLElement) {
   const f = this.fields.get(span), para = span.closest<HTMLElement>('.pb');
   const latex = f ? workable([f.latex()], 0) : '';
   if (!latex || !para) return;
-  const r = this.port.open(latex);
+  const r = this.port.open(latex, span.getBoundingClientRect());
   if ('error' in r) return this.refused(span, r.error);
   const pb = this.blockOf(para)!;
   // after the paragraph (and the rest of its run-in box line), inside the same box
@@ -45,10 +48,11 @@ export function workOnInline(this: Page, span: HTMLElement) {
 export function workFromPaper(this: Page, id: string, run: number) {
   const i = this.doc.blocks.findIndex(x => x.id === id), b = this.doc.blocks[i];
   if (!b) return;
+  const at = this.paper.placeOf(id, run);
   this.render();
   this.sheetFor(id);
   const el = this.sheet.querySelector<HTMLElement>(`.pb[data-id="${id}"]`);
-  if (b.k === 'math') { if (el) this.workOn(el, Math.max(0, run)); return; }
+  if (b.k === 'math') { if (el) this.workOn(el, Math.max(0, run), at); return; }
   if (b.k !== 'p') return;
   const r0 = b.runs[run];
   if (r0?.t !== 'math') {
@@ -62,7 +66,7 @@ export function workFromPaper(this: Page, id: string, run: number) {
   // worked on already: its line under this paragraph, and its work, again
   const next = this.doc.blocks[i + 1];
   if (next?.k === 'math' && next.work && next.latex === latex && this.port.has(next.work)) return this.port.focus(next.work);
-  const r = this.port.open(latex);
+  const r = this.port.open(latex, at);
   if ('error' in r) { this.note(r.error); return; }
   const n = b.runs.slice(0, run).filter(r => r.t === 'math').length;
   this.doc.blocks.splice(i + 1, 0, { id: blockId(), k: 'math', latex, lines: [], work: r.work, from: this.port.current(r.work)?.latex, of: { id: b.id, n, was: r0.latex }, ...(b.box ? { box: b.box } : {}) });
@@ -150,12 +154,49 @@ export function rewrite(this: Page, work: string, start: { latex: string; from: 
     else if (line === undefined) b.lines.push(l);
   });
   this.save();
-  if (this.view === 'visual') { this.paper.draw(); this.liveAgain(b); return; }
-  const old = this.sheet.querySelector<HTMLElement>(`.pb[data-id="${b.id}"]`);
+  again(this, b);
+}
+/** a line of maths whose kept lines changed, drawn again */
+function again(p: Page, b: MBlock) {
+  if (p.view === 'visual') return p.liveAgain(b);
+  const old = p.sheet.querySelector<HTMLElement>(`.pb[data-id="${b.id}"]`);
   if (!old) return;
-  this.stops.get(b.id)?.();
-  old.replaceWith(this.blockEl(b));
-  this.decorate();
+  p.stops.get(b.id)?.();
+  old.replaceWith(p.blockEl(b));
+  p.decorate();
+}
+
+/** the lines the page has from this work, as the stage says them, and whether the paper shows each.
+ *  Null: none, or only the line it started from */
+export function linesFrom(this: Page, work: string): { latex: string; shown: boolean }[] | null {
+  const b = blockOfWork(this, work), from = b?.since ?? 0;
+  if (!b || b.lines.length <= from) return null;
+  const seen = new Set(shownLines(b));
+  return [{ latex: b.from ?? b.latex, shown: true }, ...b.lines.slice(from).map((_, k) => ({ latex: lastLine(b, from + k + 1), shown: seen.has(from + k) }))];
+}
+
+/** one line of the work left out of the paper, or put (back) there where it belongs. path: every step of
+ *  the work. Whether it shows now, or null when it has to: the last line is where the work got to */
+export function choose(this: Page, work: string, latex: string, path: (WorkLine & { minor?: boolean })[]): boolean | null {
+  const b = blockOfWork(this, work), from = b?.since ?? 0;
+  if (!b) return null;
+  const says = b.lines.map((_, k) => lastLine(b, k + 1)), at = says.lastIndexOf(latex), step = path.findIndex(l => l.latex === latex);
+  if (at === says.length - 1 || (at < from && step < 0)) return null;
+  this.remember();
+  const seen = new Set(shownLines(b)), on = !seen.has(at);
+  // chosen by hand from here on: what Key steps or Final line leaves out is left out line by line
+  if (b.show) { b.lines.forEach((l, i) => { if (seen.has(i)) delete l.hide; else l.hide = true; }); delete b.show; }
+  if (at >= from) { if (on) delete b.lines[at].hide; else b.lines[at].hide = true; }
+  else {
+    // after the nearest step before it that is there; the line after it says its left side again if it has to
+    const before = path.slice(0, step).map(l => says.lastIndexOf(l.latex)).filter(k => k >= from), k = before.length ? before[before.length - 1] + 1 : from;
+    const above = k ? says[k - 1] : lastLine(b, 0), next = b.lines[k];
+    if (next) next.latex = asRow({ latex: says[k], ...(relAt(b.latex) < 0 && next.latex.trim().startsWith('=') ? { equal: true as const } : {}) }, latex);
+    b.lines.splice(k, 0, { latex: asRow(path[step], above), rule: path[step].rule });
+  }
+  this.save(); this.remember();
+  again(this, b);
+  return on;
 }
 
 /** y on the stage: the line you are on goes onto the page under the lines before it */
@@ -209,8 +250,15 @@ export function keep(this: Page, work: string, first: { latex: string }, path: (
   kept.forEach((r, k) => r.animate([{ opacity: 0.4, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: k * 60, fill: 'backwards', easing: 'cubic-bezier(.3,.6,.2,1)' }));
   node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   // on the paper the kept lines are set as TeX sets them, and shown
-  if (this.view === 'visual') { this.fitPaper(true); this.paper.draw(); this.paper.show(b.id); }
+  if (this.view === 'visual') { this.fitPaper(true, true); this.paper.draw(true); this.paper.show(b.id); }
   return added + (fresh ? 1 : 0);
+}
+
+/** the lines the page has from this work, first to last, as places on the paper for them to land. Each is
+ *  out of sight until it does */
+export function landed(this: Page, work: string): Landing[] {
+  const b = this.view === 'visual' && motion() ? blockOfWork(this, work) : null;
+  return b ? this.paper.landings(b.id) : [];
 }
 
 export function release(this: Page) {

@@ -14,6 +14,11 @@ import { Stage, Transition } from '../render/stage';
 import { homeOf, place } from './sheet';
 import { notationAt, noteTex } from './notation';
 import { sound } from './sound';
+import { Flight, fly } from './flight';
+import { treeOf } from './tree';
+import type { Mark } from './treeview';
+import { ms } from './prefs';
+import { motion } from '../doc/papertools';
 import { $ } from './shared';
 import { pageFocus } from './panels';
 import { works, PAGE } from './works';
@@ -65,7 +70,10 @@ export class PagePort implements WorkPort {
     return { el, eqX: lay.eqX, w: lay.w };
   }
 
-  open(latex: string): { work: string } | { error: string } {
+  /** the line coming over from the page: the stage's own shows when it is there */
+  private coming: (Flight & { eq: Eq }) | null = null;
+
+  open(latex: string, from?: DOMRect | null): { work: string } | { error: string } {
     let eq: Eq;
     try { eq = fromLatex(latex, true); } catch (e) {
       const why = `Algebrix can't read that maths yet: ${(e as Error).message}`;
@@ -83,10 +91,27 @@ export class PagePort implements WorkPort {
     sound.commit();
     a.stage.clear();
     a.renderAll(null);
-    a.entrance();
+    if (from?.width && motion()) this.come(from); else a.entrance();
     a.save();
     a.say(`On the stage: work on it with your moves. y puts your steps on the page; Ctrl ↵ goes back there.`);
     return { work: a.slots[a.cur].uid! };
+  }
+
+  /** the stage's line flies in from where it stands on the page */
+  private come(from: DOMRect) {
+    const { stage } = this.app, lay = stage.layout, host = $('stage'), at = stage.box('eq');
+    if (!lay || !at) return;
+    const copy = document.createElement('div');
+    copy.className = 'mini';
+    Object.assign(copy.style, { width: `${at.w}px`, height: `${at.h}px`, color: 'var(--ink)' });
+    copy.dataset.w = String(at.w);
+    new Stage(copy).show(lay, stage.ox - at.x, stage.oy - at.y, null);
+    host.classList.add('awaits');
+    this.coming = { eq: this.app.eq, ...fly(copy, from, () => this.placeOnStage(), () => { this.coming = null; host.classList.remove('awaits'); sound.tick(3); }) };
+  }
+  private placeOnStage(): DOMRect | null {
+    const r = this.app.stage.box('eq'), h = $('stage').getBoundingClientRect();
+    return r && new DOMRect(h.left + r.x, h.top + r.y, r.w, r.h);
   }
 
   focus(work: string) {
@@ -140,6 +165,8 @@ export class PagePort implements WorkPort {
    *  equation it is a case of, whose line has every answer) */
   stageMoved(tr: Transition | null) {
     const a = this.app, s = a.slot;
+    // (drawn again where it is, as the columns change width, it is still on its way)
+    if (this.coming && this.coming.eq !== a.eq) this.coming.finish();
     if (!s?.uid || a.preview || a.peek) return;
     for (const work of new Set([s.uid, homeOf(a, s).uid!])) for (const v of this.views.get(work) ?? []) this.show(v, work, work === s.uid ? tr : null);
   }
@@ -166,7 +193,7 @@ export class PagePort implements WorkPort {
   written() {
     clearTimeout(this.later);
     // once you pause: it reads the problem's formulas again, and the work follows what they say now
-    this.later = window.setTimeout(() => { this.app.follow(); this.app.renderGivens(); }, 160);
+    this.later = window.setTimeout(() => { this.app.follow(); this.app.renderGivens(); this.markTree(); }, 160);
   }
   private later = 0;
 
@@ -203,9 +230,58 @@ export class PagePort implements WorkPort {
     const a = this.app, on = a.slot;
     if (!on?.uid) return;
     const s = answersTex(a) ? homeOf(a, on) : on;
-    const n = this.page.keep(s.uid!, { latex: toLatex(s.steps[0].eq) }, this.linesOf(s));
-    if (n) { sound.tick(3); a.say(n > 1 ? `${n} lines on the page.` : 'On the page.'); }
-    else a.refuse('That line is on the page already. Make a move, then y keeps the next one.');
+    // gone back to a line before the last one the page has: that line is left out, or put back
+    const has = this.page.linesFrom(s.uid!), all = this.linesOf(s, true), now = s.at ? all[s.at - 1]?.latex : null;
+    const last = has ? all.findIndex(l => l.latex === has[has.length - 1].latex) : -1;
+    if (now && s === on && last >= s.at) return this.choose(s, now);
+    const fresh = this.page.first(s.uid!) === null, path = this.linesOf(s), n = this.page.keep(s.uid!, { latex: toLatex(s.steps[0].eq) }, path);
+    if (n) {
+      if (fresh) this.send(s, path); else sound.tick(3);
+      a.say(n > 1 ? `${n} lines on the page.` : 'On the page.');
+    } else a.refuse('That line is on the page already. Make a move, then y keeps the next one.');
+  }
+
+  /** a line of the work off the page, or onto it where it belongs */
+  choose(s: Slot, latex: string) {
+    const a = this.app, on = this.page.choose(s.uid!, latex, this.linesOf(s, true));
+    if (on === null) return a.refuse('The last line on the page always shows: it is where the work got to.');
+    sound.tick(on ? 3 : 1, 0.6);
+    a.say(on ? 'That line is on the page.' : `Left out of the page. ${s === a.slot && toLatex(a.eq) === latex ? 'y' : 'Its dot'} puts it back.`);
+    this.markTree();
+  }
+  /** the mark beside a step of the tree: its line on the page, or not */
+  pressMark(col: number, id: string) {
+    const s = this.app.slots[col], i = s.steps.findIndex(st => treeOf(s).vis.get(st.id!) === id && this.marked(s)?.get(id) !== 'stays');
+    const line = i > 0 ? this.linesOf(s, true).filter(l => treeOf(s).vis.get(l.id) === id).pop() : undefined;
+    if (line) this.choose(s, line.latex);
+  }
+  /** which steps of a work the page has the line of */
+  private marked(s: Slot): Map<string, Mark> | null {
+    const has = s.uid ? this.page.linesFrom(s.uid) : null;
+    if (!has) return null;
+    const { vis } = treeOf(s), lines = this.linesOf(s, true), out = new Map<string, Mark>(), last = has[has.length - 1].latex;
+    const upTo = lines.map(l => l.latex).lastIndexOf(last);
+    out.set(vis.get(s.steps[0].id!)!, 'stays');
+    lines.slice(0, upTo + 1).forEach((l, i) => { if (vis.has(l.id)) out.set(vis.get(l.id)!, i === upTo ? 'stays' : has.some(h => h.latex === l.latex && h.shown) ? 'on' : 'off'); });
+    return out;
+  }
+  markTree() {
+    const all = new Map<string, Map<string, Mark>>();
+    for (const s of this.app.slots) { const m = this.marked(s); if (m) all.set(s.uid!, m); }
+    this.app.tree.mark(all);
+    this.app.treeBig.view.mark(all);
+  }
+
+  /** the first time work goes onto the page, its lines fly there: each from its place in the tree, the one
+   *  you are on from the stage */
+  private send(s: Slot, path: StepLine[]) {
+    const a = this.app, col = a.slots.indexOf(s), lines = this.page.landed(s.uid!), vis = treeOf(s).vis;
+    const ids = [s.steps[0].id!, ...path.map(l => l.id)];
+    if (!lines.length) sound.tick(3);
+    lines.forEach((l, i) => {
+      const id = i === lines.length - 1 ? null : vis.get(ids[Math.min(i, ids.length - 1)]), from = (id && a.tree.rectOf(col, id)) || this.placeOnStage();
+      if (from) fly(l.copy, from, l.place, () => { l.land(); if (i < 4) sound.tick(1 + i, 0.6); }, Math.min(ms(70), ms(420) / lines.length) * i); else l.land();
+    });
   }
 
   suggest(before: string, latex: string) {

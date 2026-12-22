@@ -795,6 +795,12 @@ body.ctrl .sel[data-r="1"] .nr i { animation-name: nudge-r; }
 .titem.now { color: var(--ink); }
 .titem.here { color: var(--sel); }
 .titem.here::before { background: var(--sel-fill); box-shadow: 0 0 0 1px color-mix(in srgb, var(--sel) 22%, transparent); }
+/* the lines the page has: a dot of ink in one margin beside the steps, a ring where a line is left out */
+.tink { position: absolute; top: calc(50% - 8px); width: 16px; height: 16px; margin-left: -8px; padding: 0; border: 0; background: none; cursor: pointer; }
+.tink::before { content: ''; position: absolute; inset: 5.5px; border-radius: 50%; background: var(--muted); box-shadow: 0 0 0 0 var(--muted); transition: background-color .2s, box-shadow .2s, transform .2s cubic-bezier(.3,.6,.2,1); }
+.tink.off::before { background: transparent; box-shadow: 0 0 0 1px var(--faint); transform: scale(.9); }
+.tink.stays { cursor: default; }
+.tink:not(.stays):hover::before { transform: scale(1.5); background: var(--sel); box-shadow: none; }
 .tfold { display: flex; align-items: center; justify-content: center; height: 100%; white-space: nowrap; font: italic 12px/1 var(--ui-font); color: var(--faint); letter-spacing: .01em; }
 .titem.fold:hover .tfold { color: var(--muted); }
 .tree-svg path { fill: none; stroke: var(--faint); stroke-width: 1.15; stroke-linecap: round; opacity: .75; }
@@ -1386,6 +1392,12 @@ h3.pb.h::after { content: '.'; }
    the screen is not drawn at all until it comes near) */
 .tx-pages > .tx-page:not(.tx-shell) { content-visibility: auto; }
 .tx-pages > .tx-shell { content-visibility: hidden; }
+/* pieces of the stage's line that went into others, on their way out (doc/paperink.ts) */
+.tx-page.tx-gone.tx-gone { position: absolute; background: none; box-shadow: none; color: var(--sel); pointer-events: none; }
+/* a line crossing between the stage and the paper (ui/flight.ts) */
+.flying { position: fixed; left: 0; top: 0; z-index: 7; transform-origin: 0 0; pointer-events: none; will-change: transform; }
+.flying > .tx-page.tx-gone { position: relative; }
+.stage.awaits .g { visibility: hidden; }
 /* the paper in the editor: pages one under another, in the theme's paper and ink */
 .page-paper.on-paper { background: none; box-shadow: none; }
 .tx-paper { position: relative; width: 100%; overflow-x: clip; }
@@ -1450,7 +1462,7 @@ body.printing-page .tx-sugs { display: none !important; }
 .tx-page .tx-m { position: absolute; line-height: 0; white-space: nowrap; }
 .tx-pick { position: absolute; border: 1.5px solid var(--sel); border-radius: 7px; pointer-events: none; z-index: 1; animation: spot-in .16s cubic-bezier(.3,.6,.2,1); }
 @media print { .tx-pick { display: none; } }
-.tx-page .tx-live { color: var(--sel); } /* the line the stage is on: not on the paper yet (y keeps it) */
+.tx-page .tx-live, .page .tx-page .tx-here { color: var(--sel); } /* the line the stage is on: not on the paper yet (y keeps it) */
 @media print { .tx-page .tx-live { display: none; } }
 .tx-page .tx-m .katex { font-size: 1em; line-height: 0; }
 .tx-page .tx-m .katex .rlap, .tx-page .tx-m .katex .llap, .tx-page .tx-m .katex .clap { line-height: 1.2; } /* KaTeX places what it overlaps (\not, \rlap) on a normal line */

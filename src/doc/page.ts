@@ -13,7 +13,7 @@ import { pack, unpack, keep, fill } from './pics';
 import { Doc, Block, Run, PBlock, MBlock, BoxBlock, ImgBlock, blockId, blockOf, readDoc, tidyRuns, docLatex, bodyLatex, boxName, relAt, lhsOf, numbering, Numbered, shownLines, PaperClass, DEFAULT_CLASS, refText } from './model';
 import { readLatex, collapse } from './latexin';
 import { CodeView } from './codeview';
-import { WorkPort, PageEvents } from './port';
+import { WorkPort, WorkLine, PageEvents } from './port';
 import { mathField, MathField } from '../ui/mathfield';
 import { Paper } from './paper';
 import { parse, latex } from './mathed/tree';
@@ -21,6 +21,8 @@ import * as barPart from './pagebar';
 import * as refsPart from './pagerefs';
 import * as workPart from './pagework';
 import { keepSame, caretAtEdge, marked, STORE, idle, caretTo, Where, relX, asRow, lastLine, DocFile, mathBeside, Sug, bareClip, insertAtCaret, OPERATORS, noteEl, caretAfterChild, grow, download } from './pagetools';
+import { motion } from './papertools';
+import { ms } from '../ui/prefs';
 
 export class Page implements PageEvents {
   doc: Doc;
@@ -95,7 +97,7 @@ export class Page implements PageEvents {
     const paperHost = host.querySelector<HTMLElement>('.page-paper')!;
     paperHost.classList.add('on-paper');
     this.sheet.hidden = true;
-    this.paper = new Paper(paperHost, { doc: () => this.doc, changed: step => this.paperChanged(step), moved: () => this.paperMoved(), drawn: () => this.showPageNo(), work: (id, run) => this.workFromPaper(id, run), refer: () => this.openPicker(null), link: href => this.askLink(href), keyFirst: e => !!this.picker && this.pickerKey(e), live: id => this.liveLines.get(id) ?? null, release: () => this.release(), undo: () => this.undo(-1), operators: OPERATORS, check: (a, b, rel) => this.port.check?.(a, b, rel) ?? { k: 'unknown' } });
+    this.paper = new Paper(paperHost, { doc: () => this.doc, changed: step => this.paperChanged(step), moved: () => this.paperMoved(), drawn: () => this.showPageNo(), work: (id, run) => this.workFromPaper(id, run), refer: () => this.openPicker(null), link: href => this.askLink(href), keyFirst: e => !!this.picker && this.pickerKey(e), live: id => this.liveLines.get(id) ?? null, here: id => this.stands.get(id), release: () => this.release(), undo: () => this.undo(-1), operators: OPERATORS, check: (a, b, rel) => this.port.check?.(a, b, rel) ?? { k: 'unknown' } });
     // keys typed on the page are the page's: the stage's single-letter moves must not see them
     host.addEventListener('keydown', e => { e.stopPropagation(); this.pageKey(e); });
     host.addEventListener('keyup', e => e.stopPropagation());
@@ -219,11 +221,23 @@ export class Page implements PageEvents {
   private liveLines = new Map<string, { latex: string; rule: string } | null>();
   private liveDraw = 0;
 
-  /** a line kept from the stage changed: whether the stage's own line still shows under it */
+  /** where the stage is among the lines kept from it, when it went back to one before the last */
+  private stands = new Map<string, number>();
+
+  /** where the stage is now: on a line of its own under the kept ones (true), or on one of them */
+  private follow(b: MBlock, cur: WorkLine | null): boolean {
+    const n = b.lines.length, from = b.since ?? 0, last = lastLine(b);
+    let at = !cur || cur.latex === last ? n : cur.latex === b.from ? b.row ?? 0 : -1;
+    for (let k = n - 1; at < 0 && k > from; k--) if (lastLine(b, k) === cur!.latex) at = k;
+    this.liveLines.set(b.id, at >= 0 ? null : { ...cur!, latex: cur!.equal ? asRow(cur!, last) : cur!.latex });
+    if (at >= 0 && at < n && n > from) this.stands.set(b.id, at); else this.stands.delete(b.id);
+    return at < 0;
+  }
+
+  /** the lines kept from the stage changed: the paper goes there from how it was */
   liveAgain(b: MBlock) {
-    const cur = b.work ? this.port.current(b.work) : null, last = lastLine(b);
-    this.liveLines.set(b.id, !cur || cur.latex === last || cur.latex === b.from ? null : { ...cur, latex: cur.equal ? asRow(cur, last) : cur.latex });
-    this.paper.draw();
+    this.follow(b, b.work ? this.port.current(b.work) : null);
+    this.paper.draw(true);
   }
 
   /** the toolbar follows the paper's caret, drawn again only when what it shows would change */
@@ -321,7 +335,8 @@ export class Page implements PageEvents {
   }
 
   private fitW = -1;
-  fitPaper(force = false) {
+  /** force: the fit may be another though the column is as wide. glide: the paper goes there in one motion */
+  fitPaper(force = false, glide = false) {
     const scroller = this.el.querySelector<HTMLElement>('.page-scroll')!, paper = this.el.querySelector<HTMLElement>('.page-paper')!;
     // (the column grows taller as pages are set: only a change of width can change the fit, and measuring
     // the paper again lays out every page of a long book)
@@ -332,7 +347,7 @@ export class Page implements PageEvents {
     // click into it): the caret, or the middle of the view, at the same place on screen
     const was = parseFloat(paper.style.zoom) || 1, sr = scroller.getBoundingClientRect(), cr = this.view === 'visual' ? this.paper.caretRect() : null;
     const ay = cr && cr.top >= sr.top && cr.bottom <= sr.bottom ? cr.top - sr.top : scroller.clientHeight / 2;
-    const at = (scroller.scrollTop + ay) / was;
+    const at = (scroller.scrollTop + ay) / was, stood = glide && motion() ? paper.getBoundingClientRect() : null;
     paper.style.zoom = '';
     if (!this.zoom) {
       // a narrower column shows the whole paper; while its lines are worked on on the stage, it leans in on
@@ -343,6 +358,10 @@ export class Page implements PageEvents {
       const now = parseFloat(paper.style.zoom) || 1;
       if (Math.abs(now - was) > 1e-3) scroller.scrollTop = at * now - ay;
       scroller.scrollLeft = Math.max(0, (scroller.scrollWidth - scroller.clientWidth) / 2);
+      if (stood?.width && Math.abs(now / was - 1) > 0.01) {
+        const r = paper.getBoundingClientRect();
+        paper.animate([{ transformOrigin: '0 0', transform: `translate(${(stood.left - r.left) / now}px, ${(stood.top - r.top) / now}px) scale(${stood.width / r.width})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: ms(420), easing: 'cubic-bezier(.3,.6,.2,1)' });
+      }
       return;
     }
     const over = scroller.scrollWidth - scroller.clientWidth;
@@ -548,8 +567,8 @@ export class Page implements PageEvents {
       el.append(live);
       this.stops.set(b.id, this.port.live(b.work, box, px, cur => {
         const last = lastLine(b);
-        // the line you are on, unless it is the one you last kept (or the one the work started from)
-        const same = cur.latex === last || cur.latex === b.from;
+        // the line you are on, unless the page has it
+        const same = !this.follow(b, cur);
         live.classList.toggle('same', same);
         // set as the book would under the line above: = the rest
         const eqX = Number(box.dataset.eqx);
@@ -557,7 +576,6 @@ export class Page implements PageEvents {
         rule.textContent = cur.rule;
         this.alignRows(el);
         // the paper draws the same line, set as TeX sets it
-        this.liveLines.set(b.id, same ? null : { ...cur, latex: cur.equal ? asRow(cur, last) : cur.latex });
         if (this.view === 'visual' && !this.liveDraw) this.liveDraw = requestAnimationFrame(() => { this.liveDraw = 0; this.paper.draw(); });
       }));
     }

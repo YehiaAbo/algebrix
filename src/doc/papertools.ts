@@ -27,6 +27,8 @@ export interface PaperHost {
   drawn?(): void;
   /** the line the stage is on for a line of maths worked on there, if it is not one already kept */
   live?(id: string): { latex: string; rule: string } | null;
+  /** the row the stage went back to, when it stands on one that is on the paper already (0: the first) */
+  here?(id: string): number | undefined;
   /** Ctrl+K: the page asks for the address (the link there now, if any) */
   link?(href: string): void;
   /** @ typed: the page's picker of what can be referred to opens at the caret */

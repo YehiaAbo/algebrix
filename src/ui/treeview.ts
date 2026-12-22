@@ -20,7 +20,11 @@ export interface TreeViewOpts {
   open?: (col?: number, id?: string) => void;
   /** a step is pressed: dragged from here it is a line in hand (ui/carry.ts) */
   take?: (col: number, eq: Eq, drawn: HTMLElement, e: MouseEvent) => void;
+  /** the mark beside a step was clicked: its line goes onto the page, or off it */
+  ink?: (col: number, id: string) => void;
 }
+/** whether the page shows a step's line, and whether it can be left out (the first and the last always show) */
+export type Mark = 'on' | 'off' | 'stays';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 let viewN = 0;
@@ -88,6 +92,32 @@ export class TreeView {
     for (const [k, m] of this.minis) {
       const ids = k.startsWith(`${uid}:`) ? pieces.get(k.slice(uid.length + 1)) : undefined, lit = new Set((ids ?? []).flatMap(id => m.stage.elements(id)));
       for (const el of m.el.children) el.classList.toggle('was', lit.has(el));
+    }
+  }
+
+  /** the steps of each equation whose lines the page has */
+  private marks = new Map<string, Map<string, Mark>>();
+  mark(all: Map<string, Map<string, Mark>>) { this.marks = all; this.drawMarks(); }
+  /** a dot beside each of them, down one margin: ink on the page, a ring where the line is left out */
+  private drawMarks() {
+    if (!this.lay) return;
+    const edge = new Map<number, number>();
+    for (const it of this.lay.items) if (it.live) edge.set(it.col, Math.min(edge.get(it.col) ?? Infinity, it.x - it.w / 2));
+    for (const it of this.lay.items) {
+      const el = this.shown.get(it.key)?.el, m = it.id ? this.marks.get(this.trees[it.col].uid)?.get(it.id) : undefined;
+      let dot = el?.querySelector<HTMLElement>('.tink');
+      if (!el || !m) { dot?.remove(); continue; }
+      if (!dot) {
+        dot = document.createElement('button');
+        dot.tabIndex = -1;
+        dot.addEventListener('mousedown', e => { e.stopPropagation(); e.preventDefault(); });
+        dot.addEventListener('click', e => { e.stopPropagation(); this.o.ink?.(Number(el.dataset.col), el.dataset.id!); });
+        el.append(dot);
+        dot.animate([{ transform: 'scale(0)' }, { transform: 'none' }], { duration: ms(240), easing: SMOOTH });
+      }
+      setAttr(dot, 'class', `tink ${m}`);
+      dot.title = m === 'on' ? 'On the page: click to leave this line out' : m === 'off' ? 'Left out of the page: click to put this line there' : 'On the page';
+      dot.style.left = `${edge.get(it.col)! - (it.x - it.w / 2) - 17}px`;
     }
   }
 
@@ -168,6 +198,7 @@ export class TreeView {
       s.el.style.height = `${it.h}px`;
     }
     for (const [k, s] of this.shown) if (!keep.has(k) && s.gone === null) s.gone = now;
+    this.drawMarks();
     // the camera
     if (strip) {
       // right: clear of the button that opens the tree big
@@ -302,7 +333,7 @@ export class TreeView {
     for (const E of edges) {
       const a = pos.get(E.from), b = pos.get(E.to);
       if (!a || !b) continue;
-      const y1 = a.y + a.h / 2 + 4, x2 = b.x, y2 = b.y - b.h / 2 - 4;
+      const y1 = a.y + a.h / 2 + 5, x2 = b.x, y2 = b.y - b.h / 2 - 6;
       let d: string, ly: number;
       if (Math.abs(a.x - x2) < 0.5) {
         d = `M${a.x} ${y1}V${y2}`;
@@ -368,7 +399,7 @@ export class TreeBig {
   private host: HTMLElement;
   private drag: { x: number; y: number; cx: number; cy: number; moved: boolean } | null = null;
 
-  constructor(pick: (col: number, id: string | null) => void) {
+  constructor(pick: (col: number, id: string | null) => void, ink: (col: number, id: string) => void) {
     this.el = document.createElement('div');
     this.el.className = 'tree-big';
     this.el.hidden = true;
@@ -377,7 +408,7 @@ export class TreeBig {
       <div class="tree-big-canvas"></div></div>`;
     document.body.append(this.el);
     this.host = this.el.querySelector('.tree-big-canvas')!;
-    this.view = new TreeView(this.host, { size: 21, strip: false, pick: (c, id) => { this.close(); pick(c, id); } });
+    this.view = new TreeView(this.host, { size: 21, strip: false, pick: (c, id) => { this.close(); pick(c, id); }, ink });
     this.el.addEventListener('mousedown', e => { if (e.target === this.el) this.close(); });
     this.el.querySelector('.tree-big-close')!.addEventListener('click', () => this.close());
     this.host.addEventListener('wheel', e => {

@@ -12,8 +12,9 @@ export interface WorkLine { latex: string; rule: string; equal?: true }
 export interface WorkPort {
   /** maths drawn the way the stage draws it; eqX is where its = sits (for lining lines up), or null */
   draw(latex: string, size: number): { el: HTMLElement; eqX: number | null; w: number } | null;
-  /** start working on this maths on the stage, as a new equation. Its work id, or an error */
-  open(latex: string): { work: string } | { error: string };
+  /** start working on this maths on the stage, as a new equation. Its work id, or an error. from: where it
+   *  stands on screen, for it to go there from */
+  open(latex: string, from?: DOMRect | null): { work: string } | { error: string };
   /** bring this work to the stage and give it the keyboard */
   focus(work: string): void;
   /** is this work still there (an equation can be deleted on the stage) */
@@ -63,4 +64,13 @@ export interface PageEvents {
    *  step from the first line to the line you are on; the page adds the ones after the last it has.
    *  The number of lines added (a new block counts its first line) */
   keep(work: string, first: { latex: string }, path: (WorkLine & { minor?: boolean })[]): number;
+  /** the lines the page has from this work, as Algebrix says them, and whether the paper shows each. Null:
+   *  it kept none */
+  linesFrom(work: string): { latex: string; shown: boolean }[] | null;
+  /** a line of the work left out of the paper, or put (back) where it belongs in the path. Whether it shows
+   *  now, or null when it has to: the last line is where the work got to */
+  choose(work: string, latex: string, path: (WorkLine & { minor?: boolean })[]): boolean | null;
+  /** the lines the page has from this work, for a copy of each to fly to: the copy, where it goes, and what
+   *  to do when it is there (a line is out of sight until then). None when the paper isn't seen */
+  landed(work: string): { copy: HTMLElement; place: () => DOMRect | null; land: () => void }[];
 }

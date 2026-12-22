@@ -3,7 +3,7 @@
 // the document (edit.ts) and the pages are set again. Maths is written in place, in the same drawing
 // as the set page: ` switches between words and maths, and the formula's tree (mathed/) takes the
 // keys while the caret is in it. Nothing here decides a length: the layout does.
-import { Doc, MBlock, PBlock, DEFAULT_CLASS, blockId, blockOf, numbering } from './model';
+import { Doc, MBlock, PBlock, DEFAULT_CLASS, blockId, blockOf, numbering, shownLines } from './model';
 import type { Checked } from './port';
 import { claims, Claim } from './steps';
 import { layout, wants, mathSize, paperFont, forgetPages, Page, PAPER, TEXT, Draw, relayoutPar, relayoutPars } from './tex/layout';
@@ -16,6 +16,7 @@ import { Choice } from './mathed/words';
 import { definitionsOf } from './latexin';
 import * as keysPart from './paperkeys';
 import * as mathPart from './papermath';
+import { flow, landings, rowsOf } from './paperink';
 import { PaperHost, sigOf, spots, Writing, said, handRows, SIGS, slide, claimKey, RANK, motion } from './papertools';
 
 export class Paper {
@@ -303,7 +304,8 @@ export class Paper {
     return true;
   }
 
-  draw() {
+  /** kept: lines went onto the paper from the stage, or off it (they move, as the stage's line does) */
+  draw(kept = false) {
     if (!this.ready) return;
     const doc = this.h.doc(), cls = doc.paper ?? DEFAULT_CLASS;
     setPaperFont(paperFont(doc.preamble));
@@ -342,6 +344,8 @@ export class Paper {
     this.left = Math.min(0, col / 2 - (TEXT.left + TEXT.width / 2) * this.px);
     this.pagesEl.style.marginLeft = `${this.left}px`;
     const rescaled = this.px !== this.drawnPx;
+    // the lines the stage is working on, as they stand before this change
+    const works = motion() && !rescaled && (this.liveMoved || kept) ? set.blocks.filter(b => b.k === 'math' && b.work).map(b => [b.id, rowsOf(this.pagesEl, b.id)] as const).filter(([, rows]) => rows.length) : [];
     if (rescaled) { this.drawn = []; this.drawnPx = this.px; }
     const fresh: HTMLElement[] = [], moved = new Map<number, Map<string, [number, number]>>();
     const was = motion() ? this.caretSpot() : null;
@@ -374,8 +378,9 @@ export class Paper {
     this.all = this.joined(next);
     this.drawn = next;
     for (const el of fresh) settle(el);
-    // the live line came in with a step: it rises into place (SMOOTH), as the stage's pieces travel
-    if (this.liveMoved) this.pagesEl.querySelectorAll('.tx-live').forEach(e => e.animate([{ transform: 'translateY(4px)', opacity: 0.5 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.3,.6,.2,1)' }));
+    // a step on the stage: its line goes there in its pieces, as on the stage, and its name rises into place
+    for (const [id, rows] of works) flow(this.pagesEl, id, rows);
+    this.lightHere(set);
     this.placeholders(doc);
     if (!quick) this.checks(doc);
     if (this.pos && !isHead(this.pos.id) && !/^[ph]$/.test(blockOf(doc, this.pos.id)?.k ?? '')) this.pos = null;
@@ -419,6 +424,23 @@ export class Paper {
 
   /** the document as set, with the stage's live line under each line of maths worked on there */
   private liveKey = '';
+  /** the row the stage went back to is in its colour, as the line under them is while it goes on */
+  private lightHere(doc: Doc) {
+    const lit = new Set<Element>();
+    for (const b of doc.blocks) {
+      const k = b.k === 'math' && b.work ? this.h.here?.(b.id) : undefined;
+      if (k === undefined || b.k !== 'math') continue;
+      const row = k ? shownLines(b).indexOf(k - 1) + 1 : 0;
+      if (row || !k) this.pagesEl.querySelectorAll(`.tx-m[data-id="${b.id}"]`).forEach(e => { if (((e as HTMLElement).dataset.run ?? '0') === String(row)) lit.add(e); });
+    }
+    const turn = (e: Element, on: boolean) => {
+      e.classList.toggle('tx-here', on);
+      if (motion()) e.animate([{ color: `var(--${on ? 'ink' : 'sel'})` }, { color: `var(--${on ? 'sel' : 'ink'})` }], { duration: 220, easing: 'ease-out' });
+    };
+    this.pagesEl.querySelectorAll('.tx-here').forEach(e => { if (!lit.has(e)) turn(e, false); });
+    lit.forEach(e => { if (!e.classList.contains('tx-here')) turn(e, true); });
+  }
+
   private withLive(doc: Doc): Doc {
     let key = '';
     const blocks = doc.blocks.map(b => {
@@ -731,6 +753,17 @@ export class Paper {
     const host = this.el.getBoundingClientRect(), rs = parts.map(e => e.getBoundingClientRect());
     const l = Math.min(...rs.map(r => r.left)), t = Math.min(...rs.map(r => r.top)), r = Math.max(...rs.map(r => r.right)), b = Math.max(...rs.map(r => r.bottom));
     Object.assign(this.pickEl.style, { left: `${l - host.left - 8}px`, top: `${t - host.top - 6}px`, width: `${r - l + 16}px`, height: `${b - t + 12}px` });
+  }
+
+  /** the rows of a line of maths, for a copy of each to fly to from the stage */
+  landings(id: string) { return landings(this.pagesEl, id); }
+  /** where a formula stands on screen (its row, when it has several; its first line, when it breaks) */
+  placeOf(id: string, run: number): DOMRect | null {
+    const at = [...this.pagesEl.querySelectorAll<HTMLElement>(`.tx-m[data-id="${id}"]`)].filter(e => run < 0 || (e.dataset.run ?? '0') === String(run));
+    const rs = at.map(e => e.getBoundingClientRect()).filter((r, _, all) => Math.abs(r.top - all[0].top) < all[0].height);
+    if (!rs.length) return null;
+    const l = Math.min(...rs.map(r => r.left)), t = Math.min(...rs.map(r => r.top));
+    return new DOMRect(l, t, Math.max(...rs.map(r => r.right)) - l, Math.max(...rs.map(r => r.bottom)) - t);
   }
 
   /** a block brought into view (lines kept from the stage land there) */

@@ -1397,4 +1397,64 @@ The square commutes:
     assert(pasted.paper.pt === 11 && pasted.author === 'B. Writer' && pasted.blocks.some(b => b.k === 'h' && b.text === 'Start'), `as written: ${JSON.stringify(pasted).slice(0, 200)}`);
     assert(!errors.length, `no errors: ${errors.join(' | ')}`);
   },
+
+  async 'the paper moves with the work: lines fly there and back, a step travels in its pieces, dots in the tree choose the lines'(h) {
+    const { load, p, key, assert, wait, until } = h;
+    const aim = t => p.evaluate(t => { const a = window.algebrix, hits = []; const go = n => { if (!n || typeof n !== 'object') return; if (n.k && n.k !== 'eq' && window.toText(n) === t) hits.push(n.id); for (const v of Object.values(n)) Array.isArray(v) ? v.forEach(go) : go(v); }; go(a.eq); a.select(hits[0]); }, t);
+    const rows = () => p.evaluate(() => { const g = {}; document.querySelectorAll('.tx-pages .tx-m').forEach(m => { const k = m.dataset.y; g[k] = (g[k] ?? '') + m.textContent.replace(/−/g, '-') + (m.matches('.tx-live') ? '*' : m.matches('.tx-here') ? '!' : ''); }); return Object.values(g).join(' ; '); });
+    const dots = () => p.evaluate(() => { const by = {}; document.querySelectorAll('#tree .titem[data-id]').forEach(t => { const s = window.algebrix.slot.steps.findIndex(x => x.id === t.dataset.id); by[s] = t.querySelector('.tink')?.className.slice(5) ?? '-'; }); return Object.values(by).join(' '); });
+    const clean = () => p.evaluate(() => document.querySelectorAll('.flying, .tx-gone, .stage.awaits').length + [...document.querySelectorAll('.tx-pages .tx-m')].filter(m => m.style.visibility === 'hidden').length);
+    await load('3x + 6 = 2x + 11');
+    await aim('2x');
+    await key('m');
+    await until(s => s.eq === '3x + 6 − 2x = 11', 'across');
+    await key('y');
+    assert(await p.locator('.flying').count() === 2, 'both lines are on their way');
+    await wait(900);
+    assert(await clean() === 0, 'landed: nothing left behind, every line seen');
+    assert(await rows() === '3x+6=2x+11 ; 3x+6-2x=11', `on the paper: ${await rows()}`);
+    await aim('6');
+    await p.keyboard.press('m');
+    await p.waitForFunction(() => document.querySelector('.tx-live'));
+    const going = await p.evaluate(() => [...document.querySelectorAll('.tx-live .katex-html *')].filter(e => e.getAnimations().length).length);
+    assert(going >= 6, `the line under it comes in its pieces: ${going}`);
+    await wait(500);
+    assert(await rows() === '3x+6=2x+11 ; 3x+6-2x=11 ; 3x-2x*=11-6*', `the stage's line under them: ${await rows()}`);
+    const apart = await p.evaluate(() => Math.max(...[...document.querySelectorAll('.tx-live .katex-html *')].map(e => Math.abs(parseFloat(getComputedStyle(e).left) || 0))));
+    assert(apart === 0, `and every piece where TeX sets it: ${apart}`);
+    await key('y');
+    await key('a', 's');
+    await until(s => s.eq === 'x = 5', 'solved');
+    await key('y');
+    await wait(700);
+    assert(await dots() === 'stays on on stays', `a dot beside each line the page has: ${await dots()}`);
+    // back to a step the page has: its line there is lit, not said twice; y leaves it out, and puts it back
+    await key('u', 'u');
+    await wait(400);
+    assert(await rows() === '3x+6=2x+11 ; 3x+6-2x!=11! ; 3x-2x=11-6 ; x=5', `where the stage is: ${await rows()}`);
+    await key('y');
+    await wait(500);
+    assert(await rows() === '3x+6=2x+11 ; 3x-2x=11-6 ; x=5' && await dots() === 'stays off on stays', `left out: ${await rows()} | ${await dots()}`);
+    assert(await clean() === 0, 'nothing left behind');
+    await p.locator('#tree .tink.off').click();
+    await wait(500);
+    assert(await rows() === '3x+6=2x+11 ; 3x+6-2x!=11! ; 3x-2x=11-6 ; x=5', `its dot puts it back: ${await rows()}`);
+    // the first and the last always show
+    await p.locator('#tree .tink.stays').last().click();
+    await wait(200);
+    assert((await rows()).endsWith('x=5'), 'the last line stays');
+    // a line deleted on the page goes back where it belongs
+    await p.evaluate(() => { const pg = window.algebrix.pagePort.page; pg.doc.blocks.find(b => b.work).lines.splice(1, 1); pg.save(); pg.paper.draw(); });
+    await wait(300);
+    assert(await dots() === 'stays on off stays', `seen in the tree: ${await dots()}`);
+    await p.locator('#tree .tink.off').click();
+    await wait(500);
+    assert(await rows() === '3x+6=2x+11 ; 3x+6-2x!=11! ; 3x-2x=11-6 ; x=5', `in its order: ${await rows()}`);
+    // and a formula of the paper flies to the stage
+    await p.evaluate(() => { const pg = window.algebrix.pagePort.page; pg.doc.blocks.push({ id: 'zz', k: 'p', runs: [{ t: 'text', s: 'Then ' }, { t: 'math', latex: 'x^2=9' }] }); pg.save(); pg.paper.draw(); pg.workFromPaper('zz', 1); });
+    assert(await p.locator('.flying').count() === 1 && await p.locator('.stage.awaits').count() === 1, 'on its way to the stage');
+    await wait(900);
+    await until(s => s.eq === 'x^2 = 9', 'there');
+    assert(await clean() === 0, 'and seen');
+  },
 };
