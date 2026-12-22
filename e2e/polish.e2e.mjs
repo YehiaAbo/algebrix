@@ -58,6 +58,15 @@ export const tests = {
     await p.waitForFunction(() => said(document.getElementById('answer')).includes('every solution'), null, { timeout: 5000 }).catch(() => {});
     const ans = await p.evaluate(() => said(document.getElementById('answer')));
     assert(ans.includes('5π/6 + 2kπ'), `every solution: ${ans}`);
+    // and then the reminder that there are more is done
+    assert(!/one solution of many/.test(await p.evaluate(() => document.getElementById('conds').textContent)), 'no reminder once every solution is said');
+    // a ± is drawn, a long original keeps clear of its key
+    await load('sin(x) + sin(3x) + sin(5x) = cos(x) + cos(3x) + cos(5x)');
+    await key('e');
+    await p.waitForFunction(() => said(document.getElementById('answer')).includes('±π/3 + kπ'), null, { timeout: 8000 });
+    assert(await p.locator('#answer .g.sign.either').count() === 1, 'the ± is a drawn sign');
+    const [maths, hint] = await p.evaluate(() => ['.mini', '.og-key'].map(q => document.querySelector(`#original ${q}`).getBoundingClientRect()).map(r => [r.left, r.right]));
+    assert(maths[1] < hint[0], `the original ends before its key: ${maths[1]} < ${hint[0]}`);
   },
 
   async 'splitting into cases puts the other one in the tree straight away'({ load, hold, until, p, assert }) {

@@ -188,6 +188,9 @@ body[data-mode="write"] .original { display: none; }
 .g.sign .h { left: 10%; right: 10%; top: calc(50% - var(--s) * 0.026); height: calc(var(--s) * 0.052); border-radius: 1px; }
 .g.sign .v { top: 10%; bottom: 10%; left: calc(50% - var(--s) * 0.026); width: calc(var(--s) * 0.052); border-radius: 1px; transition: transform calc(.2s * var(--pace, 1)) var(--ease); }
 .g.sign.minus .v { transform: scaleY(0); }
+/* ±, in an answer's line: the plus shorter, and a bar under it */
+.g.sign.either .v { transform: none; top: 4%; bottom: 30%; }
+.g.sign.either .h { top: calc(37% - var(--s) * 0.026); box-shadow: 0 calc(var(--s) * 0.31) 0 currentColor; }
 /* the relation glyph: three bars that become =, <, >, ≤, ≥ (so a flipped inequality turns, not swaps) */
 .g.eq { overflow: visible; }
 .g.eq i { left: 0; right: 0; top: calc(50% - var(--s) * 0.026); height: calc(var(--s) * 0.052); border-radius: 1px; transform-origin: 0 50%; transition: transform calc(.28s * var(--pace, 1)) var(--ease), opacity calc(.2s * var(--pace, 1)), left calc(.28s * var(--pace, 1)) var(--ease), right calc(.28s * var(--pace, 1)) var(--ease); }

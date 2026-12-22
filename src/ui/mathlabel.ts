@@ -44,9 +44,10 @@ const FN = new Set([...OPERATORS, 'sqrt', 'lim', 'dx', 'dy', 'dt', 'du', 'dv']);
 const isWord = (t: string) => (/^[A-Za-z]{2,}([’'](t|s|re|ll|ve|d))?[:,;.…]?$/.test(t) || /^[A-Za-z]+(-[A-Za-z]+)+[:,;.…]?$/.test(t)) && !FN.has(t.replace(/[:,;.…]$/, ''));
 const LEAD = /^([Σ∏∫÷×±√·])\s*/;
 // in a sentence, a lone letter or number ("press e", "equation 2") is a word; maths has an operator
-const MATHY = /[=<>≤≥≠≈↔₀-₉^_/√∫Σ∏+−*·′|()]|\d[a-zA-Zα-ω]/;
+const MATHY = /[=<>≤≥≠≈↔₀-₉^_/√∫Σ∏+−*·′|()π]|\d[a-zA-Zα-ω]/;
 
-type Piece = string | { math: string; sym?: string };
+/** sym: a symbol set in front of the maths; either: its first − is a ± */
+type Piece = string | { math: string; sym?: string; either?: boolean };
 const CACHE = new Map<string, Piece[]>();
 
 /** a run split at commas and colons that are not inside brackets: "x ≠ 1, y > 0" is two pieces of maths */
@@ -84,6 +85,9 @@ function pieces(text: string, prose: boolean): Piece[] {
     // "+ C" is what was added, not C
     const plus = /^\+\s*(?=\S)/.exec(core);
     if (plus && parses(core.slice(plus[0].length))) { out.push(`${lead}+ `, { math: core.slice(plus[0].length) }, punct + tail); return; }
+    // x = ±π/3 + kπ: read with a − there, drawn with the ±
+    const minus = /=\s*±/.test(core) ? core.replace('±', '−') : '';
+    if (minus && parses(minus)) { if (lead) out.push(lead); out.push({ math: minus, either: true }, punct + tail); return; }
     if (core && (!prose || MATHY.test(core))) ok = parses(core);
     if (!ok && (sym = LEAD.exec(core))) { body = core.slice(sym[0].length); ok = !!body && parses(body); if (!ok) { sym = null; body = core; } }
     if (lead) out.push(lead);
@@ -119,11 +123,12 @@ function build(text: string, size: number, prose: boolean, maxH = size * 2.2): D
     const span = document.createElement('span');
     span.className = 'mlabel';
     // what it says, for screen readers and for reading the label back as text
-    const said = ((p.sym ? p.sym + (/[≠↔→≈]/.test(p.sym) ? ' ' : '') : '') + p.math).replace(/\bsqrt\(/g, '√(');
+    const said = ((p.sym ? p.sym + (/[≠↔→≈]/.test(p.sym) ? ' ' : '') : '') + (p.either ? p.math.replace('−', '±') : p.math)).replace(/\bsqrt\(/g, '√(');
     span.setAttribute('aria-label', said);
     span.dataset.text = said;
     if (p.sym) span.append(Object.assign(document.createElement('span'), { className: /[≠↔→≈]/.test(p.sym) ? 'mlabel-sym rel' : 'mlabel-sym', textContent: p.sym }));
     try { span.append(cardMath(parseEquation(p.math, true), size, 360, maxH)); } catch { span.append(p.math); }
+    if (p.either) span.querySelector('.g.sign')?.classList.add('either');
     f.append(span);
   }
   return f;

@@ -201,7 +201,7 @@ function sideFor(e: Eq, sel: string | null): 'lhs' | 'rhs' {
 }
 
 const TRIG_MORE: Record<string, string> = {
-  sin: 'one solution of many: also π − that, and every 2π more',
+  sin: 'one solution of many: also π minus that, and every 2π more',
   cos: 'one solution of many: also minus that, and every 2π more',
   tan: 'one solution of many: also every π more',
 };

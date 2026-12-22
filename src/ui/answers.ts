@@ -64,12 +64,17 @@ function answersOf(app: App, i: number): Answers | null {
   return { v, failed, all: uniq.map(n => `${v} = ${toText(n)}`) };
 }
 
+/** every solution: x = π/6 + 2kπ or x = 5π/6 + 2kπ, for any whole number k */
+const everyLine = (rules: string[]) => `every solution: ${rules.map(r => `<b>${mathMark(r)}</b>`).join(' or ')}, for any whole number ${mathMark('k')}`;
+
 /** said under the line: each answer in <b>. Null when there is nothing more to say than the line itself */
 export function allAnswers(app: App): string | null {
   const A = answersOf(app, app.cur), bad = app.slot?.bad;
-  if (!A?.all.length) return null;
+  // one equation with no cases says every angle itself
+  const alone = /^every solution: (.*), for any whole number k$/.exec(app.step?.answer ?? '');
+  if (!A?.all.length) return alone && everyLine(alone[1].split(' or '));
   const b = A.all.map(a => `<b>${mathMark(a)}</b>`);
-  if (A.repeats) return `every solution: ${b.join(' or ')}, for any whole number k`;
+  if (A.repeats) return everyLine(A.all);
   if (b.length > 1) return `${b.slice(0, -1).join(', ')} or ${b[b.length - 1]}`;
   if (bad) return b[0];
   return A.failed.length ? `the only answer: ${b[0]} (${A.failed.map(mathMark).join(', ')} fails the original)` : null;

@@ -57,7 +57,7 @@ import * as matrixPart from './matrixkeys';
 import { isSetEq } from '../engine/sets';
 import * as setPart from './setkeys';
 import * as graphPart from './graphwork';
-import { mathLabel, mathProse, upgradeMath } from './mathlabel';
+import { cardMath, mathLabel, mathProse, upgradeMath } from './mathlabel';
 import { PagePort } from './pageport';
 import { dropStruck } from '../engine/series';
 
@@ -260,7 +260,7 @@ export class App {
     const sl = this.slots[i], st = sl.steps[sl.at];
     if (relOf(e) === '≟') return isProved(e) ? { text: '∎', cls: 'solved' } : { text: 'prove', cls: 'goal' };
     if (relOf(e) === 'def') return { text: 'definition', cls: 'goal' };
-    if (st.answer) return { text: st.answer, cls: 'solved ans' };
+    if (st.answer) return /^every solution/.test(st.answer) ? { text: 'every solution', cls: 'solved' } : { text: st.answer, cls: 'solved ans' };
     // A = a matrix is given, not solved for
     if ([e.lhs, e.rhs].some(s => s.k === 'mat' || s.k === 'vec')) return null;
     if (solvedFor(e)) return sl.bad ? { text: 'not a solution', cls: 'solved no' } : noValue(e) ? { text: 'no value', cls: 'solved no' } : { text: '✓', cls: 'solved' };
@@ -365,22 +365,16 @@ export class App {
     const orig = $('original');
     // nothing done yet: the line above is the original, so this is where the next one is typed
     const fresh = this.steps.length < 2;
-    const k = this.steps[0] ? `${fresh || key(this.steps[0].eq)}|${document.documentElement.dataset.look}` : '';
+    const W = orig.clientWidth, k = this.steps[0] ? `${fresh || key(this.steps[0].eq)}|${document.documentElement.dataset.look}|${W}` : '';
     if (k === this.origKey && orig.childElementCount) return;
     this.origKey = k;
     orig.innerHTML = `<span class="og-name">${fresh ? 'Type an equation, or paste one' : 'Original'}</span><span class="og-key"><kbd>i</kbd>${fresh ? '' : 'type over it'}</span>`;
     orig.parentElement!.style.removeProperty('--orig-h');
     if (!fresh) {
-      // a matrix or a tall fraction is drawn smaller, so the strip never outgrows its room
-      let lay = layout(this.steps[0].eq, 20);
-      if (lay.asc + lay.desc > 58) lay = layout(this.steps[0].eq, Math.max(10, 20 * 58 / (lay.asc + lay.desc)));
-      orig.parentElement!.style.setProperty('--orig-h', `${Math.max(44, Math.round(lay.asc + lay.desc + 14))}px`);
-      const mini = document.createElement('div');
-      mini.className = 'mini';
-      mini.style.width = lay.w + 'px';
-      mini.style.height = lay.asc + lay.desc + 'px';
-      orig.firstElementChild!.after(mini);
-      new Stage(mini).show(lay, 0, 0, null);
+      // a matrix, a tall fraction or a long line is drawn smaller, so it keeps to its strip and off the key
+      const [name, hint] = orig.children, mini = cardMath(this.steps[0].eq, 20, W - (name as HTMLElement).offsetWidth - (hint as HTMLElement).offsetWidth - 56, 58);
+      orig.parentElement!.style.setProperty('--orig-h', `${Math.max(44, Math.round(parseFloat(mini.style.height) + 14))}px`);
+      name.after(mini);
     }
   }
 
@@ -390,7 +384,7 @@ export class App {
     const vars = $('vars');
     const solved = eq && this.mode === 'write' ? null : eq && solvedFor(eq);
     // the rail only changes when what it shows changes: skip the rebuild otherwise
-    const sig = eq ? `${key(eq)}|${defsSig.v}|${solved}|${this.slot?.bad}|${JSON.stringify(this.domains)}|${(this.step?.conditions ?? []).join(';')}|${this.railOpen}|${this.cur}|${this.slots.map((_, j) => key(this.eqOf(j))).join(';')}|${document.documentElement.dataset.accent ?? ''}|${this.sideNames().map(key).join(';')}` : '';
+    const sig = eq ? `${key(eq)}|${defsSig.v}|${solved}|${this.slot?.bad}|${JSON.stringify(this.domains)}|${(this.step?.conditions ?? []).join(';')}|${this.step?.answer}|${this.railOpen}|${this.cur}|${this.slots.map((_, j) => key(this.eqOf(j))).join(';')}|${document.documentElement.dataset.accent ?? ''}|${this.sideNames().map(key).join(';')}` : '';
     const same = sig === this.railSig;
     this.railSig = sig;
     this.renderRailCounts();
@@ -426,7 +420,8 @@ export class App {
     const conds = $('conds');
     conds.replaceChildren();
     // "check the answers" is done once there is one: it is marked solved, or not a solution
-    const left = (this.step?.conditions ?? []).filter(c => !(solved && /check (the )?answers$/.test(c)));
+    // (and "one solution of many" once every one of them is said)
+    const all = /^every solution/.test(this.step?.answer ?? allAnswers(this) ?? ''), left = (this.step?.conditions ?? []).filter(c => !(solved && (/check (the )?answers$/.test(c) || (all && c.startsWith('one solution of many')))));
     for (const c of left) {
       const li = document.createElement('li');
       li.replaceChildren(mathProse(c, 15));
