@@ -1,7 +1,7 @@
 // The contract every menu (Tab, C, f) keeps, on any equation: its cards never overlap or get cut, the
 // whole menu fits without scrolling (at the user's 1250 × 850 too),
 // every card can be reached by the arrow keys alone, ↓ moves down a line of cards when there is
-// one, and the menu opens within a frame budget. See docs/ARCHITECTURE.md (8.1).
+// one, and the menu opens within a frame budget. See docs/ARCHITECTURE.md (6.2).
 //
 // KNOWN lists what breaks the contract today, so the suite stays green while the menus are rebuilt.
 // A known break that is fixed fails the test too, with a note to take it off the list: the list

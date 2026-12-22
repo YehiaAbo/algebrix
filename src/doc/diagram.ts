@@ -1,10 +1,10 @@
-import { group } from './braces';
-
 // Commutative diagrams as papers write them (xy-pic's \xymatrix{…}, tikz-cd's {tikzcd}) set as maths
 // KaTeX can draw: a grid with a column and a row between the objects for the arrows. Across: a long
 // arrow with its labels over and under; down: a tall arrow with its labels at its sides; slanting: the
 // slanting arrow in the corner between. Hooks, two heads, dashes and = keep their look.
 // Pure: no DOM (tests/diagram.test.ts).
+
+import { group } from './braces';
 
 /** an arrow's look: its heads and tails as tikz-cd names them */
 export type Kind = 'to' | 'line' | 'eq' | 'imp' | 'hook' | 'hook2' | 'onto' | 'tail' | 'maps' | 'both';

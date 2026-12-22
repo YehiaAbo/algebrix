@@ -43,7 +43,12 @@ Every line holds on messy input too (divergent integrals, pieces with no value, 
 - [ ] **n** new equation; **1-9** switch; **Alt + ← →** step between equations.
 - [ ] **Tree:** strip across the top, resizable; click a step to go there; **v** big view (drag, scroll zoom, 0 fits, Esc).
 - [ ] **Shift+P** replay at the slider's speed.
-- [ ] **Graph:** live while you work, Desmos-like pan, zoom and hover; 3D for three letters.
+- [ ] **Ctrl+K:** find any move, key, setting, tour or page action by what it is called; moves play on the stage as you go through them.
+- [ ] **Ctrl+V on the stage:** an equation copied from anywhere (LaTeX or plain) opens in the typing box; Enter starts it.
+- [ ] **y / Shift+Y:** your steps onto the page; a curve, a point or a value added to the graph.
+- [ ] **Graph:** live while you work, Desmos-like pan, zoom and hover; 3D for three letters. Every row beside it can be clicked and changed, and what is drawn can be dragged (lines, arrows, points); the equation follows.
+- [ ] **Matrices:** `[1 2; 3 4]` types one; on an entry **0** clears it, on a row **= - . /** do that to the row, **Shift + ↑ ↓** swaps rows, **e** goes one row operation at a time.
+- [ ] **Sets:** ∪ ∩ \ and ᶜ read as typed; **e** proves an identity law by law, each named.
 - [ ] **Refusal:** resist and the low sound, reason in the bottom bar.
 - [ ] **z** flash, **t** theme, **w** work cards, **,** settings, **?** manual, **g** tours.
 - [ ] **Asked, not built yet:** a typed "resketch" line checked against the last step and added to the tree; walking the tree by arrow keys.

@@ -1,3 +1,6 @@
+// The App: the equations being worked on, what is aimed, and everything drawn for them. What it does is
+// in its parts (hub, keys, solving …), put on its prototype at the bottom of this file.
+
 import { ALL, Eq, Node, find, findPath, children, symbols, relOf, key, isVector, evaluate, isDiff, defsSig, DEFS } from '../engine/ast';
 import { exactSteps } from '../engine/exact';
 import { isIdentity, isProved } from '../engine/goals';
@@ -1234,11 +1237,8 @@ export class App {
     if (k === 'muted') { $('sound').classList.toggle('off', prefs.muted); $('sound').setAttribute('aria-pressed', String(!prefs.muted)); }
     if (['theme', 'look', 'size', 'hints', 'accent'].includes(k) && this.shown) { this.stage.clear(); this.renderAll(null); }
   }
-
 }
 
-/** the methods that live in their own files */
-type Part<M> = { [K in keyof M]: M[K] };
 /** the first and last pieces of a group that ungroup() will melt into the sum or product around it */
 function runOf(e: Eq, id: string | null): [string, string] | null {
   const path = id ? findPath(e, id) : null;
@@ -1249,6 +1249,8 @@ function runOf(e: Eq, id: string | null): [string, string] | null {
   return ks.length > 1 ? [ks[0].id, ks[ks.length - 1].id] : null;
 }
 
+/** the methods that live in their own files */
+type Part<M> = { [K in keyof M]: M[K] };
 export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart>, Part<typeof setPart>, Part<typeof graphPart> {}
 for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, generalPart, replayPart, matrixPart, setPart, graphPart]) Object.assign(App.prototype, part);
 

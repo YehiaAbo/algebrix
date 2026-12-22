@@ -4,14 +4,15 @@ Keyboard-first math workbench: the stage (select pieces of an equation, apply ch
 steps) and the paper (a LaTeX document set exactly as pdflatex sets it, written on in place, whose
 maths can go to the stage and back). Read in this order, and only as far as the task needs:
 1. `docs/ARCHITECTURE.md`: the map (layers, life of a key press, every menu, the paper and its LaTeX
-   pipeline in 6.3, where it hurts, recipes for common changes). Start here for any code change.
+   pipeline in 6.3, where it hurts, recipes for common changes; a test keeps every file on it). Start here for any code change.
 2. `docs/CORE.md`: what must always hold (north star, feel targets, core mechanics, the user's design rules).
 3. `docs/HISTORY.md`: why, by date (detailed to 11-22, then one paragraph per round). Only when a
    decision needs its background.
 
 Commands: `npm test` (unit, ~20 s) · `npm run build` (types + single-file build) · `npm run e2e`
 (`npm run e2e -- page` for one file) · `npm run chaos` (after a build; random play of the real app) ·
-`npm run bank` (book problems through `e`) · `npm run player` (book problems by keys) ·
+`npm run bank` (book and competition problems through `e`; `npm run steps -- "problem"` prints the steps
+of one) · `npm run player` (book problems by keys) ·
 `npm run corpus` (real papers pasted cold; counts may only go down).
 
 Guards that run on their own: a Stop hook (`.claude/hooks/check.sh`) type-checks and runs the unit

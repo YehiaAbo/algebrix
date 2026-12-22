@@ -1,6 +1,6 @@
 // Draws a menu of the model (ui/menu/model.ts): the section tabs, then the cards in lines that wrap and
 // never shrink, and measures the cards as drawn so the arrows move over what you see. Each menu draws
-// its own card faces; the frame, the focus and the measuring are the same for all. ARCHITECTURE.md 8.1.
+// its own card faces; the frame, the focus and the measuring are the same for all. ARCHITECTURE.md 6.2.
 import { MenuSpec, MenuState, Card, Section, Rect, cardsOf } from './model';
 
 /** the row of section tabs, the shown one on; `focus` while no card is browsed (the arrows are on the tabs) */

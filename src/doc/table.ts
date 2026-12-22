@@ -1,8 +1,8 @@
-import { group } from './braces';
-
 // A LaTeX table (tabular) as the page draws it: KaTeX has no tabular, so it becomes an array whose
 // cells are text (\text{…} keeps their words and their $maths$), with its rules (| and \hline). The
 // page keeps the tabular's source; this is only how it is drawn. Pure (tests/table.test.ts).
+
+import { group } from './braces';
 
 /** a column spec KaTeX's array reads: l c r and |, with p{…} as l, *{3}{c} spelled out, @{} > < gone */
 function spec(s: string): string {

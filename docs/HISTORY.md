@@ -402,7 +402,7 @@ source grew from about 2,300 lines (v1) to 6,300 (v7), 12,000 (v28) and 15,200 (
   check routines and fallbacks (pointwise, slope, mixed slope, NaN fallbacks), a back door
   Claude itself flagged on 11-20.
 
-## 2026-11-23 to 2026-12-07, in short
+## 2026-11-23 on, in short
 
 Added 2026-12-08 from the project notes and the commit log; each round's details are in its commits.
 
@@ -437,3 +437,19 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
 - **12-08.** Cold paste of real papers rendered poorly; the user wants general fixes tested on many
   papers, never one. Workflow fixed: Stop hook, CI, the paper corpus as a ratchet, CLAUDE.md
   reduced to the project's own rules.
+- **12-21/22 (v98): engine, linear algebra, sets, one product.** The user, on leaving it to run: improve the
+  engine and the menus, "as much competition problems", linear algebra with animations "being really
+  nice", maybe sets; then "keep clean code" and problems picked "intentionally" to make Algebrix fail;
+  then "really finish up the ui/ux make it a proper proffesional product … final integration".
+  - *Engine:* 245 competition problems in three sets (`playtest/problems/comp*.txt`), each batch chosen to
+    fail. Added by idea, never by problem: sums that telescope once rewritten (Gosper), symmetry and
+    unwritten substitutions in integrals, every cubic, roots inside roots, leading terms for limits,
+    power series, Σ 1/(n + a)ʲ. Matrices by row operations, sets by regions and named laws.
+  - *Graph:* the caption "each row is a plane" and the empty card around it went ("try to have something
+    useful/editable in that graph section"). One card: the picture, and a list that can be typed over.
+    Matrices as arrows you drag, sums as bars, sets as a Venn diagram.
+  - *One product:* Ctrl+K finds anything; the manual, the finder, the rail and the menus share one look and
+    never show raw typed maths; the bar at the bottom is one height; the stage and the page hand work
+    to each other. Menus open in under 100 ms on an equation of 900 characters (2.7 s before).
+  - *Code:* `App`, `Page`, `Paper` and the calculus files split by concern; copies of small helpers merged;
+    the map (`docs/ARCHITECTURE.md`) rewritten as the code is, and a test keeps every file on it.

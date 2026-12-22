@@ -1,3 +1,5 @@
+// Starts Algebrix: fonts, the App, and a warm-up while nothing else happens.
+
 import { field } from './ui/mathfield';
 import './style.css';
 import { App } from './ui/app';

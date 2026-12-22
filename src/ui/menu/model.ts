@@ -1,6 +1,6 @@
 // One menu model for Tab, C and f: cards in sections, and what every key does to them. Pure (no DOM),
 // so every rule is unit-tested (tests/menu.test.ts); ui/menu/view.ts draws it and measures the cards,
-// and the arrows move over the cards as they are drawn, wrapped lines and all. docs/ARCHITECTURE.md 8.1.
+// and the arrows move over the cards as they are drawn, wrapped lines and all. docs/ARCHITECTURE.md 6.2.
 
 /** a card's box as drawn, in any coordinates shared by all the cards of the menu */
 export interface Rect { x: number; y: number; w: number; h: number }
