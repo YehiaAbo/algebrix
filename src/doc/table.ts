@@ -71,8 +71,7 @@ export function tables(latex: string): string {
       if (k === body.length - 1 && cells.every(c => !c)) return lead;
       return lead + cells.join(' & ');
     });
-    // (rows as tall as tabular's struts: .7 and .3 of the baselineskip, a little more than an array's)
-    s = s.slice(0, at) + `{\\def\\arraystretch{1.2}\\begin{array}{${spec(cols)}}${out.join(' \\\\ ')}\\end{array}}` + s.slice(after);
+    s = s.slice(0, at) + `{\\begin{array}{${spec(cols)}}${out.join(' \\\\ ')}\\end{array}}` + s.slice(after);
   }
   return s;
 }

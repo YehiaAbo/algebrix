@@ -43,7 +43,7 @@ describe('words as papers write them', () => {
   });
   it('letter accents become letters, and unknown commands leave no stray text', () => {
     const d = doc('Erd\\H{o}s and Pe\\v{c}ari\\\'c \\mysterycmd{} met\\hspace*{\\fill}.');
-    expect(words(d).replace(/\s+/g, ' ')).toBe('Erdős and Pečarić met.');
+    expect(words(d).replace(/\s+/g, ' ')).toBe('Erdős and Pečarić met .'); // (the \\hspace*{\\fill} is a space)
   });
   it('\\url keeps its address as a typewriter link and writes back as \\url', () => {
     const d = doc('See \\url{https://x.y}.');

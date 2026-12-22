@@ -2,7 +2,7 @@
 // does to the document there. Pure, so every key is unit tested; the page (paper.ts) only draws the
 // result and the caret. Headings and the title, author and date are written like a paragraph with one
 // run of words.
-import { Doc, Block, Run, TextRun, blockId, blockOf } from './model';
+import { sameMarks, titled, Doc, Block, Run, TextRun, blockId, blockOf } from './model';
 import { Pos } from './tex/caret';
 
 export type { Pos };
@@ -13,7 +13,7 @@ export const isHead = (id: string): id is HeadId => (HEAD_IDS as readonly string
 
 /** the blocks a caret writes in, in order: the title, author and date, then paragraphs and headings */
 export function writable(doc: Doc): string[] {
-  return [...HEAD_IDS, ...doc.blocks.filter(b => b.k === 'p' || b.k === 'h').map(b => b.id)];
+  return [...(titled(doc) ? HEAD_IDS : []), ...doc.blocks.filter(b => b.k === 'p' || b.k === 'h').map(b => b.id)];
 }
 
 /** a place's runs (a heading or the title as one run of words) */
@@ -173,7 +173,7 @@ function mergeText(runs: Run[]): Run[] {
   for (const r of runs) {
     if (r.t === 'text' && !r.s) continue;
     const last = out[out.length - 1];
-    if (r.t === 'text' && last?.t === 'text' && !!last.b === !!r.b && !!last.i === !!r.i && !!last.u === !!r.u && last.f === r.f && last.href === r.href && last.gap === r.gap) out[out.length - 1] = { ...last, s: last.s + r.s };
+    if (r.t === 'text' && last?.t === 'text' && sameMarks(last, r)) out[out.length - 1] = { ...last, s: last.s + r.s };
     else out.push(r);
   }
   return out;

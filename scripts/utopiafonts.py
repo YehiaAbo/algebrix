@@ -146,7 +146,7 @@ def build(vf, out, unis, text=True):
         for ka in key(a):
             for op, b, r in prog:
                 for kb in key(b):
-                    if op == 'k': m['kern'].setdefault(ka, {})[kb] = r
+                    if op == 'k': m['kern'].setdefault(ka, {}).setdefault(kb, r)  # (TeX takes the first of two)
                     elif key(r): m['lig'].setdefault(ka, {})[kb] = key(r)[0]
     m['space'] = ' '
     print(out, len(made), 'glyphs', sum(len(x) for x in m['kern'].values()), 'kerns', len(seqs), 'ligs')

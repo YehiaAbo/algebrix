@@ -49,7 +49,8 @@ def tfm(name):
         if m: labels.append(names.get(code(m.group(1), m.group(2)))); continue
         m = re.match(r'\(KRN ([CO]) (\S+) R (-?[\d.]+)\)', line)
         if m:
-            for a in labels: kern.setdefault(a, {})[names.get(code(m.group(1), m.group(2)))] = float(m.group(3))
+            # (of two entries for a pair TeX uses the first)
+            for a in labels: kern.setdefault(a, {}).setdefault(names.get(code(m.group(1), m.group(2))), float(m.group(3)))
             continue
         if line.startswith('(STOP'): labels = []
     return box, kern

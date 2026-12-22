@@ -9,9 +9,11 @@
 // Maths is stored as LaTeX, the one format both sides speak.
 
 /** href: the words are a link */
-/** f: typewriter (\texttt, \verb, \url) or small capitals (\textsc) */
-/** gap: the room under a line it ends by hand (\\[2pt]) */
-export interface TextRun { t: 'text'; s: string; b?: true; i?: true; u?: true; f?: 'tt' | 'sc'; href?: string; gap?: string }
+/** f: typewriter (\texttt, \verb, \url), small capitals (\textsc), sans serif (\textsf) or slanted (\textsl) */
+export type FontTag = 'tt' | 'sc' | 'sf' | 'sl';
+/** gap: the room under a line it ends by hand (\\[2pt]), or how wide its space is (\hspace{1cm}; * first: \hspace*).
+ *  sw: its marks were switched on ({\em words}): no room after its last letter, which \emph{words} leaves */
+export interface TextRun { t: 'text'; s: string; b?: true; i?: true; u?: true; f?: FontTag; href?: string; gap?: string; sw?: true }
 /** a formula; src: what was typed for it on the paper (plain keys, read as maths by doc/auto.ts), so typing on after it goes on writing it */
 export interface MathRun { t: 'math'; latex: string; src?: string }
 /** a reference to a numbered thing by its label: drawn as its number, (3) or Theorem 2 */
@@ -41,11 +43,17 @@ interface Common {
   depth?: 2 | 3 | 4;
   /** what was written above it to steer the page, as it came (\bigskip, \vspace{1cm}, \newpage): the room or the page it makes */
   above?: string;
+  /** a blank line stood before it where the page writes none: it doesn't go on from the paragraph above
+   *  (words after a display, a display or a list after words) */
+  apart?: true;
+  /** in the item of a list above it, this deep, and no item itself: an item's second paragraph, its display */
+  within?: number;
+  /** in a \begin{quote} (or quotation), in from both sides */
+  quote?: 'quote' | 'quotation';
 }
 /** center: set as \begin{center} sets it (each line centred) */
-/** own: right after a display, a paragraph of its own (a blank line between them), not the same one going on */
-/** flush: its first line starts at the margin (\noindent) */
-export type PBlock = Common & { k: 'p'; runs: Run[]; center?: true; own?: true; flush?: true };
+/** flush: its first line starts at the margin (\noindent); qed: \qedhere, the proof's □ on this paragraph's last line (its proof ends in a list) */
+export type PBlock = Common & { k: 'p'; runs: Run[]; center?: true; flush?: true; qed?: true };
 /** star: \section* (no number); label: what \ref{…} to it says */
 /** level 3: \paragraph, a bold head run into its paragraph; app: the first section after \appendix (A, B, …) */
 export type HBlock = Common & { k: 'h'; text: string; level?: 1 | 2 | 3; star?: true; app?: true };
@@ -93,7 +101,10 @@ export type Block = PBlock | HBlock | MBlock | BoxBlock | ImgBlock;
 /** the class a paper is set in: LaTeX's article (Overleaf's default, 10pt) or the AMS's amsart, at 10, 11 or 12pt */
 export interface PaperClass { cls: 'article' | 'amsart'; pt: 10 | 11 | 12 }
 export const DEFAULT_CLASS: PaperClass = { cls: 'article', pt: 10 };
-export interface Doc { v: 1; title: string; blocks: Block[]; preamble?: string; author?: string; date?: string; paper?: PaperClass }
+/** untitled: a file with no \maketitle, so nothing stands over its text */
+export interface Doc { v: 1; title: string; blocks: Block[]; preamble?: string; author?: string; date?: string; paper?: PaperClass; untitled?: true }
+/** the title, author and date are set over the text (\maketitle; a preamble with no \title has none to set) */
+export const titled = (d: Doc) => !d.untitled && (!d.preamble || /\\title\s*(?:\[[^\]]*\]\s*)?\{/.test(d.preamble));
 
 let n = 0;
 export const blockId = () => `b${Date.now().toString(36)}${(n++).toString(36)}`;
@@ -130,6 +141,8 @@ export const boxName = (kind: string) => THM.get(kind)?.name || (BOXES.find(b =>
 export const boxNumbered = (kind: string) => (THM.has(kind) ? !THM.get(kind)!.star : !/^(proof|remark|abstract|verbatim|quote|quotation)$/.test(kind.replace(/\*$/, '')) && !kind.endsWith('*'));
 /** a theorem's words in italic (its style plain), not upright (definition, remark) */
 export const italicKind = (kind: string) => (THM.has(kind) ? THM.get(kind)!.style === 'plain' : kind === 'theorem' || kind === 'lemma' || kind === 'corollary');
+/** \theoremstyle{remark}: its head in italics, less room around it */
+export const remarkKind = (kind: string) => (THM.has(kind) ? THM.get(kind)!.style === 'remark' : kind === 'remark');
 
 /** what a label (or '#'+id, for one with no label yet) is called on the page: (3), Theorem 2, Figure 1 */
 export interface Numbered { text: string; kind: 'eq' | 'box' | 'fig' | 'sec' | 'tab'; id: string }
@@ -198,12 +211,14 @@ export function readDoc(json: string | null): Doc {
 }
 
 /** neighbouring text runs with the same marks joined, empty ones dropped */
+/** two pieces of text that read as one: the same marks */
+export const sameMarks = (a: TextRun, b: TextRun) => !!a.b === !!b.b && !!a.i === !!b.i && !!a.u === !!b.u && a.f === b.f && a.href === b.href && a.gap === b.gap && a.sw === b.sw;
 export function tidyRuns(runs: Run[]): Run[] {
   const out: Run[] = [];
   for (const r of runs) {
     if (r.t === 'text' && !r.s) continue;
     const last = out[out.length - 1];
-    if (r.t === 'text' && last?.t === 'text' && !!last.b === !!r.b && !!last.i === !!r.i && !!last.u === !!r.u && last.f === r.f && last.href === r.href && last.gap === r.gap) last.s += r.s;
+    if (r.t === 'text' && last?.t === 'text' && sameMarks(last, r)) last.s += r.s;
     else out.push({ ...r });
   }
   return out;
@@ -213,13 +228,16 @@ export function tidyRuns(runs: Run[]): Run[] {
 
 /** a line ended by hand inside a paragraph (\\), as a character of its words */
 export const BREAK = '\u2028';
+/** the spaces of words that are not a plain one, each a character too: ~ (no line ends there), \ (as wide after
+ *  a full stop as anywhere), \quad (or, with its run's gap, \hspace), \, and \hfill */
+export const TIE = '\u00a0', CTRL = '\u2005', QUAD = '\u2003', THIN = '\u2009', FILL = '\u2001';
 
-const TEXT_ESC: Record<string, string> = { '\\': '\\textbackslash{}', '{': '\\{', '}': '\\}', '$': '\\$', '&': '\\&', '%': '\\%', '#': '\\#', '_': '\\_', '^': '\\^{}', '~': '\\~{}', [BREAK]: '\\\\\n' };
+const TEXT_ESC: Record<string, string> = { '\\': '\\textbackslash{}', '{': '\\{', '}': '\\}', '$': '\\$', '&': '\\&', '%': '\\%', '#': '\\#', '_': '\\_', '^': '\\^{}', '~': '\\~{}', [BREAK]: '\\\\\n', [TIE]: '~', [CTRL]: '\\ ', [QUAD]: '\\quad ', [THIN]: '\\,', [FILL]: '\\hfill ' };
 // what a move's name may hold that plain LaTeX text can't take (pdflatex stops at −): as maths
 const TEXT_MATH: Record<string, string> = { '−': '-', '·': '$\\cdot$', '×': '$\\times$', '÷': '$\\div$', '±': '$\\pm$', '≠': '$\\neq$', '≤': '$\\le$', '≥': '$\\ge$', '→': '$\\to$', '∞': '$\\infty$', '√': '$\\surd$', '∫': '$\\int$', 'Σ': '$\\Sigma$', '∏': '$\\prod$', '∂': '$\\partial$', '∇': '$\\nabla$', 'π': '$\\pi$', 'θ': '$\\theta$', 'α': '$\\alpha$', 'β': '$\\beta$', 'λ': '$\\lambda$', '′': "'", '⋯': '$\\cdots$', '…': '\\dots{}', '⁻¹': '$^{-1}$', '²': '$^2$', '³': '$^3$', 'ⁿ': '$^n$', '₀': '$_0$', '₁': '$_1$', '₂': '$_2$', '⇔': '$\\Leftrightarrow$', '⇒': '$\\Rightarrow$' };
 /** a title's words with its $…$ maths kept as maths (a heading, a theorem's note) */
 export const texTitle = (s: string) => s.split(/(\$[^$]*\$)/).map((p, k) => (k % 2 ? p : texText(p))).join('');
-export const texText = (s: string) => s.replace(/[\\{}$&%#_^~\u2028]/g, c => TEXT_ESC[c]).replace(/⁻¹|[−·×÷±≠≤≥→∞√∫Σ∏∂∇πθαβλ′⋯…²³ⁿ₀₁₂⇔⇒]/g, c => TEXT_MATH[c]);
+export const texText = (s: string) => s.replace(/[\\{}$&%#_^~\u2028\u00a0\u2005\u2003\u2009\u2001]/g, c => TEXT_ESC[c]).replace(/⁻¹|[−·×÷±≠≤≥→∞√∫Σ∏∂∇πθαβλ′⋯…²³ⁿ₀₁₂⇔⇒]/g, c => TEXT_MATH[c]);
 
 /** lines kept from work on the stage (set as a book sets them: = the rest under the same left side),
  *  not rows written by hand or read from a file (set as they were written) */
@@ -278,6 +296,8 @@ function alignLine(latex: string, rule?: string, bare = false): string {
   return rule ? `${body} && \\text{${texTitle(rule)}}` : body;
 }
 
+const SWITCHED: Record<FontTag, string> = { tt: '\\ttfamily', sc: '\\scshape', sf: '\\sffamily', sl: '\\slshape' };
+
 /** refs: what each label is, so a reference to a box says Theorem~\ref and one to an equation \eqref */
 export function runsLatex(runs: Run[], refs?: Map<string, Numbered>): string {
   // (a reference to a section is tied to the word before it, as books write it: Section~\ref{…})
@@ -296,10 +316,13 @@ export function runsLatex(runs: Run[], refs?: Map<string, Numbered>): string {
     // (a \url: its address, as written)
     if (r.href && r.f === 'tt' && r.s === r.href && !r.b && !r.i && !r.u) return `\\url{${r.href.replace(/[%#]/g, c => '\\' + c)}}`;
     let s = texText(r.s);
-    if (r.gap) s = s.replace(/\\\\\n/g, `\\\\[${r.gap}]\n`);
-    if (r.f) s = `\\text${r.f}{${s}}`;
-    if (r.i) s = `\\emph{${s}}`;
-    if (r.b) s = `\\textbf{${s}}`;
+    if (r.gap) s = r.s === BREAK ? `\\\\[${r.gap}]\n` : `\\hspace${r.gap.startsWith('*') ? '*' : ''}{${r.gap.replace('*', '')}}`;
+    if (r.sw && (r.f || r.i || r.b)) s = `{${r.b ? '\\bfseries' : ''}${r.i ? '\\em' : ''}${r.f ? SWITCHED[r.f] : ''} ${s}}`;
+    else {
+      if (r.f) s = `\\text${r.f}{${s}}`;
+      if (r.i) s = `\\emph{${s}}`;
+      if (r.b) s = `\\textbf{${s}}`;
+    }
     if (r.u) s = `\\underline{${s}}`;
     if (r.href) s = `\\href{${r.href.replace(/[%#_&]/g, c => '\\' + c)}}{${s}}`;
     return s;
@@ -308,7 +331,7 @@ export function runsLatex(runs: Run[], refs?: Map<string, Numbered>): string {
 
 export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
   if (b.k === 'h') return `${b.app ? '\\appendix\n' : ''}\\${b.level === 3 ? 'paragraph' : b.level === 2 ? 'subsection' : 'section'}${b.star ? '*' : ''}{${texTitle(b.text)}}${b.label ? `\\label{${b.label}}` : ''}`;
-  if (b.k === 'p') return b.center ? `\\begin{center}\n${runsLatex(b.runs, refs)}\n\\end{center}` : runsLatex(b.runs, refs);
+  if (b.k === 'p') { const s = runsLatex(b.runs, refs) + (b.qed ? '\\qedhere' : ''); return b.center ? `\\begin{center}\n${s}\n\\end{center}` : s; }
   if (b.k === 'box') return '';
   if (b.k === 'img') {
     const label = b.label ? `\\label{${b.label}}` : '';
@@ -343,6 +366,21 @@ export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
   return `\\begin{align*}\n  ${rows.join(' \\\\\n  ')}\n\\end{align*}`;
 }
 
+/** how deep in the lists open above it blocks[i] stands when it is no item itself: as it was read, or a
+ *  display between two items of a list, which is in the item above it (0: in none) */
+export function withinList(blocks: Block[], i: number): number {
+  const b = blocks[i];
+  if (b.within || b.k !== 'math') return b.within ?? 0;
+  const item = (x: Block | undefined) => (x?.k === 'p' && x.list && x.list !== 'bib' && x.box === b.box ? x : null);
+  let j = i - 1, k = i + 1;
+  while (j >= 0 && blocks[j].k === 'math' && !blocks[j].within) j--;
+  while (k < blocks.length && blocks[k].k === 'math') k++;
+  const before = item(blocks[j]), after = item(blocks[k]);
+  if (!after || !(before || blocks[j]?.within)) return 0;
+  const from = before ? before.depth ?? 1 : blocks[j].within!, to = after.depth ?? 1;
+  return before && from === to && before.list !== after.list ? 0 : Math.min(from, to);
+}
+
 /** the body: blocks in order, boxes as environments, runs of list items as itemize/enumerate */
 export function bodyLatex(blocks: Block[], pre = ''): string {
   const refs = numbering(blocks, pre);
@@ -352,7 +390,9 @@ export function bodyLatex(blocks: Block[], pre = ''): string {
   const lists: ('ul' | 'ol' | 'dl' | 'bib')[] = [];
   const env = (l: 'ul' | 'ol' | 'dl' | 'bib') => (l === 'ol' ? 'enumerate' : l === 'dl' ? 'description' : l === 'bib' ? 'thebibliography' : 'itemize');
   const endList = (to = 0) => { while (lists.length > to) out.push(`\\end{${env(lists.pop()!)}}`); };
-  const endBox = () => { endList(); if (box) out.push(`\\end{${box.kind}}`); box = null; };
+  let quote: Block['quote'];
+  const endQuote = () => { if (quote) out.push(`\\end{${quote}}`); quote = undefined; };
+  const endBox = () => { endList(); endQuote(); if (box) out.push(`\\end{${box.kind}}`); box = null; };
   for (const [at, b] of blocks.entries()) {
     if (box && b.box !== box.id) endBox();
     if (b.k === 'box') {
@@ -364,14 +404,12 @@ export function bodyLatex(blocks: Block[], pre = ''): string {
     }
     // verbatim: its lines as they are
     if (box?.kind === 'verbatim' && b.k === 'p') { out.push('\u0002' + b.runs.map(r => (r.t === 'text' ? r.s : '')).join('')); continue; }
-    const d = b.k === 'p' && b.list ? b.depth ?? 1 : 0;
-    // a display between two items of a list is in the item above it (as it was written): the list stays open
-    const inItem = b.k === 'math' && lists.length > 0 && lists[lists.length - 1] !== 'bib' && (() => {
-      for (let k = at + 1; k < blocks.length; k++) { const n = blocks[k]; if (n.box !== b.box) return false; if (n.k === 'math') continue; return n.k === 'p' && n.list === lists[lists.length - 1] && (n.depth ?? 1) >= lists.length; }
-      return false;
-    })();
-    if (!inItem && (lists.length > d || (d && lists.length === d && lists[d - 1] !== b.list))) endList(d && lists[d - 1] !== b.list ? d - 1 : d);
+    // (a display between two items of a list is in the item above it: the list stays open)
+    const d = b.list ? b.depth ?? 1 : withinList(blocks, at);
+    if (lists.length > d || (d && b.list && lists.length === d && lists[d - 1] !== b.list)) endList(d && b.list && lists[d - 1] !== b.list ? d - 1 : d);
+    if (b.quote !== quote) endQuote();
     if (b.above) out.push('\u0004' + b.above);
+    if (b.quote && !quote) { quote = b.quote; out.push(`${b.apart ? '\u0003' : ''}\\begin{${quote}}`); }
     const body = blockLatex(b, refs);
     if (b.list === 'bib') {
       // thebibliography writes its own heading (References): the one shown before it is that heading
@@ -380,38 +418,42 @@ export function bodyLatex(blocks: Block[], pre = ''): string {
       continue;
     }
     if (b.list) {
-      while (lists.length < d) { lists.push(b.list); out.push(`\\begin{${env(b.list)}}`); }
+      while (lists.length < d) { lists.push(b.list); out.push(`${b.apart ? '\u0003' : ''}\\begin{${env(b.list)}}`); }
       out.push(`\\item${b.label ? `[${b.label}]` : ''} ${body}`);
       continue;
     }
-    if (body.trim()) out.push((b.k === 'p' && b.own ? '\u0003' : '') + (b.k === 'p' && b.flush ? '\\noindent ' : '') + body);
+    if (body.trim()) out.push((b.apart ? '\u0003' : '') + (b.k === 'p' && b.flush ? '\\noindent ' : '') + body);
   }
   endBox();
-  // as the page sets them: a display or a list belongs to the paragraph before it (no blank line, so no
-  // \parskip or \partopsep), and the text after a display goes on in the same paragraph
+  // as the page sets them: a display, a list, a quote or centred words belong to the paragraph before them
+  // (no blank line, so no \parskip or \partopsep), and the text after a display goes on in the same
+  // paragraph; \u0003 marks what stands apart, \u0004 the room asked for above a block
+  const bare = (t: string) => t.replace(/^\u0003/, '');
+  const starts = (t: string, re: RegExp) => re.test(bare(t));
+  const display = (t: string) => starts(t, /^\\\[|^\\begin\{(?:equation|align\*?)\}/);
+  const inner = (t: string) => starts(t, /^\\begin\{(?:enumerate|itemize|description|quote|quotation|center)\}/);
+  const words = (t: string) => !starts(t, /^\\(?:begin|end|section|subsection|bibitem)\b/) && !display(t);
   let tex = '';
   out.forEach((s, i) => {
-    if (i) {
-      // (the room asked for above a block, \u0004, is written between it and the one before, joined to both
-      // where they are one paragraph)
-      const prev = out[i - 1][0] === '\u0004' && i > 1 ? out[i - 2] : out[i - 1];
-      if (s[0] === '\u0004') { tex += (para(prev) && (isDisplay(out[i + 1] ?? '') || isList(out[i + 1] ?? '')) ? '\n' : '\n\n') + s; return; }
-      // (right after an environment, with no blank line, a paragraph isn't indented)
-      if (s.startsWith('\\noindent ') && prev === out[i - 1] && /\\end\{(?:enumerate|itemize|description|center)\}$/.test(prev)) { tex += '\n' + s.slice(10); return; }
-      // (and nothing between a box's \begin and its first paragraph, or its last and \end: a blank line
-      // there would set the head, "Proof.", as a paragraph of its own)
-      const joined = (isDisplay(s) && (para(prev) || isDisplay(prev) || /^\\item\b/.test(prev))) || (isDisplay(prev) && para(s) && !s.startsWith('\u0003')) || (isList(s) && (para(prev) || /^\\item\b/.test(prev)))
-        || s.startsWith('\u0002') || (prev.startsWith('\u0002') && /^\\end\{/.test(s))
-        || (/^\\begin\{/.test(prev) && !isDisplay(prev) && !prev.includes('\n')) || /^\\end\{/.test(s);
-      tex += joined ? '\n' : '\n\n';
-    }
-    tex += s;
+    const gap = (): string => {
+      if (!i) return '';
+      const up = out[i - 1][0] === '\u0004' && i > 1, prev = up ? out[i - 2] : out[i - 1];
+      // (the room is joined to both where they are one paragraph)
+      if (s[0] === '\u0004') { const n = out[i + 1] ?? ''; return words(prev) && (display(n) || inner(n)) && n[0] !== '\u0003' ? '\n' : '\n\n'; }
+      // (nothing between a box's \begin and its first paragraph, or its last and \end: a blank line there
+      // would set the head, "Proof.", as a paragraph of its own)
+      if (s.startsWith('\\end{') || s.startsWith('\u0002')) return '\n';
+      if (starts(prev, /^\\begin\{/) && !display(prev) && !prev.includes('\n')) return '\n';
+      if (s[0] === '\u0003') return '\n\n';
+      return ((display(s) || inner(s)) && (words(prev) || display(prev))) || (display(prev) && words(s)) ? '\n' : '\n\n';
+    };
+    const sep = gap(), prev = out[i - 1] ?? '';
+    // (right after an environment, with no blank line, a paragraph isn't indented)
+    if (s.startsWith('\\noindent ') && /\\end\{(?:enumerate|itemize|description|center|quote|quotation)\}$/.test(prev)) tex += '\n' + s.slice(10);
+    else tex += sep + s;
   });
   return tex.replace(/\n\n(\\(?:bib)?item|\\end\{(?:enumerate|itemize|description|thebibliography)\})/g, '\n$1').replace(/(\\begin\{(?:enumerate|itemize|description|thebibliography)\}(?:\{[^}]*\})?)\n\n/g, '$1\n').replace(/[\u0002-\u0004]/g, '');
 }
-const para = (t: string) => !/^\\(begin|end|section|subsection|item|bibitem)\b/.test(t) && !isDisplay(t);
-const isList = (t: string) => /^\\begin\{(?:enumerate|itemize|description)\}/.test(t);
-const isDisplay = (t: string) => /^\\\[|^\\begin\{(?:equation|align\*)\}/.test(t);
 
 /** the preamble the page is drawn from: the paper's class and size, amsmath, amssymb and amsthm with the
  *  page's theorem kinds; graphicx and hyperref only when there are pictures or links (as Overleaf's
@@ -463,7 +505,7 @@ export function docLatex(d: Doc, body: (tex: string) => string = s => s): string
   return `${pre}
 
 \\begin{document}
-${abs ? body(abs[0].trimEnd()) + '\n' : ''}${!d.preamble || /\\title\s*\{/.test(d.preamble) ? '\\maketitle\n' : ''}
+${abs ? body(abs[0].trimEnd()) + '\n' : ''}${titled(d) ? '\\maketitle\n' : ''}
 ${body(rest)}
 
 \\end{document}

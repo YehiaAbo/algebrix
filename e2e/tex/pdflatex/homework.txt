@@ -1,0 +1,27 @@
+1 185.17  221.92 Math  291.91 Problem  355.53 Set
+1 215.60  277.71 Jordan  317.05 Lee
+1 240.15  262.37 October
+1 286.51  126.27 Problem
+1 310.95  126.27 Let  203.29 xy,  261.07 Is  284.05 conservative  345.62 on  383.18 If  393.87 so,  410.14 find  440.66 potential.
+1 324.55  143.27 Solution.  199.19 We  218.74 compute  284.38 xy  404.19 and  443.17 is  454.88 simply
+1 338.15  126.27 connected,  180.41 so  193.85 “yes”—there  258.41 is  278.55 potential  334.99 with
+1 362.64  231.34 xy
+1 404.88  126.27 Hence
+1 439.36  126.27 Problem
+1 468.10  153.65 Evaluate  216.64 xe  235.11 dx
+1 491.11  153.64 By  170.83 parts  198.91 with  257.66 dv  295.87 dx
+1 522.01  219.08 xe  237.54 dx  268.66 xe  337.73 dx
+1 557.98  153.65 Show  182.55 that  206.29 the  225.14 improper  272.36 integral
+1 553.67  331.53 sin
+1 557.98  351.20 dx  366.80 converges  415.86 absolutely.
+1 577.20  153.65 We  172.50 have
+1 572.89  202.60 sin
+1 577.20  256.73 and  315.59 dx
+1 611.69  126.27 Problem
+1 636.13  126.27 The  148.77 table  176.16 lists  198.78 the  217.64 values  250.25 of  312.44 mod
+2 141.27  126.27 The  149.43 pattern  189.05 has  209.23 period  259.29 Remark:  306.12 this  328.13 is  339.78 Fermat’s  385.68 little  412.49 theorem  455.75 in  469.18 dis-
+2 154.87  126.27 guise,  156.74 since  218.74 (mod  264.07 the  282.93 order  311.57 of  333.18 divides
+2 168.47  143.27 Finally,  182.68 for  208.57 piecewise  256.07 function
+2 194.13  316.71 if
+2 210.45  316.71 if
+2 238.84  126.27 we  141.68 have  166.20 lim  282.80 lim  342.39 so  370.40 is  380.70 not  400.07 differentiable  465.09 at

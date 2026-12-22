@@ -305,7 +305,9 @@ Algebrix goes through the port. Keys on the page stop at `.page`; Esc gives them
 The typing boxes on the stage use `ui/mathfield.ts` (vendored MathQuill), not the paper's maths tree.
 
 **How it is checked.** Unit: `tests/latexin`, `mathed`, `bookmath`, `booktyped`, `longdoc`, `fastpar`,
-`unzip`, `table`, `diagram`, `cd`. Browser: `e2e/page.e2e.mjs`. Against pdflatex:
+`unzip`, `table`, `diagram`, `cd`. Browser: `e2e/page.e2e.mjs`. Against pdflatex: `e2e/pdflatex.e2e.mjs`
+(whole documents in `e2e/tex/pdflatex/`, every word where `scripts/pdflatex.py` found it in the PDF: add a
+`.tex` there and run the script when a layout is in doubt) and
 `scripts/fidelity.mjs` (the user's book, paragraph by paragraph). Against real papers pasted cold:
 `npm run corpus` (counts may only go down; the `corpus-triage` agent groups failures by cause).
 

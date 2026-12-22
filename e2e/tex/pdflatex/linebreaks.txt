@@ -1,0 +1,16 @@
+1 266.67  149.27 Here  172.90 it  182.91 is.
+1 278.67  134.27 And  166.29 second  199.44 line,  222.19 which  251.68 goes  274.54 on  289.30 for  305.48 some  331.39 time  355.03 so  368.18 that  390.72 it  401.59 is  412.51 broken  446.19 by  460.96 TeX
+1 290.67  134.27 itself,  161.27 and  180.73 then  203.49 ends  226.49 by  239.53 hand
+1 302.67  134.27 here
+1 316.67  134.27 and  153.72 here.
+1 338.67  297.19 Two
+1 350.67  279.37 centred  314.68 lines
+1 372.67  160.10 paragraph  207.96 that  229.63 ends  252.46 with  275.24 one.
+1 396.67  149.27 Next  173.71 paragraph
+1 408.67  134.27 goes  156.26 on.
+1 445.43  134.27 the  151.49 same  176.54 paragraph.
+1 482.20  160.08 new  180.60 paragraph,  231.21 with  262.27 blank  289.75 line  308.62 before  338.62 it,  351.38 long  373.02 enough  407.45 that  429.09 it  439.07 has  456.87 to  469.06 be
+1 494.20  134.27 broken  167.09 somewhere  217.71 near  239.96 here  261.66 to  273.88 fit.
+1 514.20  159.27 First
+1 526.20  159.27 second  191.54 line
+1 546.20  159.27 Another

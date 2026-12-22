@@ -4,7 +4,7 @@
 // preamble is kept as it is, so the file's own commands still work when the page goes back out as
 // LaTeX; simple \newcommand macros are expanded in the maths so the page can draw them.
 // Pure: no DOM (tests/latexin.test.ts).
-import { BREAK, Doc, Block, Run, TextRun, blockId, tidyRuns, relAt } from './model';
+import { FontTag, BREAK, CTRL, FILL, QUAD, THIN, TIE, Doc, Block, Run, TextRun, blockId, tidyRuns, relAt } from './model';
 import { group } from './braces';
 
 /** a file's macros: how many arguments, the first one's default when it is optional ([2][x]) */
@@ -204,22 +204,22 @@ let CITES = new Map<string, string>();
 const MATH_ENVS = /^(equation|align|eqnarray|gather|multline|displaymath|flalign|alignat)\*?$/;
 const LIST_ENVS: Record<string, 'ul' | 'ol' | 'dl' | 'bib'> = { itemize: 'ul', enumerate: 'ol', description: 'dl' };
 const PLAIN_ENVS = /^(center|flushleft|flushright|minipage|quote|quotation|small|footnotesize|document)$/;
-const DROP = new Set(['label', 'noindent', 'em', 'it', 'bf', 'medskip', 'bigskip', 'smallskip', 'newline', 'par', 'maketitle', 'centering', 'vspace', 'hspace', 'index', 'newpage', 'clearpage', 'tableofcontents', 'nonumber', 'notag', 'indent', 'hfill', 'vfill', 'linebreak', 'pagebreak', 'qed', 'qedhere',
+const DROP = new Set(['label', 'noindent', 'em', 'it', 'bf', 'medskip', 'bigskip', 'smallskip', 'newline', 'par', 'maketitle', 'centering', 'vspace', 'index', 'newpage', 'clearpage', 'tableofcontents', 'nonumber', 'notag', 'indent', 'vfill', 'linebreak', 'pagebreak', 'qedhere',
   // what steers TeX's setting and draws nothing of its own (type sizes and families met outside a group's start too)
   'xspace', 'protect', 'normalfont', 'rmfamily', 'sffamily', 'ttfamily', 'upshape', 'mdseries', 'bfseries', 'itshape', 'slshape', 'scshape', 'selectfont',
   'tiny', 'scriptsize', 'footnotesize', 'small', 'normalsize', 'large', 'Large', 'LARGE', 'huge', 'Huge', 'leavevmode', 'relax', 'ignorespaces',
   'nobreak', 'allowbreak', 'goodbreak', 'smallbreak', 'medbreak', 'bigbreak', 'break', 'strut', 'null', 'sloppy', 'fussy', 'raggedright', 'raggedleft',
-  'phantomsection', 'unskip', 'hfil', 'hss', 'vfil', 'endgraf', 'bgroup', 'egroup', 'makeatletter', 'makeatother', 'frenchspacing', 'nonfrenchspacing',
+  'phantomsection', 'unskip', 'vfil', 'endgraf', 'bgroup', 'egroup', 'makeatletter', 'makeatother', 'frenchspacing', 'nonfrenchspacing',
   'cleardoublepage', 'FloatBarrier', 'balance', 'onecolumn', 'twocolumn', 'appendixpage', 'listoffigures', 'listoftables', 'printbibliography',
   'enlargethispage', 'pagenumbering', 'markright', 'markboth', 'addcontentsline', 'setlength', 'addtolength', 'linespread', 'hypersetup',
-  'bibliographystyle', 'bibliography', 'nocite', 'addbibresource', 'vskip', 'hskip', 'kern', 'penalty', 'vspace', 'baselineskip', 'parindent', 'parskip',
+  'bibliographystyle', 'bibliography', 'nocite', 'addbibresource', 'vskip', 'kern', 'penalty', 'vspace', 'baselineskip', 'parindent', 'parskip',
   // leanblueprint's links to Lean (the printed blueprint shows none of them)
   'lean', 'uses', 'leanok', 'mathlibok', 'notready', 'discussion', 'proves', 'alsoIn']);
 /** how many {…} a dropped command takes */
-const DROP_ARGS: Record<string, number> = { lean: 1, uses: 1, discussion: 1, proves: 1, alsoIn: 1, label: 1, vspace: 1, hspace: 1, index: 1, enlargethispage: 1, pagenumbering: 1, markright: 1, markboth: 2, addcontentsline: 3, setlength: 2, addtolength: 2, linespread: 1, hypersetup: 1, bibliographystyle: 1, bibliography: 1, nocite: 1, addbibresource: 1 };
-const TEXT_CHARS: Record<string, string> = { '%': '%', '&': '&', '$': '$', '#': '#', '_': '_', '{': '{', '}': '}', ',': ' ', ' ': ' ', '\\': ' ' };
+const DROP_ARGS: Record<string, number> = { lean: 1, uses: 1, discussion: 1, proves: 1, alsoIn: 1, label: 1, vspace: 1, index: 1, enlargethispage: 1, pagenumbering: 1, markright: 1, markboth: 2, addcontentsline: 3, setlength: 2, addtolength: 2, linespread: 1, hypersetup: 1, bibliographystyle: 1, bibliography: 1, nocite: 1, addbibresource: 1 };
+const TEXT_CHARS: Record<string, string> = { '%': '%', '&': '&', '$': '$', '#': '#', '_': '_', '{': '{', '}': '}', ',': THIN, ';': THIN, ':': THIN, ' ': CTRL, '\n': CTRL, '/': '', '-': '', '@': '', '!': '' };
 const ACCENTS: Record<string, string> = { "'": '\u0301', '`': '\u0300', '^': '\u0302', '"': '\u0308', '~': '\u0303', '=': '\u0304', '.': '\u0307' };
-const TEXT_WORDS: Record<string, string> = { ldots: '…', dots: '…', LaTeX: 'LaTeX', TeX: 'TeX', LaTeXe: 'LaTeX2ε', BibTeX: 'BibTeX', S: '§', P: '¶', textbackslash: '\\', quad: ' ', qquad: '  ',
+const TEXT_WORDS: Record<string, string> = { ldots: '…', dots: '…', LaTeX: 'LaTeX', TeX: 'TeX', LaTeXe: 'LaTeX2ε', BibTeX: 'BibTeX', S: '§', P: '¶', textbackslash: '\\', quad: QUAD, qquad: QUAD + QUAD, thinspace: THIN, nobreakspace: TIE, hfill: FILL, hfil: FILL, hss: FILL, dotfill: FILL, hrulefill: FILL,
   ss: 'ß', o: 'ø', O: 'Ø', aa: 'å', AA: 'Å', ae: 'æ', AE: 'Æ', oe: 'œ', OE: 'Œ', l: 'ł', L: 'Ł', i: 'ı', j: 'ȷ', dag: '†', ddag: '‡',
   copyright: '©', textcopyright: '©', pounds: '£', textregistered: '®', texttrademark: '™', textdegree: '°', textemdash: '—', textendash: '–',
   textbullet: '•', textperiodcentered: '·', textless: '<', textgreater: '>', textasciitilde: '~', textasciicircum: '^', textunderscore: '_',
@@ -229,11 +229,11 @@ const TEXT_WORDS: Record<string, string> = { ldots: '…', dots: '…', LaTeX: '
 /** accents written as a letter command: \v{c} č, \c{c} ç, \H{o} ő */
 const LETTER_ACCENTS: Record<string, string> = { v: '\u030C', u: '\u0306', H: '\u030B', c: '\u0327', k: '\u0328', r: '\u030A', d: '\u0323', b: '\u0331', t: '\u0361' };
 /** a group's switches ({\small\ttfamily …}): its marks */
-const SWITCH: Record<string, { b?: true; i?: true; f?: 'tt' | 'sc' }> = { em: { i: true }, it: { i: true }, itshape: { i: true }, sl: { i: true }, slshape: { i: true },
+const SWITCH: Record<string, { b?: true; i?: true; f?: FontTag }> = { em: { i: true }, it: { i: true }, itshape: { i: true }, sl: { f: 'sl' }, slshape: { f: 'sl' }, sf: { f: 'sf' }, sffamily: { f: 'sf' },
   bf: { b: true }, bfseries: { b: true }, tt: { f: 'tt' }, ttfamily: { f: 'tt' }, sc: { f: 'sc' }, scshape: { f: 'sc' } };
 /** \textbf{…} and the like: the marks of its words */
-const TEXT_MARKS: Record<string, { b?: true; i?: true; u?: true; f?: 'tt' | 'sc' }> = { textbf: { b: true }, emph: { i: true }, textit: { i: true }, textsl: { i: true },
-  underline: { u: true }, texttt: { f: 'tt' }, textsc: { f: 'sc' }, textrm: {}, textsf: {}, textup: {}, textnormal: {}, textmd: {}, mbox: {}, text: {} };
+const TEXT_MARKS: Record<string, { b?: true; i?: true; u?: true; f?: FontTag }> = { textbf: { b: true }, emph: { i: true }, textit: { i: true }, textsl: { f: 'sl' },
+  underline: { u: true }, texttt: { f: 'tt' }, textsc: { f: 'sc' }, textrm: {}, textsf: { f: 'sf' }, textup: {}, textnormal: {}, textmd: {}, mbox: {}, text: {} };
 
 const LOREM = 'Lorem ipsum dolor sit amet, consectetuer adipiscing elit. Ut purus elit, vestibulum ut, placerat ac, adipiscing vitae, felis. Curabitur dictum gravida mauris. Nam arcu libero, nonummy eget, consectetuer id, vulputate a, magna. Donec vehicula augue eu neque. Pellentesque habitant morbi tristique senectus et netus et malesuada fames ac turpis egestas. Mauris ut leo. Cras viverra metus rhoncus sem. Nulla et lectus vestibulum urna fringilla ultrices. Phasellus eu tellus sit amet tortor gravida placerat. Integer sapien est, iaculis in, pretium quis, viverra ac, nunc. Praesent eget sem vel leo ultrices bibendum. Aenean faucibus. Morbi dolor nulla, malesuada eu, pulvinar at, mollis ac, nulla.';
 
@@ -247,7 +247,7 @@ const STRUCTURE = new Set(['begin', 'end', 'part', 'chapter', 'section', 'subsec
 export const textKnown = (name: string) => STRUCTURE.has(name) || DROP.has(name) || TEXT_WORDS[name] !== undefined || TEXT_MARKS[name] !== undefined || SWITCH[name] !== undefined || (name.length === 1 && LETTER_ACCENTS[name] !== undefined);
 
 /** the word a book writes before a \ref (Theorem~\ref{…}): the page's reference says it itself */
-const REF_WORD = /\b(?:Theorems?|Lemmas?|Corollary|Corollaries|Definitions?|Examples?|Exercises?|Propositions?|Figures?|Fig\.)[ ~]*$/;
+const REF_WORD = /\b(?:Theorems?|Lemmas?|Corollary|Corollaries|Definitions?|Examples?|Exercises?|Propositions?|Figures?|Fig\.)[\s~]*$/;
 
 /** how deep the reading of words is inside a file's own macros (one that uses itself stops) */
 let depth = 0;
@@ -256,7 +256,7 @@ let depth = 0;
 /** words written in LaTeX (a \thanks, an \address) as runs */
 export const wordsOf = (s: string): Run[] => inline(s, new Map());
 
-type Marks = { b?: true; i?: true; u?: true; f?: 'tt' | 'sc' };
+type Marks = { b?: true; i?: true; u?: true; f?: FontTag; sw?: true };
 function inline(s: string, macros: Macros, marks: Marks = {}, nested = false): Run[] {
   const out: Run[] = [];
   let text = '';
@@ -276,6 +276,8 @@ function inline(s: string, macros: Macros, marks: Marks = {}, nested = false): R
       // (any number of switches at its start, sizes among them: {\small\ttfamily …})
       let k = 0, mk: Marks = marks;
       for (let sw; (sw = /^\s*\\([a-zA-Z]+)(?![a-zA-Z])\s*/.exec(inside.slice(k))) && (SWITCH[sw[1]] || DROP.has(sw[1]) && !DROP_ARGS[sw[1]]);) { mk = { ...mk, ...SWITCH[sw[1]] }; k += sw[0].length; }
+      // (it leaves no room after its last letter, unless the paper asks for it: {\em words\/})
+      if (mk !== marks) { mk = { ...mk, sw: true }; if (!(mk.b || mk.i || mk.f) || /\\\/\s*$/.test(inside)) delete mk.sw; }
       push();
       out.push(...inline(inside.slice(k), macros, mk, true));
       i = e; continue;
@@ -314,7 +316,7 @@ function inline(s: string, macros: Macros, marks: Marks = {}, nested = false): R
       }
       if (TEXT_MARKS[name]) {
         while (s[j] === ' ') j++;
-        if (s[j] === '{') { const [inside, e] = group(s, j); push(); out.push(...inline(inside, macros, { ...marks, ...TEXT_MARKS[name] }, true)); i = e; continue; }
+        if (s[j] === '{') { const [inside, e] = group(s, j); push(); const m = TEXT_MARKS[name], mk: Marks = { ...marks, ...m }; if (m.b || m.i || m.f) delete mk.sw; out.push(...inline(inside, macros, mk, true)); i = e; continue; }
       }
       // \v{c}, \c c: the letter with its accent
       if (LETTER_ACCENTS[name] && name.length === 1) {
@@ -323,7 +325,16 @@ function inline(s: string, macros: Macros, marks: Marks = {}, nested = false): R
         if (letter === '{') { const [g, e] = group(s, k); letter = g.trim(); k = e; } else k++;
         if (letter && /^\\?[a-zA-Z]$/.test(letter)) { text += (letter.replace('\\', '').replace(/^i$/, name === 'v' || name === 'u' ? 'ı' : 'i') + LETTER_ACCENTS[name]).normalize('NFC'); i = k; continue; }
       }
-      if (TEXT_WORDS[name] !== undefined) { text += TEXT_WORDS[name]; i = j; while (s[i] === ' ' && name.length > 1) { i++; text += ' '; break; } continue; }
+      if (TEXT_WORDS[name] !== undefined) { text += TEXT_WORDS[name]; i = j; while (/\s/.test(s[i] ?? '')) i++; continue; }
+      // \hspace{1cm}, \hskip 1em, \enspace: that much room
+      if (/^(?:hspace|hskip|enspace|enskip)$/.test(name)) {
+        const star = s[j] === '*' ? '*' : ''; if (star) j++;
+        let by = '0.5em';
+        if (name === 'hspace') { while (s[j] === ' ') j++; [by, j] = s[j] === '{' ? group(s, j) : ['0pt', j]; }
+        else if (name === 'hskip') { const l = /^\s*(-?[\d.]+\s*[a-z]{2})(?:\s*(?:plus|minus)\s*[\d.]+\s*[a-z]{2,5})*/.exec(s.slice(j, j + 60)); by = l?.[1] ?? '0pt'; j += l?.[0].length ?? 0; }
+        if (/\\(?:fill|stretch)/.test(by)) text += FILL; else { push(); out.push({ t: 'text', s: QUAD, ...marks, gap: star + by.trim() }); }
+        i = j; continue;
+      }
       if (/^(?:ref|eqref|autoref|cref|Cref|zcref|vref|Vref|labelcref|nameref)$/.test(name)) {
         if (s[j] === '*') j++;
         j = optional(s, j)[1];
@@ -332,7 +343,7 @@ function inline(s: string, macros: Macros, marks: Marks = {}, nested = false): R
           const [inside, e] = group(s, j);
           // the page draws a reference to a theorem as "Theorem 2": the word written before \ref goes
           // (a plural word stays: Theorems \ref{a} and \ref{b} are two bare numbers after it)
-          const word = name === 'ref' && REF_WORD.test(text) && !/(?:s|ies)[ ~]*$/.test(text);
+          const word = name === 'ref' && REF_WORD.test(text) && !/(?:s|ies)[\s~]*$/.test(text);
           if (word) text = text.replace(REF_WORD, '');
           push();
           out.push({ t: 'ref', to: inside.trim(), ...(name === 'ref' && !word ? { bare: true as const } : {}) });
@@ -376,13 +387,15 @@ function inline(s: string, macros: Macros, marks: Marks = {}, nested = false): R
         for (let a = 0; a < (/^(?:set|addto)counter$/.test(name) ? 2 : 1); a++) { while (s[k] === ' ') k++; if (s[k] === '{') k = group(s, k)[1]; }
         i = k; continue;
       }
+      // (\qed by hand: amsthm's \hfill □)
+      if (name === 'qed') { text = text.replace(/ +$/, '') + FILL; push(); out.push({ t: 'math', latex: '\\qedsymbol' }); i = j; continue; }
       if (name === 'newline') { text = text.replace(/ +$/, '') + BREAK; i = j; while (/\s/.test(s[i] ?? '')) i++; continue; }
       if (DROP.has(name)) {
-        // and the {…} they take (\hspace*{\fill}), or the length or number after them (\vskip 1em, \penalty-100)
+        // and the {…} they take (\vspace*{\fill}), or the length or number after them (\vskip 1em, \penalty-100)
         let k = j; if (s[k] === '*') k++;
         if (!DROP_ARGS[name] && /^\[[^\]\n]*=/.test(s.slice(k))) k = optional(s, k)[1];
         for (let a = 0; a < (DROP_ARGS[name] ?? 0); a++) { while (/\s/.test(s[k] ?? '')) k++; if (s[k] === '[') k = optional(s, k)[1]; while (/\s/.test(s[k] ?? '')) k++; if (s[k] === '{') k = group(s, k)[1]; }
-        if (/^(?:vskip|hskip|kern|penalty)$/.test(name)) k += /^\s*=?\s*-?[\d.]*\s*(?:\\[a-zA-Z]+|[a-z]{2})?(?:\s*(?:plus|minus)\s*-?[\d.]*\s*(?:\\[a-zA-Z]+|[a-z]{2}))*/.exec(s.slice(k))![0].length;
+        if (/^(?:vskip|kern|penalty)$/.test(name)) k += /^\s*=?\s*-?[\d.]*\s*(?:\\[a-zA-Z]+|[a-z]{2})?(?:\s*(?:plus|minus)\s*-?[\d.]*\s*(?:\\[a-zA-Z]+|[a-z]{2}))*/.exec(s.slice(k))![0].length;
         if (/^(?:baselineskip|parindent|parskip)$/.test(name)) k += /^\s*=?\s*-?[\d.]*\s*(?:\\[a-zA-Z]+|[a-z]{2})?/.exec(s.slice(k))![0].length;
         i = DROP_ARGS[name] || /skip$|kern|penalty|indent/.test(name) || k > j + 1 ? k : j; continue;
       }
@@ -424,7 +437,7 @@ function inline(s: string, macros: Macros, marks: Marks = {}, nested = false): R
       // nothing; the words go on
       i = j; if (s[i] === ' ' && /\S/.test(text.slice(-1))) i++; continue;
     }
-    if (c === '~') { text += ' '; i++; continue; }
+    if (c === '~') { text += TIE; i++; continue; }
     if (c === '`' && s[i + 1] === '`') { text += '“'; i += 2; continue; }
     // a brace closing a group opened before a display ({\em … \[ … \]}): nothing to set
     if (c === '}') { i++; continue; }
@@ -436,8 +449,8 @@ function inline(s: string, macros: Macros, marks: Marks = {}, nested = false): R
   push();
   // no space at the very ends of a paragraph (a group's own, \textbf{Note: }, are the words')
   const first = out[0], last = out[out.length - 1];
-  if (!nested && first?.t === 'text') first.s = first.s.replace(/^\s+/, '');
-  if (!nested && last?.t === 'text') last.s = last.s.replace(/\s+$/, '');
+  if (!nested && first?.t === 'text') first.s = first.s.replace(/^[ \n]+/, '');
+  if (!nested && last?.t === 'text') last.s = last.s.replace(/[ \n]+$/, '');
   return tidyRuns(out);
 }
 
@@ -557,11 +570,23 @@ function paraEnd(s: string): number {
   return -1;
 }
 
-function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib'; depth?: number; center?: true }, macros: Macros, out: Block[]) {
-  // gap: a blank line since the last block
+function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib'; depth?: number; center?: true; quote?: 'quote' | 'quotation'; apart?: true; /** inside an item of ctx.list (a quote, a centre in it) */ inItem?: true }, macros: Macros, out: Block[]) {
+  // gap: a blank line since the last block; before: one stood before the \begin or \[ being read
   // on: an environment ended here and no blank line since (the words after it are not indented)
-  let label: string | undefined, item = false, gap = false, on = false;
-  const add = (b: Block) => { if (above) { b.above = above; above = ''; } out.push(b); };
+  // first: an item of this list has come (what follows it is in it); start: where this environment's blocks start
+  let label: string | undefined, item = false, first = !!ctx.inItem, gap = false, before = false, on = false;
+  const start = out.length;
+  const add = (b: Block) => {
+    // (\item right before a display, a table, a figure: an item with no words of its own)
+    if (item && b.k !== 'p') para('');
+    if (above) { b.above = above; above = ''; }
+    if (ctx.quote) b.quote = ctx.quote;
+    if (b.list) first = true; else if (ctx.list && first && b.k !== 'h' && b.k !== 'box') b.within = ctx.depth ?? 1;
+    const prev = out[out.length - 1], begins = out.length === start && ctx.apart;
+    if (begins || (b.k === 'math' ? before && prev?.k === 'p' && !prev.center : gap && b.k === 'p' && !b.list && !b.center && prev?.k === 'math')) b.apart = true;
+    gap = false;
+    out.push(b);
+  };
   const para = (raw: string) => {
     for (let cut = 0; cut >= 0;) {
       let flush = on, after = '';
@@ -582,10 +607,10 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
   const words = (raw: string, flush: boolean) => {
     const runs = inline(raw, macros);
     if (!runs.length && !item) return;
-    // (ended by hand at its very end, a paragraph has an empty line after it; centred lines are paragraphs each)
-    if (runs.length && !ctx.center && /(?:\\\\\s*(?:\*|\[[^\]]*\])?|\\newline)\s*$/.test(raw)) runs.push({ t: 'text', s: BREAK });
-    const own = gap && !ctx.list && !ctx.center && out[out.length - 1]?.k === 'math';
-    add({ id: blockId(), k: 'p', runs, ...(own ? { own: true as const } : {}), ...(flush && !ctx.list && !ctx.center ? { flush: true as const } : {}), ...(ctx.box ? { box: ctx.box } : {}), ...(ctx.center && !ctx.list ? { center: true as const } : {}), ...(ctx.list && item ? { list: ctx.list, ...(label ? { label } : {}), ...((ctx.depth ?? 1) > 1 ? { depth: Math.min(4, ctx.depth!) as 2 | 3 | 4 } : {}) } : {}) });
+    // (\\ at the end of a paragraph leaves an empty line after it; at the end of centred lines it only ends the last)
+    const last = runs[runs.length - 1];
+    if (ctx.center && last?.t === 'text' && last.s.endsWith(BREAK)) { last.s = last.s.slice(0, -1); if (!last.s) runs.pop(); }
+    add({ id: blockId(), k: 'p', runs, ...(/\\qedhere(?![a-zA-Z])/.test(raw) ? { qed: true as const } : {}), ...(flush && !item && !ctx.center ? { flush: true as const } : {}), ...(ctx.box ? { box: ctx.box } : {}), ...(ctx.center && !ctx.list ? { center: true as const } : {}), ...(ctx.list && item ? { list: ctx.list, ...(label ? { label } : {}), ...((ctx.depth ?? 1) > 1 ? { depth: Math.min(4, ctx.depth!) as 2 | 3 | 4 } : {}) } : {}) });
     item = false; label = undefined;
   };
   const math = (list: { latex: string; rule: string; off?: true; label?: string; tag?: string }[], num?: { label?: string; tag?: string; each?: boolean }) => {
@@ -608,7 +633,9 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
     if (!m) break;
     const tok = m[0];
     if (/^\n/.test(tok)) { gap = true; on = false; i = at + tok.length; continue; }
-    gap = false; on = false;
+    before = gap; gap = false;
+    const apart = before && /^(?:p|math)$/.test(out[out.length - 1]?.k ?? '') ? { apart: true as const } : { apart: undefined };
+    on = false;
     if (tok === '\\[' || tok === '$$') {
       const close = tok === '\\[' ? '\\]' : '$$';
       const e = s.indexOf(close, at + 2);
@@ -677,9 +704,12 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
       // a list inside a list's item goes one deeper (its own labels and margin)
       if (LIST_ENVS[env]) {
         // (the item's own words before the inner list are its paragraph; enumitem's [label=…] is the list's)
+        // (one that starts on the line of the label before it, a proof's head or an item's, ends as any
+        // paragraph does: the words after it are indented)
+        const last = out[out.length - 1], onLabel = item || last?.k === 'box';
         if (item) para('');
-        blocks(s.slice(optional(s, inner0)[1], end), { ...ctx, list: LIST_ENVS[env], depth: ctx.list ? (ctx.depth ?? 1) + 1 : 1 }, macros, out);
-        i = after; on = true; continue;
+        blocks(s.slice(optional(s, inner0)[1], end), { ...ctx, inItem: undefined, list: LIST_ENVS[env], ...apart, depth: ctx.list ? (ctx.depth ?? 1) + 1 : 1 }, macros, out);
+        i = after; on = !onLabel; continue;
       }
       // a table: kept as its source (the page draws it as an array, and it goes out as it came in)
       if (/^tabular\*?$/.test(env)) { math([{ latex: expand(s.slice(at, after), macros), rule: '' }]); i = after; continue; }
@@ -705,7 +735,14 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
       }
       // a TikZ picture on its own: its place, its source kept
       if (env === 'tikzpicture') { add({ id: blockId(), k: 'img', src: '', file: '', w: 0.5, ar: 0.5, caption: [], tex: s.slice(at, after), bare: true, ...(ctx.box ? { box: ctx.box } : {}) }); i = after; continue; }
-      if (PLAIN_ENVS.test(env) || /^(figure|table|tikzpicture)\*?$/.test(env)) { if (!/^(figure|table|tikzpicture)/.test(env)) blocks(s.slice(inner0, end), env === 'center' ? { ...ctx, center: true } : ctx, macros, out); i = after; on = /^(?:center|flush|quot)/.test(env); continue; }
+      if (PLAIN_ENVS.test(env) || /^(figure|table|tikzpicture)\*?$/.test(env)) {
+        if (!/^(figure|table|tikzpicture)/.test(env)) {
+          if (item) para('');
+          const inside = ctx.list && first ? { ...ctx, inItem: true as const } : ctx;
+          blocks(s.slice(inner0, end), env === 'center' ? { ...inside, ...apart, center: true } : /^quot/.test(env) ? { ...inside, ...apart, quote: env as 'quote' | 'quotation' } : inside, macros, out);
+        }
+        i = after; on = /^(?:center|flush|quot)/.test(env); continue;
+      }
       // an environment that isn't a theorem (one the file never declares with \newtheorem and that has no
       // theorem's name): its insides, as they are (a list if it is one: compactitem, inparaenum)
       if (!isTheorem(env)) {
@@ -725,7 +762,7 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
           math([{ latex: expand(`\\begin{tabular}{${spec[1]}}${s.slice(inner0 + spec[0].length, end)}\\end{tabular}`, macros), rule: '' }]);
           i = after; continue;
         }
-        if (list) { if (item) para(''); blocks(s.slice(k, end), { ...ctx, list, depth: ctx.list ? (ctx.depth ?? 1) + 1 : 1 }, macros, out); }
+        if (list) { if (item) para(''); blocks(s.slice(k, end), { ...ctx, inItem: undefined, ...apart, list, depth: ctx.list ? (ctx.depth ?? 1) + 1 : 1 }, macros, out); }
         else blocks(s.slice(k, end), ctx, macros, out);
         i = after; continue;
       }
@@ -934,6 +971,9 @@ export function readLatex(src: string, name = 'Untitled'): Doc {
     const h = out.slice(n).find(b => b.k === 'h' && (b.level ?? 1) === 1);
     if (h && h.k === 'h') h.app = true;
   }
-  if (!out.length) out.push({ id: blockId(), k: 'p', runs: [] });
-  return { v: 1, title, blocks: out, ...(preamble || front ? { preamble: front ? `${preamble ?? ""}\n${front.trimEnd()}`.trimStart() : preamble } : {}), ...(author !== undefined ? { author } : {}), ...(date !== undefined ? { date } : {}), ...(paper ? { paper } : {}) };
+  // no \maketitle: no title over the text
+  const untitled = b >= 0 && !/\\maketitle(?![a-zA-Z@])/.test(body);
+  // (somewhere to write, always)
+  if (!out.length || (untitled && !out.some(x => x.k === 'p' || x.k === 'h'))) out.push({ id: blockId(), k: 'p', runs: [] });
+  return { v: 1, title, blocks: out, ...(preamble || front ? { preamble: front ? `${preamble ?? ""}\n${front.trimEnd()}`.trimStart() : preamble } : {}), ...(author !== undefined ? { author } : {}), ...(date !== undefined ? { date } : {}), ...(paper ? { paper } : {}), ...(untitled ? { untitled: true as const } : {}) };
 }

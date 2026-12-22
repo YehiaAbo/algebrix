@@ -752,11 +752,13 @@ export class MathEdit {
       this.enter(par.at, rest, true);
       return;
     }
-    // take the structure apart: its slots, in reading order, stay in the row
-    const parts = s.map(x => slotRow(par.atom, x));
-    const before = parts.slice(0, s.indexOf(par.slot)).reduce((n, r) => n + r.length, 0);
+    // take the structure apart: its slots, in reading order, stay in the row (the spaces of words are
+    // nothing in maths)
+    const words = this.inText();
+    this.caret = { path: this.caret.path.slice(0, -1), i: par.at };
+    const parts = s.map(x => slotRow(par.atom, x)).map(r => (words && !this.inText() ? r.filter(a => a.k !== 'sym' || a.t !== ' ') : r));
     par.row.splice(par.at, 1, ...parts.flat());
-    this.caret = { path: this.caret.path.slice(0, -1), i: par.at + before };
+    this.caret.i += parts.slice(0, s.indexOf(par.slot)).reduce((n, r) => n + r.length, 0);
   }
 }
 

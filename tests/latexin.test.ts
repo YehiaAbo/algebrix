@@ -134,7 +134,7 @@ $$\xymatrix{X \ar[r]^g & Y}$$
   const maths = d.blocks.flatMap(b => b.k === 'p' ? b.runs.filter(r => r.t === 'math').map(r => (r as { latex: string }).latex) : b.k === 'math' ? [b.latex] : []);
   const text = d.blocks.flatMap(b => b.k === 'p' ? b.runs.filter(r => r.t === 'text').map(r => (r as { s: string }).s) : []).join('');
   it('accents are letters', () => expect(text).toContain('Naïve and café'));
-  it('a citation is its number, with the note', () => expect(text).toContain('[1, Thm. 2]'));
+  it('a citation is its number, with the note', () => expect(text).toContain('[1, Thm.\u00a02]'));
   it('a macro with an optional first argument takes its default', () => {
     expect(maths).toContain('\\lVert v\\rVert_{2}+\\lVert w\\rVert_{1}');
   });
@@ -321,7 +321,7 @@ describe('tags and an unnamed page (round 4)', () => {
 \begin{equation}z=3\end{equation}
 \end{document}`);
     const n = numbering(d.blocks);
-    expect(d.blocks.map(b => n.get('#' + b.id)?.text)).toEqual(['(1)', '(*)', '(2)']);
+    expect(d.blocks.filter(b => b.k === 'math').map(b => n.get('#' + b.id)?.text)).toEqual(['(1)', '(*)', '(2)']);
     expect(bodyLatex(d.blocks)).toContain('\\begin{equation}\\label{s}\\tag{$*$}\n  y=2\n\\end{equation}');
     expect((d.blocks[1] as MBlock).latex).toBe('y=2');
     // a page never named has no title on the paper, and none in its LaTeX
@@ -364,8 +364,8 @@ describe('a whole book from Overleaf (round 5)', () => {
   const strip = (d: ReturnType<typeof readLatex>) => d.blocks.map(b => { const { id, box, ...r } = b as PBlock & { box?: string }; void id; void box; return r; });
   it('centred words stay centred, both ways', () => {
     const d = doc('\\begin{center}\n{\\bf Exercises}\n\\end{center}\n\nText.');
-    expect(strip(d)[0]).toEqual({ k: 'p', runs: [{ t: 'text', s: 'Exercises', b: true }], center: true });
-    expect(docLatex(d)).toContain('\\begin{center}\n\\textbf{Exercises}\n\\end{center}');
+    expect(strip(d)[0]).toEqual({ k: 'p', runs: [{ t: 'text', s: 'Exercises', b: true, sw: true }], center: true });
+    expect(docLatex(d)).toContain('\\begin{center}\n{\\bfseries Exercises}\n\\end{center}');
   });
   it('a brace group around a display leaves nothing behind; counters print nothing', () => {
     const d = doc('\\begin{defn}\n{\\em $N$ is it; i.e.,\n\\[\nN=1.\n\\]}\n\\end{defn}\n\\begin{enumerate}\n\\alph{enumii}\n\\item a\n\\end{enumerate}');
@@ -436,8 +436,8 @@ describe('lines ended by hand, room and new pages, as pdflatex reads them', () =
   });
   it('a blank line after a display starts a paragraph of its own, and comes back', () => {
     const [, , p] = body('Let\n\\[ x = 1 \\]\n\nNew.');
-    expect((p as PBlock).own).toBe(true);
-    expect((body('Let\n\\[ x = 1 \\]\nso on.')[2] as PBlock).own).toBeUndefined();
+    expect((p as PBlock).apart).toBe(true);
+    expect((body('Let\n\\[ x = 1 \\]\nso on.')[2] as PBlock).apart).toBeUndefined();
     expect(again('Let\n\\[ x = 1 \\]\n\nNew.')).toMatch(/\\\]\n\nNew\./);
     expect(again('Let\n\\[ x = 1 \\]\nso on.')).toMatch(/\\\]\nso on\./);
   });
@@ -460,5 +460,43 @@ describe('lines ended by hand, room and new pages, as pdflatex reads them', () =
     expect((body(`${list}\nSo.`)[1] as PBlock).flush).toBe(true);
     expect((body(`${list}\n\nSo.`)[1] as PBlock).flush).toBeUndefined();
     expect(again(`${list}\nSo.`)).toMatch(/\\end\{itemize\}\nSo\.$/);
+  });
+  it('the spaces of words that are not a plain one come back as written', () => {
+    const src = String.raw`Theorem~2, e.g.\ this,\quad and \hspace{1cm} so \hfill 3\,cm`;
+    expect(again(src).replace(/\s+/g, ' ')).toBe(src);
+  });
+  it('\\\\ at the end of a paragraph leaves an empty line; centred, it only ends the line', () => {
+    expect(words(body('One. \\\\\n\nTwo.')[0])).toBe(`One.${BREAK}`);
+    expect(words(body('\\begin{center}\nOne \\\\ two \\\\\n\\end{center}')[0]).trim()).toBe(`One${BREAK}two`);
+  });
+  it('a quote or centred words inside an item stay inside it', () => {
+    const src = '\\begin{itemize}\n\\item One\n\\begin{quote}\nTwo\n\\end{quote}\n\\item Three\n\\end{itemize}';
+    const b = body(src) as PBlock[];
+    expect(b.map(x => [words(x).trim(), !!x.within, !!x.quote])).toEqual([['One', false, false], ['Two', true, true], ['Three', false, false]]);
+    expect(body(again(src)).map(({ id: _, ...x }) => x)).toEqual(b.map(({ id: _, ...x }) => x));
+  });
+  it('an item that opens with a display has its bullet all the same', () => {
+    const b = body('\\begin{itemize}\n\\item\n\\[ x = 1 \\]\n\\end{itemize}');
+    expect(b.map(x => x.k)).toEqual(['p', 'math']);
+    expect((b[0] as PBlock).list).toBe('ul');
+  });
+  it('faces switched on for a group ({\\em …}) are not the commands: no room after their last letter', () => {
+    const src = String.raw`Old {\em words of} it, \emph{new of} it, {\sffamily s} \textsf{t} {\bfseries\em b}`;
+    expect((body(src)[0] as PBlock).runs.map(r => r.t === 'text' && r.sw)).toContain(true);
+    expect(again(src)).toBe(src);
+    // (unless the paper asks for the room itself)
+    expect(again(String.raw`{\em words of\/} it`)).toBe(String.raw`\emph{words of} it`);
+  });
+  it('\\qedhere puts the box on that line, \\qed where it stands, and both come back', () => {
+    const src = String.raw`\newtheorem{x}{X}\begin{proof} So it is. \[ x = 1 \qedhere \] \end{proof}`;
+    expect(again(src)).toContain('\\qedhere');
+    expect((body(String.raw`\begin{proof} One. \begin{itemize} \item last \qedhere \end{itemize}\end{proof}`).find(b => (b as PBlock).qed) as PBlock).runs).toHaveLength(1);
+  });
+  it('a file with no \\maketitle has no title on its page, and none goes out', () => {
+    const src = '\\documentclass{article}\n\\title{Unseen}\n\\begin{document}\nWords.\n\\end{document}';
+    const d = readLatex(src);
+    expect(d.untitled).toBe(true);
+    expect(docLatex(d)).not.toContain('\\maketitle');
+    expect(readLatex(src.replace('Words.', '\\maketitle\nWords.')).untitled).toBeUndefined();
   });
 });

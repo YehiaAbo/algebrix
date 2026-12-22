@@ -1,0 +1,5 @@
+1 282.17  126.27 The  149.43 pattern  189.05 has  209.23 period  259.29 Remark:  306.12 this  328.13 is  339.78 Fermat’s  385.68 little  412.49 theorem  455.75 in  469.18 dis-
+1 295.77  126.27 guise,  156.74 since  218.74 (mod  264.07 the  282.93 order  311.57 of  333.18 divides
+1 309.37  126.27 The  148.77 pattern  187.75 has  207.28 period  254.75 Remark:  300.28 this  321.63 is
+1 322.97  126.27 since  188.26 (mod  233.59 the  252.45 order  281.10 of  302.70 divides
+1 336.57  126.27 Fermat  165.11 is  176.12 off  194.40 the  223.45 Remark:

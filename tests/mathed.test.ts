@@ -295,3 +295,9 @@ describe('maths tree: words become maths', () => {
     expect(m.latex).toBe('\\begin{pmatrix}1 & 2 \\\\ 3 & 4\\end{pmatrix}');
   });
 });
+
+it('⌫ at the start of words takes the \\text away, and their spaces, which are nothing in maths', () => {
+  const e = new MathEdit(); e.type('\\text'); e.type('a b{ArrowLeft}{ArrowLeft}{ArrowLeft}{Backspace}');
+  expect(e.latex).toBe('ab');
+  expect(e.caret.i).toBe(0);
+});

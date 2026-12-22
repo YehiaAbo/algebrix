@@ -31,6 +31,10 @@ const katexSizes = {
       // an array's rows: \baselineskip is the paper's (13.6pt at 11pt), not size10.clo's 12pt
       ['}, options) : 12 * pt; // see size10.clo',
         '}, options) : ((globalThis.__alxTeX && globalThis.__alxTeX.baselineskip) || 12) * pt; // see size10.clo'],
+      // a table's columns: \\tabcolsep, 6pt, where an array has \\arraycolsep, 5pt
+      ['var arraycolsep = 5 * pt;', 'var arraycolsep = ((globalThis.__alxTeX && globalThis.__alxTeX.colsep) || 5) * pt;'],
+      // \\hline is a rule between the rows, as thick as it is; two are \\doublerulesep, 2pt, apart
+      ['        totalHeight += 0.25;\n      }\n', '        totalHeight += 2 * pt;\n      }\n      totalHeight += ruleThickness;\n'],
     ];
     for (const [from, to] of swaps) {
       if (!code.includes(from)) throw new Error(`katex-sizes: "${from.slice(0, 40)}" not found (KaTeX changed?)`);

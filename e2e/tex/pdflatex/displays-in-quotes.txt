@@ -1,0 +1,20 @@
+1 266.67  149.27 Lead  173.85 in  185.53 words.
+1 286.67  159.27 In  179.79 quote  207.14 that  228.66 has  246.33 words  274.87 enough  309.17 to  321.23 bring  347.23 the  364.29 line  383.03 close  406.81 to  418.88 where  447.63 it
+1 298.67  159.27 ends,
+1 310.67  291.97 ii  312.19 jj
+1 332.67  134.27 After  160.41 the  177.64 quote.
+1 352.67  159.27 Words  190.53 that  212.27 go  225.66 on  239.61 for  254.99 long  276.72 enough  311.24 that  332.97 the  350.26 display  384.27 cannot  417.12 be  430.79 short  456.49 at  468.78 all
+1 364.67  159.27 here,
+1 376.67  304.47 ii  324.69 jj
+1 398.67  134.27 After  160.41 the  177.64 list.
+1 418.67  174.27 Quoted
+1 430.67  291.97 ii  312.19 jj
+1 448.67  159.27 and  178.72 more  203.75 quoted.
+1 470.67  159.27 outer
+1 490.67  181.27 inner
+1 512.67  134.27 After  160.41 both  184.03 lists.
+1 532.67  159.27 outer
+1 552.67  181.27 inner
+1 574.67  313.11 aa  337.02 bb
+1 589.67  315.03 cc  337.02 dd
+1 613.67  134.27 After  160.41 both  184.03 lists  204.70 again.

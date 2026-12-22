@@ -1,0 +1,24 @@
+1 177.27  263.31 Homework
+1 206.27  294.69 Student
+1 229.67  290.62 May
+1 266.67  134.27 Problem  193.87 Let  220.55 be  233.89 continuous  283.68 on  320.35 and  339.53 suppose  376.87 that  456.22 Show
+1 278.67  134.27 that  156.44 there  182.52 is  201.91 point  238.06 with  349.89 and  369.84 say  387.61 where  417.03 the  434.75 proof  461.40 uses
+1 290.67  134.27 continuity.
+1 314.67  134.27 Solution.  183.93 Put  318.50 on  370.27 Then  470.33 so
+1 326.67  142.73 changes  179.73 sign  200.34 or  212.59 is  222.65 zero  243.78 at  256.00 the  273.23 ends.
+1 338.67  149.27 By  164.96 the  182.19 intermediate  240.27 value  266.11 theorem  305.02 it  315.03 has  341.19 root.
+1 356.67  149.27 An  164.91 ordinary  204.51 paragraph,  254.54 indented  294.63 as  306.16 usual,  334.51 long  355.43 enough  389.13 to  400.60 run  418.22 on  431.36 to  450.42 second
+1 368.67  134.27 line  153.16 of  164.56 the  181.78 page  205.11 so  217.39 that  239.06 we  253.78 can  272.11 see  288.26 it.
+1 430.19  176.22 section
+1 452.09  134.27 After  160.41 it,  173.20 not  190.98 indented.
+1 467.10  134.27 Let  152.18 us  165.02 see  189.51 list:
+1 483.09  159.27 one
+1 503.09  159.27 two
+1 535.10  134.27 Text  157.60 right  181.81 after  205.45 the  222.67 list  239.40 and
+1 565.10  134.27 After  168.75 display  202.70 with  233.82 blank  261.33 line,  283.00 not  300.79 indented.
+1 611.09  276.44 centred  311.75 words
+2 219.54  149.27 The  169.82 second  202.10 page.
+2 675.27  134.27 The  154.82 foot  175.38 of  186.78 it.
+3 135.27  149.27 The  169.82 third  194.87 page  218.20 starts  246.11 at  258.34 the  275.56 top.
+3 405.27  149.27 In  161.77 the  179.00 middle.
+3 675.27  149.27 At  163.72 the  180.94 foot.

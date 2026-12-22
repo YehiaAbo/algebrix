@@ -1,0 +1,7 @@
+1 224.76  139.15 The  161.65 table  189.04 lists  211.66 values:
+1 266.11  127.15 The  149.65 pattern  188.63 has  208.16 period  242.26 three.
+1 280.62  274.92 Name  312.59 Value
+1 294.02  274.92 one
+1 307.02  274.92 two
+1 321.80  139.15 Then  167.74 more  195.15 words.
+1 700.48  139.15 Date

@@ -1,0 +1,15 @@
+1 282.17  143.27 Words  177.43 first.
+1 304.77  126.27 Theorem
+1 338.47  126.27 Then  154.82 this.
+1 361.07  143.27 Words  177.43 between.
+1 383.67  126.27 Theorem  194.54 Suppose  236.23 so:
+1 419.87  126.27 Proof.  160.58 It  172.44 is  183.45 plain.
+1 442.47  126.27 Proof.  160.58 It  172.44 is  183.45 plain,  213.88 since
+1 478.67  143.27 Last  167.81 words.
+1 501.27  126.27 Theorem  190.24 (Named)  241.01 First  268.18 one.
+1 514.87  143.27 Second  179.65 paragraph.
+1 537.47  153.65 an  169.32 item
+1 560.07  153.65 another  193.80 item
+1 582.67  126.27 Theorem  221.91 an  237.58 item
+1 605.27  153.65 another  193.80 item
+1 627.87  143.27 The  165.77 end.

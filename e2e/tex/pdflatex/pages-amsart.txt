@@ -1,0 +1,177 @@
+1 126.48  290.31 Part  318.03 wuj
+1 144.48  139.15 Bag  159.59 nes  176.88 wit  194.13 sul  209.76 xas  227.34 qup  247.09 wew  269.05 vex  287.13 gir  302.18 hez  319.98 jaf  334.45 vul  351.43 qeq  369.78 boq  389.53 rof  404.87 vux  424.34 lef  437.98 cec  454.65 luz  470.79 maf
+1 156.48  127.15 nop  146.78 cod  165.57 com  186.85 mez  207.57 jud  225.26 dah  244.89 zug  263.40 lom  283.02 jiz  296.81 peb.  320.40 Nan  341.97 quz  360.75 bap  380.38 faw  398.90 cuw  419.35 qes  436.52 bof  453.92 lar  469.13 meq
+1 168.49  127.15 tip  142.69 bur  161.05 hac  179.36 nem  201.00 xof  217.66 rul  233.23 pej  249.88 duv  269.60 qof  286.25 jeg  302.06 loj  316.77 dub  336.76 dem  358.41 kig  374.78 fod  391.99 gex  410.03 zip  426.12 seh  443.37 voh  462.25 lif  474.18 feb
+1 180.49  127.15 jun  144.66 zoh  163.00 ruq  181.09 cij  194.70 hog.
+1 196.77  161.92 Noh  183.31 fiz  196.65 dod  216.38 buw  237.77 bik  254.72 dez  272.50 nut  290.56 zih  306.68 fig  320.57 bic  336.68 cex  354.18 ror.
+1 208.77  161.92 Jiw  180.75 jut  196.96 xiv  213.99 mob  236.57 kap  255.55 haq  275.08 lig  289.33 ped  308.86 hup  328.96 ron  347.13 vuk  366.94 nol  383.97 qus  402.44 hih  420.04 fiw  436.51 dut  455.21 nih  472.80 toh
+1 220.77  161.92 nim  181.92 ler.
+1 237.05  127.15 Xun  149.29 pus  167.88 met  188.06 zow  207.97 laq  224.55 wuv  246.13 pud  266.33 fir  279.34 mac  300.63 gus  318.65 kaz  336.34 hon  355.98 hux  375.63 dob  395.27 kix  412.13 tus  429.05 vax  447.57 cuz  465.54 mom
+1 249.05  127.15 kaq  145.49 feq  161.60 fin.
+1 283.89  127.15 Liw  147.10 xuq  166.93 pum  190.08 wet  209.06 loh  226.10 dak  245.64 zap  264.35 qum  287.22 mab  309.81 vup  329.92 lan  346.96 zes  363.48 qeh  382.47 wej  400.61 teq  417.93 wec  437.46 por  455.92 sun  474.68 kef
+1 295.89  127.15 rif  140.24 gow  160.52 tuf  176.36 cac  193.58 gen  211.91 nig  228.58 vep  246.92 tuj  262.76 sim.  285.03 Sob  304.49 pug  323.94 joj  338.95 ciw  356.72 cix  372.55 hav.
+1 328.78  292.53 Part  320.25 fic
+1 346.78  139.15 Ruj  158.81 cox  176.94 soj  193.18 baz  211.87 xar  229.75 hew  250.66 gov  269.35 wal  287.75 pip  305.34 sak  323.24 get  340.26 few  358.66 nif  373.75 pib  391.33 qek  410.02 zom  431.47 won  452.66 zag  470.79 xuh
+1 358.78  127.15 gof  143.38 jos  158.56 lat  173.40 xig  189.63 net  206.70 cot  223.20 kov  241.38 hek  259.83 pom  282.18 lux  298.97 zof.  318.64 Fac  336.95 joz  352.62 nor  370.28 xih  387.07 hot  404.69 xin  421.49 jon  438.28 gah  457.01 ris  470.83 xup
+1 370.78  127.15 duz  146.42 cun  165.70 noc  184.69 dov  203.96 sit  218.29 nax  237.84 fok  254.90 jot  270.56 wex  290.94 gil  305.21 tek  322.53 jug  339.87 fov  356.64 zub  375.92 suw  396.07 laz  412.01 jig  426.56 ziq  442.77 haz  461.49 ret  477.45 rij
+1 382.78  127.15 rap  144.96 suq  163.08 siz  177.57 qap.
+1 399.06  161.92 Gap  183.66 lon  200.34 ben  219.51 dil  233.96 gix  250.35 kos  267.63 wiw  288.18 fix  302.35 bed  321.53 nuq  340.98 kuj  358.21 dik.
+1 411.06  161.92 Xux  184.17 dir  200.34 pok  220.37 bak  240.12 pog  259.86 pet  277.94 roc  295.49 nit  311.63 tij  325.27 zab  344.18 sup  363.15 vuj  380.96 tex  398.48 gez  416.27 ner  434.10 mef  453.84 nud  474.15 fuc
+1 423.07  161.92 hox  180.82 nek.
+1 439.35  127.15 Kil  143.86 sen  161.16 lab  177.87 hiq  194.85 waf  213.22 his  228.86 suh  247.29 hik  264.27 zuv  282.92 pat  300.73 raz  317.46 koh  336.39 kam  357.81 qex  376.17 quw  397.32 xud  417.08 pow  438.23 xur  456.35 tix  471.67 mic
+1 451.35  127.15 woh  147.99 mop.
+1 486.19  127.15 Low  148.32 fun  165.48 qig  181.52 buf  198.68 rez  214.46 kof  230.51 hed  249.05 zoq  267.02 liq  280.84 hir  296.08 gux  314.90 wol  332.61 xuz  350.87 gas  367.79 wek  387.43 lid  401.53 vam  422.57 sor  438.41 bin  455.29 sod  473.05 daj
+1 498.19  127.15 mos  147.75 der  165.01 cep  182.78 tur  199.48 kew  219.48 wuw  242.54 vav.
+1 531.08  291.81 Part  319.53 qiq
+1 549.08  139.15 Gav  160.77 gop  180.09 zal  196.07 hel  212.62 loc  228.88 meg  250.41 lup  268.08 xef  284.62 fiv  299.22 lac  315.21 mux  337.86 zil  351.63 coj  368.45 kim  388.60 pul  406.26 feg  422.53 qer  439.93 juc  456.76 hef  473.58 dof
+1 561.08  127.15 set  142.52 zot  158.95 pik  175.67 deq  194.05 paq  212.99 civ  228.58 rer  243.96 lej  257.34 rur  273.84 nad.  297.11 Tag  316.59 rib  331.95 hab  351.17 bid  368.17 saz  384.65 sac  401.13 red  418.15 bix  434.86 piw  453.52 mal  472.73 par
+1 573.08  127.15 pod  147.52 tod  165.93 tem  186.28 cuh  205.53 kuq  225.34 doc  244.31 rip  260.26 gik  277.01 siq  292.70 cil  306.39 zat  323.41 wub  345.44 bar  363.61 dat  381.75 cat  398.77 tos  415.29 miw  437.31 luq  454.62 zaz  472.19 zon
+1 585.08  127.15 nov  146.05 xav  164.66 tih  180.22 muz.
+1 601.36  161.92 Zin  179.70 vah  198.32 puq  218.05 tar  234.20 gaj  251.14 jir  264.24 dan  283.69 wac  303.41 wib  322.30 rax  339.83 beq  358.72 ciz.
+1 613.36  161.92 Qod  183.39 col  198.46 dam  220.21 kiz  235.56 zav  252.85 zaf  268.21 vit  283.01 man  304.75 rek  321.25 bul  338.00 cuv  356.13 dox  374.55 wer  392.70 nav  411.12 bup  430.65 xah  449.34 qow  469.41 wod
+1 625.36  161.92 fef  175.81 xex.
+1 641.65  127.15 Bim  148.85 poc  167.91 wan  188.91 kus  207.20 vut  225.43 zuk  244.21 lus  260.00 hev  278.78 sik  294.29 saj  310.35 fed  326.91 val  342.92 kut  361.15 muv  383.55 naq  402.89 cuf  419.46 qed  438.24 xiq  455.09 puz  474.15 nej
+1 653.65  127.15 fat  142.43 nah.
+1 688.49  127.15 Lex  146.82 qib  164.14 sic  179.00 gad  198.25 hiv  215.57 das  233.77 got  251.36 vih  268.68 ced  286.82 sib  302.80 rit  317.08 nul  334.40 qis  350.10 seq  367.46 tot  383.94 vud  404.04 ded  423.30 lir  436.47 job  453.79 huz  472.77 cov
+1 700.48  127.15 jov  143.55 del  159.66 hip  176.89 reh  194.14 luf  208.88 hij  223.61 jop.
+2 126.48  290.92 Part  318.64 heb
+2 144.48  139.15 Tan  159.47 poq  179.23 nic  195.38 xoz  213.47 poj  231.29 fax  248.00 deg  266.37 hud  286.14 vob  305.07 hes  322.39 cub  341.31 bov  360.52 nel  376.67 lik  390.88 leb  407.03 far  422.38 guh  441.87 vuc  460.52 jij  472.79 tug
+2 156.48  127.15 qax  146.41 fet  161.50 vew  181.87 lol  196.13 jan  213.45 mec  234.36 god  253.90 fev  270.38 tis  284.70 xaz.  311.72 Jev  330.28 xac  348.70 ked  367.41 mak  389.72 zix  405.92 ged  424.62 zok  443.05 tiq  458.70 lor  474.10 qol
+2 168.49  127.15 gok  145.68 bam  167.82 nir  183.33 zej  198.52 bir  214.03 sev  230.94 cuc  248.63 gin  265.22 lad  281.81 zum  303.39 pif  318.04 fux  335.19 vuz  353.72 soz  370.35 diw  389.16 roh  406.89 nis  422.42 luv  439.29 guv  458.38 rup  476.66 jef
+2 180.49  127.15 fim  144.37 jer  159.13 pim  179.13 wix.
+2 195.53  161.92 Kuc  183.03 quj  200.27 boc  219.15 bif  233.89 goh  252.78 qok  271.67 vez  288.89 hak  308.06 zov  325.84 pof  343.07 nuw  364.19 liv.
+2 207.53  161.92 Vek  181.97 mew  205.62 qej  222.05 soh  240.21 hej  256.93 ser  272.89 qah  292.39 lum  312.72 som  333.64 suk  352.08 gob  371.30 jit  384.69 juq  402.25 luj  417.30 fuk  434.86 mif  452.69 dud  473.03 wel
+2 219.53  161.92 jeh  178.31 seb.
+2 234.58  127.15 Jor  144.95 lav  161.48 vir  177.20 gip  194.29 xek  213.03 hoq  232.89 nac  251.64 fit  264.83 jaz  281.08 bez  299.54 noj  317.46 qat  335.37 jat  351.07 siv  366.81 zar  383.92 sur  401.08 dex  420.11 ruz  437.77 dav  457.08 zaj  473.88 bal
+2 246.58  127.15 paz.
+2 276.47  127.15 Qid  146.91 xuj  164.45 qih  181.71 fut  197.86 sis  212.17 nec  230.25 baw  251.39 pid  268.93 cif  282.85 huf  300.40 dij  315.44 git  330.75 huv  350.51 tep  368.04 xoc  386.68 qim  406.71 xis  422.36 kuv  442.12 pir  458.02 cal  473.88 car
+2 288.47  127.15 mus  148.04 ruv  166.13 toq  183.91 hep  202.80 maw  226.41 les  240.90 daz.
+2 314.28  292.37 Part  320.09 fid
+2 332.28  139.15 Rak  160.01 ces  176.06 rop  193.77 ved  211.99 pup  231.90 nuf  249.02 new  269.47 pob  289.09 kaf  305.10 fos  320.32 mej  339.38 xit  354.55 zec  371.10 cez  387.65 wid  406.43 jas  421.66 qul  438.50 haj  455.90 zoc  473.29 pin
+2 344.28  127.15 cir  141.91 zur  159.44 rod  177.81 wak  198.65 kiq  215.60 juj  230.90 gom  252.84 cor  269.82 cej  285.37 xer.  307.08 Noq  328.76 mur  349.90 zen  367.96 rin  383.83 cid  400.23 xuc  419.12 mig  438.85 lal  453.02 zek  470.80 puv
+2 356.28  127.15 wil  143.13 rug  160.82 ger  177.38 nuz  195.87 fan  212.69 cip  228.68 pel  244.94 con  263.14 bat  280.80 mid  300.67 lut  316.10 muc  337.36 pal  353.90 beg  372.38 ril  385.07 bev  403.83 zuq  422.31 jiq  436.64 xeg  454.56 lim  471.66 pag
+2 368.28  127.15 wor  146.35 gij  160.52 xam  182.46 wuq.
+2 383.32  161.93 Cof  180.53 keh  198.87 waz  218.59 quc  237.20 zuz  254.97 kag  273.03 jar  288.34 duh  308.35 buk  328.09 leg  343.64 gug  362.53 zaq.
+2 395.32  161.93 Gis  179.89 vaz  197.44 def  213.90 tad  231.74 rag  249.06 xel  264.95 tor  281.15 lam  300.66 tok  318.22 pak  337.46 bec  355.57 nij  370.36 rar  386.60 cig  402.21 tif  415.33 wen  435.67 ceq  453.23 nom  475.51 tol
+2 407.32  161.93 zup.
+2 422.37  127.15 Sog  145.66 mep  166.94 tat  182.67 cug  200.62 kob  219.13 gun  238.19 meh  259.47 pis  274.70 kit  289.60 cim  308.10 ram  328.30 kex  345.97 wob  366.42 dow  386.87 xon  405.66 gep  423.61 xak  442.12 qiv  458.41 gif  472.19 zad
+2 434.37  127.15 mad  149.37 wul.
+2 464.26  127.15 Gax  149.03 tuc  166.67 caq  185.14 hun  205.29 nub  225.45 lij  237.82 zuf  254.63 zol  270.60 duw  292.41 qef  308.94 suj  325.25 nug  344.84 qaf  361.93 wox  382.63 mib  403.05 fof  417.92 gup  437.79 caz  455.42 bav  474.73 xic
+2 476.26  127.15 ken  145.49 kez  162.70 vec  179.92 tox  197.14 tiw  214.37 nat  232.15 min  252.15 fup.  277.52 Gox  298.71 hiw  317.60 nog  336.49 dip  353.72 vil  367.90 vok.
+2 502.07  289.53 Part  317.25 weq
+2 520.07  139.15 Xox  160.11 gon  179.13 put  197.60 fug  214.67 qoc  233.13 wem  256.30 dab  275.88 boj  293.79 nik  310.87 sed  328.27 qak  347.28 pol  364.36 rad  382.30 hof  399.37 wag  419.78 vim  439.62 puj  457.26 sad  475.22 kis
+2 532.07  127.15 roz  143.50 vus  161.26 hum  183.42 nos  200.91 veq  218.62 lih  232.73 fow  250.72 cit  264.81 fif  276.42 xot  293.58 run.  315.72 Ven  335.38 tak  352.53 ran  370.00 tud  388.00 pav  406.55 nil  420.65 mar  440.89 jep  456.94 rac  473.28 des
+2 544.07  127.15 fus  143.11 joc  159.28 gub  178.79 cur  196.11 ziw  213.95 raw  233.20 heq  251.88 lit  264.73 cic  279.78 guw  300.68 noz  319.08 qit  334.42 vuq  353.94 luc  370.11 kak  388.51 laj  403.30 qel  419.20 cag  437.03 jam  456.82 fer  471.64 wih
+2 556.07  127.15 gih  143.82 qeb  162.44 los  177.49 vap.
+2 571.11  161.93 Viw  182.75 nib  199.99 fad  216.94 cax  234.99 ciq  250.83 bep  270.00 geq  288.05 cup  306.94 siw  324.22 vom  345.88 buj  363.39 duk.
+2 583.11  161.93 Zig  178.92 ruk  196.80 sep  213.85 jap  230.59 mex  251.75 miv  271.25 gev  289.09 rat  305.01 rus  321.55 gaw  341.60 sec  357.54 hob  376.77 jiv  391.01 tir  404.71 jid  419.22 taz  435.67 hug  454.62 bog  473.57 joq
+2 595.11  161.93 wof.
+2 610.16  127.15 Cum  151.29 neg  169.32 gef  184.85 qon  203.72 box  222.59 rex  239.26 muq  261.19 jex  277.00 mat  297.25 dos  314.78 saf  329.81 faq  346.18 wog  366.15 daw  386.69 cad  404.72 tic  418.86 dis  434.17 fuf  448.88 puk  468.31 moh
+2 622.16  127.15 hok  146.32 map.
+2 652.05  127.15 Waj  148.41 xaj  165.50 cap  183.69 sof  198.88 fuv  215.98 fem  235.00 jem  254.03 wiv  272.50 mer  292.39 nep  311.14 xan  330.18 hid  347.27 jom  366.85 kom  388.38 wis  405.51 ful  420.11 gab  438.86 jul  453.46 nox  472.21 veh
+2 664.05  127.15 zun  146.04 wiq  164.66 nok  183.83 nuv  203.28 dig  219.96 qar  237.49 max  259.43 bus.
+2 689.87  143.13 Fum  162.61 hig  176.77 pig  190.93 lop  205.09 zij  216.65 hoj  231.53 win  247.58 mav  265.99 raj  279.45 mov  297.87 reg  312.04 bop  328.80 quf  343.44 xus  358.83 qem  377.01 lof  389.05 nas  404.20 qor.
+2 700.48  143.13 Hal  158.94 taf  171.93 kac  186.80 war  203.09 raq  217.97 zeg  232.61 quv  249.13 sus  263.39 fuh.
+3 126.48  290.75 Part  318.47 hen
+3 144.48  139.15 Voq  159.45 dar  177.00 wuf  195.92 vof  212.05 jec  227.07 tuv  244.87 mit  262.95 vac  280.19 niq  296.88 xap  315.79 qic  331.37 maz  352.21 fak  368.63 tim  386.70 bun  406.46 puf  423.71 sar  439.64 riz  453.86 dib  470.83 tuw
+3 156.48  127.15 moz  148.57 ruc  166.13 bas  184.27 miq  204.31 xos  222.17 geg  240.25 roq  258.38 mog  280.35 wes  299.32 lug.  324.80 Lax  344.97 cin  361.40 nux  381.16 bod  401.48 juk  419.02 veb  437.67 kan  456.60 tut  473.58 qet
+3 168.49  127.15 zuc  145.41 zog  163.68 lak  180.56 tob  198.83 goc  217.37 nez  235.64 wab  256.96 wip  276.35 hiz  292.95 vej  309.27 wat  328.93 zeh  347.19 xet  364.63 bit  380.68 sil  394.00 bih  411.72 rok  429.75 xuw  451.35 now  472.68 sab
+3 180.49  127.15 xub  146.88 tul  162.45 rix  177.76 qux  197.21 xip  214.16 jog.
+3 195.53  161.92 Gam  186.43 how  207.27 dad  226.72 tux  244.79 xax  263.68 qeg  281.73 qaj  298.96 kud  318.69 raf  334.01 vaw  354.01 vak  372.34 six.
+3 207.53  161.92 Kav  182.70 lec  197.37 nar  214.85 cek  232.01 ham  253.90 vaf  269.69 kip  286.31 gut  303.76 zop  321.76 niw  340.32 weh  360.26 soc  376.92 hol  393.27 tov  410.16 zid  425.94 tac  442.27 lah  458.61 viv  474.95 tid
+3 219.53  161.92 rot.
+3 234.58  127.15 Sav  146.33 bad  166.07 gej  182.19 cak  200.53 lob  217.48 zim  236.65 daq  256.11 zik  272.23 rew  291.43 mon  313.94 fel  327.83 sij  341.23 mah  363.74 vov  382.36 tam  403.20 mih  423.49 gol  439.89 nus  458.29 vic  474.41 xej
+3 246.58  127.15 sag  144.42 ric.
+3 276.47  127.15 Zib  145.15 vel  160.93 dus  179.54 fip  194.22 rik  209.75 hin  227.20 cut  244.65 pac  263.20 qif  277.88 pub  298.11 sel  312.82 jow  331.38 gar  348.85 xid  366.03 div  383.20 loz  398.97 nuc  417.81 gos  435.31 bes  453.08 hem  474.96 lur
+3 288.47  127.15 keq  145.21 peq  164.10 qav  182.71 tig  197.72 vod  216.89 pic  233.00 rih.
+3 314.28  290.87 Part  318.59 cen
+3 332.28  139.15 Bom  163.09 huh  183.02 jod  200.44 sir  214.61 hex  233.42 duc  252.50 wov  272.98 xeq  291.50 sol  306.75 jix  321.40 doj  339.10 tup  357.64 wum  382.28 teh  399.69 suf  415.78 buv  435.71 vop  454.80 tik  470.28 maj
+3 344.28  127.15 biw  146.34 dom  168.87 piq  186.12 rab  204.24 pez  222.59 tof  238.17 puw  259.87 von  279.07 sam  299.97 dac  318.61 vat.  340.35 Ted  360.37 gan  379.57 qaq  398.76 han  418.51 zuw  439.09 ceh  457.17 xez  474.96 tib
+3 356.28  127.15 tef  142.25 pux  162.35 had  182.18 sud  200.95 cok  219.38 pab  239.20 doh  259.03 puc  278.30 jic  292.28 viz  308.49 rox  326.12 coz  343.71 mun  366.59 qin  383.92 zir  398.76 dev  417.75 pev  437.02 giz  452.94 meb  474.98 tin
+3 368.28  127.15 beh  146.32 vox  164.66 wot  183.82 koq  202.72 pop  222.45 lok  238.84 ses.
+3 383.32  161.92 Xul  181.09 paj  198.60 vix  215.27 bet  232.78 gib  249.45 cis  263.94 fep  280.33 pan  299.79 cow  319.50 sub  337.90 zew  357.33 coq.
+3 395.32  161.92 Goz  182.99 num  205.93 fuj  221.39 leh  237.94 nid  255.62 roj  271.93 fuz  288.76 bow  310.32 cah  329.09 wev  349.53 mas  370.58 let  385.46 zux  404.52 bux  424.69 cef  440.41 las  455.90 naz  474.68 caf
+3 407.32  161.92 ten  179.14 vig.
+3 422.37  127.15 Vik  145.82 xev  163.92 naj  181.20 guj  197.93 quk  217.15 cuq  235.54 tab  253.09 pix  269.82 nof  286.54 peg  304.92 qix  321.37 buq  340.87 fik  354.82 lic  367.92 xov  386.31 ceg  403.30 xoj  420.30 baq  439.24 vog  457.35 lud  474.36 sas
+3 434.37  127.15 gel.
+3 464.26  127.15 Fob  146.53 gur  164.13 sem  183.97 qil  197.93 cev  215.22 vuf  232.24 kic  247.86 miz  266.54 fox  282.72 jez  297.78 kij  312.03 led  327.93 xod  347.17 gor  364.22 pox  383.18 bip  400.20 gaq  418.60 bol  435.35 fes  449.91 guq  468.87 men
+3 476.26  127.15 toj  142.99 joh  159.94 dic  176.05 faz  191.89 mok  213.83 mev  235.22 zef.
+3 502.07  289.23 Part  316.95 wug
+3 520.07  139.15 Jil  152.96 kiv  169.42 xoh  188.37 xat  205.66 mul  225.17 xaf  241.62 zuj  257.80 hul  274.53 sax  291.87 hom  313.88 deh  332.55 xok  351.23 pep  370.18 fap  386.91 mod  409.20 xec  426.47 kol  442.37 cih  458.27 ziv  473.88 teg
+3 532.07  127.15 fur  143.10 dag  162.08 mij  179.66 zuh  198.63 rim  217.08 lox  233.27 qom  255.30 tap  273.16 woj  292.13 lot.  311.27 Bab  332.32 kas  349.40 xuv  368.94 tej  383.74 bub  403.83 voc  421.97 gat  439.27 fud  456.86 xad  476.12 tel
+3 544.07  127.15 cux  146.23 row  165.90 lap  183.04 vip  200.47 gic  216.49 pot  235.02 qas  253.05 wop  274.35 nob  294.28 vuh  314.48 lul  329.40 ruh  348.25 jak  365.39 kes  382.58 tew  401.93 kot  419.63 kup  439.83 kat  457.25 taj  473.56 sex
+3 556.07  127.15 hus  145.27 gud  164.72 kej  180.55 top  198.34 qub.
+3 571.11  161.92 Duj  181.51 ges  198.23 nak  217.40 cop  235.73 dew  256.29 giw  274.62 sew  293.55 fal  307.73 cam  328.83 kul  345.78 pap  365.24 bob.
+3 583.11  161.92 Nuk  183.93 sum  205.44 jof  220.23 tes  236.17 xix  253.19 kuz  272.14 gum  294.70 rol  310.07 tiz  324.86 nex  343.81 dit  359.71 wav  380.33 wup  402.34 pos  420.79 sid  436.75 kab  455.70 rid  471.64 bex
+3 595.11  161.92 dol  178.59 wiz.
+3 610.16  127.15 Kuw  150.70 wos  169.86 koc  187.85 guc  206.12 vif  220.51 niz  236.56 huc  255.11 hec  272.82 guf  289.71 pen  308.82 zob  327.09 hib  344.26 giq  360.59 qoq  379.70 var  396.61 pew  417.38 hut  435.38 nev  453.93 vin  470.82 poh
+3 622.16  127.15 fam  146.87 wuc.
+3 652.05  127.15 Duf  146.54 xag  164.95 kok  183.37 rig  198.20 keg  215.77 rut  232.27 naf  249.03 qen  267.44 jih  281.97 cuk  300.38 ziz  315.17 beb  334.14 sej  348.71 vol  364.63 law  382.48 tas  398.44 suc  415.52 pon  435.05 caw  454.56 hos  472.19 wig
+3 664.05  127.15 kow  147.43 rir  161.38 tub  179.72 pex  198.61 bum  221.40 gew  241.39 qot.  266.74 Dot  286.60 dek  305.22 ref  319.97 qiz  335.80 vis  351.14 din.
+3 689.87  143.13 Ruf  159.54 jej  171.35 foh  185.75 kur  201.10 qez  215.98 tet  229.20 boz  245.01 pih  259.65 vum  278.77 dap  295.29 het  309.92 kum  329.04 vaj  343.21 neq  359.02 son  374.18 wom  394.24 vib  408.64 zoz.
+3 700.48  143.13 Cew  162.01 xed  177.83 wun  196.24 fub  211.12 xif  223.40 fot  236.38 faj  249.13 luw  264.94 jab.
+4 126.48  294.37 Part  322.09 diq
+4 144.48  139.15 Cab  160.09 muw  183.80 len  199.74 sih  215.18 sug  232.83 juf  247.67 biq  264.45 wez  283.43 cel  298.25 cos  314.79 hil  329.06 goq  347.78 cib  363.72 xeb  382.15 pam  404.20 qab  423.20 loq  439.69 fas  454.85 pad  474.13 jox
+4 156.48  127.15 neb  146.36 xug  165.85 seg  182.87 mub  205.69 fex  222.12 duq  242.17 jew  260.54 xut  278.91 rel  293.70 xom.  324.44 Poz  344.06 qaz  362.43 lov  378.86 ton  396.96 bem  419.21 fuq  436.76 pax  456.25 sal  471.61 deb
+4 168.49  127.15 viq  143.75 xal  160.08 pes  177.56 haw  198.32 bah  217.70 bos  235.75 wur  255.71 qan  274.81 ruw  294.50 wik  313.04 vuv  332.42 mip  352.35 bis  367.90 zul  383.94 zoj  400.26 jal  414.36 vaq  432.63 jum  452.84 tog  469.99 xaw
+4 180.49  127.15 hoz  145.48 jav  161.88 dix  178.83 ber  196.36 did  213.59 qew.
+4 195.84  161.92 Rec  181.49 vun  201.23 mor  221.81 qij  236.26 nam  258.49 tez  274.59 huj  291.82 sox  309.10 fav  325.50 him  345.50 nag  364.39 xol.
+4 207.84  161.92 Xim  184.17 wux  205.86 guz  224.50 wad  245.64 pil  260.40 nup  280.44 mug  302.68 bek  321.88 lag  338.30 doz  356.93 buc  376.13 vag  394.49 haf  411.75 mam  437.05 qos  454.90 riq  470.52 dim
+4 219.84  161.92 bil  176.37 xiz  192.21 dur.
+4 235.19  127.15 Huk  148.98 wir  166.38 jen  182.93 jis  196.19 bib  213.57 vet  230.39 hat  248.33 naw  269.32 jaw  287.80 tax  305.46 her  322.86 xaq  341.91 tuq  360.12 feh  376.67 kuk  396.27 kox  414.76 sip  430.53 muf  450.68 wok  471.39 xab
+4 247.19  127.15 vij  141.60 luh.
+4 278.30  127.15 Lub  148.03 kon  167.10 wus  187.32 qun  207.23 jok  224.08 dul  241.48 zet  257.76 qob  277.11 piz  293.39 was  312.79 xiw  331.57 kuf  348.98 vef  364.99 riv  380.47 xir  395.96 xik  412.81 qik  429.65 doq  449.28 zev  466.95 mow
+4 290.30  127.15 vos  144.43 kug  163.60 zam  184.70 zox  202.48 dup  222.49 mix  242.21 kiw  260.83 paf.
+4 317.86  293.48 Part  321.20 rav
+4 335.86  139.15 Pit  156.33 lez  171.69 liz  185.40 dog  204.66 kec  222.24 jac  238.45 wam  262.42 juv  280.02 xog  299.00 xew  319.65 jah  336.97 cus  354.61 zas  371.69 qiw  390.68 pek  409.93 xen  428.92 veg  447.06 waw  469.65 woq
+4 347.86  127.15 det  144.71 lib  159.49 hop  179.28 lep  195.73 kax  214.40 bac  233.06 koj  250.35 sop  268.51 gul  285.52 gaz  303.63 qam.  330.46 Zis  346.96 qir  362.60 riw  380.19 koz  398.30 keb  416.97 mir  435.66 lip  450.45 bor  468.87 wim
+4 359.86  127.15 fuw  146.19 mum  171.62 foq  188.72 jin  203.60 dej  220.14 dor  238.10 can  256.59 zeb  274.51 gog  292.99 moj  313.42 buh  333.58 soq  351.56 qur  369.80 fon  386.91 xes  404.05 tit  418.09 gim  437.68 xor  455.37 req  472.49 qoz
+4 371.86  127.15 mag  148.81 qad  167.99 fek  184.10 gac  201.87 biv  218.83 sov.
+4 387.21  161.92 Hit  179.42 rah  197.24 wif  213.63 per  231.16 xoq  250.33 jeb  266.72 wud  288.40 rog  305.65 nix  322.60 web  342.88 tuz  360.10 qog.
+4 399.22  161.92 Fiq  179.76 lis  192.51 suv  210.54 ros  226.66 sos  242.79 coc  260.20 saw  279.33 hub  298.99 mox  320.57 kid  337.44 gak  355.97 zez  372.55 nuh  392.20 dun  412.13 nod  431.78 wuz  452.25 kik  468.84 med
+4 411.22  161.92 san  179.75 fis.
+4 426.57  127.15 Kaw  150.08 lew  167.72 vuw  188.71 taq  206.08 kal  221.79 reb  238.92 waq  259.34 kar  276.19 kep  294.40 ves  310.99 rub  329.23 rej  343.85 neh  362.62 vor  379.75 huq  399.07 mim  421.72 hoc  440.20 rov  457.33 jol  471.37 xob
+4 438.57  127.15 zif  140.76 pec.
+4 469.68  127.15 Moq  150.58 bef  167.62 pun  188.01 foj  203.39 rep  221.01 xib  238.34 jad  255.66 sok  273.58 zem  294.50 tow  314.04 hif  329.14 mut  350.35 wap  371.55 hov  390.82 rom  411.78 sif  425.26 pij  440.36 kih  457.69 zac  475.27 tiv
+4 481.68  127.15 bon  146.88 rob  164.69 qag  183.31 sef  198.08 kem  219.19 tuk  237.25 zut  254.47 van.
+4 509.24  292.70 Part  320.42 cem
+4 527.24  139.15 Zed  158.32 nen  176.95 pef  193.35 vad  211.69 niv  228.37 hix  245.06 nal  261.46 cud  280.08 fom  299.53 jus  315.16 nef  331.28 quh  350.74 fol  364.64 nun  384.11 vug  403.01 kor  419.99 den  438.62 fab  455.30 lek  470.86 mof
+4 539.24  127.15 huw  148.56 hod  168.59 mud  191.39 jip  206.42 sut  223.44 sap  241.58 nab  261.33 zos  278.34 non  298.09 fij.  314.82 Wij  334.57 qop  354.04 mem  378.77 dum  401.85 jag  418.54 lod  435.79 xuk  455.54 ceb  473.61 fah
+4 551.24  127.15 kog  145.23 lun  162.20 fih  176.40 dax  195.32 lil  206.73 xuf  223.71 quq  242.90 dop  262.10 piv  278.79 suz  295.81 dok  314.73 geh  332.80 wax  353.10 juh  370.36 nap  389.55 vid  406.25 bok  425.44 ral  440.22 cas  456.67 zax  474.47 log
+4 563.24  127.15 res  142.78 mes  162.83 har  180.64 vur  198.73 kah.
+4 578.59  161.92 Qaw  184.98 taw  204.14 guk  223.31 boh  243.04 leq  258.88 nur  276.97 qep  295.59 coh  313.92 buz  332.81 sot  348.98 fen  365.37 mup.
+4 590.59  161.92 Jes  178.92 saq  196.62 sow  215.97 fag  232.51 qug  251.83 cob  270.30 vev  288.50 fog  305.04 jel  318.80 jim  336.44 sah  354.42 jib  369.30 cul  385.55 paw  406.53 sez  422.83 hoh  442.43 juw  461.46 faf  476.06 kif
+4 602.59  161.92 qip.
+4 617.94  127.15 Nip  146.01 jux  162.93 gek  180.68 cuj  196.76 luk  213.40 bot  231.15 jaj  245.85 woc  265.53 kir  280.53 zit  294.66 vab  312.97 ter  328.24 qal  344.32 dec  361.79 mil  378.70 tum  399.50 has  417.02 not  434.49 xem  455.57 kek  473.31 nin
+4 629.94  127.15 kaj.
+4 661.06  127.15 Mik  148.10 voz  166.27 hag  185.56 til  198.73 dif  213.86 gaf  230.64 qox  249.65 fop  266.99 zak  285.44 but  304.17 mel  323.45 bax  343.01 wef  361.18 puh  381.58 kop  400.87 kin  418.21 lix  432.78 vas  450.17 peh  469.73 bew
+4 673.06  127.15 lel  140.48 wep  160.76 ker  177.46 tev  194.40 bij  209.13 heh  228.02 cav  245.80 foc.
+4 700.48  143.13 Pur  159.78 xil  171.82 wic  186.93 zan  202.51 jed  216.44 zah  232.01 wah  249.72 tah  264.82 xop  281.11 rux  296.46 laf  308.50 mot  325.97 kun  342.73 muk  361.61 rem  378.61 qut  393.96 tal  406.70 xeh.
+5 126.48  295.17 Part  322.89 sig
+5 144.48  139.15 Mol  159.73 muj  180.03 foz  196.16 jik  210.90 sek  228.19 muh  250.99 jek  267.40 vow  287.98 kel  303.83 jet  318.85 cet  335.25 jur  351.41 sin  367.32 zer  383.75 qec  401.54 baj  419.34 qac  437.69 qev  456.32 vot  473.84 jax
+5 156.48  127.15 jub  145.16 cer  161.78 hic  178.39 dux  198.62 zaw  218.83 zic  234.31 lin  249.26 kib  266.71 big  283.87 jaq.  309.86 Tuh  331.19 gem  352.79 ban  372.74 wuh  394.90 baf  412.35 don  432.30 diz  448.90 maq  471.34 qoh
+5 168.49  127.15 qoj  144.81 dug  164.69 cik  180.95 ver  198.07 toc  215.44 fej  229.76 kux  249.65 tom  270.63 wow  293.27 xow  314.26 for  330.00 hor  348.24 lev  364.50 gig  381.04 sux  399.59 bej  416.68 zud  436.01 pov  455.61 dal  472.71 pas
+5 180.49  127.15 kub  146.88 hah  166.34 woz  186.05 moc  207.43 kod  226.61 dep.
+5 194.58  161.92 Fec  179.83 xij  194.28 caj  210.67 ren  227.93 hap  247.38 zeq  264.87 tun  283.21 mis  301.60 wed  321.87 biz  337.99 nuj  355.22 xum.
+5 206.58  161.92 Rev  182.43 tav  199.75 weg  219.56 zep  237.43 sat  253.69 vem  274.89 ket  291.65 teb  308.96 heg  327.39 qov  346.10 babx  370.65 bacx  394.36 badx  419.18 bafx  441.51 bagx  465.78 bahx
+5 218.58  161.92 bajx  184.71 bakx  209.16 balx  231.11 bamx.
+5 232.69  127.15 Banx  153.61 bapx  178.26 baqx  202.92 barx  226.21 basx  249.53 batx  272.79 bavx  297.17 bawx  323.49 baxx  348.14 bazx  371.96 bebx  396.33 becx  419.87 bedx  444.52 befx  466.67 begx
+5 244.69  127.15 behx  151.60 bejx  173.55 bekx  197.72 belx  219.39 bemx  246.61 benx  271.07 bepx.
+5 277.09  127.15 Beqx  153.48 berx  177.21 besx  200.96 betx  224.65 bevx  249.74 bewx  276.77 bexx  301.86 bezx  326.10 cabx  350.36 cacx  373.77 cadx  398.30 cafx  420.33 cagx  444.30 cahx  468.83 cajx
+5 289.08  127.15 cakx  150.68 calx  171.71 camx  198.29 canx  222.10 capx  245.64 caqx  269.17 carx  291.34 casx  313.53 catx  335.67 cavx  358.92 cawx  384.11 caxx  407.64 cazx.  438.62 Cemx  467.42 cenx
+5 301.08  127.15 cepx  149.93 ceqx  172.70 cerx  194.11 cesx.
+5 321.49  290.41 Part  318.13 cetx
+5 339.49  139.15 Cevx  164.06 cewx  188.14 cexx  210.27 cezx  231.57 dabx  255.39 dacx  278.36 dadx  302.45 dafx  324.05 dagx  347.58 dahx  371.67 dajx  393.82 dakx  417.64 dalx  438.95 damx  465.81 danx
+5 351.49  127.15 dapx  151.86 daqx  176.56 darx  199.91 dasx  223.27 datx  246.59 davx  271.01 dawx  297.38 daxx  322.08 dazx  345.95 debx  370.10 decx  393.40 dedx  417.83 defx  439.75 degx  463.62 dehx.
+5 363.48  127.15 Dejx  151.56 dekx  176.11 delx  198.17 demx  225.77 denx  250.60 depx  275.15 deqx  299.70 derx  322.90 desx  346.11 detx  369.27 devx  393.82 dewx  420.31 dexx  444.87 dezx  468.58 fabx
+5 375.48  127.15 facx  148.05 fadx  170.07 fafx  189.59 fagx  211.05 fahx  233.07 fajx  253.14 fakx  274.88 falx  294.12 famx  318.91 fanx  340.93 fapx  362.67 faqx  384.41 farx  404.79 fasx  425.18 fatx  445.53 favx  467.00 fawx
+5 387.48  127.15 faxx  149.10 fazx  170.22 febx.
+5 401.59  161.92 Fecx  185.11 fedx  206.78 fefx  225.96 fegx  247.07 fehx  268.74 fejx  287.92 fekx  309.31 felx  328.20 femx  352.64 fenx  374.32 fepx  395.71 feqx.
+5 413.59  161.92 Ferx  184.05 fesx  203.57 fetx  223.04 fevx  243.90 fewx  266.69 fexx  287.55 fezx  307.57 gabx  330.93 gacx  353.45 gadx  377.08 gafx  398.22 gagx  421.30 gahx  444.94 gajx  466.63 gakx
+5 425.58  161.92 galx  183.31 gamx  210.26 ganx  234.43 gapx  258.32 gaqx.
+5 439.68  127.15 Garx  152.15 gasx  174.33 gatx  196.45 gavx  219.68 gawx  244.86 gaxx  268.37 gazx  291.04 gebx  314.00 gecx  336.11 gedx  359.34 gefx  380.08 gegx  402.75 gehx  425.98 gejx  446.72 gekx  469.67 gelx
+5 451.68  127.15 gemx  153.53 genx  177.15 gepx  200.48 geqx  223.82 gerx  245.79 gesx.
+5 477.78  127.15 Getx  152.20 gevx  175.78 gewx  201.31 gexx  224.90 gezx  247.64 habx  272.35 hacx  296.22 hadx  321.20 hafx  343.69 hagx  368.11 hahx  393.10 hajx  416.14 hakx  440.85 halx  463.05 hamx
+5 489.78  127.15 hanx  151.88 hapx  176.34 haqx  200.79 harx  223.88 hasx  247.00 hatx  270.06 havx  294.23 hawx  320.35 haxx  344.80 hazx  368.41 hebx  392.31 hecx  415.36 hedx.
+5 689.87  143.13 Kuh  162.01 xep  177.82 gag  193.40 zus  208.08 zel  220.83 zod  236.64 geb  252.22 qud  268.98 rum  286.93 wut  303.92 pah  320.44 gal  334.13 jif  344.52 hur  359.87 fib  372.14 wuk  390.32 fez  403.30 gid.
+5 700.48  143.13 Cebx  164.85 cecx  183.50 cedx  203.09 cefx  220.57 cegx  239.69 cehx  259.29 cejx  276.76 cekx  296.12 celx.

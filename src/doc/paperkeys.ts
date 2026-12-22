@@ -275,8 +275,8 @@ export function pasteTex(this: Paper, t: string) {
   // its class and size, preamble, title and author, as Overleaf sets it
   if (/\\documentclass\b/.test(t) && t.includes('\\begin{document}') && doc.blocks.every(b => b.k === 'p' && !b.runs.length)) {
     const d = readLatex(t);
-    for (const k of ['preamble', 'author', 'date', 'paper'] as const) delete doc[k];
-    Object.assign(doc, { title: d.title, blocks: d.blocks }, d.preamble !== undefined ? { preamble: d.preamble } : {}, d.author !== undefined ? { author: d.author } : {}, d.date !== undefined ? { date: d.date } : {}, d.paper ? { paper: d.paper } : {});
+    for (const k of ['preamble', 'author', 'date', 'paper', 'untitled'] as const) delete doc[k];
+    Object.assign(doc, { title: d.title, blocks: d.blocks }, d.preamble !== undefined ? { preamble: d.preamble } : {}, d.author !== undefined ? { author: d.author } : {}, d.date !== undefined ? { date: d.date } : {}, d.paper ? { paper: d.paper } : {}, d.untitled ? { untitled: d.untitled } : {});
     const first = writable(doc).find(id => !HEAD_IDS.includes(id as never));
     return this.edit(first ? start(doc, first) : this.pos!, true);
   }

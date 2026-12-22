@@ -8,7 +8,7 @@ import { tables } from '../table';
 import { PACKAGE_MACROS } from './packages';
 import '../../vendor/katex/katex.css';
 import './fonts.css';
-import { Page, Draw, Measure, PAPER } from './layout';
+import { Page, Draw, Measure, MathPt, PAPER } from './layout';
 import type { MathSeg } from './para';
 import KERN from './mathkern.json';
 import SIZED from './katexmetrics.json';
@@ -20,15 +20,18 @@ for (const [name, m] of Object.entries(SIZED)) katex.__setFontMetrics(name, m);
 /** a paper's type size (\documentclass[11pt]…): its maths at the text size, and the sizes of its scripts
  *  and their scripts, as LaTeX's size files choose them (10pt: 7 and 5; 11pt and 12pt: 8 and 6) */
 export type PaperPt = 10 | 11 | 12;
-const SIZES: Record<PaperPt, { base: number; script: number; sscript: number; text: string; bs: number }> = {
+const SIZES: Record<MathPt, { base: number; script: number; sscript: number; text: string; bs: number }> = {
+  // (a footnote's and an abstract's, in a paper at 10pt or 11pt)
+  8: { base: 8, script: 6, sscript: 5, text: '-8', bs: 9.5 },
+  9: { base: 9, script: 6, sscript: 5, text: '', bs: 11 },
   10: { base: 10, script: 7, sscript: 5, text: '', bs: 12 },
   11: { base: 10.95, script: 8, sscript: 6, text: '', bs: 13.6 },
   12: { base: 12, script: 8, sscript: 6, text: '-12', bs: 14.5 },
 };
-let paper: PaperPt = 10, sizeKey = '10', font: 'cm' | 'fut' = 'cm', bsNow = 12, docKey = '';
+let paper: MathPt = 10, sizeKey = '10', font: 'cm' | 'fut' = 'cm', bsNow = 12, docKey = '';
 /** the size the page's maths is set for (see vite.config.ts: KaTeX reads globalThis.__alxTeX), and the
  *  class's \baselineskip at it (an array's rows are that far apart: article 12/13.6/14.5, amsart 12/13/14) */
-export function setPaperPt(pt: PaperPt, bs = SIZES[pt].bs) {
+export function setPaperPt(pt: MathPt, bs = SIZES[pt].bs) {
   paper = pt; bsNow = bs; sizeKey = `${pt}/${bs}${font === 'fut' ? '/fut' : ''}${docKey}`;
   const z = SIZES[pt], S = SIGMA as Record<string, Record<string, number>>;
   // KaTeX turns absolute lengths (pt) into ems of the text size
@@ -41,6 +44,13 @@ export function setPaperPt(pt: PaperPt, bs = SIZES[pt].bs) {
   };
 }
 setPaperPt(10);
+/** something measured or drawn at another size than the paper's (a footnote's maths), the paper's own set again after */
+function sized<T>(pt: MathPt | undefined, f: () => T): T {
+  if (!pt || pt === paper) return f();
+  const was = paper, bs = bsNow;
+  setPaperPt(pt);
+  try { return f(); } finally { setPaperPt(was, bs); }
+}
 /** the paper's fonts (layout.ts paperFont): with fourier, maths letters in Utopia italic and fourier's
  *  Greek, digits and operators in Utopia (fonts.css [data-font="fut"]) */
 export function setPaperFont(f: 'cm' | 'fut') {
@@ -198,6 +208,8 @@ export function mathHtml(latex: string, display: boolean): string {
     const dg = /\\xymatrix|\{tikzcd\}/.test(latex) ? diagrams(latex) : latex;
     // (and a table as an array of text cells: table.ts)
     const src = /\{tabular\*?\}/.test(dg) ? tables(dg) : dg;
+    const T = (globalThis as unknown as { __alxTeX: { colsep?: number } }).__alxTeX;
+    T.colsep = src === dg ? undefined : 6;
     try { s = kern(drawn(display ? `\\displaystyle ${tidy(src)}` : tidy(src))); }
     catch { s = `<span class="tx-bad">${latex.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!))}</span>`; }
     html.set(key, s);
@@ -291,16 +303,16 @@ export function measurer(): Measurer {
     const s = k ? struts(k) : { h: 0, d: 0 };
     return { w, h: s.h * mathPt(), d: s.d * mathPt(), ...(k && !display ? { segs: segments(k, parseFloat(getComputedStyle(k).fontSize)) } : {}) };
   };
-  const m = ((latex: string, display: boolean) => {
+  const m = ((latex: string, display: boolean, pt?: MathPt) => sized(pt, () => {
     const key = keyOf(latex, display);
     const had = cache.get(key);
     if (had) return had;
     const b = ready();
-    b.innerHTML = `<span class="tx-m" style="position:static">${mathHtml(latex, display)}</span>`;
+    b.innerHTML = `<span class="tx-m" style="position:static"${pt ? ` data-mpt="${pt}"` : ''}>${mathHtml(latex, display)}</span>`;
     const r = read(b.querySelector('.katex') as HTMLElement | null, display);
     cache.set(key, r);
     return r;
-  }) as Measurer;
+  })) as Measurer;
   m.missing = list => [...new Map(list.map(([l, d]) => [keyOf(l, d), [l, d] as [string, boolean]])).entries()].filter(([k]) => !cache.has(k)).map(([, x]) => x);
   /** many formulas measured at once: all written, then all read (one layout of the box, not one each) */
   m.prime = list => {
@@ -331,7 +343,7 @@ export function drawPage(p: Page, px: number): HTMLElement {
 /** what a drawn thing shows, not where: two with the same key are the same element at another place */
 const showKey = (d: Draw): string | null =>
   d.k === 'text' ? `t${d.rise ?? ''}${d.face.name}${d.face.size}${d.id}${d.href ?? ''}${d.live ? 'L' : ''}|${d.s}`
-  : d.k === 'math' ? `m${d.h.toFixed(3)}${d.d.toFixed(3)}${d.id}${d.cell ?? ''}.${d.arrow ?? ''}${d.side ?? ''}${d.display ? 'D' : ''}${d.live ? 'L' : ''}${d.part ? JSON.stringify(d.part) : ''}|${d.latex}` : null;
+  : d.k === 'math' ? `m${d.pt ?? ''}${d.h.toFixed(3)}${d.d.toFixed(3)}${d.id}${d.cell ?? ''}.${d.arrow ?? ''}${d.side ?? ''}${d.display ? 'D' : ''}${d.live ? 'L' : ''}${d.part ? JSON.stringify(d.part) : ''}|${d.latex}` : null;
 const DRAWN = new WeakMap<HTMLElement, { key: string; x: number; y: number }>();
 
 /** a page drawn again in place: every word and formula that is still on it keeps its element (only
@@ -405,9 +417,10 @@ function makeOne(d: Draw, px: number): HTMLElement {
     if (d.id) s.dataset.id = d.id;
     return s;
   }
-  if (d.k === 'math') {
+  if (d.k === 'math') return sized(d.pt, () => {
     const s = document.createElement('span');
     s.className = d.live ? 'tx-m tx-live' : 'tx-m';
+    if (d.pt) s.dataset.mpt = String(d.pt);
     s.innerHTML = mathHtml(d.latex, d.display);
     if (d.part) {
       // one line's part of an inline formula: its chunks, its spaces as the line set them
@@ -432,7 +445,7 @@ function makeOne(d: Draw, px: number): HTMLElement {
     if (d.side) s.dataset.side = d.side;
     if (d.turn) s.classList.add('tx-turn');
     return s;
-  }
+  });
   if (d.k === 'img' && (!d.src || d.src.startsWith('pic:'))) {
     // a picture the page doesn't have yet (pasted LaTeX names it; open the project's .zip to bring it):
     // its place and its name, faintly, never printed

@@ -1,0 +1,61 @@
+\documentclass{article}
+\usepackage{amsmath, amssymb, amsthm}
+\pdfpagewidth=8.5in \pdfpageheight=11in
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\title{Lecture Notes on Compactness}\author{A. Lecturer}\date{Spring 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+We define compact sets, prove the Heine--Borel theorem, and deduce the extreme value theorem. Exercises are at the end.
+\end{abstract}
+
+\section{Open covers}
+\begin{definition}
+A set $K \subseteq \mathbb R$ is \emph{compact} if every open cover of $K$ has a finite subcover.
+\end{definition}
+
+The definition is easy to state and hard to use. \textbf{Warning:} it does \emph{not} say that $K$ \textsf{has} a finite open cover, which is always true.\footnote{Take the cover $\{\mathbb R\}$.}
+
+\begin{theorem}[Heine--Borel]\label{hb}
+A subset of $\mathbb R$ is compact if and only if it is closed and bounded.
+\end{theorem}
+\begin{proof}
+Suppose first that $K$ is compact. The sets $(-n, n)$ cover $K$, so $K \subseteq (-N, N)$ for some $N$, and $K$ is bounded.
+
+Conversely, let $[a,b]$ be covered by $\{U_\alpha\}$ and put
+\[
+s = \sup\{x \in [a,b] : [a,x] \text{ is covered by finitely many } U_\alpha\}.
+\]
+Then $s \in U_\beta$ for some $\beta$, and it follows that $s = b$.
+\end{proof}
+
+\subsection{Consequences}
+By Theorem~\ref{hb} we get the following.
+\begin{lemma}
+If $f : K \to \mathbb R$ is continuous and $K$ is compact, then $f(K)$ is compact.
+\end{lemma}
+\begin{quote}
+``A compact set behaves like a finite one: what is true locally, everywhere, with bounds, is true globally with one bound.''
+\end{quote}
+Some things to remember:
+\begin{itemize}
+\item closed subsets of compact sets are compact;
+\item in $\mathbb R^n$ the theorem still holds:
+  \begin{enumerate}
+  \item closed,
+  \item bounded;
+  \end{enumerate}
+\item in infinite dimensions it \textbf{fails}.
+\end{itemize}
+
+\paragraph{Exercise.} Show that $\{0\} \cup \{1/n : n \ge 1\}$ is compact \emph{directly from the definition}.
+
+\paragraph{Exercise.} Let $f_n \to f$ pointwise on $[0,1]$, each $f_n$ continuous and $f_{n+1} \le f_n$. If $f$ is continuous then
+\begin{equation}\label{dini}
+\lim_{n\to\infty} \sup_{x \in [0,1]} |f_n(x) - f(x)| = 0.
+\end{equation}
+Equation~\eqref{dini} is Dini's theorem.
+\end{document}

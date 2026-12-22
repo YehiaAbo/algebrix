@@ -10,8 +10,8 @@
   "blocks": 761,
   "bad": 6,
   "leaks": 12,
-  "unknown": 91,
-  "maths": 123
+  "unknown": 90,
+  "maths": 121
  },
  "cam-algtop": {
   "blocks": 1715,
@@ -28,7 +28,7 @@
   "maths": 1922
  },
  "cam-qft": {
-  "blocks": 2106,
+  "blocks": 2113,
   "bad": 0,
   "leaks": 2,
   "unknown": 17,
@@ -42,7 +42,7 @@
   "maths": 2351
  },
  "elegant": {
-  "blocks": 68,
+  "blocks": 69,
   "bad": 0,
   "leaks": 0,
   "unknown": 0,
@@ -63,7 +63,7 @@
   "maths": 6
  },
  "hott-basics": {
-  "blocks": 815,
+  "blocks": 816,
   "bad": 0,
   "leaks": 5,
   "unknown": 54,
@@ -77,14 +77,14 @@
   "maths": 186
  },
  "hott-logic": {
-  "blocks": 377,
+  "blocks": 378,
   "bad": 0,
   "leaks": 0,
   "unknown": 6,
   "maths": 873
  },
  "hott-preface": {
-  "blocks": 693,
+  "blocks": 694,
   "bad": 9,
   "leaks": 12,
   "unknown": 115,
@@ -105,11 +105,11 @@
   "maths": 0
  },
  "lncs": {
-  "blocks": 155,
+  "blocks": 156,
   "bad": 0,
   "leaks": 1,
   "unknown": 12,
-  "maths": 26
+  "maths": 27
  },
  "pandoc-reader": {
   "blocks": 331,
@@ -165,7 +165,7 @@
   "bad": 3,
   "leaks": 0,
   "unknown": 13,
-  "maths": 581
+  "maths": 582
  },
  "tufte": {
   "blocks": 66,

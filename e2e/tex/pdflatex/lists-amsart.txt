@@ -1,0 +1,23 @@
+1 224.59  139.15 Words  170.35 before.
+1 238.68  161.93 first  182.57 item
+1 250.68  161.93 second  194.20 item
+1 264.79  139.15 After  165.29 one,  186.41 apart.
+1 278.88  161.92 first  182.56 thing
+1 290.88  173.93 second  206.20 paragraph  254.06 of  265.45 it
+1 302.88  183.04 inner  208.63 thing
+1 314.89  209.43 innermost
+1 326.89  209.43 innermost  256.18 again
+1 338.89  183.04 inner  208.63 again
+1 350.88  161.92 outer  188.06 again
+1 364.98  127.15 Right  154.79 after.
+1 385.38  278.15 list  300.57 right  331.83 after
+1 403.39  161.93 under  198.64 heading
+1 417.48  276.81 centred  312.12 words
+1 431.59  161.93 after  193.91 centre
+1 445.69  139.15 Then  165.26 more.
+1 459.78  149.93 Term:  184.75 its  198.69 words
+1 471.78  149.93 Other  183.26 term:  215.52 more  240.54 words
+1 485.89  127.15 And  149.10 the  166.33 end  185.22 of  196.61 it.
+1 499.98  161.92 apart  188.62 quote
+1 514.08  139.15 Last  161.56 words.
+1 700.48  139.15 Date

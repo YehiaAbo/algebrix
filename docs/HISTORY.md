@@ -510,4 +510,11 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     each other. `\\[2pt]` in words opened a display and swallowed what came after; `\\` did not end the line; a blank line
     after a formula, `\noindent`, `\bigskip`, `\vspace`, `\newpage` and `\vfill` were dropped; list bullets were too small.
     All are kept, drawn where pdflatex draws them, and written back as they came.
+    Then word by word, by number: every word's place in ours against its place in the PDF, until they were the same.
+    Lists at every depth, quotes and centred words inside items, the abstract, displays that open an item, a quote or a
+    theorem or stand alone, `[leqno]`, theorem and proof heads, where a proof's box goes (`\qedhere` too), tables, `\hfill`,
+    `~`, `\textsf`, `{\em …}` (no room after it, unlike `\emph`), footnotes on a page that isn't full, no title without
+    `\maketitle`. Two letter pairs, "ka" and "va", were spaced wrong in every font: TeX takes the first of two kerns, the
+    font scripts took the last. Of two equally good line breaks TeX keeps the later; so do we.
+    Twenty documents now hold it there (`e2e/pdflatex.e2e.mjs`): each word within a tenth of a point.
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").

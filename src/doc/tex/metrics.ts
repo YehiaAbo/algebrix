@@ -10,12 +10,14 @@ const FONTS = data as unknown as Record<string, Tfm>;
 /** a font at a size: cmr10 at 10pt, cmr17 at 17.28pt… */
 export interface Face { name: FontName; size: number }
 
+export const hasFont = (name: string) => name in FONTS;
 const tfm = (f: Face) => FONTS[f.name];
 /** a fontdimen (SPACE, STRETCH, SHRINK, XHEIGHT, QUAD, EXTRASPACE) in pt */
 export const dimen = (f: Face, k: string) => (tfm(f).param[k] ?? 0) * f.size;
 
-/** a word as TeX sets it: its ligatures applied, the kerns between its letters; its width, height, depth */
-export function measure(f: Face, word: string): { w: number; h: number; d: number } {
+/** a word as TeX sets it: its ligatures applied, the kerns between its letters; its width, height, depth, and
+ *  its last letter's italic correction (\\/) */
+export function measure(f: Face, word: string): { w: number; h: number; d: number; ic: number } {
   const t = tfm(f);
   // ligatures first, left to right, as TeX's lig/kern program does (f f i becomes ﬃ)
   const cs: string[] = [];
@@ -34,7 +36,7 @@ export function measure(f: Face, word: string): { w: number; h: number; d: numbe
     h = Math.max(h, t.h[c] ?? 0); d = Math.max(d, t.d[c] ?? 0);
     if (i + 1 < cs.length) w += t.kern[c]?.[cs[i + 1]] ?? 0;
   }
-  return { w: w * f.size, h: h * f.size, d: d * f.size };
+  return { w: w * f.size, h: h * f.size, d: d * f.size, ic: (t.ic[cs[cs.length - 1]] ?? 0) * f.size };
 }
 
 /** a character's italic correction (\/) in pt */

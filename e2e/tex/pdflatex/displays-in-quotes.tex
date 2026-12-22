@@ -1,0 +1,39 @@
+\documentclass{article}
+\usepackage{amsmath, amssymb, amsthm}
+\pdfpagewidth=8.5in \pdfpageheight=11in
+\title{T}\author{A}\date{D}
+\begin{document}
+\maketitle
+Lead in words.
+\begin{quote}
+In a quote that has words enough to bring the line close to where it ends,
+\[ ii = jj \]
+\end{quote}
+After the quote.
+\begin{itemize}
+\item Words that go on for long enough that the display cannot be short at all here,
+\[ ii = jj \]
+\end{itemize}
+After the list.
+\begin{quotation}
+Quoted
+\[ ii = jj \]
+and more quoted.
+\end{quotation}
+\begin{itemize}
+\item outer
+\begin{itemize}
+\item inner
+\end{itemize}
+\end{itemize}
+After both lists.
+\begin{enumerate}
+\item outer
+\begin{itemize}
+\item inner
+\begin{align*} aa &= bb \\ cc &= dd \end{align*}
+\end{itemize}
+\end{enumerate}
+After both lists again.
+
+\end{document}

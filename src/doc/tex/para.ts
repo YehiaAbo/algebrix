@@ -2,13 +2,14 @@
 // into lines by Knuth and Plass's total-fit algorithm with TeX's own badness, demerits and fitness
 // classes, a first pass without hyphenation (\pretolerance) and a second with it (\tolerance).
 // Pure: no DOM. Lengths in TeX points.
-import { Face, measure, spaceGlue, sfcode } from './metrics';
+import { dimen, Face, measure, spaceGlue, sfcode } from './metrics';
 import { hyphenPoints } from './hyphen';
+import { BREAK, CTRL, FILL, QUAD, THIN, TIE } from '../model';
 
 /** items of a formula carry `seg`, the index of the MathSeg they came from; its glue is never a breakpoint */
 export type Item =
   | { t: 'box'; w: number; h: number; d: number; from: number; to: number; seg?: number }
-  | { t: 'glue'; w: number; st: number; sh: number; fil?: boolean; from: number; to: number; seg?: number }
+  | { t: 'glue'; w: number; st: number; sh: number; fil?: boolean; /** \hfill: over any other stretch on its line */ fill?: true; from: number; to: number; seg?: number }
   | { t: 'pen'; w: number; p: number; flag: boolean; from: number; to: number; seg?: number };
 
 /** an inline formula as TeX's mlist_to_hlist leaves it: pieces of its top level (`base`: which of the
@@ -22,7 +23,8 @@ export type MathSeg =
 
 /** what a paragraph is made of: text in a face, or something already set (maths, a reference) */
 export type Piece =
-  | { t: 'text'; s: string; face: Face }
+  /** room: how wide its \quad is (\hspace); kept: at the start of a line too (\hspace*) */
+  | { t: 'text'; s: string; face: Face; room?: number; kept?: true; /** the room after its last letter where slanted (or bold) words end (\textit's \/) */ ic?: number }
   /** keepSf: the space after it counts as after what came before (LaTeX's \footnote keeps \spacefactor) */
   | { t: 'atom'; w: number; h: number; d: number; segs?: MathSeg[]; keepSf?: true; /** a heading's formula: drawn where the line sets it */ latex?: string }
   | { t: 'glue'; w: number; st: number; sh: number };
@@ -40,7 +42,7 @@ export const ARTICLE: Params = {
 };
 
 /** a set line: where it starts and ends in the items, and how much its glue stretched (r > 0) or shrank */
-export interface Line { a: number; b: number; r: number; h: number; d: number; hyph: boolean }
+export interface Line { a: number; b: number; r: number; h: number; d: number; hyph: boolean; /** how wide each \hfill on it is */ fill: number }
 
 /** the items of a paragraph. Positions (from, to) count characters through the pieces, an atom as one */
 export function items(pieces: Piece[], p: Params, opts: { indent: boolean; hyphenate: boolean }): Item[] {
@@ -71,23 +73,11 @@ export function items(pieces: Piece[], p: Params, opts: { indent: boolean; hyphe
     while ((m = re.exec(pc.s))) {
       const at = pos + m.index;
       if (m[1]) {
-        // spaces: one glue (TeX reads several as one), none at the very start
-        const prev = out[out.length - 1];
-        // \\: \unskip \nobreak \hfil \break, once for each
-        const ends = out.length ? m[1].split('\u2028').length - 1 : 0;
-        if (ends) {
-          if (prev.t === 'glue' && prev.seg === undefined && prev.to > prev.from) out.pop();
-          const here = { from: at, to: at };
-          for (let k = 0; k < ends; k++) out.push({ t: 'pen', w: 0, p: 10000, flag: false, ...here }, { t: 'glue', w: 0, st: 1, sh: 0, fil: true, ...here }, { t: 'pen', w: 0, p: -10000, flag: false, ...here });
-          continue;
-        }
-        if (!out.length || (prev.t === 'glue')) continue;
-        if (prev.t === 'box' && prev.to === 0 && prev.from === 0 && out.length === 1 && opts.indent) continue;
-        const g = spaceGlue(face, sf);
-        out.push({ t: 'glue', ...g, from: at, to: at + m[1].length });
+        for (const sp of m[1].matchAll(/[ \t\n\r]+|[\s\S]/g)) space(out, sp[0], at + sp.index, pc, sf, opts.indent);
         continue;
       }
       word(out, m[2], face, at, p, opts.hyphenate);
+      if (pc.ic && !/\S/.test(pc.s.slice(re.lastIndex))) out.push({ t: 'box', w: pc.ic, h: 0, d: 0, from: at + m[2].length, to: at + m[2].length });
       for (const ch of m[2]) { const c = p.dotSf && ch === '.' ? 1000 : sfcode(ch); if (c) sf = c > 1000 && sf < 1000 ? 1000 : c; }
     }
     pos += pc.s.length;
@@ -99,6 +89,29 @@ export function items(pieces: Piece[], p: Params, opts: { indent: boolean; hyphe
   out.push({ t: 'pen', w: 0, p: -10000, flag: true, from: pos, to: pos });
   void lastFace;
   return out;
+}
+
+/** a space among the words: plain ones (one glue, TeX reads several as one, none at the very start), or one of its own */
+function space(out: Item[], c: string, at: number, pc: Extract<Piece, { t: 'text' }>, sf: number, indented: boolean) {
+  const prev = out[out.length - 1], here = { from: at, to: at + c.length }, none = { from: at, to: at };
+  const nobreak: Item = { t: 'pen', w: 0, p: 10000, flag: false, ...none };
+  if (c === BREAK) {
+    // \\: \unskip \nobreak \hfil \break
+    if (!out.length) return;
+    if (prev.t === 'glue' && prev.seg === undefined && prev.to > prev.from && !prev.fil) out.pop();
+    out.push(nobreak, { t: 'glue', w: 0, st: 1, sh: 0, fil: true, ...none }, { t: 'pen', w: 0, p: -10000, flag: false, ...none });
+  } else if (c === TIE) out.push(nobreak, { t: 'glue', ...spaceGlue(pc.face, 1000), ...here });
+  else if (c === CTRL) out.push({ t: 'glue', ...spaceGlue(pc.face, 1000), ...here });
+  else if (c === THIN) out.push(nobreak, { t: 'glue', w: dimen(pc.face, 'QUAD') / 6, st: 0, sh: 0, ...here });
+  else if (c === FILL) out.push({ t: 'glue', w: 0, st: 1, sh: 0, fil: true, fill: true, ...here });
+  else if (c === QUAD) {
+    if (pc.kept) out.push({ t: 'box', w: 0, h: 0, d: 0, ...none }, nobreak);
+    out.push({ t: 'glue', w: pc.room ?? dimen(pc.face, 'QUAD'), st: 0, sh: 0, ...here });
+  } else {
+    if (!prev || prev.t === 'glue') return;
+    if (prev.t === 'box' && prev.to === 0 && prev.from === 0 && out.length === 1 && indented) return;
+    out.push({ t: 'glue', ...spaceGlue(pc.face, sf), ...here });
+  }
 }
 
 /** a word: one box, or boxes with discretionary hyphens between them where TeX may hyphenate */
@@ -201,7 +214,8 @@ function tryBreak(it: Item[], p: Params, tol: number, final: boolean, hsize: (li
         if (Math.abs(fit - a.fit) > 1) d += p.adjdemerits;
         const tot = a.tot + d;
         const cur = fresh[fit];
-        if (!cur || tot < cur.tot) fresh[fit] = { pos: i, line: a.line + 1, fit, tot, prev: a, w: 0, st: 0, sh: 0, fil: 0, flag, r };
+        // (of two as good, TeX keeps the later: §855)
+        if (!cur || tot <= cur.tot) fresh[fit] = { pos: i, line: a.line + 1, fit, tot, prev: a, w: 0, st: 0, sh: 0, fil: 0, flag, r };
       }
       if (deactivate) lastDeactivated = a; else keep.push(a);
     }
@@ -237,15 +251,20 @@ export function breakLines(pieces: Piece[], p: Params, opts: { indent: boolean; 
   for (const bk of breaks) {
     // the line runs from after the previous break (its discardables dropped) to the break
     while (a < bk.pos && it[a].t !== 'box' && a > 0) a++;
-    let h = 0, d = 0;
-    for (let k = a; k < bk.pos; k++) { const x = it[k]; if (x.t === 'box') { h = Math.max(h, x.h); d = Math.max(d, x.d); } }
+    let h = 0, d = 0, w = 0, fills = 0;
+    for (let k = a; k < bk.pos; k++) {
+      const x = it[k];
+      if (x.t === 'box') { h = Math.max(h, x.h); d = Math.max(d, x.d); }
+      if (x.t !== 'pen') w += x.w;
+      if (x.t === 'glue' && x.fill) fills++;
+    }
     const at = it[bk.pos];
-    lines.push({ a, b: bk.pos, r: bk.r, h, d, hyph: at.t === 'pen' && at.flag && at.w > 0 });
+    lines.push({ a, b: bk.pos, r: bk.r, h, d, hyph: at.t === 'pen' && at.flag && at.w > 0, fill: fills ? Math.max(0, hs(lines.length) - w) / fills : 0 });
     a = bk.pos + 1;
   }
   return { items: it, lines };
 }
 
-/** how wide a glue item is in a line set with ratio r */
-export const glueWidth = (g: { w: number; st: number; sh: number; fil?: boolean }, r: number) =>
-  g.fil ? g.w : r >= 0 ? g.w + r * g.st : g.w + r * g.sh;
+/** how wide a glue item is in a line set with ratio r, each \hfill on it `fill` wide */
+export const glueWidth = (g: { w: number; st: number; sh: number; fil?: boolean; fill?: true }, r: number, fill = 0) =>
+  g.fill ? g.w + fill : g.fil ? g.w : r >= 0 ? g.w + r * g.st : g.w + r * g.sh;

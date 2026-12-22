@@ -162,6 +162,8 @@ export const PACKAGE_MACROS: Record<string, Macro> = {
   },
   // what steers TeX and draws nothing
   '\\qedhere': '',
+  '\\qedsymbol': '\\square',
+  '\\openbox': '\\square',
   '\\protect': '',
   '\\normalfont': '',
   '\\ttfamily': '',

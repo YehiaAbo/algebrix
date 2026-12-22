@@ -1,0 +1,17 @@
+1 266.67  149.27 Lead  173.85 in  185.53 words.
+1 286.67  174.27 Quoted  210.03 at  222.45 some  247.69 length  278.44 so  290.91 that  312.78 the  330.20 line  349.29 has  367.31 to  379.73 turn,  405.02 and  424.67 then  447.64 it
+1 298.67  159.27 turns  185.47 again  212.15 onto  234.65 more  259.67 words.
+1 310.67  174.27 Second  208.22 paragraph  256.13 quoted  289.24 at  301.52 some  326.62 length  357.24 so  369.57 that  391.30 the  408.58 line  427.53 has  445.41 to
+1 322.67  159.27 turn,  184.31 and  203.76 then  226.55 it  236.55 turns  262.75 again.
+1 344.67  159.27 Quoted  194.21 at  205.81 some  230.23 length  260.17 so  271.82 that  292.87 the  309.47 line  327.73 has  344.94 to  356.54 turn,  381.09 and  399.91 then  422.07 it  431.45 turns
+1 356.67  159.27 again  185.94 onto  208.45 more  233.47 words.
+1 372.67  159.27 Second  192.38 paragraph  239.45 quoted  271.72 at  283.16 some  307.42 length  337.20 so  348.69 that  369.58 the  386.02 line  404.12 has  421.17 to  432.61 turn,
+1 384.67  159.27 and  178.72 then  201.51 it  211.51 turns  237.71 again.
+1 406.67  159.27 outer
+1 426.67  181.27 Third  210.09 quoted  243.60 at  256.27 some  281.77 length  312.78 so  325.50 that  347.62 the  365.30 line  384.64 has  402.92 to  415.59 turn,  441.20 and
+1 438.67  181.27 then  204.05 it  214.06 turns  240.26 again  266.93 onto  289.44 more  314.46 words.
+1 458.67  159.27 after  182.91 the  200.14 quote
+1 474.67  159.27 Another  198.47 one
+1 496.67  159.27 Right  186.92 one
+1 516.67  181.27 inside
+1 538.67  134.27 Out.

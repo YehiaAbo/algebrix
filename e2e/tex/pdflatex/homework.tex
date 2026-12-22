@@ -1,0 +1,50 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath, amssymb, amsthm}
+\pdfpagewidth=8.5in \pdfpageheight=11in
+\title{Math 53: Problem Set 4}\author{Jordan Lee}\date{October 12, 2026}
+\newcommand{\R}{\mathbb{R}}
+\begin{document}
+\maketitle
+
+\section*{Problem 1}
+Let $\mathbf{F}(x,y) = \langle 2xy, x^2 + 1\rangle$. Is $\mathbf F$ conservative on $\R^2$? If so, find a potential.
+
+\textbf{Solution.} We compute $\partial_y(2xy) = 2x = \partial_x(x^2+1)$, and $\R^2$ is simply connected, so ``yes''---there is a potential $f$ with
+\begin{align*}
+f_x &= 2xy \implies f = x^2 y + g(y), \\
+f_y &= x^2 + g'(y) = x^2 + 1 \implies g(y) = y + C.
+\end{align*}
+Hence $f(x,y) = x^2y + y + C$.\hfill$\square$
+
+\section*{Problem 2}
+\begin{enumerate}
+\item[(a)] Evaluate $\displaystyle\int_0^1 x e^{x}\,dx$.
+
+By parts with $u = x$, $dv = e^x\,dx$:
+\[
+\int_0^1 xe^x\,dx = \bigl[xe^x\bigr]_0^1 - \int_0^1 e^x\,dx = e - (e - 1) = 1.
+\]
+\item[(b)] Show that the improper integral $\int_1^\infty \frac{\sin x}{x^2}\,dx$ converges absolutely.
+
+We have $\left|\frac{\sin x}{x^2}\right| \le \frac1{x^2}$, and $\int_1^\infty x^{-2}\,dx = 1 < \infty$.
+\end{enumerate}
+
+\section*{Problem 3}
+The table lists the values of $f(x) = 2^x \bmod 7$:
+\begin{center}
+\begin{tabular}{|c|ccccc|}
+\hline
+$x$ & 0 & 1 & 2 & 3 & 4 \\
+\hline
+$f(x)$ & 1 & 2 & 4 & 1 & 2 \\
+\hline
+\end{tabular}
+\end{center}
+The pattern has period 3. \emph{Remark:} this is Fermat's little theorem in disguise, since $2^{6} \equiv 1 \pmod 7$; the \underline{order} of 2 divides 6.
+
+Finally, for a piecewise function
+\begin{equation}
+|x| = \begin{cases} x & \text{if } x \ge 0, \\ -x & \text{if } x < 0, \end{cases}
+\end{equation}
+we have $\lim_{h \to 0^+} \frac{|h|}{h} = 1 \neq -1 = \lim_{h\to 0^-}\frac{|h|}{h}$, so $|x|$ is \textit{not} differentiable at~$0$.
+\end{document}
