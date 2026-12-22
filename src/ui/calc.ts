@@ -12,18 +12,19 @@ import { formsFor } from '../engine/forms';
 import { asPrime, hasDifferentials, integrateDifferentials, toDifferentials, letters, slopeVar } from '../engine/leibniz';
 import { tidy } from '../engine/isolate';
 import { asQuotient, conjugateLim, divideHighest, expLog, lhopital, limTarget, plugIn } from '../engine/limits';
-import { derivStep, finishCalc, hasCalc, calcVar, derivativeOf, criticalOf, bothSides, definitionForm, calcVars, partialOf, gradStep, dotStep, gradientZero, lagrange, components } from '../engine/calcmoves';
+import { derivStep, finishCalc, hasCalc, calcVar, derivativeOf, criticalOf, bothSides, heldStill, levelsOff, definitionForm, calcVars, partialOf, gradStep, dotStep, gradientZero, lagrange, components } from '../engine/calcmoves';
 import { dependsOn } from '../engine/calculus';
 import { ratioTest, taylor } from '../engine/seriesmoves';
 import { intStep, uSub, uCandidate, byParts, plugBounds } from '../engine/integrate';
 import { averaged, reflect, target } from '../engine/symmetry';
 import { underD } from '../engine/under';
 import { newD, restIn } from '../engine/halfway';
+import { cameBackFrom } from '../engine/cameback';
 import { otherAxis } from '../engine/substitutions';
 import { waysFor, Way } from '../engine/ways';
 import { knownIntegral } from '../engine/knownint';
 import { backwardsStep } from '../engine/backwards';
-import { bothVar, differentialsBoth, integrateBoth } from '../engine/general';
+import { bothVar, differentialsBoth, integrateBoth, ratesChain } from '../engine/general';
 import { knownSum, sumForms } from '../engine/sums';
 import { leadingStep } from '../engine/leading';
 import { writeOutDots, moreTerms, fewerTerms, foldBack, crossOut, foldTerms } from '../engine/series';
@@ -84,12 +85,20 @@ export function calcTechniques(this: App): Tech[] {
   } else if (isEq && !field && !diffs) {
     const r = bv ? bothSides(eq, bv) : { error: '' };
     add('Derivatives', { key: 'd', label: `d/d${bv ?? 'x'} both sides`, ok: !isErr(r), move: r, run: () => this.apply(bothSides(this.eq, bothVar(this.eq, this.sel)!), 1.1) });
+    // the constants of it changing too, when that is what is meant
+    const held = bv ? heldStill(eq, bv) : [], every = held.length ? bothSides(eq, bv!, []) : null;
+    if (every && !isErr(every)) add('Derivatives', { key: 'c', label: `d/d${bv}, ${held.join(', ')} changing too`, ok: true, move: every, run: () => this.apply(bothSides(this.eq, bothVar(this.eq, this.sel)!, []), 1.1) });
+    const rates = hasCalc(eq) || symbols(eq).length < 2 ? null : ratesChain(eq);
+    if (Array.isArray(rates)) add('Derivatives', { key: 't', label: 'rates: every letter changes with t', shortcut: true, ok: true, move: rates[1], run: () => this.ratesShortcut() });
   }
   // the differentials of both sides: u = x² gives du = 2x dx; y′ = f gives dy = f dx
   if (isEq && !diffs && !hasCalc(eq)) {
     const r = slopes ? toDifferentials(eq) : differentialsBoth(eq);
     add('Derivatives', { key: 'k', label: slopes ? 'as differentials: dy = … dx' : 'differentials of both sides', ok: !isErr(r), move: r, run: () => (slopes ? this.apply(toDifferentials(this.eq), 1.1) : this.differentialsKey()) });
   }
+  // A′ = 100 − 4x: where A peaks or bottoms out, as an equation of its own
+  const L0 = isEq && !hasCalc(eq) ? levelsOff(eq) : null;
+  if (L0) add('Derivatives', { lead: true, key: 'm', label: `critical points (${L0.y}′ = 0)`, ok: true, makes: () => L0.eq, run: () => { const l = levelsOff(this.eq); if (l) this.addWork(l.eq, `critical points of ${l.y}`); } });
   if (fresh) add('Derivatives', { key: 'm', label: 'critical points (f′ = 0)', shortcut: true, ok: true, makes: () => criticalOf(eq, v!), run: () => this.addWork(criticalOf(this.eq, v!), 'critical points') });
 
   // Limits
@@ -122,6 +131,9 @@ export function calcTechniques(this: App): Tech[] {
     const T = I as Extract<Node, { k: 'int' }> | null;
     // a factor under the d: the aimed one, or the one that is the d of something written beside it
     const D = underD(eq, this.sel);
+    // the integral this work started from, back again after by parts twice: solved for like an unknown
+    const before = () => this.steps.slice(0, this.slot!.at).map(s => s.eq), back = cameBackFrom(eq, before());
+    if (back) add('Integrals', { lead: true, key: 'o', label: 'it came back: solve for it', ok: true, move: back, run: () => { const r = cameBackFrom(this.eq, before()); if (r) this.apply(r, 1.15); } });
     // half in a letter you named: dx as du, then what is left of x, a piece at a time
     for (const [key, go] of [['k', newD], ['x', restIn]] as const) { const m = go(eq, this.sel); if (!isErr(m)) { add('Integrals', { lead: true, key, label: m.label, ok: true, move: m, run: () => this.applyTidy(go(this.eq, this.sel), 1.15) }); break; } }
     if (D) add('Integrals', { lead: true, key: out.some(t => t.key === 'd') ? '' : 'd', label: D.label, ok: true, move: D, run: () => { const d = underD(this.eq, this.sel); if (d) this.apply(d, 1.1); } });

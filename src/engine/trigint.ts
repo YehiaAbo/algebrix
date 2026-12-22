@@ -3,7 +3,7 @@ import { Node, Env, Eq, add, children, evaluate, fn, frac, int, key, mul, neg, n
 import { CheckedResult, checked, isErr } from './moves';
 import { combineFractions, expandAll } from './rewrite';
 import { dependsOn, derivative } from './calculus';
-import { endOf, fresh, isMinus, one, quadK, quadLetters, rootLetters, rootOf, slope, target, withKids } from './integrate';
+import { endOf, fresh, isMinus, one, quadK, quadLetters, rate, rootLetters, rootOf, target, withKids } from './integrate';
 import { isNum, newLetter, tidy } from './small';
 import { reduced } from './multipoly';
 import { newHints, nonneg, simplify } from './simplify';
@@ -236,7 +236,7 @@ export function trigRewrite(e: Eq, sel: string | null): CheckedResult {
     }
   }
   // two waves multiplied: sin A cos B = (sin(A + B) + sin(A − B))/2, and the like; sin x cos x is sin 2x/2
-  const waves = fs.filter(x => x.k === 'fn' && (x.name === 'sin' || x.name === 'cos') && slope(x.arg, v) !== null);
+  const waves = fs.filter(x => x.k === 'fn' && (x.name === 'sin' || x.name === 'cos') && rate(x.arg, v) !== null);
   if (waves.length >= 2) {
     const [p, q] = waves as Extract<Node, { k: 'fn' }>[];
     const [s1, c1] = p.name === 'sin' || q.name !== 'sin' ? [p, q] : [q, p];

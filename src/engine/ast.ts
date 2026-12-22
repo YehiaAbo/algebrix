@@ -109,8 +109,8 @@ export const lim = (v: string, to: Node, arg: Node, side?: '+' | '-', id = newId
 export const int = (v: string, arg: Node, lo?: Node, hi?: Node, id = newId()): Int => (lo && hi ? { k: 'int', id, v, arg, lo, hi } : { k: 'int', id, v, arg });
 export const at = (v: string, arg: Node, lo: Node, hi: Node, id = newId()): At => ({ k: 'at', id, v, arg, lo, hi });
 export const sum = (v: string, lo: Node, hi: Node, arg: Node, id = newId(), prod = false): Sum => (prod ? { k: 'sum', id, v, lo, hi, arg, prod } : { k: 'sum', id, v, lo, hi, arg });
-/** the name of a derivative: y → y′, f′ → f″ */
-export const primed = (name: string) => name + '′';
+/** the name of a derivative: y → y′, y′ → y″, y″ → y‴ */
+export const primed = (name: string) => (name + '′').replace('″′', '‴').replace('′′', '″');
 /** a differential: dx, dy, dt (a letter of its own, d + one letter; written with an upright d) */
 export const isDiff = (name: string) => /^d[a-zA-Zα-ω]$/.test(name);
 /** d²y: the top of a second derivative d²y/dx² */
@@ -196,7 +196,10 @@ export function oneToOne(F: string): boolean {
  *  made from, so calculus treats it as changing with them (∫ cos u dx is not cos u · x) */
 export const LETS = new Map<string, Node>();
 /** the letter that runs in a name with several (the x of u = ax + b); the others are constants of it */
-export const runsIn = (vs: string[]) => { const r = (v: string) => { const i = 'x y z t θ φ ψ r s u v w'.split(' ').indexOf(v); return i < 0 ? 99 : i; }; return [...vs].sort((a, b) => r(a) - r(b))[0]; };
+export const runsIn = (vs: string[]) => { const r = (v: string) => (runs(v) ? RUNNING.indexOf(v) : 99); return [...vs].sort((a, b) => r(a) - r(b))[0]; };
+const RUNNING = 'x y z t θ φ ψ r s u v w';
+/** a letter that is usually a variable, not a constant like k or K */
+export const runs = (v: string) => RUNNING.includes(v);
 /** the letters that change with v through a name: u when u = x², θ when x = sin θ. running: of u = ax
  *  with u running, only x does (a is held still) */
 export function linkedTo(v: string, running = false): string[] {

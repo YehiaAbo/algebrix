@@ -117,8 +117,14 @@ function buildHub(app: App, sticky: boolean, calc: boolean, given = false): Hub 
   const taken = new Set([...algebra.map(f => f.chord), ...techs.map(t => t.key)]);
   const cf = calc ? [] : calcForms(app.eq, app.sel);
   const seen = new Set<string>();
-  // one card per result: "write the sum out" came from both lists
-  const forms = calc ? [] : [...cf.map(f => (taken.has(f.chord) ? { ...f, chord: '' } : f)), ...algebra].filter(f => { const k = key(f.eq); if (seen.has(k)) return false; seen.add(k); return true; });
+  // the general forms only: a sum's, an integral's or a limit's own moves are C's (user 2026-11-28). One card
+  // per result, so what is both (partial fractions inside an ∫) is still here
+  const forms = calc ? [] : [...cf.map(f => (taken.has(f.chord) ? { ...f, chord: '' } : f)), ...algebra].filter(f => {
+    const k = key(f.eq);
+    if (partOf(f) || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
   return { forms, techs, sticky, awaitVar: false, calc, given, menu: { section: 0, at: null, sticky, chordUsed: false } };
 }
 
@@ -426,8 +432,7 @@ function hubSpec(app: App, h: Hub): MenuSpec {
       // what has no result to show yet (it asks first: solve for a letter, take out a factor) is a slim chip
       // on one line, as f's inverse and make a function; the cards are for what you can see (user 2026-11-28)
       [...toCalc(app, h), ...tabTechs(h).filter(t => !shows(t))].map(techCard), [
-      // the general forms; a sum's, an integral's or a limit's own moves are C's (user 2026-11-28)
-      ...h.forms.filter(f => !partOf(f)).map(form => {
+      ...h.forms.map(form => {
         const c: Card = { key: form.chord || undefined, label: form.name, ok: true, run: () => app.apply(form, 1.15) };
         FORM.set(c, form);
         return c;
@@ -456,7 +461,7 @@ function techShows(t: Tech): { n: Node; note: string } | null {
 /** Tab with no result to show: an integral's, a sum's or a matrix's own moves are C's (user 2026-11-28), so a chip goes there */
 const OWN: Partial<Record<Node['k'], string>> = { int: 'an integral', sum: 'a sum', lim: 'a limit', deriv: 'a derivative', at: 'an integral', mat: 'a matrix', grad: 'a gradient' };
 function toCalc(app: App, h: Hub): Tech[] {
-  if (h.forms.some(f => !partOf(f)) || tabTechs(h).some(shows)) return [];
+  if (h.forms.length || tabTechs(h).some(shows)) return [];
   const aimed = app.sel && app.sel !== 'eq' ? find(app.eq, app.sel) : null;
   let own: string | undefined;
   walk(aimed ?? app.eq, n => { own ??= OWN[n.k]; });

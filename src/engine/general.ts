@@ -3,7 +3,7 @@
 // for every value, and ∫ both sides. With the facts (the derivative and integral rules, the
 // theorems) these are enough for u-substitution, trig substitution, separable and linear ODEs,
 // the Feynman technique, and the rest, one checked step at a time.
-import { Node, Eq, Int, num, sym, add, neg, mul, frac, call, deriv, int, eq, find, findPath, replace, walk, cloneFresh, evaluate, symbols, key, relOf, isDiff, children, withChildren, Env, LETS, DEFS, CONSTS, fn, lim, holds, CALC, pow } from './ast';
+import { Node, Eq, Int, num, sym, add, neg, mul, frac, call, deriv, int, eq, find, findPath, replace, walk, cloneFresh, evaluate, symbols, key, relOf, isDiff, children, withChildren, Env, LETS, DEFS, CONSTS, fn, lim, holds, CALC, pow, runsIn } from './ast';
 import { fresh } from './terms';
 import { CheckedResult, Checked, introduced, checked, isErr, solvedFor, applyBothChecked, applyMove, sampleIn, neverZero } from './moves';
 import { derivative, dependsOn, substitute } from './calculus';
@@ -508,8 +508,8 @@ export function tryValue(e: Eq, v: string, text: string): { text: string; holds:
 export function valueParts(text: string, v: string): [string, string][] | { error: string } {
   const out: [string, string][] = [];
   for (const piece of text.split(/[,;]/)) {
-    const m = /^\s*(d[A-Za-zα-ω]\s*\/\s*d[A-Za-zα-ω]|[A-Za-zα-ωΑ-Ω](?:_\w+)?)\s*(?::=|=|→|->)\s*(.*)$/.exec(piece);
-    if (m) out.push([m[1].replace(/\s+/g, ''), m[2]]);
+    const m = /^\s*(d[A-Za-zα-ω]\s*\/\s*d[A-Za-zα-ω]|[A-Za-zα-ωΑ-Ω](?:_\w+)?['′″]*)\s*(?::=|=|→|->)\s*(.*)$/.exec(piece);
+    if (m) out.push([m[1].replace(/\s+/g, '').replace(/'/g, '′').replace('′′', '″'), m[2]]);
     else if (piece.trim()) out.push([v, piece]);
   }
   if (!out.length || out.some(([, t]) => !t.trim())) return { error: 'Type a value, like 0 or t = 0.' };
@@ -596,8 +596,9 @@ export function bothVar(e: Eq, sel: string | null): string | null {
   if (v) return v;
   const l = letters(e);
   if (l) return l.x;
-  const vs = symbols(e).filter(w => w !== 'C' && !w.endsWith('′'));
-  return vs.includes('x') ? 'x' : vs.includes('t') ? 't' : vs[0] ?? null;
+  // V = πr²h changes with r, not with V
+  const alone = solvedFor(e), vs = symbols(e).filter((w, _, all) => w !== 'C' && !/[′″‴]$/.test(w) && !(w === alone && all.length > 1));
+  return vs.includes('x') ? 'x' : vs.includes('t') ? 't' : runsIn(vs) ?? null;
 }
 
 /* ---------- differentials of both sides ---------- */
@@ -607,7 +608,8 @@ export function bothVar(e: Eq, sel: string | null): string | null {
 export function differentialsBoth(e: Eq): CheckedResult {
   if (relOf(e) !== '=' && relOf(e) !== 'def') return { error: 'Take the differential of both sides of an equation (=).' };
   if (symbols(e).some(isDiff)) return { error: 'This is already in differentials.' };
-  const vars = (n: Node) => symbols(n).filter(w => w !== 'C' && !w.endsWith('′'));
+  // in the order they are written: πr²h changes with r first
+  const vars = (n: Node) => { const out = new Set<string>(); walk(n, m => { if (m.k === 'sym') out.add(m.name); }); const real = symbols(n); return [...out].filter(w => real.includes(w) && w !== 'C' && !w.endsWith('′')); };
   const dOf = (n: Node): Node | null => {
     const parts: Node[] = [];
     for (const w of vars(n)) {
@@ -634,6 +636,16 @@ export function differentialsBoth(e: Eq): CheckedResult {
 }
 
 /* ---------- shortcuts, as chains of the moves above ---------- */
+
+/** related rates: the differentials of both sides, then ÷ dt, so every letter changes with time:
+ *  V = πr²h gives dV/dt = 2πrh dr/dt + πr² dh/dt */
+export function ratesChain(e: Eq): Checked[] | { error: string } {
+  if (symbols(e).includes('t')) return { error: 't is already a letter here.' };
+  const d = differentialsBoth(e);
+  if (isErr(d)) return d;
+  const r = applyBothChecked(d.eq, '/dt');
+  return isErr(r) ? r : [d, r];
+}
 
 /** separate the variables: write it in differentials, divide by the y part, tidy */
 export function separateChain(e: Eq, y: string, x: string): Checked[] | { error: string } {

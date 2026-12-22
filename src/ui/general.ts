@@ -9,7 +9,7 @@ import { newHints } from '../engine/simplify';
 import { toText } from '../engine/print';
 import { isErr, Checked, CheckedResult, checked } from '../engine/moves';
 import { newD, restIn } from '../engine/halfway';
-import { nameIt, subIn, putValue, tryValue, valueParts, valueVar, holdsForEvery, integrateBoth, differentialsBoth, bothVar, Named, separateChain, characteristicChain, brief, timesOne, putBack } from '../engine/general';
+import { nameIt, subIn, putValue, tryValue, valueParts, valueVar, holdsForEvery, integrateBoth, differentialsBoth, bothVar, Named, separateChain, ratesChain, characteristicChain, brief, timesOne, putBack } from '../engine/general';
 import { uCandidate, uSub } from '../engine/integrate';
 import { letters, asPrime } from '../engine/leibniz';
 import { compareCoefficients } from '../engine/systems';
@@ -411,6 +411,13 @@ export function separateShortcut(this: App) {
   const steps = separateChain(this.eq, L.y, L.x);
   if (!Array.isArray(steps)) return this.refuse(steps.error);
   this.play(steps, () => this.say('Separated. C i integrates both sides.'));
+}
+
+/** C + t, the shortcut: the differentials of both sides, then ÷ dt */
+export function ratesShortcut(this: App) {
+  const steps = ratesChain(this.eq);
+  if (!Array.isArray(steps)) return this.refuse(steps.error);
+  this.play(steps, () => this.say('Every letter changes with time. p puts values in, like r = 3, dr/dt = 2.'));
 }
 
 /** C + r, the shortcut: try y = e^(rx), work out the slopes, take e^(rx) out and divide it away */

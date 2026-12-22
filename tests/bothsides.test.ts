@@ -1,0 +1,29 @@
+// d/dv of both sides: implicit slopes, second ones, constants held still, related rates.
+import { describe, expect, it } from 'vitest';
+import { Eq } from '../src/engine/ast';
+import { bothSides, finishCalc, heldStill } from '../src/engine/calcmoves';
+import { bothVar, ratesChain } from '../src/engine/general';
+import { isErr } from '../src/engine/moves';
+import { parseEquation as ex } from '../src/engine/parse';
+import { toText } from '../src/engine/print';
+
+describe('d/dx of both sides, by hand', () => {
+  const step = (e: Eq, v = 'x', held?: string[]) => { const r = bothSides(e, v, held); if (isErr(r)) throw new Error(r.error); return finishCalc(r.eq).steps.at(-1)!.eq; };
+  it('twice: y′ changes with x too, so its slope is y″', () => {
+    const once = step(ex('x^2 + y^2 = 25'));
+    expect(toText(once)).toBe('2x + 2yy′ = 0');
+    expect(toText(step(once))).toBe('2 + 2(y′y′ + yy″) = 0');
+    expect(toText(step(ex("y'' = x")))).toBe('y‴ = 1');
+  });
+  it('the constants of a curve are held still, unless that leaves nothing to change', () => {
+    expect(toText(step(ex('x^2/a^2 + y^2/b^2 = 1')))).toBe('2x/(a^2) + 2yy′/(b^2) = 0');
+    expect(heldStill(ex('a^2 + b^2 = c^2'), 'a')).toEqual([]);
+    expect(toText(step(ex('y = a x^2'), 'x', []))).toBe('y′ = x^2a′ + 2ax');
+  });
+  it('related rates: every letter changes with t', () => {
+    const r = ratesChain(ex('V = π r^2 h'));
+    if (!Array.isArray(r)) throw new Error(r.error);
+    expect(toText(r[1].eq)).toBe('dV/dt = 2πrh dr/dt + πr^2 dh/dt');
+  });
+  it('V = πr²h is differentiated by r, not by V', () => expect(bothVar(ex('V = π r^2 h'), null)).toBe('r'));
+});

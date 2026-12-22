@@ -8,9 +8,10 @@ import { checked, CheckedResult, Checked, isErr, indefiniteVars } from './moves'
 import { gcd } from './terms';
 import { newHints, simplify } from './simplify';
 import { finiteTerms, geometric, pSeries, writeOut } from './seriesmoves';
+import { Origin, cameBack, originOf } from './cameback';
 import { newD, restIn } from './halfway';
 import { tangent, trigRewrite, trigSub } from './trigint';
-import { quick as known, intStep, uSub, byParts, plugBounds, backSub, ratNode } from './integrate';
+import { quick as known, intStep, uSub, byParts, plugBounds, backSub } from './integrate';
 import { toText } from './print';
 import { timesOne } from './general';
 import { distributeNode, expandAll } from './rewrite';
@@ -292,7 +293,7 @@ function work(e: Eq, subs: Record<string, Node>, backwards: boolean): { steps: C
   const active = { ...subs };
   let cur = e;
   // by parts on a side that is one integral: if that integral comes back (eˣ sin x), solve for it
-  let origin: { side: 'lhs' | 'rhs'; f: Node; v: string; m: number; b: Node; ends: string } | null = null, parts = 0, trigs = 0, tsubs = 0, rounds = 0;
+  let origin: Origin | null = null, parts = 0, trigs = 0, tsubs = 0, rounds = 0;
   const been = new Set<string>();
   for (let i = 0; i < 60; i++) {
     const t = nextCalc(cur);
@@ -358,16 +359,8 @@ function work(e: Eq, subs: Record<string, Node>, backwards: boolean): { steps: C
           const b = byParts(cur, t.id);
           if (!isErr(b)) {
             if (++parts > 4) return { steps, stuck: 'By parts keeps going without the integral getting simpler. Try another u (aim at it, then C + b).' };
-            // the side is m·I + b (I alone, or (∫ …)/2 after a substitution): remembered to solve for I later
-            const side = findPath(cur.lhs, t.id) ? 'lhs' : findPath(cur.rhs, t.id) ? 'rhs' : null;
-            if (!origin && side && t.k === 'int') {
-              const S = cur[side], A = replace(S, t.id, num(0)), B = replace(S, t.id, num(1));
-              const ms = [0.37, 0.91, 1.53].map(x => evaluate(B, { [t.v]: x }) - evaluate(A, { [t.v]: x }));
-              // and b holds no other integral (else solving for I just goes round them)
-              let other = false;
-              walk(A, n => { if (n.k === 'int') other = true; });
-              if (!other && ms.every(m => Number.isFinite(m) && Math.abs(m - ms[0]) < 1e-9 * (1 + Math.abs(m))) && Math.abs(ms[0]) > 1e-12) origin = { side, f: t.arg, v: t.v, m: ms[0], b: simplify(A, newHints()), ends: t.lo && t.hi ? key(t.lo) + '|' + key(t.hi) : '' };
-            }
+            // what the side was, to solve for this integral if it comes back
+            if (t.k === 'int') origin ??= originOf(cur, t);
             r = b;
           } else { const x = expandInside(cur, t); if (x) r = x; }
         }
@@ -389,32 +382,6 @@ function work(e: Eq, subs: Record<string, Node>, backwards: boolean): { steps: C
   // out of turns with work left: that is going round, not done
   if (nextCalc(cur)) return { steps, stuck: ROUND };
   return { steps };
-}
-
-/** ∫ eˣ sin x by parts twice gives eˣ sin x − eˣ cos x − ∫ eˣ sin x: the integral I came back.
- *  The side was I all along, so I = A + kI, and I = A/(1 − k) */
-function cameBack(e: Eq, o: { side: 'lhs' | 'rhs'; f: Node; v: string; m: number; b: Node; ends: string }, t: Node): CheckedResult | null {
-  const { side, f, v, m, b } = o;
-  // the same integral: indefinite, or between the same ends (∫₀^∞ e⁻ˣ sin x dx comes back too)
-  if (t.k !== 'int' || t.v !== v || !findPath(e[side], t.id)) return null;
-  if ((t.lo && t.hi ? key(t.lo) + '|' + key(t.hi) : '') !== o.ends) return null;
-  const xs = [0.37, 0.91, 1.53];
-  const ratios = xs.map(x => evaluate(t.arg, { [v]: x }) / evaluate(f, { [v]: x }));
-  if (!ratios.every(r => Number.isFinite(r) && Math.abs(r - ratios[0]) < 1e-9 * (1 + Math.abs(r)))) return null;
-  const S = e[side], A = replace(S, t.id, num(0)), B = replace(S, t.id, num(1));
-  const ks = xs.map(x => evaluate(B, { [v]: x }) - evaluate(A, { [v]: x }));
-  if (!ks.every(k => Math.abs(k - ks[0]) < 1e-9 * (1 + Math.abs(k)))) return null;
-  // the side was m·I + b all along and is now A + k·I: I = (A − b)/(m − k), and the side is m·I + b
-  const k = ks[0] * ratios[0];
-  if (Math.abs(m - k) < 1e-9) return null;
-  const h = newHints();
-  const rn = (x: number) => ratNode(x) ?? num(x);
-  const I = simplify(m === 1 ? frac(add([A, neg(cloneFresh(b))]), rn(1 - k)) : add([mul([rn(m), frac(add([A, neg(cloneFresh(b))]), rn(m - k))]), cloneFresh(b)]), h);
-  const withC = o.ends ? I : plus(I, sym('C'));
-  const next = side === 'lhs' ? eq(withC, e.rhs, e.rel) : eq(e.lhs, withC, e.rel);
-  const kr = Math.round((k / m) * 1e9) / 1e9, kn = ratNode(Math.abs(kr)), mt = !kn ? `${+Math.abs(kr).toPrecision(4)}I` : kn.k === 'num' ? `${kn.v === 1 ? '' : kn.v}I` : kn.k === 'frac' && kn.num.k === 'num' && kn.den.k === 'num' ? `${kn.num.v === 1 ? '' : kn.num.v}I/${kn.den.v}` : 'kI';
-  const r = checked(e, { eq: next, label: `the integral came back: I = … ${kr > 0 ? '+' : '−'} ${mt}, so solve for I`, hints: h, factor: one, select: null, rule: 'solve for the integral' });
-  return isErr(r) ? null : r;
 }
 
 /** an integral whose inside has no derivatives left to take (after Leibniz's rule) */
@@ -526,22 +493,42 @@ export function criticalOf(e: Eq, v: string): Eq | { error: string } {
   return eq(deriv(v, fresh(body)), num(0));
 }
 
+/** A′ = 100 − 4x: 100 − 4x = 0, where A levels off. Null when A itself is in it (that is a differential
+ *  equation, not a slope to set to 0) */
+export function levelsOff(e: Eq): { y: string; eq: Eq } | null {
+  if (relOf(e) !== '=') return null;
+  for (const [a, f] of [[e.lhs, e.rhs], [e.rhs, e.lhs]] as const) {
+    if (a.k !== 'sym' || !/^[a-zA-Zα-ω]′$/.test(a.name)) continue;
+    const y = a.name.slice(0, -1), vs = symbols(f);
+    return vs.length && !vs.includes(y) && !vs.includes(a.name) ? { y, eq: eq(fresh(f), num(0)) } : null;
+  }
+  return null;
+}
+
+/** the letters a course means as constants beside v: the a and b of x²/a² + y²/b² = 1. None when that
+ *  would leave nothing to change with v (a² + b² = c²), and never one whose slope is written here (a′) */
+export function heldStill(e: Eq, v: string): string[] {
+  const all = symbols(e).filter(w => w !== v), names = all.filter(w => !/[′″‴]$/.test(w));
+  const held = names.filter(w => /^([a-dkmnpqABCKLMNR]|[αβγλμωσ])$/.test(w) && !all.includes(primed(w)));
+  return held.length < names.length ? held : [];
+}
+
 /** C + d on an equation: d/dv both sides. The other variables depend on v (implicit
- *  differentiation), so y becomes y′. Not reversible: it is marked ⇒. */
-export function bothSides(e: Eq, v: string): CheckedResult {
+ *  differentiation), so y becomes y′; held: the letters that don't. Not reversible: it is marked ⇒. */
+export function bothSides(e: Eq, v: string, held: string[] = heldStill(e, v)): CheckedResult {
   // a definition holds for every value, so its sides' slopes are equal too: I(t) = … gives I′(t) = …
   if (relOf(e) === 'def') e = eq(e.lhs, e.rhs);
   if (relOf(e) !== '=') return { error: 'Differentiate both sides of an equation (=). An inequality may not keep its order.' };
   // the letter of an indefinite ∫ … dx runs on its own: it doesn't depend on v (I(t) = ∫ f(x, t) dx)
   const own = indefiniteVars(e);
-  const others = symbols(e).filter(w => w !== v && !w.endsWith('′') && !own.includes(w));
+  const all = symbols(e).filter(w => w !== v && !own.includes(w)), others = all.filter(w => !held.includes(w)), still = all.filter(w => held.includes(w));
   const D = (s: Node) => deriv(v, s, others);
   const next = eq(D(e.lhs), D(e.rhs));
   const F = add([e.lhs, neg(e.rhs)]);
   const dF = derivative(F, v, others);
   if (!dF) return { error: 'There is no derivative rule for something in here yet.' };
   return checked(e, {
-    eq: next, label: `d/d${v} both sides${others.length ? ` (${others.join(', ')} ${others.length > 1 ? 'depend' : 'depends'} on ${v})` : ''}`, hints: newHints(), factor: one, select: null, rule: 'differentiate both sides', implies: true,
+    eq: next, label: `d/d${v} both sides${others.length ? ` (${others.join(', ')} ${others.length > 1 ? 'depend' : 'depends'} on ${v}${still.length ? `; ${still.join(', ')} held still` : ''})` : ''}`, hints: newHints(), factor: one, select: null, rule: 'differentiate both sides', implies: true,
     check: env => [[evaluate(next, env), evaluate(dF, env)]],
   });
 }

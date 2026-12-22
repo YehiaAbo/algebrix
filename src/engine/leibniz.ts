@@ -2,7 +2,7 @@
 // letters of their own, so once they are in, every ordinary move (× dx, ÷ y) works on them and
 // is checked as usual. Only the bridges need care: y′ and dy/dx are the same number when
 // dy = y′·dx, so those steps are checked with dy put to exactly that.
-import { Node, Eq, Env, sym, num, frac, pow, mul, eq, find, replace, walk, symbols, evaluate, primed, isDiff, isLeibniz2, relOf, int } from './ast';
+import { Node, Eq, Env, runs, runsIn, sym, num, frac, pow, mul, eq, find, replace, walk, symbols, evaluate, primed, isDiff, isLeibniz2, relOf, int } from './ast';
 import { simplify, newHints } from './simplify';
 import { checked, MoveOk, CheckedResult } from './moves';
 import { splitXY } from './ode';
@@ -31,7 +31,13 @@ export function letters(e: Eq): { y: string; x: string } | null {
     y = ds.find(d => d !== x)!;
   }
   if (!y) return null;
-  if (!x) x = symbols(e).find(v => v !== y && v.length === 1 && v !== 'C' && v !== 'e') ?? (y === 'x' ? 't' : 'x');
+  // what it changes with, when nothing says: x or t written here; the only other letter, with y itself not
+  // here (P′ = 2q); else y is of x and the rest of t (the k and K of P′ = kP(1 − P/K) are constants)
+  if (!x) {
+    const all = symbols(e), rest = all.filter(v => v !== y && v.length === 1 && v !== 'C' && v !== 'e');
+    const other = all.includes(y) ? undefined : rest[0];
+    x = runsIn(rest.filter(runs)) ?? other ?? (y === 'y' ? 'x' : 't');
+  }
   return { y, x };
 }
 

@@ -4,7 +4,7 @@ import { said } from './said';
 import {
   EMPTY, isSet, Node, Eq, Mul, find, findPath, replace, cloneFresh, num, add, mul, frac, eq,
   evaluate, Env, symbols, hasSymbols, allIds, key, Rel, relOf, flipRel, holds, walk, neg,
-  isDiff, linkedTo, deriv, partial, pow, sqrt, fn, children, withChildren, EVAL,
+  isDiff, linkedTo, primed, deriv, partial, pow, sqrt, fn, children, withChildren, EVAL,
   LIMITS, MATS,
 } from './ast';
 import { negate, isNeg, coefOf } from './terms';
@@ -541,7 +541,7 @@ export function applyBoth(e: Eq, text: string, others: Eq[] = []): MoveResult {
   const isZero = !hasSymbols(x) && Math.abs(evaluate(x, {})) < 1e-12;
   if ((op === '*' || op === '/') && isZero) return { error: op === '/' ? 'Dividing by 0 is undefined.' : 'Multiplying by 0 erases the equation.' };
   const c = cloneFresh(x); c.from = undefined;
-  const cond = hasSymbols(x) && !neverZero(x) && (op === '*' || op === '/') ? [`${t(x)} ≠ 0`] : [];
+  const cond = hasSymbols(x) && !neverZero(x) && !(x.k === 'sym' && isDiff(x.name)) && (op === '*' || op === '/') ? [`${t(x)} ≠ 0`] : [];
   let L: Node, R: Node, factor: (env: Env) => number = one;
   if (op === '+' || op === '-') {
     L = appendTerms(e.lhs, [op === '-' ? negate(x) : x]);
@@ -644,7 +644,7 @@ function verifyAt(before: Eq, r: MoveOk): string | null {
     const by = ivs.length > 1 && (stacked(before) || stacked(r.eq)) ? [ivs] : ivs.map(v => [v]);
     // y′ in sight: y is a function (of the letter it is differentiated by), so its slope is y′
     const names = new Set([...symbols(before), ...symbols(r.eq)]);
-    const dep = [...names].filter(s => names.has(s + '′')).concat([...names].filter(s => s.endsWith('′') && names.has(s + '′')));
+    const dep = [...names].filter(s => names.has(primed(s)));
     const d = (n: Node, vs: string[]) => vs.reduce<Node | null>((a, v) => a && derivative(a, v, [...dep, ...linkedTo(v)].filter(s => s !== v)), n);
     const pairs = by.map(vs => [d(add([r.eq.lhs, neg(r.eq.rhs)]), vs), d(add([before.lhs, neg(before.rhs)]), vs)] as const);
     if (pairs.some(([a, b]) => !a || !b)) return 'could not check: no derivative';

@@ -42,7 +42,7 @@ export function slope(u: Node, v: string): number | null {
   return Number.isFinite(a) && a !== 0 ? a : null;
 }
 /** the same with letters held still in it, the a of e^(ax): a number, or the constant as it is written */
-function rate(u: Node, v: string): number | Node | null {
+export function rate(u: Node, v: string): number | Node | null {
   const a = slope(u, v);
   if (a !== null || !dependsOn(u, v)) return a;
   const d = derivative(u, v), c = d && tidy(d);
@@ -778,7 +778,9 @@ export function byParts(e: Eq, sel: string | null): CheckedResult {
   const v = T.v;
   // x/cos²x is x·(1/cos²x): a fraction with the letter top and bottom is a product too
   const A = T.arg;
-  const fs = A.k === 'mul' ? A.factors : A.k === 'frac' && dependsOn(A.num, v) && dependsOn(A.den, v) && !(A.num.k === 'num') ? [...(A.num.k === 'mul' ? A.num.factors : [A.num]), frac(num(1), fresh(A.den))] : [A];
+  const fs = A.k === 'mul' ? A.factors : A.k === 'frac' && dependsOn(A.num, v) && dependsOn(A.den, v) && !(A.num.k === 'num') ? [...(A.num.k === 'mul' ? A.num.factors : [A.num]), frac(num(1), fresh(A.den))]
+    // a constant below (b e^(ax) cos(bx)/a) goes with the rest
+    : A.k === 'frac' && A.num.k === 'mul' && !dependsOn(A.den, v) ? [...A.num.factors, frac(num(1), fresh(A.den))] : [A];
   // a lone factor only when it is a log or inverse trig (∫ ln x dx: u = ln x, dv = dx)
   const lone = fs.length === 1 && fs[0].k === 'pow' && !dependsOn(fs[0].exp, v) ? fs[0].base : fs[0];
   // or a function of ln v (sin(ln x)): its slope times v is the same kind again, so it comes back
