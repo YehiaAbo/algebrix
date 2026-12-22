@@ -403,7 +403,8 @@ export function tiedIn(e: Eq, T: Int): { error: string } | null {
 const letDef = (u: string, v: string) => (LETS.has(u) ? `${u} = ${toText(LETS.get(u)!)}` : LETS.has(v) ? `${v} = ${toText(LETS.get(v)!)}` : `${u} depends on ${v}`);
 
 /** replace the integral, add + C when it was the last indefinite one, and check */
-function finish(e: Eq, T: Int, next: Node, label: string, extra: Partial<MoveOk> = {}): CheckedResult {
+/** T replaced by its antiderivative (with + C when it has no bounds), checked */
+export function finish(e: Eq, T: Int, next: Node, label: string, extra: Partial<MoveOk> = {}): CheckedResult {
   let out = replace(e, T.id, next);
   if (!(T.lo && T.hi) && !indefiniteVars(out).length && !symbols(out).includes('C')) {
     const inL = !!findPath(e.lhs, T.id);

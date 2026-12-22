@@ -6,20 +6,21 @@ import { Node, num, sym, add, mul, frac, pow, key, cloneFresh, isMatrix, isVecto
 import { negate, isNeg } from './terms';
 
 /** exponents joined by commas → coefficient */
-type P = Map<string, bigint>;
+export type Poly = Map<string, bigint>;
+type P = Poly;
 /** the letters (and opaque pieces, by key) an exponent list counts, in order */
-interface Space { names: string[]; atoms: Map<string, Node> }
+export interface Space { names: string[]; atoms: Map<string, Node> }
 
 const abs = (a: bigint) => (a < 0n ? -a : a);
 const gcdInt = (a: bigint, b: bigint): bigint => (b ? gcdInt(b, a % b) : abs(a));
-const exps = (k: string) => (k === '' ? [] : k.split(',').map(Number));
+export const exps = (k: string) => (k === '' ? [] : k.split(',').map(Number));
 const zeroKey = (n: number) => Array(n).fill(0).join(',');
 const constant = (c: bigint, n: number): P => (c ? new Map([[zeroKey(n), c]]) : new Map());
 const isZero = (p: P) => p.size === 0;
 const put = (p: P, k: string, c: bigint) => { const v = (p.get(k) ?? 0n) + c; if (v) p.set(k, v); else p.delete(k); };
-const plus = (a: P, b: P, s = 1n): P => { const r = new Map(a); for (const [k, c] of b) put(r, k, s * c); return r; };
-const timesK = (a: P, c: bigint): P => new Map([...a].map(([k, x]) => [k, x * c]));
-function timesP(a: P, b: P): P {
+export const plus = (a: P, b: P, s = 1n): P => { const r = new Map(a); for (const [k, c] of b) put(r, k, s * c); return r; };
+export const scaled = (a: P, c: bigint): P => new Map([...a].map(([k, x]) => [k, x * c]));
+export function times(a: P, b: P): P {
   const r: P = new Map(), B = [...b].map(([k, c]) => [exps(k), c] as const);
   for (const [ka, ca] of a) { const ea = exps(ka); for (const [eb, cb] of B) put(r, ea.map((x, i) => x + eb[i]).join(','), ca * cb); }
   return r;
@@ -28,35 +29,35 @@ const TOO_BIG = 400;
 
 interface Q { n: P; d: P }
 /** a tree as one fraction of polynomials (not reduced), or null when it is too big or has a matrix in it */
-function read(n: Node, S: Space): Q | null {
+export function read(n: Node, S: Space): Q | null {
   const V = S.names.length, one = constant(1n, V);
   const atom = (m: Node): Q => { const e = Array(V).fill(0); e[S.names.indexOf(m.k === 'sym' ? m.name : '#' + key(m))] = 1; return { n: new Map([[e.join(','), 1n]]), d: one }; };
   const ok = (q: Q | null) => (q && q.n.size <= TOO_BIG && q.d.size <= TOO_BIG ? q : null);
   switch (n.k) {
     case 'num': return Number.isSafeInteger(n.v) ? { n: constant(BigInt(n.v), V), d: one } : null;
-    case 'neg': { const a = read(n.arg, S); return a && { n: timesK(a.n, -1n), d: a.d }; }
+    case 'neg': { const a = read(n.arg, S); return a && { n: scaled(a.n, -1n), d: a.d }; }
     case 'add': {
       let cur: Q | null = { n: new Map(), d: one };
       for (const t of n.terms) {
         const b = read(t, S);
         if (!b || !cur) return null;
         const same = b.d.size === cur.d.size && [...b.d].every(([k, c]) => cur!.d.get(k) === c);
-        cur = ok(same ? { n: plus(cur.n, b.n), d: b.d } : { n: plus(timesP(cur.n, b.d), timesP(b.n, cur.d)), d: timesP(cur.d, b.d) });
+        cur = ok(same ? { n: plus(cur.n, b.n), d: b.d } : { n: plus(times(cur.n, b.d), times(b.n, cur.d)), d: times(cur.d, b.d) });
       }
       return cur;
     }
     case 'mul': {
       let cur: Q | null = { n: one, d: one };
-      for (const f of n.factors) { const b = read(f, S); if (!b || !cur) return null; cur = ok({ n: timesP(cur.n, b.n), d: timesP(cur.d, b.d) }); }
+      for (const f of n.factors) { const b = read(f, S); if (!b || !cur) return null; cur = ok({ n: times(cur.n, b.n), d: times(cur.d, b.d) }); }
       return cur;
     }
-    case 'frac': { const a = read(n.num, S), b = read(n.den, S); return a && b && !isZero(b.n) ? ok({ n: timesP(a.n, b.d), d: timesP(a.d, b.n) }) : null; }
+    case 'frac': { const a = read(n.num, S), b = read(n.den, S); return a && b && !isZero(b.n) ? ok({ n: times(a.n, b.d), d: times(a.d, b.n) }) : null; }
     case 'pow': {
       if (n.exp.k !== 'num' || !Number.isInteger(n.exp.v) || Math.abs(n.exp.v) > 24) return atom(n);
       const a = read(n.base, S);
       if (!a) return null;
       let cur: Q | null = { n: one, d: one };
-      for (let i = 0; i < Math.abs(n.exp.v) && cur; i++) cur = ok({ n: timesP(cur.n, a.n), d: timesP(cur.d, a.d) });
+      for (let i = 0; i < Math.abs(n.exp.v) && cur; i++) cur = ok({ n: times(cur.n, a.n), d: times(cur.d, a.d) });
       return cur && n.exp.v < 0 ? (isZero(cur.n) ? null : { n: cur.d, d: cur.n }) : cur;
     }
     default: return atom(n);
@@ -94,7 +95,7 @@ const lead = (p: P): [number[], bigint] => {
 const cmp = (a: number[], b: number[]) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
 
 /** a / b when it comes out exactly, else null */
-function divideExact(a: P, b: P): P | null {
+export function divideExact(a: P, b: P): P | null {
   if (isZero(b)) return null;
   const q: P = new Map(), [eb, cb] = lead(b);
   let r = a;
@@ -103,11 +104,11 @@ function divideExact(a: P, b: P): P | null {
     if (e.some(x => x < 0) || cr % cb) return null;
     const t: P = new Map([[e.join(','), cr / cb]]);
     put(q, e.join(','), cr / cb);
-    r = plus(r, timesP(t, b), -1n);
+    r = plus(r, times(t, b), -1n);
   }
   return isZero(r) ? q : null;
 }
-const degree = (p: P, v: number) => Math.max(0, ...[...p.keys()].map(k => exps(k)[v]));
+export const degree = (p: P, v: number) => Math.max(0, ...[...p.keys()].map(k => exps(k)[v]));
 /** p as a polynomial in letter v: its coefficients (which don't have v), lowest power first */
 function inLetter(p: P, v: number): P[] {
   const out: P[] = Array.from({ length: degree(p, v) + 1 }, () => new Map());
@@ -117,7 +118,7 @@ function inLetter(p: P, v: number): P[] {
 const shiftUp = (p: P, v: number, by: number): P => new Map([...p].map(([k, c]) => { const e = exps(k); e[v] += by; return [e.join(','), c]; }));
 const contentInt = (p: P): bigint => [...p.values()].reduce((g, c) => gcdInt(g, c), 0n);
 
-function gcdP(a: P, b: P, n: number): P {
+export function gcdOf(a: P, b: P, n: number): P {
   if (isZero(a)) return normal(b);
   if (isZero(b)) return normal(a);
   // the first letter in both; one that is in only one of them can't be in what they share
@@ -125,13 +126,13 @@ function gcdP(a: P, b: P, n: number): P {
   for (let i = 0; i < n; i++) if (degree(a, i) && degree(b, i)) { v = i; break; }
   if (v < 0) {
     // no letter in common: only what divides every coefficient
-    const only = (p: P): P => { for (let i = 0; i < n; i++) if (degree(p, i)) return inLetter(p, i).filter(c => !isZero(c)).reduce((g, c) => gcdP(g, c, n), new Map() as P); return p; };
+    const only = (p: P): P => { for (let i = 0; i < n; i++) if (degree(p, i)) return inLetter(p, i).filter(c => !isZero(c)).reduce((g, c) => gcdOf(g, c, n), new Map() as P); return p; };
     const la = only(a), lb = only(b);
     if (la === a && lb === b) return constant(gcdInt(contentInt(a), contentInt(b)), n);
-    return gcdP(la, lb, n);
+    return gcdOf(la, lb, n);
   }
-  const content = (p: P) => inLetter(p, v).filter(c => !isZero(c)).reduce((g, c) => gcdP(g, c, n), new Map() as P);
-  const ca = content(a), cb = content(b), c = gcdP(ca, cb, n);
+  const content = (p: P) => inLetter(p, v).filter(c => !isZero(c)).reduce((g, c) => gcdOf(g, c, n), new Map() as P);
+  const ca = content(a), cb = content(b), c = gcdOf(ca, cb, n);
   let p = divideExact(a, ca)!, q = divideExact(b, cb)!;
   if (degree(p, v) < degree(q, v)) [p, q] = [q, p];
   for (let k = 0; k < 60 && !isZero(q); k++) {
@@ -141,16 +142,16 @@ function gcdP(a: P, b: P, n: number): P {
     const dq = degree(q, v), lq = inLetter(q, v)[dq];
     while (!isZero(r) && degree(r, v) >= dq) {
       const dr = degree(r, v), lr = inLetter(r, v)[dr];
-      r = plus(timesP(r, lq), timesP(shiftUp(lr, v, dr - dq), q), -1n);
+      r = plus(times(r, lq), times(shiftUp(lr, v, dr - dq), q), -1n);
       if (r.size > TOO_BIG) return constant(1n, n);
     }
     p = q;
     q = isZero(r) ? r : divideExact(r, content(r))!;
   }
-  return normal(timesP(c, p));
+  return normal(times(c, p));
 }
 /** a leading coefficient above 0 */
-const normal = (p: P): P => (isZero(p) || lead(p)[1] > 0n ? p : timesK(p, -1n));
+const normal = (p: P): P => (isZero(p) || lead(p)[1] > 0n ? p : scaled(p, -1n));
 
 /* ---------- factoring ---------- */
 
@@ -159,9 +160,9 @@ const isConst = (p: P) => [...p.keys()].every(k => exps(k).every(e => !e));
 /** p's factors with how many times each: the whole number in front, single letters, then every factor
  *  that is linear in some letter (its root is a factor of the last coefficient over one of the first,
  *  which are factored the same way, with a letter fewer) */
-function factorP(p: P, n: number, depth = 0): { c: bigint; fs: [P, number][] } {
+export function factorPoly(p: P, n: number, depth = 0): { c: bigint; fs: [P, number][] } {
   const g = contentInt(p), sign = lead(p)[1] < 0n ? -1n : 1n;
-  let rest = timesK(new Map([...p].map(([k, c]) => [k, c / g])), sign);
+  let rest = scaled(new Map([...p].map(([k, c]) => [k, c / g])), sign);
   const fs: [P, number][] = [];
   const take = (f: P) => {
     let k = 0;
@@ -174,22 +175,29 @@ function factorP(p: P, n: number, depth = 0): { c: bigint; fs: [P, number][] } {
     // coefficients all sharing something (y in y x² + y): that comes out first
     const cs = inLetter(rest, v).filter(c => !isZero(c));
     if (cs.length > 1 || degree(rest, v)) {
-      const c = cs.reduce((a, b) => gcdP(a, b, n), new Map() as P);
-      if (!isConst(c)) { rest = divideExact(rest, c)!; const sub = factorP(c, n, depth + 1); sub.fs.forEach(([f, k]) => fs.push([f, k])); }
+      const c = cs.reduce((a, b) => gcdOf(a, b, n), new Map() as P);
+      if (!isConst(c)) { rest = divideExact(rest, c)!; const sub = factorPoly(c, n, depth + 1); sub.fs.forEach(([f, k]) => fs.push([f, k])); }
     }
     // each find is divided out, so the letter is asked again until nothing more comes out
     for (let again = 0; again < 8 && degree(rest, v) > 1; again++) {
-      const c = inLetter(rest, v), top = factorP(c[c.length - 1], n, depth + 1), low = factorP(c[0], n, depth + 1);
+      const c = inLetter(rest, v), top = factorPoly(c[c.length - 1], n, depth + 1), low = factorPoly(c[0], n, depth + 1);
       const tops = divisors(top, n), lows = divisors(low, n);
       let found: P | null = null;
       if (tops.length * lows.length > 1500) break;
       search: for (const a of tops) for (const b of lows) for (const s of [1n, -1n]) {
-        const f = plus(shiftUp(a, v, 1), timesK(b, s));
-        if (vanishes(c, a, timesK(b, -s)) && divideExact(rest, normal(f))) { found = normal(f); break search; }
+        const f = plus(shiftUp(a, v, 1), scaled(b, s));
+        if (vanishes(c, a, scaled(b, -s)) && divideExact(rest, normal(f))) { found = normal(f); break search; }
       }
       if (!found) break;
       take(found);
     }
+  }
+  // (x⁴ + 1)²: what is squared divides the slope too
+  for (let v = 0; v < n && !isConst(rest); v++) {
+    const twice = degree(rest, v) > 1 ? gcdOf(rest, inLetter(rest, v).reduce((s, c, k) => (k ? plus(s, scaled(shiftUp(c, v, k - 1), BigInt(k))) : s), new Map() as P), n) : null;
+    if (!twice || isConst(twice)) continue;
+    const once = divideExact(rest, twice), sub = once && factorPoly(once, n, depth + 1);
+    if (sub && depth < 6) { sub.fs.forEach(([f]) => take(f)); }
   }
   if (!isConst(rest)) for (const f of byShape(rest, n)) fs.push([f, 1]);
   return { c: g * sign, fs: gather(fs) };
@@ -220,7 +228,7 @@ function divisors(f: { c: bigint; fs: [P, number][] }, n: number): P[] {
   let out: P[] = nums.map(d => constant(d, n));
   for (const [p, k] of f.fs) {
     const next: P[] = [];
-    for (const q of out) { let cur = q; for (let i = 0; i <= k; i++) { next.push(cur); cur = timesP(cur, p); } }
+    for (const q of out) { let cur = q; for (let i = 0; i <= k; i++) { next.push(cur); cur = times(cur, p); } }
     out = next;
     if (out.length > 400) break;
   }
@@ -257,7 +265,7 @@ function byShape(p: P, n: number): P[] {
 
 /* ---------- back to trees ---------- */
 
-function toNode(p: P, S: Space): Node {
+export function toNode(p: P, S: Space): Node {
   if (isZero(p)) return num(0);
   const terms = [...p].map(([k, c]) => ({ e: exps(k), c }));
   // the highest total power first; then as in the alphabet
@@ -291,12 +299,12 @@ export function reduced(n: Node, factor = false): Node | null {
   const q = S && read(n, S);
   if (!S || !q) return null;
   if (isZero(q.n)) return num(0);
-  const V = S.names.length, g = gcdP(q.n, q.d, V);
+  const V = S.names.length, g = gcdOf(q.n, q.d, V);
   let a = divideExact(q.n, g)!, b = divideExact(q.d, g)!;
   const k = gcdInt(contentInt(a), contentInt(b)), s = lead(b)[1] < 0n ? -1n : 1n;
   a = new Map([...a].map(([e, c]) => [e, (c / k) * s])); b = new Map([...b].map(([e, c]) => [e, (c / k) * s]));
   if (!small(a) || !small(b)) return null;
-  const show = (p: P) => (factor && p.size > 1 ? factored(factorP(p, V), S) : toNode(p, S));
+  const show = (p: P) => (factor && p.size > 1 ? factored(factorPoly(p, V), S) : toNode(p, S));
   const one = b.size === 1 && b.get(zeroKey(V)) === 1n;
   const top = show(a);
   if (one) return top;
@@ -317,7 +325,7 @@ export function factorMany(n: Node): Node | null {
   if (n.k !== 'add') return null;
   const S = space(n), q = S && read(n, S);
   if (!S || !q || isZero(q.n) || !S.names.length || !isConst(q.d) || q.n.size > 60) return null;
-  const f = factorP(q.n, S.names.length), D = q.d.get(zeroKey(S.names.length))!;
+  const f = factorPoly(q.n, S.names.length), D = q.d.get(zeroKey(S.names.length))!;
   const parts = f.fs.reduce((s, [, k]) => s + k, 0);
   if (parts < 2 && abs(f.c) === 1n) return null;
   if (f.fs.some(([p]) => !small(p))) return null;

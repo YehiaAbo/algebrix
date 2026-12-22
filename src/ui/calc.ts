@@ -18,6 +18,7 @@ import { halfAngle } from '../engine/trigint';
 import { intStep, uSub, uCandidate, byParts, plugBounds } from '../engine/integrate';
 import { averaged, reflect } from '../engine/symmetry';
 import { knownIntegral } from '../engine/knownint';
+import { backwardsStep } from '../engine/backwards';
 import { bothVar, differentialsBoth, integrateBoth } from '../engine/general';
 import { knownSum, sumForms } from '../engine/sums';
 import { leadingStep } from '../engine/leading';
@@ -122,6 +123,9 @@ export function calcTechniques(this: App): Tech[] {
     const avg = averaged(eq, this.sel), refl = reflect(eq, this.sel), half = halfAngle(eq, this.sel);
     if (!isErr(avg)) add('Integrals', { lead: !!avg.constant || !!avg.simpler, key: 'v', label: avg.label, ok: true, move: avg, run: () => this.apply(averaged(this.eq, this.sel), 1.1) });
     if (!isErr(refl)) add('Integrals', { key: 'r', label: refl.label, ok: true, move: refl, run: () => this.apply(reflect(this.eq, this.sel), 1.05) });
+    // no rule for it as it stands: its answer read backwards, when it is made of its own pieces
+    const whole = isErr(r) ? backwardsStep(eq, this.sel) : r;
+    if (isErr(r) && !isErr(whole)) add('Integrals', { key: 'g', label: 'read backwards', ok: true, move: whole, run: () => this.apply(backwardsStep(this.eq, this.sel), 1.1) });
     // only with bounds: without them the new letter would need a name of its own to go back to x
     if (!isErr(half.move) && T?.lo) add('Integrals', { key: 'h', label: half.move.label.split(':')[0], ok: true, move: half.move, run: () => this.apply(halfAngle(this.eq, this.sel).move, 1.1) });
     add('Integrals', { key: 'u', label: u ? `u-substitution: u = ${toText(u)}` : 'u-substitution', shortcut: true, ok: !!u, why: u ? undefined : (() => { const m = uSub(eq, this.sel).move; return isErr(m) ? m.error : undefined; })(), run: () => this.uSubShortcut() });

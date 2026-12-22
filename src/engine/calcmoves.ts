@@ -9,13 +9,14 @@ import { gcd } from './terms';
 import { newHints, simplify } from './simplify';
 import { finiteTerms, geometric, pSeries, writeOut } from './seriesmoves';
 import { halfAngle, trigRewrite, trigSub } from './trigint';
-import { intStep, uSub, byParts, plugBounds, backSub, ratNode } from './integrate';
+import { quick as known, intStep, uSub, byParts, plugBounds, backSub, ratNode } from './integrate';
 import { toText } from './print';
 import { timesOne } from './general';
 import { distributeNode, expandAll } from './rewrite';
 import { knownSum } from './sums';
 import { averaged } from './symmetry';
 import { knownIntegral } from './knownint';
+import { backwardsStep } from './backwards';
 import { zetaSum } from './zeta';
 import { trick } from './definite';
 import { Sub } from './substitutions';
@@ -261,9 +262,21 @@ function wholeFirst(L: Lim): boolean {
 
 const ROUND = 'This keeps going round without finishing. Try another route by hand.';
 
+/** a way by the rules that is longer than this is worth comparing with the answer read backwards */
+const LONG = 12;
 /** the steps that work out every derivative, limit and integral, in order; stops at the first
- *  one that won't go. subs: u-substitutions in force (u → what it stands for), to put back. */
+ *  one that won't go. subs: u-substitutions in force (u → what it stands for), to put back.
+ *  By the rules first; an integral they can't finish, or only the long way round, is read backwards */
 export function finishCalc(e: Eq, subs: Record<string, Node> = {}): { steps: Checked[]; stuck?: string } {
+  const byRules = work(e, subs, false);
+  let ints = false;
+  walk(e, n => { if (n.k === 'int') ints = true; });
+  if (!ints || (!byRules.stuck && byRules.steps.length <= LONG)) return byRules;
+  const other = work(e, subs, true);
+  return !other.stuck && (byRules.stuck || other.steps.length < byRules.steps.length / 2) ? other : byRules;
+}
+
+function work(e: Eq, subs: Record<string, Node>, backwards: boolean): { steps: Checked[]; stuck?: string } {
   const steps: Checked[] = [];
   const active = { ...subs };
   let cur = e;
@@ -303,6 +316,7 @@ export function finishCalc(e: Eq, subs: Record<string, Node> = {}): { steps: Che
     else {
       const back = origin && t.k === 'int' ? cameBack(cur, origin, t) : null;
       r = back ?? intStep(cur, t.id);
+      if (backwards && t.k === 'int' && !back && !known(t.arg, t.v)) { const F = backwardsStep(cur, t.id); if (!isErr(F)) r = F; }
       // an indefinite one inside a definite one: nothing else will fix that, it needs bounds
       if (isErr(r) && /has no bounds/.test(r.error)) return { steps, stuck: r.error };
       if (isErr(r) && t.k === 'int') { const k = knownIntegral(cur, t.id) ?? tanFirst(cur, t) ?? passed(bySeries(cur, t)); if (k) r = k; }
