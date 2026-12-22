@@ -278,6 +278,25 @@ export function clearEntry(e: Eq, sel: string | null): MoveResult {
   return rowOps(e, M, [{ k: 'add', to: i, from: r, by: multipleFor(M, i, j, r) }], { select: M.rows[i].items[j].id });
 }
 
+/** row `from` put down on row `to`: as much of it as makes `to` 0 in column j */
+export function clearWith(e: Eq, M: Mat, from: number, to: number, j: number): MoveResult {
+  if (isZero(M.rows[from].items[j]) || isZero(M.rows[to].items[j])) return { error: `There is nothing to clear in ${rowName(to)} with ${rowName(from)}.` };
+  return rowOps(e, M, [{ k: 'add', to, from, by: multipleFor(M, to, j, from) }], { select: M.rows[to].items[j].id });
+}
+
+/** row i carried to row `to`'s place, past the ones between: one swap after another */
+export function moveRow(e: Eq, M: Mat, i: number, to: number, select: string): MoveResult {
+  const d = Math.sign(to - i);
+  return rowOps(e, M, Array.from({ length: Math.abs(to - i) }, (_, k): RowOp => ({ k: 'swap', i: i + d * k, j: i + d * (k + 1) })), { select });
+}
+
+/** entry (i, j) taken out of its row: the row over it, with it in front of a determinant */
+export function takeOut(e: Eq, M: Mat, i: number, j: number): MoveResult {
+  const x = M.rows[i].items[j];
+  if (isZero(x) || same(x, 1)) return { error: `There is nothing to take out of ${rowName(i)} there.` };
+  return rowOps(e, M, [{ k: 'scale', i, by: simplify(frac(num(1), cloneFresh(x)), newHints()), over: cloneFresh(x) }], { select: x.id });
+}
+
 /** the multiple of a row that clears the aimed entry, as text for the box: 3R1 */
 export function clearingText(e: Eq, sel: string | null, ascii = true): string {
   const at = matAt(e, sel);

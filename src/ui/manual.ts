@@ -81,6 +81,7 @@ const PAGES: Page[] = [
   {
     name: 'Matrices', say: 'Type a matrix with spaces and ; between its rows, and | before the last column of a system. Aim at an entry or a row and work on the row.',
     lines: [
+      ['drag a number', 'onto the one above or below: that one becomes 0. Past a row: the rows change places. Out to the left: the row is divided by it'],
       ['[0]', 'make the aimed entry 0 with another row'], ['[e]', 'pivot on it; with nothing aimed, reduce the whole matrix'], ['[=] [-] [.] [/]', 'add another row, or scale this one'], ['[Shift]+[↑] [↓]', 'swap rows'],
       ['[C]+[r] [d] [i]', 'reduce, determinant, inverse'], ['[C]+[v] [n] [t]', 'eigenvalues, null space, transpose'],
     ], tries: ['[1 2 | 5; 3 4 | 6]', '[2 1; 1 2]', '[2 1 0; 0 2 1; 1 0 3]'], tour: 'matrices',

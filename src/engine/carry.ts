@@ -9,6 +9,7 @@ import { newHints, simplify } from './simplify';
 import { toText } from './print';
 import { useGiven, givenAt } from './givens';
 import { moveAny } from './wrap';
+import { clearWith, isZero, matAt, moveRow, takeOut } from './matrix';
 
 export interface Landing {
   step: Checked;
@@ -16,6 +17,8 @@ export interface Landing {
   at: string;
   /** the piece of the line as it is now that it is put down on, when it goes into something */
   onto?: string;
+  /** between two rows of a matrix, or before all of it: where a row goes that goes into nothing */
+  gap?: { above?: string; below?: string } | { before: string };
 }
 
 /** several slides as one step: the piece went from here to there, whatever it passed */
@@ -33,13 +36,14 @@ function together(e: Eq, chain: Checked[]): CheckedResult {
 export function landings(e: Eq, id: string): Landing[] {
   const P = find(e, id), out: Landing[] = [], seen = new Set([toText(e)]);
   if (!P || P.k === 'eq') return out;
-  const put = (r: CheckedResult | null, onto?: string) => {
+  const put = (r: CheckedResult | null, onto?: string, gap?: Landing['gap']) => {
     if (!r || isErr(r)) return;
     const k = toText(ungroup(r.eq)), at = r.select && find(r.eq, r.select) ? r.select : find(r.eq, id) ? id : null;
     if (seen.has(k) || !at) return;
     seen.add(k);
-    out.push({ step: { ...r, select: at }, at, onto });
+    out.push({ step: { ...r, select: at }, at, onto, gap });
   };
+  if (rowLandings(e, id, put)) return out;
   // into a neighbour first: a like term, an equal base, a bracket it goes through
   const path = findPath(e, id)!, home = path[path.length - 2];
   if (home && (home.k === 'add' || home.k === 'mul') && P.k !== home.k) for (const T of children(home)) if (T.id !== id) put(into(e, home, P, T), T.id);
@@ -60,6 +64,19 @@ export function landings(e: Eq, id: string): Landing[] {
   return out;
 }
 
+/** a row of a matrix (or an entry of one, for its column): onto another row it clears that column there,
+ *  between two rows it is moved there, and out in front of the matrix the number comes out of the row */
+function rowLandings(e: Eq, id: string, put: (r: CheckedResult, onto?: string, gap?: Landing['gap']) => void): boolean {
+  const spot = matAt(e, id);
+  if (!spot || spot.i === null || !find(spot.M, id)) return false;
+  const { M, i } = spot, rows = M.rows, j = spot.j ?? rows[i].items.findIndex(x => !isZero(x));
+  if (j >= 0) {
+    rows.forEach((r, k) => { if (k !== i) put(checked(e, clearWith(e, M, i, k, j)), r.id); });
+    put(checked(e, takeOut(e, M, i, j)), undefined, { before: M.id });
+  }
+  rows.forEach((r, k) => { if (k !== i) put(checked(e, moveRow(e, M, i, k, id)), undefined, k < i ? { above: rows[k - 1]?.id, below: r.id } : { above: r.id, below: rows[k + 1]?.id }); });
+  return true;
+}
 /** P put down on T, its neighbour in one sum or product: what the two make, when they make one thing (or
  *  P goes through the bracket T is) */
 function into(e: Eq, home: Node, P: Node, T: Node): CheckedResult | null {

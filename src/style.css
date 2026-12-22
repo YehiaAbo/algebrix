@@ -285,14 +285,17 @@ kbd {
 
 /* a piece in hand (ui/carry.ts): it follows the pointer over everything, and the place it would take
    shows it faint */
-.carry { position: fixed; left: 0; top: 0; z-index: 40; pointer-events: none; will-change: transform; }
-.carry-lift, .carry-name { transition: scale .18s var(--ease), translate .18s var(--ease); }
-.carry-lift { transform-origin: 0 0; scale: 1.08; filter: drop-shadow(0 10px 14px var(--shadow)); }
-.carry-lift .g { color: var(--sel); }
-.carry.over .carry-lift { scale: .8; translate: 0 -52px; }
-.carry.over .carry-name { translate: 0 -48px; }
-.carry-name { position: absolute; transform: translate(-50%, -100%); padding: 3px 9px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 12.5px; white-space: nowrap; }
-.carry-name:empty { display: none; }
+.hand { position: fixed; left: 0; top: 0; z-index: 40; pointer-events: none; will-change: transform; }
+.hand-lift, .hand-name { transition: scale .18s var(--ease), translate .18s var(--ease), opacity .18s var(--ease); }
+.hand-lift { transform-origin: 0 0; scale: 1.08; filter: drop-shadow(0 10px 14px var(--shadow)); }
+.hand-lift .g { color: var(--sel); }
+.hand.over .hand-lift { scale: .8; translate: 0 -52px; }
+.hand.over .hand-name { translate: 0 -48px; }
+/* onto a row it goes into the numbers there: nothing stands over the matrix, and what is done is said beside the row */
+.hand.rowed .hand-lift { scale: .5; opacity: 0; }
+.hand.rowed .hand-name { transform: translate(0, -50%); transition: none; }
+.hand-name { position: absolute; transform: translate(-50%, -100%); padding: 3px 9px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 12.5px; white-space: nowrap; }
+.hand-name:empty { display: none; }
 .g.carried { opacity: .2 !important; }
 .g.landing { visibility: hidden; }
 .stage.can-carry { cursor: grab; }

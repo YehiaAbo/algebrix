@@ -196,7 +196,9 @@ export function renderRowTags(this: App) {
   const at = this.mode === 'solve' || this.mode === 'op' ? this.matrixSpot() : null;
   const boxes = at && at.M.rows.length > 1 ? at.M.rows.map(r => this.stage.box(r.id)) : [];
   const M = at ? this.stage.box(at.M.id) : null;
-  host.classList.toggle('on', !!M && boxes.length > 0);
+  // a factor in front of the matrix is not written over
+  const front = M && this.stage.layout?.glyphs.some(g => g.x + this.stage.ox + g.w > M.x - 34 && g.x + this.stage.ox + g.w < M.x && g.y + this.stage.oy > M.y - 4);
+  host.classList.toggle('on', !!M && boxes.length > 0 && !front);
   if (!M || !boxes.length) return;
   const S = this.stage.layout?.glyphs[0]?.s ?? 48;
   while (host.childElementCount < boxes.length) host.append(document.createElement('span'));

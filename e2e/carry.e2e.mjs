@@ -54,9 +54,36 @@ export const tests = {
     await p.mouse.up();
     await until(s => s.eq === '2(x + 3) = 10' && s.mode === 'solve', 'far off the line it goes home');
     await wait(400);
-    assert(await p.locator('.carry, .g.carried, .g.landing').count() === 0, 'nothing is left in the hand');
+    assert(await p.locator('.hand, .g.carried, .g.landing').count() === 0, 'nothing is left in the hand');
     await key('m');
     await until(s => s.eq === 'x + 3 = 10/2', 'the 2 is still aimed at, and m moves it');
+  },
+
+  async 'a matrix by hand: a number on the one below clears it, past the row the two change places, out in front of a determinant it is a factor'(h) {
+    const { load, key, until, p, assert, wait } = h;
+    const entry = (i, j) => p.evaluate(([i, j]) => { const a = window.algebrix, S = document.querySelector('#stage').getBoundingClientRect(); let M = null; const go = n => { if (!n || typeof n !== 'object' || M) return; if (n.k === 'mat') { M = n; return; } for (const v of Object.values(n)) Array.isArray(v) ? v.forEach(go) : go(v); }; go(a.eq); const id = M.rows[i].items[j].id, r = a.stage.box(id), R = a.stage.box(M.rows[i].id), B = a.stage.box(M.id); return { id, x: S.left + r.x + r.w / 2, y: S.top + R.y + R.h / 2, h: R.h, left: S.left + B.x }; }, [i, j]);
+    const lift = async (i, j) => { const f = await entry(i, j); await p.evaluate(id => window.algebrix.select(id), f.id); await wait(60); await p.mouse.move(f.x, f.y); await p.mouse.down(); return f; };
+    await load('[1 2 | 5; 3 4 | 6]');
+    await lift(0, 0);
+    let q = await entry(1, 0);
+    await p.mouse.move(q.x, q.y, { steps: 5 });
+    await wait(120);
+    // what is added flies down from the row it comes from, over the matrix
+    const flying = await p.evaluate(() => { const S = document.querySelector('#stage').getBoundingClientRect(), all = window.algebrix.stage.box('eq'); return [...document.querySelectorAll('.g.carry')].map(g => { const r = g.getBoundingClientRect(); return r.top - S.top > all.y - 70 && r.bottom - S.top < all.y + all.h + 40 && r.left - S.left > all.x - 40 && r.right - S.left < all.x + all.w + 40; }); });
+    assert(flying.length === 3 && flying.every(Boolean), `three numbers on their way, at the matrix: ${flying}`);
+    assert(await shown(p) === '[1, 2 ¦ 5; 0, −2 ¦ −9]', `the row is cleared while it is held: ${await shown(p)}`);
+    await p.mouse.up();
+    await until(s => s.eq === '[1, 2 ¦ 5; 0, −2 ¦ −9]' && s.mode === 'solve', 'one step');
+    await lift(1, 1);
+    q = await entry(0, 1);
+    await p.mouse.move(q.x, q.y - q.h * 0.6, { steps: 5 });
+    await p.mouse.up();
+    await until(s => s.eq === '[0, −2 ¦ −9; 1, 2 ¦ 5]', 'above the other row: they change places');
+    await load('det([2 4; 1 5])');
+    q = await lift(0, 0);
+    await p.mouse.move(q.left - 60, q.y, { steps: 5 });
+    await p.mouse.up();
+    await until(s => s.eq === '2 det[1, 2; 1, 5]', 'the 2 is out in front');
   },
 
   async 'another equation is taken from the tree: onto its letter it goes in, onto the = the two are added and the letter is gone'(h) {

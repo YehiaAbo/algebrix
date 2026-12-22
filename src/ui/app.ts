@@ -605,7 +605,7 @@ export class App {
     els.forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 14, easing: SMOOTH, fill: 'backwards' }));
   }
 
-  apply(r: CheckedResult, pitch = 1, opts: { quietLabel?: boolean; typed?: string; wrote?: Transition['wrote'] } = {}) {
+  apply(r: CheckedResult, pitch = 1, opts: { quietLabel?: boolean; typed?: string; wrote?: Transition['wrote']; /** the line shows it already (a piece put down): nothing flies in again */ held?: boolean } = {}) {
     if (isErr(r)) { this.refuse(r.error); return false; }
     this.settle();
     // a group that lands inside a sum (or product) of its own kind melts into it; remember its ends,
@@ -629,7 +629,7 @@ export class App {
     // judged first, so a wrong answer is drawn as one
     const now = solvedFor(r.eq);
     const bad = now ? this.judge(this.cur) : null;
-    this.renderAll({ focus: r.focus, absorbs: r.hints.absorbs, flights: r.hints.flights, passes: r.hints.passes, wrote: opts.wrote }, true, !r.implies);
+    this.renderAll({ focus: r.focus, absorbs: r.hints.absorbs, flights: opts.held ? [] : r.hints.flights, passes: opts.held ? undefined : r.hints.passes, wrote: opts.wrote }, true, !r.implies);
     if (!opts.quietLabel) { if (r.beside) this.besideRows(r.beside); else this.bubble(r.label, false, r.focus ?? this.sel); }
     // a round trip shows as ↺n on the step in the tree; no words needed
     if (!out.back && out.again && !r.auto) this.say('Same as a step you already took, so you are back on it (the tree keeps one of each).');
