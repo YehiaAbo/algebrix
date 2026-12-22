@@ -110,9 +110,9 @@ const PAGES: Page[] = [
   {
     name: 'Typing maths', say: 'Type it the way you would say it, or paste LaTeX. Cards above the box show what a word can become; Tab takes one.',
     lines: [
-      ['[i], or a digit', 'opens the box'], ['x^2, x_1, sqrt x', 'x^2, x_1, √x'], ['int, sum, prod, lim', 'integrals, sums, products, limits, with a grey box where something is missing'], ['d/dx, y′', 'derivatives: y\' and y\'\''], ['alpha, theta, pi', 'Greek letters'],
+      ['[i], or a digit', 'opens the box'], ['x^2, x_1, sqrt x', 'x^2, x_1, √x'], ['int, sum, prod, lim', 'integrals, sums, products, limits, with a grey box where something is missing'], ['d/dx, y′', 'derivatives: y\' and y\'\''], ['alpha, theta, pi', 'Greek letters'], ['xbar, thetahat, xdot', 'a letter with something over it'], ['vec u, bold u, u dot v', 'vectors and their dot product'], ['[Ctrl]+[B]', 'the letter before the cursor in bold, or plain again'],
       ['<, <=, |x|', 'inequalities and absolute values'], ['f(x) = …', 'defines f, for every other equation'],
-    ], tries: ['x^2 - 4 < 0', '|2x - 1| = 5', '(a + b)^2 = a^2 + 2ab + b^2'],
+    ], tries: ['x^2 - 4 < 0', '|2x - 1| = 5', '|𝐮 + 𝐯|^2 + |𝐮 - 𝐯|^2'],
   },
   {
     name: 'Find, work, settings', say: 'When you don’t know the key: Ctrl K, and type what you want to do. It shows it on the equation and tells you its key.',

@@ -544,7 +544,7 @@ export class App {
     if (document.querySelector<HTMLElement>('.app')!.dataset.at === 'page') return '<span class="hint">Writing on the page.</span><span class="hint"><kbd class="wide">Ctrl ↵</kbd> back to the stage</span>';
     if (!prefs.hints && this.mode === 'solve') return '';
     if (this.mode === 'write') {
-      return `<span class="hint"><kbd>Enter</kbd> ${this.writing === 'new' && this.slots.length ? 'add to the system' : 'start solving'}</span><span class="hint"><kbd>Esc</kbd> cancel</span><span class="aside">Words turn into signs: sqrt, int, sum, lim, union, pi. LaTeX can be pasted.</span>`;
+      return `<span class="hint"><kbd>Enter</kbd> ${this.writing === 'new' && this.slots.length ? 'add to the system' : 'start solving'}</span><span class="hint"><kbd>Esc</kbd> cancel</span><span class="aside">Words turn into signs: sqrt, int, sum, lim, pi, xbar, vec u. LaTeX can be pasted.</span>`;
     }
     if (this.mode === 'labels') return `<span class="aside">Press a letter to aim. <kbd>Esc</kbd> to cancel.</span>`;
     if (this.mode === 'find') return '<span class="hint"><kbd>↑</kbd><kbd>↓</kbd> try each one on the stage</span><span class="hint"><kbd class="wide">Enter</kbd> do it</span><span class="hint"><kbd>Esc</kbd> close</span>';
