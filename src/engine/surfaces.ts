@@ -57,7 +57,7 @@ export function leaned({ name, f, vs }: Surface, point: Node[], known?: { height
   const here = evaluate(known?.height ?? f, env);
   if (!Number.isFinite(here)) return { error: `${name} has no value there.` };
   if (slopes.some(d => !d || !Number.isFinite(evaluate(d, env)))) return { error: vs.length > 1 ? 'It has no one plane there: a slope is missing.' : 'It has no slope there, so no one line touches it.' };
-  const from = (v: string, p: Node) => (isNum(p, 0) ? sym(v) : p.k === 'num' && p.v < 0 ? add([sym(v), num(-p.v)]) : add([sym(v), neg(cloneFresh(p))]));
+  const from = (v: string, p: Node) => (isNum(p, 0) ? sym(v) : p.k === 'num' ? add([sym(v), num(-p.v)]) : add([sym(v), neg(cloneFresh(p))]));
   const terms: Node[] = [];
   const height = known?.height ?? at(f, vs, point);
   if (!isNum(height, 0)) terms.push(height);

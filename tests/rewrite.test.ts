@@ -54,4 +54,11 @@ describe('q keeps a form: the simplify marks skip it', () => {
     kept.add(key(find(e, next!.node)!));
     expect(simplifySpot(e, kept)).toBeNull();
   });
+  it('marks what would look different: a minus on a 4 and the number −4 look the same', async () => {
+    const { simplifySpot } = await import('../src/engine/spot');
+    const { add, eq, frac, mul, neg, num, sym } = await import('../src/engine/ast');
+    const e = eq(sym('y'), mul([frac(num(3), num(4)), add([sym('x'), neg(num(4))])])), s = simplifySpot(e)!;
+    expect(s.marks).toEqual([s.node]);
+    expect(s.node).toBe(e.rhs.id);
+  });
 });

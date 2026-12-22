@@ -44,7 +44,9 @@ export function simplifySpot(e: Eq, kept: Set<string> = new Set()): Spot | null 
   if (isErr(move)) return null;
   const left = new Set(allIds(move.eq));
   const marks: string[] = [];
-  const gone = (m: Node) => { if (!left.has(m.id)) { marks.push(m.id); return; } children(m).forEach(gone); };
+  // (−4 as a minus on a 4 or as one number: nothing you can see changed)
+  const alike = (m: Node) => m.k === 'neg' && m.arg.k === 'num' && [m.id, m.arg.id].some(id => { const now = find(move.eq, id); return !!now && toText(now) === toText(m); });
+  const gone = (m: Node) => { if (alike(m)) return; if (!left.has(m.id)) { marks.push(m.id); return; } children(m).forEach(gone); };
   children(n).forEach(gone);
   for (const [from, to] of h.absorbs) if (left.has(to) && marks.includes(from) && !marks.includes(to) && find(e, to)) marks.push(to);
   return { node: n.id, marks: marks.length ? marks : [n.id], move };
