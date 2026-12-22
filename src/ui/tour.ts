@@ -37,6 +37,8 @@ const C = (key: string) => `Hold ${kb('C')} and press ${kb(key)}`;
 /** derivatives or limits still to work out */
 const calcLeft = (a: App) => /d\/d|lim|∂|∇/.test(text(a));
 
+const BY_HAND = 'By hand (new)';
+
 export const TOURS: TourDef[] = [
   {
     id: 'basics', group: 'Getting started', name: 'The basics', blurb: 'Aim, move, simplify, undo. Start here.',
@@ -107,6 +109,61 @@ export const TOURS: TourDef[] = [
       { say: 'Try the Pixel look, or the Bricks and Build sounds, with <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd>, then <kbd>Esc</kbd>.', done: t => !t.app.settings.isOpen },
       { say: 'Press <kbd>z</kbd> for flash speed (the bolt at the bottom right). Everything moves about 3× faster.', done: () => prefs.speed === 'flash' },
       { say: 'Press <kbd>e</kbd> to see it, then <kbd>z</kbd> again whenever you want normal speed.', done: t => solved(t.app) },
+    ],
+  },
+  /* ---------------- you do it, it checks ---------------- */
+  {
+    id: 'write', group: BY_HAND, name: 'Write it, drag it', blurb: 'Type what a piece becomes, or carry it there.',
+    steps: [
+      { load: '3x + 6 = 18', say: 'Take the <b>6</b> with the mouse: press on it, carry it over the = and let go. The line shows what it will be while you hold it.', done: t => !lhs(t.app).includes('6') },
+      { say: 'Now the <b>3</b>, the same way. Where a piece lands decides what happens to it: a factor goes under the other side.', done: t => lhs(t.app) === 'x' },
+      { load: 'y = x^2 + 6x', say: 'When you know what a piece becomes, write it. Aim at <b>x² + 6x</b> with <kbd>→</kbd> <kbd>→</kbd>.', ...aimAt('x^2 + 6x') },
+      { say: `Press ${kb('Shift', 'I')} and type <b>(x+?)^2-?</b>. Each ? is what you don’t know yet: it is worked out while you type. <kbd>Enter</kbd> puts it in.`, done: t => rhs(t.app) === '(x + 3)^2 − 9' },
+    ],
+  },
+  {
+    id: 'under', group: BY_HAND, name: 'Under the d', blurb: 'x dx is ½ d(x²): put it where it belongs.',
+    steps: [
+      { load: 'int x cos(x^2) dx', say: 'The d takes in whatever is a slope: x dx is ½ d(x²). Aim at the <b>x</b> in front of the cos: click it, or <kbd>→</kbd> and then <kbd>↓</kbd> to go inside.', ...aimAt('x') },
+      { say: `Press ${kb('Shift', '→')} until it goes under the d.`, done: t => /d\(x\^2\)$/.test(text(t.app)) },
+      { say: `Now it is cos of something, d of the same thing. ${C('i')} to read it off.`, done: t => !text(t.app).includes('∫') },
+    ],
+  },
+  {
+    id: 'swap', group: BY_HAND, name: 'A substitution, by hand', blurb: 'Name the inside, change the d, write what’s left.',
+    steps: [
+      { load: 'int x sqrt(x + 1) dx', say: 'Aim at what is inside the root, <b>x + 1</b>: click it, or go in with <kbd>↓</kbd>.', ...aimAt('x + 1') },
+      { say: 'Press <kbd>b</kbd> to name it, type <b>u</b>, then <kbd>Enter</kbd>.', done: t => text(t.app) === '∫ x sqrt(u) dx' },
+      { say: `${C('k')}: the dx, in u.`, done: t => /du$/.test(text(t.app)) },
+      { say: `One x is left, and u says what it is. ${C('x')}.`, done: t => text(t.app) === '∫ (u − 1) sqrt(u) du' },
+      { say: 'The rest is a power at a time. Go on, or <kbd>e</kbd> plays it.', done: t => !text(t.app).includes('∫') },
+    ],
+  },
+  {
+    id: 'back', group: BY_HAND, name: 'The integral that comes back', blurb: 'By parts twice, then solve for it.',
+    steps: [
+      { load: 'int e^x sin(x) dx', say: `By parts: ${C('b').toLowerCase()}.`, done: t => /cos/.test(text(t.app)) },
+      { say: `Not easier, but not worse either. ${C('b')} once more.`, done: t => (text(t.app).match(/sin/g) ?? []).length > 1 },
+      { say: `There it is again, the integral you began with. Call it I: ${C('o').toLowerCase()} solves for it.`, done: t => !text(t.app).includes('∫') },
+    ],
+  },
+  {
+    id: 'biggest', group: BY_HAND, name: 'As big as it can be', blurb: 'Slope 0, then what is there: a peak or a dip.',
+    steps: [
+      { load: 'V = x(12 - 2x)^2', say: `A box folded from a 12 by 12 sheet, x cut from each corner. When is it biggest? ${C('m')}: where its slope is 0.`, done: t => /= 0$/.test(text(t.app)) },
+      { say: 'Press <kbd>e</kbd>, or work it out by hand.', done: t => t.app.slots.length > 1 && /^x = /.test(text(t.app)) },
+      { say: `${C('v')}: what V is there. The bar says if it is a peak or a dip.`, done: t => /^V = /.test(text(t.app)) && t.app.cur > 1 },
+      { say: 'Press <kbd>s</kbd> for the number.', done: t => /^V = \d+$/.test(text(t.app)) },
+    ],
+  },
+  {
+    id: 'pdp', group: BY_HAND, name: 'A = P D P⁻¹', blurb: 'Find its own directions, then take it apart.',
+    steps: [
+      { load: '[2 1; 1 2]', say: `The dashed lines on the graph are the directions this matrix only stretches. ${C('v')}, then <kbd>e</kbd>, for by how much.`, done: t => /^λ = \d$/.test(text(t.app)) },
+      { say: `Two answers. ${C('w')} puts this one back in the matrix, to find its direction.`, done: t => /0\]$/.test(text(t.app)) },
+      { say: 'Press <kbd>e</kbd> to reduce it and read the vector.', done: t => /^⟨x, y⟩ = /.test(text(t.app)) },
+      { say: `Back to the matrix with <kbd>1</kbd>. ${C('w')} has the other one now, then <kbd>e</kbd>.`, setup: t => { t.mark = t.app.slots.length; }, done: t => t.app.slots.length > t.mark && /^⟨x, y⟩ = /.test(text(t.app)) },
+      { say: `<kbd>1</kbd> again, and ${C('p').toLowerCase()}. Watch the graph: into its own directions, stretched, and back.`, done: t => /\^\(−1\)$/.test(text(t.app)) },
     ],
   },
   /* ---------------- the algebra pack ---------------- */
@@ -420,6 +477,8 @@ export const TOURS: TourDef[] = [
 
 /** menu keys: digits, then letters that aren't already menu keys (g closes, j k move), then capitals */
 const MENU_KEYS = [...'123456789abcdefhilmnopqrstuvwxyz', ...'ABCDEFHILMNOPQRSTUVWXYZ'];
+/** whose key each is: the new ones took the last, so every tour kept the key it had */
+const KEYED = [...TOURS.filter(t => t.group !== BY_HAND), ...TOURS.filter(t => t.group === BY_HAND)];
 
 export class Tour {
   i = -1;
@@ -487,9 +546,10 @@ export class Tour {
       const b = document.createElement('button');
       b.className = 'tour-pick' + (k === this.pick ? ' focus' : '') + (done.includes(t.id) ? ' done' : '');
       b.dataset.id = t.id;
-      b.innerHTML = `<kbd>${MENU_KEYS[k]}</kbd><span class="tp-name">${t.name}</span><span class="tp-blurb">${t.blurb}</span><span class="tp-len">${t.steps.length} steps</span>`;
+      b.innerHTML = `<kbd>${MENU_KEYS[KEYED.indexOf(t)]}</kbd><span class="tp-name">${t.name}</span><span class="tp-blurb">${t.blurb}</span><span class="tp-len">${t.steps.length} steps</span>`;
       b.addEventListener('click', () => this.start(t.id));
-      b.addEventListener('mouseenter', () => { this.pick = k; this.renderMenu(); });
+      // (only the mark moves: drawn again under the pointer, a press would land on a button that is gone)
+      b.addEventListener('mouseenter', () => { this.pick = k; list.querySelector('.focus')?.classList.remove('focus'); b.classList.add('focus'); });
       list.append(b);
     });
     if (this.scrollPick) list.querySelector('.tour-pick.focus')?.scrollIntoView({ block: 'nearest' });
@@ -513,7 +573,7 @@ export class Tour {
     if (way) { this.pick = this.beside(...way); this.scrollPick = true; sound.tick(0); return this.renderMenu(); }
     if (k === 'Enter' || k === ' ') return this.start(TOURS[this.pick].id);
     const at = MENU_KEYS.indexOf(k);
-    if (at >= 0 && TOURS[at]) return this.start(TOURS[at].id);
+    if (at >= 0 && KEYED[at]) return this.start(KEYED[at].id);
   }
 
   start(id = 'basics') {

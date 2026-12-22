@@ -21,6 +21,18 @@ const both = (...acts) => async h => { for (const a of acts) { await a(h); await
 /** run one action, then wait for a while before the next (for steps that need two equations solved) */
 const later = (a, ms = 900) => async h => { await a(h); await h.wait(ms); };
 
+/** aimed at a piece further in */
+const pick = piece => async h => {
+  await h.p.evaluate(t => { const a = window.algebrix, hits = [], go = n => { if (!n || typeof n !== 'object') return; if (n.k && n.k !== 'eq' && window.toText(n) === t) hits.push(n.id); for (const v of Object.values(n)) Array.isArray(v) ? v.forEach(go) : go(v); }; go(a.eq); a.select(hits[0] ?? null); }, piece);
+  await h.until(s => s.aim === piece, `aimed at ${piece}`);
+};
+/** the piece taken with the mouse and let go this far to the right */
+const carry = (piece, dx) => async h => {
+  await pick(piece)(h);
+  const s = await h.p.evaluate(() => { const a = window.algebrix, S = document.querySelector('#stage').getBoundingClientRect(), r = a.stage.box(a.sel); return { x: S.left + r.x + r.w / 2, y: S.top + r.y + r.h / 2 }; });
+  await h.p.mouse.move(s.x, s.y); await h.p.mouse.down(); await h.p.mouse.move(s.x + dx, s.y, { steps: 6 }); await h.wait(80); await h.p.mouse.up();
+};
+
 const PLAYS = {
   basics: [keys('ArrowRight'), aimThen('7'), keys('m'), keys('Escape', 's'), aimThen('3x', 'ArrowDown', 'm'), keys('Escape', 's'), keys('u'), keys('r'),
     async h => { await h.key('/'); await h.type('0'); await h.key('Enter'); }, keys('e')],
@@ -67,6 +79,12 @@ const PLAYS = {
   linear1: [calc('f'), keys('e')],
   second: [calc('r'), keys('e'), both(keys('1'), calc('g')), keys('e')],
   fields: [calc('w'), keys('e'), calc('v'), keys('e')],
+  write: [carry('6', 170), carry('3', 170), aimThen('x^2 + 6x'), async h => { await h.key('I'); await h.type('(x+?)^2-?'); await h.wait(300); await h.key('Enter'); }],
+  under: [pick('x'), keys('Shift+ArrowRight', 'Shift+ArrowRight'), calc('i')],
+  swap: [pick('x + 1'), async h => { await h.key('b'); await h.type('u'); await h.key('Enter'); }, calc('k'), calc('x'), keys('Escape', 'e')],
+  back: [calc('b'), calc('b'), calc('o')],
+  biggest: [calc('m'), keys('e'), calc('v'), keys('s')],
+  pdp: [both(calc('v'), keys('e')), calc('w'), keys('e'), both(keys('1'), calc('w'), later(keys('e'), 300)), both(keys('1'), calc('p'))],
   matrices: [keys('ArrowRight', 'ArrowRight', 'ArrowDown'), keys('0'), keys('Escape', 'e'), calc('d'), keys('e'), both(calc('v'), keys('e'))],
   sets: [keys('ArrowRight'), keys('Tab'), keys('Escape', 'e'), keys('e')],
   graph: [async h => { await h.key('Shift+Y'); await h.wait(300); await h.type('y = x + 4'); await h.key('Enter'); },
@@ -94,3 +112,9 @@ for (const [id, plays] of Object.entries(PLAYS)) {
     h.assert(done.includes(`"${id}"`), `${id} should be marked finished`);
   };
 }
+
+tests['a tour is started with the mouse too'] = async h => {
+  await h.key('g'); await h.wait(150);
+  await h.p.locator('.tour-pick[data-id="under"]').click({ timeout: 3000 });
+  await h.until(s => s.tour === 'under', 'it starts');
+};
