@@ -23,6 +23,7 @@ import { newD, restIn } from '../engine/halfway';
 import { cameBackFrom } from '../engine/cameback';
 import { asCurve, crossingOf, newtonStep, nextGuess } from '../engine/newton';
 import { slopeAlong, surfaceOf, tangentPlane, volumeUnder } from '../engine/surfaces';
+import { tangentLine, touchedBy } from '../engine/tangent';
 import { otherAxis } from '../engine/substitutions';
 import { waysFor, Way } from '../engine/ways';
 import { knownIntegral } from '../engine/knownint';
@@ -102,6 +103,9 @@ export function calcTechniques(this: App): Tech[] {
     const rates = hasCalc(eq) || symbols(eq).length < 2 ? null : ratesChain(eq);
     if (Array.isArray(rates)) add('Derivatives', { key: 't', label: 'rates: every letter changes with t', shortcut: true, ok: true, move: rates[1], run: () => this.ratesShortcut() });
   }
+  // y = x², x² + y² = 25: the line that touches it at a point (Shift + V finds one by walking there)
+  const by = rate || field ? null : touchedBy(eq);
+  if (by) add('Derivatives', { key: 'l', label: 'the line that touches it', ok: true, run: () => {}, ask: this.asks(`at ${by.join(', ')} =`, by.length > 1 ? 'a point on it' : 'a number, like 2', text => { const p = listed(text); return 'error' in p ? p : tangentLine(this.eq, p); }, 'line that touches it', true) });
   // x² = 2x + 3: the curve it is a crossing of, and Newton's method down its tangents, a line at a time
   const X = isEq ? crossingOf(eq) : null, more = isEq && !X ? nextGuess(eq, this.slots.flatMap(s => s.steps.map(t => t.eq))) : null;
   if (X) {

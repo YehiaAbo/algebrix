@@ -544,6 +544,7 @@ export class App {
     if (this.mode === 'hub' || this.mode === 'fnpal') return this.menuHints();
     if (this.mode === 'fnask') return `<span class="aside">Type the number. The preview is live. <kbd>Enter</kbd> applies, <kbd>Esc</kbd> goes back.</span>`;
     if (this.mode === 'in') return this.writeInHints();
+    if (this.mode === 'walk') return this.walkHints();
     if (this.mode === 'carry') return '<span class="aside">Put it down where it goes: on the line, or on the page.</span><span class="hint"><kbd>Esc</kbd> back</span>';
     if (this.mode === 'op') return `<span class="aside">${({ both: 'Type what to apply to both sides.', name: 'Type a name: a letter (u), a function (I(t), or I(5) to make the 5 its letter), or what it equals.', value: 'Type a value: 0, t = 0, or a = 1, b = 2.', divide: 'Type the factor to take out.', one: 'Type what to multiply by over itself.', row: 'A row operation: + or − a multiple of another row (3R1), or × ÷ by a number.' })[this.opKind]} The preview is live. <kbd>Enter</kbd> applies, <kbd>Esc</kbd> cancels.</span>`;
     const inMatrix = this.matrixHints() ?? this.setHints();
@@ -1095,6 +1096,7 @@ export class App {
     if (this.mode === 'hub') this.closeHub(true);
     if (this.mode === 'fnpal' || this.mode === 'fnask') this.closePal(true);
     if (this.mode === 'find') this.finder.close();
+    if (this.mode === 'walk') this.leaveGraph(true);
     if (this.mode !== 'solve') this.setMode('solve');
   }
 

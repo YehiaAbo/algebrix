@@ -9,13 +9,14 @@ import { point, say } from './numbers';
 import { Pen, css, hue } from './paint';
 import { Patient } from './patient';
 import { Fn1, Fn2, Special, contour, curve, meets, specials, zeros } from './sample';
+import { Way, nearest } from './walk';
 import { Line, Plan, Shape, isFree, plane, shapeOf, sideOf, strict } from './scene';
 
 type Values = Record<string, number>;
 /** something the pointer can catch: a point worth a look, and the words for it */
 export interface Spot { x: number; y: number; text: string; line: string }
-/** a curve the pointer can run along */
-export interface Track { line: string; color: string; at: (px: number, py: number) => Pt | null }
+/** a curve the pointer can run along, and the keys walk. at: its point by this place on the canvas */
+export interface Track { line: string; color: string; way: Way; at: (px: number, py: number) => Pt | null }
 
 /** what a line was before it changed, and how far it is on its way (0 to 1) */
 export interface Before { shape: Shape; eq: Eq; values: Values; t: number }
@@ -85,7 +86,7 @@ function drawCurve(P: Plane, l: Line, s: Shape & { k: 'curve' }, out: Drawn) {
   }
   pen.pieces(on ? curve(on, F, { swapped: s.swapped }) : g.ps, color, { width: width(P, l), dash: strict(l.eq) ? [7, 6] : undefined });
   if (on) return;
-  out.tracks.push({ line: l.id, color, at: (px, py) => { const t = s.swapped ? F.uy(py) : F.ux(px), w = g.f(t); return !Number.isFinite(w) ? null : s.swapped ? [w, t] : [t, w]; } });
+  out.tracks.push({ line: l.id, color, way: { f: g.real, swapped: s.swapped }, at: (px, py) => { const t = s.swapped ? F.uy(py) : F.ux(px), w = g.f(t); return !Number.isFinite(w) ? null : s.swapped ? [w, t] : [t, w]; } });
   if (g.quick && !side) {
     const [lo, hi] = s.swapped ? [F.y0, F.y1] : [F.x0, F.x1];
     const sp = P.work.keep(`sp ${key(s.of)} ${sigOf(P.values)}${P.sig} ${lo} ${hi}`, () => specials(g.f, lo, hi));
@@ -136,7 +137,7 @@ function drawSides(P: Plane, l: Line, s: Shape & { k: 'sides' }, out: Drawn) {
   }
   draw(R, W?.r, colors[1]); draw(L, W?.l, colors[0]);
   if (from && from.t < 1) return;
-  for (const g of [{ f: L.f, color: colors[0] }, { f: R.f, color: colors[1] }]) out.tracks.push({ line: l.id, color: g.color, at: px => { const x = F.ux(px), y = g.f(x); return Number.isFinite(y) ? [x, y] : null; } });
+  for (const g of [{ ...L, color: colors[0] }, { ...R, color: colors[1] }]) out.tracks.push({ line: l.id, color: g.color, way: { f: g.real }, at: px => { const x = F.ux(px), y = g.f(x); return Number.isFinite(y) ? [x, y] : null; } });
   for (const p of parts) {
     const lo = Math.max(p.lo, F.x0), hi = Math.min(p.hi, F.x1), run = Array.from({ length: 121 }, (_, i): Pt => { const x = lo + (hi - lo) * i / 120; return [F.X(x), F.Y(L.f(x))]; });
     pen.pieces([run.filter(q => Number.isFinite(q[1]))], css('--ink'), { width: 4.5 });
@@ -165,6 +166,9 @@ function drawLevel(P: Plane, l: Line, h: string, v: string, out: Drawn) {
   const c = P.work.keep(a ? `now ${Math.random()}` : `level ${key(l.eq)} ${h}${v} ${sigOf(P.values)}${P.sig} ${F.key}`, () => contour(f, F, side));
   if (side) pen.fill(c.inside, color, 0.14);
   pen.segments(c.line, color, { width: width(P, l), dashed: strict(l.eq) });
+  if (a) return;
+  const L = compile(l.eq.lhs, [h, v], P.values), R = compile(l.eq.rhs, [h, v], P.values), zero: Fn2 = (x, y) => L(x, y) - R(x, y);
+  out.tracks.push({ line: l.id, color, way: { zero }, at: (px, py) => nearest(zero, [F.ux(px), F.uy(py)], 1 / F.sx) });
 }
 const blendTo = (a: Fn2, b: Fn2, t: number): Fn2 => (x, y) => { const p = a(x, y), q = b(x, y); return p + (q - p) * t; };
 

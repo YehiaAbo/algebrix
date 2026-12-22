@@ -5,7 +5,7 @@ import type { Node } from '../engine/ast';
 import { Frame, Pt } from '../graph/frame';
 import { fmt } from '../graph/numbers';
 import { css, hue } from '../graph/paint';
-import { Fn2, contour } from '../graph/sample';
+import { Fn2, contour, level } from '../graph/sample';
 import { compile } from '../engine/compile';
 import { given } from './given';
 import { Scene, dot, mix, name, part, stroke } from './scene';
@@ -14,8 +14,7 @@ const PAD = 16;
 
 /** the curve f = 0 from a point on it, step by step along it: closed when it comes back to where it began */
 export function traced(f: Fn2, from: Pt, ds: number, inside: (p: Pt) => boolean): { path: Pt[]; closed: boolean } {
-  const h = ds * 1e-3, grad = ([x, y]: Pt): Pt => [(f(x + h, y) - f(x - h, y)) / (2 * h), (f(x, y + h) - f(x, y - h)) / (2 * h)];
-  const back = (p: Pt): Pt => { for (let k = 0; k < 3; k++) { const g = grad(p), q = f(...p) / (g[0] ** 2 + g[1] ** 2); p = [p[0] - g[0] * q, p[1] - g[1] * q]; } return p; };
+  const { grad, back } = level(f, ds * 1e-3);
   const go = (dir: 1 | -1): { ps: Pt[]; closed: boolean } => {
     const ps: Pt[] = [back(from)];
     let last: Pt | null = null;
@@ -36,9 +35,10 @@ export function traced(f: Fn2, from: Pt, ds: number, inside: (p: Pt) => boolean)
   return { path: [...go(-1).ps.slice(1).reverse(), ...on.ps], closed: false };
 }
 
-/** roll: the tangent goes along; rates: so do its two shadows; step: one step dx, and the dy that keeps to the curve */
-export type Along = 'still' | 'roll' | 'rates' | 'step';
-export function relationScene(sides: [Node, Node], [x, y]: string[], along: Along, words: string): Scene | null {
+/** roll: the tangent goes along; rates: so do its two shadows; step: one step dx, and the dy that keeps to the curve;
+ *  touch: the whole line that touches it, at the point asked for */
+export type Along = 'still' | 'roll' | 'rates' | 'step' | 'touch';
+export function relationScene(sides: [Node, Node], [x, y]: string[], along: Along, words: string, asked?: Pt): Scene | null {
   const values = { ...given(sides[0], [x, y]), ...given(sides[1], [x, y]) }, L = compile(sides[0], [x, y], values), R = compile(sides[1], [x, y], values), f: Fn2 = (a, b) => L(a, b) - R(a, b);
   // the part of it nearest the middle, found from close by outwards; from where f changes fastest, so not from
   // where it crosses itself
@@ -64,9 +64,12 @@ export function relationScene(sides: [Node, Node], [x, y]: string[], along: Alon
   const start = closed ? path.reduce((best, p, k) => (p[0] / wide + p[1] / high > path[best][0] / wide + path[best][1] / high + 1e-9 ? k : best), 0) : n * 0.24;
   const at = (s: number): Pt => { const u = closed ? (start + s * n) % n : start + s * n * 0.56, k = Math.min(n - 1, Math.floor(u)), r = u - k; return [mix(path[k][0], path[k + 1][0], r), mix(path[k][1], path[k + 1][1], r)]; };
   const way = (s: number): Pt => { const p = at(Math.max(0, s - 0.004)), q = at(s + 0.004), l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; };
+  // how far round the point asked for is: the way there is along the curve
+  const k0 = asked && path.reduce((best, p, k) => (Math.hypot(p[0] - asked[0], p[1] - asked[1]) < Math.hypot(path[best][0] - asked[0], path[best][1] - asked[1]) ? k : best), 0);
+  const there = k0 === undefined ? 0 : closed ? ((k0 - start + n) % n) / n : Math.min(1.35, Math.max(-0.42, (k0 - start) / (n * 0.56)));
   let size = '', line: number[] = [];
   return {
-    base: `${x}${y} ${box}`, say: words, ms: along === 'step' ? 1250 : 2600,
+    base: `${x}${y} ${box}`, say: words, ms: along === 'step' ? 1250 : along === 'touch' ? 1700 : 2600,
     draw(c, W, H, t, i) {
       // a circle is round; an open curve fills the room it has
       const sx = (W - 2 * PAD) / wide, sy = (H - 2 * PAD) / high, s = closed ? Math.min(sx, sy) : sx;
@@ -82,7 +85,7 @@ export function relationScene(sides: [Node, Node], [x, y]: string[], along: Alon
       c.strokeStyle = A; c.lineWidth = 2.25; c.lineCap = 'round'; c.beginPath();
       for (let k = 0; k < line.length; k += 4) { c.moveTo(line[k], line[k + 1]); c.lineTo(line[k + 2], line[k + 3]); }
       c.stroke(); c.restore();
-      const u = along === 'step' ? 0 : part(t, 0, 1) * (closed ? 0.9999 : 1), p = at(u), d = way(u), q = px(p), m = d[1] / d[0], o = part(i, 0.6, 1);
+      const u = along === 'step' ? 0 : along === 'touch' ? there * part(t, 0, 0.6) : part(t, 0, 1) * (closed ? 0.9999 : 1), p = at(u), d = way(u), q = px(p), m = d[1] / d[0], o = part(i, 0.6, 1);
       // the tangent, as long on the screen wherever it is
       const l = Math.hypot(d[0] * F.sx, d[1] * F.sy) || 1, e: Pt = [d[0] * F.sx / l, -d[1] * F.sy / l], tangent = (r: number, color = css('--ink')) => stroke(c, [[q[0] - e[0] * r, q[1] - e[1] * r], [q[0] + e[0] * r, q[1] + e[1] * r]], color, 2, o);
       if (along === 'rates') {
@@ -100,7 +103,9 @@ export function relationScene(sides: [Node, Node], [x, y]: string[], along: Alon
         stroke(c, [q, r], O, 2.75); if (b > 0) stroke(c, [[z[0], q[1]], z], P, 2.75);
         name(c, `d${x}`, (q[0] + z[0]) / 2, q[1] + (m * h > 0 ? 12 : -12), O, 14, a); name(c, `d${y}`, z[0] + Math.sign(h) * 14, (q[1] + z[1]) / 2, P, 14, b);
       } else {
-        tangent(38);
+        // (asked for at a point, the little tangent grows into the whole line there)
+        const whole = along === 'touch' && t > 0;
+        tangent(whole ? 38 + (W + H) * part(t, 0.55, 1) : 38, whole ? O : undefined);
         // its slope, read out as it goes
         const steep = Math.abs(m) > 40, out = [e[1], -e[0]], side = Math.sign(out[0] * (q[0] - W / 2) + out[1] * (q[1] - H / 2)) || 1;
         if (along === 'roll') name(c, steep ? '' : fmt(+m.toPrecision(2)), Math.min(W - 20, Math.max(20, q[0] + out[0] * side * 20)), Math.min(H - 9, Math.max(9, q[1] + out[1] * side * 16)), css('--ink'), 13, part(t, 0, 0.08) * o);

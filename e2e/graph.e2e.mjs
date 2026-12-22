@@ -4,6 +4,7 @@ const poll = async (p, f, what, ms = 6000) => { const t0 = Date.now(); let v; wh
 /** each row: its id and the words under it */
 const facts = p => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#graph-list .gl-row')].map(r => [r.dataset.id, r.querySelector('.gl-fact')?.textContent ?? ''])));
 const fact = (p, id, want) => poll(p, async () => { const f = await facts(p); return f[id] === want || f; }, `${id} to say "${want}"`);
+const same = (got, want, what) => { if (got !== want) throw new Error(`${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`); };
 /** the graph under the stage, wide enough for its list */
 const wide = async (p, wait) => { await p.locator('.graph-head button[data-at="below"]').click(); await wait(500); };
 const typeIn = async (p, text) => { await p.keyboard.press('Control+a'); await p.keyboard.type(text); await p.waitForTimeout(80); };
@@ -99,6 +100,52 @@ export const tests = {
     await row.hover();
     await row.locator('[data-act="in"]').click();
     await until(s => /1\/2/.test(s.eq) && !/a/.test(s.eq), 'put in on the stage');
+  },
+
+  async 'Shift V stands you on the curve: walk from stop to stop, Enter puts the point in, t writes the line that touches, Esc changes nothing'({ p, load, key, wait, until, assert }) {
+    const here = () => p.evaluate(() => window.algebrix.graph.here?.values.map(v => v.join(' = ')).join(', ') ?? null), texts = () => p.evaluate(() => window.algebrix.slots.map((_, i) => window.toText(window.algebrix.eqOf(i))));
+    await load('y = x^2 - 5x + 6'); await wait(500);
+    await key('Shift+V'); await poll(p, async () => (await here()) === 'x = 2' || here(), 'to stand at a root');
+    for (const want of ['x = 5/2', 'x = 3', 'x = 4']) { await key('ArrowRight'); same(await here(), want, 'the next stop'); }
+    await key('ArrowLeft'); same(await here(), 'x = 3', 'and back');
+    assert((await p.locator('#hints').innerText()).includes('On the graph'), 'the bar says where the keys are');
+    await key('Escape'); same(await p.evaluate(() => window.algebrix.mode), 'solve', 'back'); same((await texts()).join(), 'y = x^2 − 5x + 6', 'nothing changed');
+    // the point it stands on, put in; the line that touches there
+    await key('Shift+V', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter');
+    await until(s => s.eq === 'y = 4^2 − 5·4 + 6', 'x = 4 put in');
+    await key('1', 'Shift+V', 'ArrowRight', 'ArrowRight', 't');
+    await until(s => s.eq === 'y = x − 3', 'the line that touches at 3');
+    // the two meet at one point, and it is the point
+    await wait(700);
+    same((await p.evaluate(() => window.algebrix.graph.graph.drawn.spots.filter(s => s.text === '(3, 0)').length)) > 0, true, 'they touch at (3, 0)');
+    // another key goes back and does what it always does
+    await key('Shift+V', 'ArrowRight', 'x'); await until(s => s.mode === 'solve' && s.eq === 'x − 3 = y', 'x swapped the sides');
+  },
+
+  async 'on the graph by keys: round a circle, a check where two sides meet, the end of an area, an arrow, a surface'({ p, load, key, wait, until, assert }) {
+    const here = () => p.evaluate(() => window.algebrix.graph.here?.values.map(v => v[1]).join(', ') ?? null);
+    await load('x^2 + y^2 = 25'); await wait(500); await key('Shift+V');
+    const seen = []; for (let i = 0; i < 28; i++) { await key('ArrowRight'); seen.push(await here()); }
+    for (const want of ['4, 3', '3, 4', '0, 5', '-3, 4', '-5, 0', '-3, -4', '5, 0']) assert(seen.includes(want), `the circle goes through ${want}: ${seen}`);
+    await load('x^2 = 2x + 3'); await wait(500); await key('Shift+V', 'Tab', 'Enter');
+    await poll(p, () => p.evaluate(() => /^x = 3: 9 = 9, true/.test(window.algebrix.message?.text ?? '') || window.algebrix.message?.text), 'the crossing to be tried, as p does');
+    await load('int_0^2 x^2 dx'); await wait(500); await key('Shift+V', 'ArrowRight', 'Tab', 'ArrowLeft', 'Enter');
+    await until(s => s.eq === '∫_{−1}^{3} x^2 dx', 'both ends moved');
+    await key('u'); await until(s => s.eq === '∫_{0}^{2} x^2 dx', 'u brings it back');
+    await load('[2 1; 1 2]'); await wait(900); await key('Shift+V', 'ArrowRight', 'Tab', 'ArrowDown', 'Escape');
+    await until(s => s.eq === '[2, 1; 1, 2]', 'Esc puts the arrows back');
+    await load('z = 4 - x^2 - y^2'); await wait(500);
+    const yaw = () => p.evaluate(() => window.algebrix.graph.graph.eye.yaw), was = await yaw();
+    await key('Shift+V', 'ArrowRight'); await wait(300); assert(Math.abs(await yaw() - was - 0.22) < 1e-6, 'the surface turned'); await key('Escape');
+  },
+
+  async 'a click on a curve stands you there; what snaps into place on the graph clicks'({ p, load, key, wait, assert }) {
+    await load('y = x^2'); await wait(600);
+    await p.mouse.click(...await at(p, 1.5, 2.25)); await wait(120);
+    same(await p.evaluate(() => window.algebrix.mode), 'walk', 'the keys went there');
+    await key('ArrowRight'); same(await p.evaluate(() => window.algebrix.graph.here.values[0][1]), '2', 'on to the next whole number');
+    await key('Escape');
+    assert(await p.locator('[data-walk]').count() === 1, 'a button for it');
   },
 
   async 'the Graph button in the left panel hides the graph and brings it back where it was'({ p, load, wait, assert }) {

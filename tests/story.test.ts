@@ -71,8 +71,8 @@ beforeAll(() => {
 
 const SECTIONS: [string, string, string[]][] = [
   ['Integrals', 'int x cos(x) dx', ['g']], ['Integrals', 'int_0^2 x^2 dx', ['i', 'r', 'v', 'y']], ['Integrals', 'int_{-1}^{1} x^3 dx', ['i']], ['Integrals', 'x^3 - 3x', ['i', 'a']], ['Integrals', 'int 1/x dx', ['i']], ['Integrals', 'int_0^∞ e^(-x) dx', ['i']],
-  ['Derivatives', 'x^3 - 3x', ['d', 'm']], ['Derivatives', 'd/dx(x^2 sin(x))', ['d', 'h']], ['Derivatives', 'd/dx(1/x)', ['d']], ['Derivatives', 'ln(x)', ['d', 'm']], ['Derivatives', 'u = x^2 + 1', ['k']],
-  ['Derivatives', 'x^2 + y^2 = 25', ['d', 't', 'k']], ['Derivatives', 'x^2 + y^2 = 1/100', ['d']], ['Derivatives', 'x^3 + y^3 = 6x y', ['d', 't', 'k']], ['Derivatives', 'V = π r^2 h', ['d', 't', 'k']], ['Derivatives', 'P V = n R T', ['d', 't', 'k']], ['Derivatives', 'x + y = 10', ['d', 't']], ['Derivatives', 'ln(x) + ln(y) = 3', ['d', 't', 'k']],
+  ['Derivatives', 'x^3 - 3x', ['d', 'm', 'l']], ['Derivatives', 'y = x^2', ['d', 'l']], ['Derivatives', 'd/dx(x^2 sin(x))', ['d', 'h']], ['Derivatives', 'd/dx(1/x)', ['d']], ['Derivatives', 'ln(x)', ['d', 'm']], ['Derivatives', 'u = x^2 + 1', ['k']],
+  ['Derivatives', 'x^2 + y^2 = 25', ['d', 't', 'k', 'l']], ['Derivatives', 'x^2 + y^2 = 1/100', ['d']], ['Derivatives', 'x^3 + y^3 = 6x y', ['d', 't', 'k']], ['Derivatives', 'V = π r^2 h', ['d', 't', 'k']], ['Derivatives', 'P V = n R T', ['d', 't', 'k']], ['Derivatives', 'x + y = 10', ['d', 't']], ['Derivatives', 'ln(x) + ln(y) = 3', ['d', 't', 'k']],
   ['Limits', 'lim x->0 sin(x)/x', ['p', 'l', 't']], ['Limits', 'lim x->∞ (3x^2+1)/(x^2+5x)', ['l', 'h', 't']], ['Limits', 'lim x->0 1/x', ['p']],
   ['Series', 'sum_{n=1}^∞ 1/2^n', ['k', 'x', 'm']], ['Series', 'sum_{k=1}^{9} k', ['k', 'x']], ['Series', 'sum_{k=1}^{n} k', ['k', 'x']], ['Series', 'sum_{k=0}^{n} r^k', ['k']], ['Series', 'sin(x)', ['t']], ['Series', 'ln(x)', ['t']],
   ['Several variables', 'x^2 y + y^3 - 3y', ['d', 'n', 'm', 'p', 'a']],

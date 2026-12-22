@@ -139,6 +139,7 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `carry.ts` | A piece in hand: every place it can be put down and the move that is (across, along, into a like term, through a bracket, out of an ∫), found by trying them; and the pieces a fact can be put down on. |
 | `extremes.ts` | Peaks and dips by hand: slope = 0 as an equation, then the value there and which it is. |
 | `newton.ts` | An equation in one letter as the curve it is a crossing of, and Newton's method a line at a time. |
+| `tangent.ts` | The line that touches a curve at a point: y = f(x), or x² + y² = 25 where the slope takes both letters. |
 | `surfaces.ts` | z = f(x, y): what counts as one, its slopes by name (z_x, z_xy), the plane that touches it, the volume under it. |
 | `cameback.ts` | The integral that by parts brings back (∫ eˣ sin x dx): it is an unknown on both sides, solved for. |
 | `halfway.ts` | A substitution done by hand, a piece at a time: u is named, then dx = du/g′, then what is left of x written in u. |
@@ -176,6 +177,7 @@ change, never only where they are drawn.
 | `graph.ts`, `frame.ts`, `framing.ts`, `paint.ts` | The canvas: view, pan, zoom, pointer; units to pixels; what a view should hold for a new problem; pens and labels. |
 | `scene.ts`, `answers.ts`, `numbers.ts` | What a line of work is a picture of (axes, sliders, kind); what it answers in words; ticks and exact coordinates. |
 | `plane.ts`, `sample.ts`, `patient.ts` | Curves, regions and where they meet; sampling with jumps and poles; slow functions without holding up a key. |
+| `stand.ts`, `walk.ts` | The graph by the keys (Shift + V): what you stand on and what each key moves; where the next stop along a curve is, also round one that closes. |
 | `space.ts`, `calculus.ts` | Surfaces in a box you turn; limits, sums and slope fields. |
 | `pair.ts` | A curve beside its slope (d/dx f) or its area so far (∫ f dx): one picture from the question to the last line. |
 | `area.ts` | ∫ₐᵇ as an area whose ends you drag; a substitution reshapes it strip by strip, each keeping its size. |
@@ -215,7 +217,7 @@ A new move in C gets its picture in `pick.ts`: by its key or rule, one line that
 | `again.ts` | The problem changed (a given or the first line on the page, or Alt ↑ ↓ on a number) and the work follows: its steps, its cases, the page's lines, in one undo. A step that can't be taken again stops it there and says why. |
 | `solving.ts`, `answers.ts` | e, cases, domains, inverses; all the answers of an equation that was split. |
 | `matrixkeys.ts`, `matrixfield.ts`, `setkeys.ts` | Matrices on the stage and in a typing box; the sets part. |
-| `graphwork.ts` | What the graph is told to draw, and what a change made in it does to the equations. |
+| `graphwork.ts` | What the graph is told to draw, what a change made in it does to the equations, and the keys while you stand on it. |
 | `persist.ts`, `replay.ts` | Saving and loading; playing the steps back, and looking at one, of any equation, without going there (`lookAt`). |
 | `rest.ts` | The pointer resting on something small (a step in the tree, an equation in the list) to see it large. |
 

@@ -16,7 +16,7 @@ export function drawLimit(pen: Pen, n: Lim, id: string): Drawn {
   pen.pieces(curve(f, F), A);
   if (Number.isFinite(value) && Number.isFinite(to)) { pen.dot(F.X(to), F.Y(value), A, { ring: true }); pen.tag(F.X(to), F.Y(value), say(value)); }
   else if (Number.isFinite(value)) { pen.pieces([[[0, F.Y(value)], [F.W, F.Y(value)]]], A, { width: 1.5, dash: [6, 5] }); pen.tag(F.W - 80, F.Y(value), say(value)); }
-  out.tracks.push({ line: id, color: A, at: px => { const x = F.ux(px), y = f(x); return Number.isFinite(y) ? [x, y] : null; } });
+  out.tracks.push({ line: id, color: A, way: { f }, at: px => { const x = F.ux(px), y = f(x); return Number.isFinite(y) ? [x, y] : null; } });
   out.facts.set(id, Number.isFinite(value) ? `heads for ${worth(value)}` : 'settles on no single value');
   return out;
 }

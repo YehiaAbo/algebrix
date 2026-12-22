@@ -495,4 +495,9 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     moves the picture as it is typed. d/dx of both sides is refused where it does not follow (x² = 4), as ∫ was.
   - *Found by filming it:* `.bar`, the class of the stage's bottom bar, was a fraction bar's class too, so every fraction
     bar had a grey line over it (`tests/style.test.ts` keeps the two apart); 2 − (x − 6)/(x − 3) keeps its minus in front.
+  - *The graph by keys (Shift + V):* until now only the mouse could touch it. You stand on the curve and walk from stop
+    to stop (whole numbers, roots, peaks, crossings; round a circle, (3, 4) and then (4, 3)); Enter puts the point into
+    the equation, t writes the line that touches there (C l asks for the point instead). Ends of areas, a matrix's arrows,
+    surfaces and slope fields answer to the same keys, and everything that snaps into place on the graph clicks.
+    A line that only touches a curve meets it at one exact point (Newton's method had left two, some way off).
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").

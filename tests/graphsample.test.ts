@@ -68,6 +68,12 @@ describe('two letters', () => {
   });
   it('where two curves meet', () => {
     expect(meets((x, y) => x * x + y * y - 25, (x, y) => y - x - 1, new Frame({ ...HOME, span: 12 }, 600, 600))).toEqual([[-4, -3], [3, 4]]);
+    // a line that only touches: one point, and it is the point
+    const at = (f: (x: number, y: number) => number, g: (x: number, y: number) => number) => meets(f, g, new Frame(HOME, 400, 260));
+    expect(at((x, y) => y - (x * x - 5 * x + 6), (x, y) => y - (6 - 5 * x))).toEqual([[0, 6]]);
+    expect(at((x, y) => y - x * x, (x, y) => y - (9 + 6 * (x - 3)))).toEqual([]);
+    expect(at((x, y) => x * x + y * y - 25, (x, y) => y - (4 - 0.75 * (x - 3)))).toEqual([[3, 4]]);
+    expect(at((x, y) => y - (x ** 3 - 3 * x), (_x, y) => y + 2)).toEqual([[-2, -2], [1, -2]]);
   });
 });
 

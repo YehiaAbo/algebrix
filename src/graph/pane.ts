@@ -6,16 +6,18 @@ import { Eq, Node, children, defsSig, eq as mkEq, evaluate, key, neg, num, relOf
 import { substitute } from '../engine/calculus';
 import { asPrime } from '../engine/leibniz';
 import { toLatex } from '../engine/latex';
+import { tangentLine, touchedBy } from '../engine/tangent';
 import { parseEquation, parseExpr } from '../engine/parse';
 import { Pt } from './frame';
 import { Graph, Pull, Scene } from './graph';
 import { GraphList, RowView, Slider } from './list';
-import { niceStep, say } from './numbers';
+import { exactly, niceStep, say, short } from './numbers';
 import { byColumn, column, matrixPicture } from './matrix';
 import { pairOf, soFar } from './pair';
 import { addRow, pointNode, putColumn, putRow, readPoint, readRow, rowEquation } from './rows';
 import { aimedCurve, fieldBehind, Line, Plan, integrand, isFree, joins, lettersOf, lone, numberPicture, overGround, planFor, plane, rootOf, shapeOf, slidersFor, unnamed } from './scene';
 import { vennPicture } from './venn';
+import { mathProse } from '../ui/mathlabel';
 
 /** what the pane needs from the app */
 export interface PaneHost {
@@ -31,7 +33,14 @@ export interface PaneHost {
   back(): void;
   /** something worth saving changed */
   changed(): void;
+  /** something clicked into place at this x of the window. landed: a point worth a look, not just the next step */
+  felt(x: number, landed: boolean): void;
+  /** the keys come to the graph, to where a curve was clicked */
+  stand(at?: { i: number; at: Pt }): void;
 }
+/** where the keys stand, for the stage: its letters' values as they are typed, the one to put into the equation
+ *  (on a circle the rounder of the two), and the line that touches there */
+export interface Here { slot: number | null; values: [string, string][]; put: [string, string]; touch: (() => Eq | { error: string }) | null }
 
 /** a plot of your own */
 interface Own { id: string; text: string; eq: Eq | null; hue: number; on: boolean }
@@ -61,6 +70,8 @@ export class GraphPane {
       said: (facts, why) => { this.list.say(facts); this.note(why); },
       pull: (what, i, to, done) => this.pull(what, i, to, done),
       over: id => this.list.light(id),
+      felt: (x, landed) => host.felt(x, landed),
+      stand: (i, at) => host.stand({ i, at }),
     });
     this.list = new GraphList(side.querySelector('.gl')!, {
       toggle: id => { const o = this.own.find(p => p.id === id); if (o) o.on = !o.on; else if (!this.off.delete(id)) this.off.add(id); this.update(); host.changed(); },
@@ -74,6 +85,7 @@ export class GraphPane {
       add: () => this.add(),
     });
     side.querySelectorAll<HTMLElement>('[data-zoom]').forEach(b => b.addEventListener('click', () => (b.dataset.zoom === 'fit' ? this.graph.reset() : this.graph.zoom(b.dataset.zoom === 'in' ? 0.7 : 1.4))));
+    side.querySelector('[data-walk]')!.addEventListener('click', () => host.stand());
     side.querySelector('.gl-toggle')!.addEventListener('click', () => side.classList.toggle(side.classList.contains('narrow') ? 'open' : 'shut'));
     // narrow: the picture has the room until you ask for the list
     new ResizeObserver(es => { const w = es[es.length - 1].contentRect.width; if (w) requestAnimationFrame(() => side.classList.toggle('narrow', w < 430)); }).observe(side);
@@ -151,7 +163,7 @@ export class GraphPane {
 
   private note(why: string) {
     const el = this.side.querySelector<HTMLElement>('.graph-note')!, t = this.extra || why;
-    if (el.textContent !== t) el.textContent = t;
+    if (el.dataset.says !== t) { el.dataset.says = t; el.replaceChildren(mathProse(t, 12.5)); }
     el.hidden = !t;
     el.classList.toggle('warn', !!this.extra);
   }
@@ -268,9 +280,15 @@ export class GraphPane {
     const M = this.graph.scene?.mat;
     if (!M || !this.main || Object.keys(this.graph.scene!.values).length) return;
     const snap = (v: number) => { const s = this.graph.grain; return +(Math.round(v / s) * s).toFixed(6); };
-    if (what === 'column') { const e = putColumn(this.main, i, [snap(x), snap(y)]); if (e) this.host.change(this.around.slot, e, done); return; }
+    if (what === 'column') return this.moved(putColumn(this.main, i, [snap(x), snap(y)]), x, done);
     const [a, b] = M.rows[i], whole = [a, b].every(Number.isInteger), k = a * x + b * y, e = putRow(this.main, i, [a, b, whole ? Math.round(k) : Math.round(k * 2) / 2]);
-    if (e) this.host.change(this.around.slot, e, done);
+    this.moved(e, x, done);
+  }
+  /** the line on the stage is this now, if that is any different: a click at each step on the way */
+  private moved(e: Eq | null, x: number, done: boolean) {
+    if (!e || !done && key(e) === key(this.main!)) return;
+    if (!done) this.graph.felt([x, 0], false);
+    this.host.change(this.around.slot, e, done);
   }
 
   /** an end of an integral's area, dragged: the bound on the stage */
@@ -278,9 +296,24 @@ export class GraphPane {
     const pic = this.main && numberPicture(this.main), old = pic?.k === 'int' && (i ? pic.hi : pic.lo);
     if (!old || pic?.k !== 'int') return;
     const at = this.graph.snapped(x), now = { ...(at < 0 ? neg(parseExpr(plainly(-at))) : parseExpr(plainly(at))), id: old.id } as Node;
-    if (key(now) === key(old) && !done) return;
     const put = (n: Node): Node => (n === old ? now : children(n).length ? withChildren(n, children(n).map(put)) : n);
-    this.host.change(this.around.slot, put(this.main!) as Eq, done);
+    this.moved(put(this.main!) as Eq, x, done);
+  }
+
+  /* ---------------- the keys (Shift + V) ---------------- */
+
+  /** once the picture is still: stand on it, or where it was clicked. then(false): there is nothing to stand on */
+  stand(at: { i: number; at: Pt } | undefined, then: (on: boolean) => void) { this.graph.settled(() => then(this.graph.keys.begin(at))); }
+  leave() { this.graph.keys.end(); this.graph.render(); }
+  get keys() { return this.graph.keys; }
+  get here(): Here | null {
+    const { foot } = this.graph, s = this.graph.scene, t = foot?.k === 'curve' ? this.graph.drawn.tracks[foot.i] : null, line = t && s!.lines.find(l => l.id === t.line);
+    if (foot?.k !== 'curve' || !t || !line) return null;
+    const [h, v] = plane(s!.plan.axes), says = foot.at.map(typed), level = 'zero' in t.way, up = !level && (t.way as { swapped?: boolean }).swapped;
+    const values: [string, string][] = level ? [[h, says[0]], [v, says[1]]] : [up ? [v, says[1]] : [h, says[0]]];
+    // (its letters on sliders, as they stand)
+    const eq = Object.entries(s!.values).reduce<Eq>((e, [n, x]) => substitute(e, n, parseExpr(typed(x))) as Eq, line.eq), by = s!.plan.sides && line.main ? null : touchedBy(eq);
+    return { put: level && !short(foot.at[0]) && short(foot.at[1]) ? values[1] : values[0], slot: line.main ? this.around.slot : line.id.startsWith('slot') ? +line.id.slice(4) : null, values, touch: by && (() => tangentLine(eq, (by.length > 1 ? by.map(b => (b === h ? says[0] : says[1])) : [values[0][1]]).map(parseExpr))) };
   }
 
   /* ---------------- sliders ---------------- */
@@ -347,6 +380,8 @@ function matrixLetters(e: Eq): string[] {
   return [...out];
 }
 /** a value said the way it is typed */
-const plainly = (x: number) => say(x).replace(/√(\d+)/g, 'sqrt($1)');
+const plainly = (x: number) => say(x).replace(/√(\d+)/g, 'sqrt($1)').replace(/−/g, '-');
+/** the same, with digits enough to work from where it has no short name */
+const typed = (x: number) => (exactly(x) !== null || short(x) ? plainly(x) : String(+x.toPrecision(8)));
 /** what a side with no letters is worth */
 const number = (n: Node) => { const f = symbols(n).length ? NaN : evaluate(n, {}); return Number.isFinite(f) ? f : null; };

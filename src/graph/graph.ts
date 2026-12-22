@@ -19,6 +19,7 @@ import { MatPic, blend, byColumn, column, crossLine, drawLines, inSpace, matrixF
 import { arrow, blockCorners, blockFaces, drawArrows, drawMap, tipAt } from './arrows';
 import { VennPic, bitsOf, drawVenn } from './venn';
 import { spotsToFit } from './framing';
+import { Foot, Ground, Stand } from './stand';
 import { ease } from '../render/stage';
 
 export interface Scene {
@@ -45,11 +46,15 @@ export interface GraphHost {
   pull(what: Pull, i: number, to: Pt, done: boolean): void;
   /** the pointer is on this line (or none) */
   over(line: string | null): void;
+  /** something clicked into place at this x of the window. landed: a point worth a look */
+  felt(x: number, landed: boolean): void;
+  /** a curve was clicked: stand there */
+  stand(track: number, at: Pt): void;
 }
 
 const MORPH = 320, RESHAPE = 950, TRACE = 1150;
 
-export class Graph {
+export class Graph implements Ground {
   scene: Scene | null = null;
   private c: CanvasRenderingContext2D;
   private view: View = HOME;
@@ -87,7 +92,7 @@ export class Graph {
   }
   /** the step a dragged point snaps to: whole numbers unless you have zoomed in */
   get grain() { const s = this.F.sx; return s < 9 ? 5 : s < 90 ? 1 : s < 260 ? 0.5 : 0.1; }
-  private get F() { return new Frame(this.view, this.box.w || 1, this.box.h || 1); }
+  get F() { return new Frame(this.view, this.box.w || 1, this.box.h || 1); }
 
   /* ---------------- what is shown ---------------- */
 
@@ -100,7 +105,7 @@ export class Graph {
     // the same line again (the aim moved) while its picture is still on its way: it goes on
     if (was && !other && (this.shape || this.traced < 1) && key(was.main) === key(next.main)) return;
     if (!was || was.sig !== next.sig || other) this.work.stop();
-    if (other) { this.pins = []; this.through = []; }
+    if (other) { this.pins = []; this.through = []; this.keys.end(); }
     if (next.mat) return this.showMatrix(next.mat, sameKind ? was!.mat : null, animate, other);
     if (next.venn) return this.showSets(next.venn, sameKind ? was!.venn : null, animate);
     // a plane among surfaces is looked at from a side that shows it, unless you turned the box yourself
@@ -202,7 +207,9 @@ export class Graph {
   private pins: Spot[] = [];
   /** the points of a slope field whose solutions are drawn */
   private through: Pt[] = [];
-  private drawn: Drawn = { spots: [], tracks: [], facts: new Map() };
+  /** the scene last drawn: not yet the one shown while the graph is only opening */
+  private onCanvas: Scene | null = null;
+  drawn: Drawn = { spots: [], tracks: [], facts: new Map() };
 
   private watchPointer() {
     const { canvas } = this;
@@ -218,7 +225,7 @@ export class Graph {
     });
     canvas.addEventListener('pointermove', e => {
       const [px, py] = this.mouse = here(e);
-      if (!drag) { this.look(px, py); return this.render(); }
+      if (!drag) { this.look(px, py); this.render(); return this.reached(); }
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (!drag.moved && Math.abs(dx) + Math.abs(dy) <= 3) return;
       drag.moved = true; drag.x = e.clientX; drag.y = e.clientY;
@@ -274,6 +281,7 @@ export class Graph {
     return i < 0 ? null : { what: byColumn(M) ? 'column' : 'row', i };
   }
   private hold = -1;
+  private get held() { return this.keys.held >= 0 ? this.keys.held : this.hold; }
   private look(px: number, py: number) {
     const g = this.grabbed(px, py);
     this.hold = g?.i ?? -1;
@@ -294,11 +302,54 @@ export class Graph {
       return this.render();
     }
     const s = this.near(px, py);
-    if (!s) return;
+    if (!s) {
+      // on a curve, away from the points worth a look: you stand there
+      const i = this.drawn.tracks.map((t, i) => ({ i, p: t.at(px, py) })).filter((o): o is { i: number; p: Pt } => !!o.p && Math.hypot(F.X(o.p[0]) - px, F.Y(o.p[1]) - py) < 24).sort((a, b) => Math.hypot(F.X(a.p[0]) - px, F.Y(a.p[1]) - py) - Math.hypot(F.X(b.p[0]) - px, F.Y(b.p[1]) - py))[0];
+      return i && !this.scene?.pair ? this.host.stand(i.i, i.p) : undefined;
+    }
     const at = this.pins.findIndex(p => same(p, s));
     if (at >= 0) this.pins.splice(at, 1); else this.pins.push(s);
     this.render();
   }
+
+  /** the point worth a look the pointer is at: it clicks in once, as you come to it */
+  private met = '';
+  private reached() {
+    const s = this.mouse && !is3d(this.scene) ? this.near(...this.mouse) : null, now = s ? `${s.line} ${s.x} ${s.y}` : '';
+    if (s && now !== this.met) this.felt([s.x, s.y], true);
+    this.met = now;
+  }
+
+  /* ---------------- the keys ---------------- */
+
+  /** where the keys stand on it (Shift + V) */
+  readonly keys = new Stand(this);
+  /** once nothing is on its way to somewhere else: a curve half way between two has no points to stand on */
+  settled(fn: () => void, frames = 90) { if (frames && (this.before.size || this.fade < 1 || this.shape || this.turning || this.onCanvas !== this.scene)) requestAnimationFrame(() => this.settled(fn, frames - 1)); else fn(); }
+  get foot(): Foot | null { return this.keys.foot; }
+  stepOf(axis: 0 | 1): number {
+    const s = this.scene, turn = s && !s.mat && anAngle(s, axis ? plane(s.plan.axes)[1] : s.plan.axes[0]);
+    return turn ? [1, 2, 3, 6, 12].map(k => k * Math.PI / 12).find(x => x * this.F.sx >= 22) ?? Math.PI : this.grain;
+  }
+  get pairAt() { return this.at; }
+  /** (moved while the answer is still being drawn, it is all there) */
+  set pairAt(x: number | null) { if (this.traced < 1) { cancelAnimationFrame(this.raf); this.traced = 1; } this.at = x; }
+  reveal([x, y]: Pt) {
+    const { F } = this, px = F.X(x), py = F.Y(y), mx = Math.min(70, F.W * 0.2), my = Math.min(50, F.H * 0.2), dx = px - clamp(px, mx, F.W - mx), dy = py - clamp(py, my, F.H - my);
+    if (!dx && !dy) return;
+    this.moved = true;
+    this.go({ ...this.view, cx: this.view.cx + dx / F.sx, cy: this.view.cy - dy / F.sy }, 200);
+  }
+  /** the box turns this much more, from wherever it is on its way */
+  private facing: { yaw: number; pitch: number } | null = null;
+  turn(yaw: number, pitch: number) {
+    const from = { ...this.eye }, to = this.facing = { yaw: (this.facing?.yaw ?? from.yaw) + yaw, pitch: clamp((this.facing?.pitch ?? from.pitch) + pitch, -1.45, 1.45) };
+    this.moved = true;
+    this.play(180, t => { const e = ease(t); this.eye = { ...from, yaw: from.yaw + (to.yaw - from.yaw) * e, pitch: from.pitch + (to.pitch - from.pitch) * e }; }, () => { this.facing = null; });
+  }
+  pull(what: Pull, i: number, to: Pt) { this.host.pull(what, i, to, false); }
+  start(p: Pt) { const i = this.through.findIndex(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1e-9); if (i >= 0) this.through.splice(i, 1); else this.through.push(p); this.render(); }
+  felt([x]: Pt, landed: boolean) { const r = this.canvas.getBoundingClientRect(); this.host.felt(r.left + (is3d(this.scene) ? r.width / 2 : clamp(this.F.X(x), 0, r.width)), landed); }
 
   /* ---------------- drawing ---------------- */
 
@@ -329,6 +380,8 @@ export class Graph {
     const F = this.F, pen = new Pen(c, F, this.fade);
     this.drawn = s.mat ? this.drawMatrix(s.mat, pen) : s.venn ? this.drawSets(s.venn) : this.drawPlan(s, pen);
     if (!is3d(s) && !s.venn) this.drawPointer(pen, s);
+    this.keys.draw(pen);
+    this.onCanvas = s;
     pen.flush();
     this.host.said(this.drawn.facts, s.mat || s.venn ? '' : s.plan.why ?? '');
   }
@@ -342,11 +395,11 @@ export class Graph {
     this.grid(pen, [h, named ? v : ''], [anAngle(s, h), named && anAngle(s, v)]);
     if (plan.kind === 'none') return out;
     const pic = numberPicture(s.main);
-    if (plan.kind === 'area' && pic?.k === 'int') return this.shape ? this.drawShape(pen, pic, s.lines[0]?.id ?? '') : drawArea(pen, pic, s.lines[0]?.id ?? '', this.hold);
+    if (plan.kind === 'area' && pic?.k === 'int') return this.shape ? this.drawShape(pen, pic, s.lines[0]?.id ?? '') : drawArea(pen, pic, s.lines[0]?.id ?? '', this.held);
     if (plan.kind === 'limit' && pic?.k === 'lim') return drawLimit(pen, pic, s.lines[0]?.id ?? '');
     if (plan.kind === 'sum' && pic?.k === 'sum') return drawSum(pen, pic, s.lines[0]?.id ?? '');
     if (slopes) {
-      const over: Pt[] = this.mouse ? [[F.ux(this.mouse[0]), F.uy(this.mouse[1])]] : [];
+      const foot = this.foot, over: Pt[] = foot?.k === 'field' ? [foot.at] : this.mouse ? [[F.ux(this.mouse[0]), F.uy(this.mouse[1])]] : [];
       drawSlopes(pen, s.main, plan.axes, s.values, [...this.through, ...over]);
       out.facts.set(s.lines[0]?.id ?? '', this.through.length ? `through ${this.through.map(point).join(', ')}` : 'click a point for the solution through it');
       return out;
@@ -497,7 +550,7 @@ export class Graph {
       });
       return { spots: [], tracks: [], facts };
     }
-    const hot = this.hold >= 0 ? this.hold : this.hot ? +this.hot.replace(/\D/g, '') : -1;
+    const hot = this.held >= 0 ? this.held : this.hot ? +this.hot.replace(/\D/g, '') : -1;
     this.grid(pen, [m.names[0], m.names[1]], [false, false]);
     if (m.kind === 'map') { drawMap(rows, pen, hot); if (m.on) { const [x, y] = sent(rows, m.on), { F } = pen; arrow(pen, [F.X(0), F.Y(0)], [F.X(x), F.Y(y)], css('--ink')); if (!this.turning) pen.tag(F.X(x), F.Y(y), point([x, y])); } } else if (m.kind === 'arrows') drawArrows(rows, pen, hot); else drawLines(m, rows, pen, hot);
     return { spots: [], tracks: [], facts };

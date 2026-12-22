@@ -179,6 +179,16 @@ export const TOURS: TourDef[] = [
       { say: `<kbd>1</kbd> again, and ${C('p').toLowerCase()}. Watch the graph: into its own directions, stretched, and back.`, done: t => /\^\(−1\)$/.test(text(t.app)) },
     ],
   },
+  {
+    id: 'oncurve', group: BY_HAND, name: 'Stand on the graph', blurb: 'Walk a curve by keys, and bring back what you find.',
+    steps: [
+      { load: 'x^2 + y^2 = 25', say: `Press ${kb('Shift', 'V')}: the keys go to the graph, and you stand on the circle.`, done: t => t.app.mode === 'walk' },
+      { say: 'Walk with <kbd>→</kbd>. It stops where x or y is a whole number. Go to <b>(3, 4)</b>.', done: t => t.app.graph.here?.values.map(v => v[1]).join() === '3,4' },
+      { say: 'Press <kbd>t</kbd> for the line that touches the circle there.', done: t => /^y = 4 − /.test(text(t.app)) },
+      { say: `Back to the circle with <kbd>1</kbd>, then ${kb('Shift', 'V')}. <kbd>Enter</kbd> puts where you stand into the equation, and what is left is about the other letter.`, done: t => t.app.slots.length > 2 && /^(?=.*[xy])(?!.*x.*y)/.test(text(t.app)) },
+      { load: 'int_0^2 x^2 dx', say: `On an area the same keys move its ends. ${kb('Shift', 'V')}, then <kbd>→</kbd>, and <kbd>Enter</kbd> keeps it.`, done: t => t.app.mode === 'solve' && /^∫_\{0\}\^\{[^2]/.test(text(t.app)) },
+    ],
+  },
   /* ---------------- the algebra pack ---------------- */
   {
     id: 'linear', group: 'Algebra pack', name: 'Linear equations', blurb: 'Distribute, gather the x’s, divide.',
@@ -528,12 +538,13 @@ export class Tour {
     document.getElementById('tours')!.addEventListener('mousedown', e => { if (e.target === document.getElementById('tours')) this.closeMenu(); });
     window.addEventListener('keydown', e => {
       if (this.i < 0) return;
-      const typing = ['write', 'op', 'in', 'fnask'].includes(this.app.mode);
-      if (e.key === 'q' && !typing && this.app.mode === 'solve') { e.preventDefault(); e.stopImmediatePropagation(); this.end(false); }
-      if (e.key === 'Backspace' && !this.again.hidden && !typing) { e.preventDefault(); e.stopImmediatePropagation(); this.startOver(); }
+      // (a box, a menu or the graph that has the keys keeps them: its Enter is not the tour's)
+      const free = this.app.mode === 'solve';
+      if (e.key === 'q' && free) { e.preventDefault(); e.stopImmediatePropagation(); this.end(false); }
+      if (e.key === 'Backspace' && !this.again.hidden && free) { e.preventDefault(); e.stopImmediatePropagation(); this.startOver(); }
       // Esc with nothing left to close: point at the way out
-      if (e.key === 'Escape' && this.app.mode === 'solve' && !this.app.sel) this.quit.animate([{ transform: 'none' }, { transform: 'scale(1.16)', color: 'var(--sel)' }, { transform: 'none' }], { duration: 420, easing: SMOOTH });
-      if (e.key === 'Enter' && this.i === this.tour.steps.length - 1 && !typing) { e.preventDefault(); e.stopImmediatePropagation(); this.finished = true; this.check(); }
+      if (e.key === 'Escape' && free && !this.app.sel) this.quit.animate([{ transform: 'none' }, { transform: 'scale(1.16)', color: 'var(--sel)' }, { transform: 'none' }], { duration: 420, easing: SMOOTH });
+      if (e.key === 'Enter' && this.i === this.tour.steps.length - 1 && free) { e.preventDefault(); e.stopImmediatePropagation(); this.finished = true; this.check(); }
     }, true);
   }
 

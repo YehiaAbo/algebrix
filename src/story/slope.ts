@@ -40,8 +40,8 @@ function framed(W: number, H: number, [[a, y0], [b, y1]]: Pt[]): Frame {
   return new Frame({ cx: (a + b) / 2, cy: (y0 + y1) / 2, span, tall: sy / sx }, W, H);
 }
 
-/** newton: down its tangents from a guess (at); guess: that guess, by itself */
-export type Bend = 'still' | 'tangent' | 'flat' | 'secant' | 'step' | 'newton' | 'guess';
+/** newton: down its tangents from a guess (at); guess: that guess, by itself; touch: the whole line that touches it (at) */
+export type Bend = 'still' | 'tangent' | 'flat' | 'secant' | 'step' | 'newton' | 'guess' | 'touch';
 /** the guesses Newton's method makes from x: each where the tangent at the last one meets the axis */
 function guesses(f: Fn1, x: number, n = 3): number[] {
   const out = [x];
@@ -55,6 +55,11 @@ export function slopeScene(body: Node, v: string, bend: Bend, words: string, at?
     // close enough to see the steps apart: from the guess to where they settle, and as high as the curve gets there
     const lo = Math.min(...steps), hi = Math.max(...steps), w = Math.max(hi - lo, 1e-3 * (1 + Math.abs(lo))), ys = steps.map(f), low = Math.min(0, ...ys), high = Math.max(0, ...ys), r = (high - low) * 0.3 || 1;
     L.a = lo - w * 0.45; L.b = hi + w * 0.45; L.pts = [[L.a, low - r], [L.b, high + r]];
+  }
+  if (bend === 'touch' && at !== undefined && Number.isFinite(f(at))) {
+    // the point asked for is in the picture, wherever it is
+    const w = Math.max(1, Math.abs(at) * 0.2);
+    L.pts = [[L.a = Math.min(L.a, at - w), Math.min(L.pts[0][1], f(at) - w)], [L.b = Math.max(L.b, at + w), Math.max(L.pts[1][1], f(at) + w)]];
   }
   if (!L.pts.flat().every(Number.isFinite)) return null;
   const d: Fn1 = x => slope(f, x);
@@ -76,6 +81,11 @@ export function slopeScene(body: Node, v: string, bend: Bend, words: string, at?
           const x = mix(from, to, go);
           for (const z of L.flat) if (t > 0 && z <= x) { const q = part(go, (z - from) / (to - from), (z - from) / (to - from) + 0.08); stroke(c, [[F.X(z) - 24 * q, F.Y(f(z))], [F.X(z) + 24 * q, F.Y(f(z))]], O, 2.5); dot(c, F.X(z), F.Y(f(z)), O); if (F.Y(0) > 0 && F.Y(0) < H) stroke(c, [[F.X(z), F.Y(f(z))], [F.X(z), mix(F.Y(f(z)), F.Y(0), q)]], O, 1.1, 0.7, [3, 4]); name(c, say(+z.toPrecision(9)), F.X(z), Math.min(H - 9, Math.max(0, F.Y(0)) + 11), css('--ink'), 12, q); }
           if (go < 1) { tangent(t > 0 ? x : rest, 34); dot(c, F.X(t > 0 ? x : rest), F.Y(f(t > 0 ? x : rest)), A, 4, true); }
+        } else if (bend === 'touch') {
+          // a secant through two points of the curve closes up on the one, and what is left is the line
+          const x = at !== undefined && Number.isFinite(f(at)) ? at : L.flat.length ? L.flat[0] + (L.b - L.flat[0]) * 0.5 : mix(L.a, L.b, 0.62), h = (x < mix(L.a, L.b, 0.5) ? 1 : -1) * (L.b - L.a) * 0.42 * (1 - go), second = x + h, m = Math.abs(h) > 1e-3 * (L.b - L.a) && Number.isFinite(f(second)) ? (f(second) - f(x)) / h : d(x);
+          if (t > 0) { tangent(x, 2 * W, O, m); if (go < 0.97) dot(c, F.X(second), F.Y(f(second)), O, 3.4); } else tangent(x, 34 * part(i, 0.6, 1));
+          dot(c, F.X(x), F.Y(f(x)), A, 4, true);
         } else if (bend === 'guess') {
           if (i > 0.5) { stroke(c, [[F.X(steps[0]), F.Y(0)], [F.X(steps[0]), F.Y(f(steps[0]))]], css('--muted'), 1.1, part(i, 0.5, 1), [3, 4]); dot(c, F.X(steps[0]), F.Y(0), A, 4 * part(i, 0.5, 1), true); }
         } else if (bend === 'newton') {

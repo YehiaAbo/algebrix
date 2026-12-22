@@ -47,6 +47,7 @@ Every line holds on messy input too (divergent integrals, pieces with no value, 
 - [ ] **Ctrl+V on the stage:** an equation copied from anywhere (LaTeX or plain) opens in the typing box; Enter starts it.
 - [ ] **y / Shift+Y:** your steps onto the page; a curve, a point or a value added to the graph.
 - [ ] **Graph:** live while you work, Desmos-like pan, zoom and hover; 3D for three letters. Every row beside it can be clicked and changed, and what is drawn can be dragged (lines, arrows, points); the equation follows.
+- [ ] **Shift+V:** the keys go to the graph, as v takes them to the tree. ← → from stop to stop (whole numbers, roots, peaks, crossings), Tab the next point worth a look, Enter puts it into the equation, t the line that touches there; ends of areas, arrows and surfaces move by the same keys. Esc back, with nothing changed; any other key goes back and does what it always does.
 - [ ] **Matrices:** `[1 2; 3 4]` types one; on an entry **0** clears it, on a row **= - . /** do that to the row, **Shift + ↑ ↓** swaps rows, **e** goes one row operation at a time.
 - [ ] **Sets:** ∪ ∩ \ and ᶜ read as typed; **e** proves an identity law by law, each named.
 - [ ] **Refusal:** resist and the low sound, reason in the bottom bar.

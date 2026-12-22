@@ -133,10 +133,11 @@ function slopes(eq: Eq, aim: string | null, v: string | null, m: Told | null, wo
   if (Object.keys(rest).length > 3) return null;
   const [bend, say]: [Bend, string] = !m ? ['still', '']
     : m.key === 'm' ? ['flat', 'where the tangent lies flat']
+    : m.key === 'l' ? ['touch', 'two points close up on one, and the line through them is the one that touches']
     : m.key === 'h' ? ['secant', 'the second point slides into the first']
     : m.key === 'k' ? ['step', `a step d${x} along, and dy up the tangent`]
     : ['tangent', 'the slope at each point is the height of the derivative'];
-  return noted(slopeScene(body, x, bend, say), rest);
+  return noted(slopeScene(body, x, bend, say, m?.key === 'l' ? numbersIn(m.typed)[0] : undefined), rest);
 }
 /** an equation between letters, by v (or its first) and the letter that goes with it */
 function related(eq: Eq, v: string | null, m: Told | null): Scene | null {
@@ -147,8 +148,10 @@ function related(eq: Eq, v: string | null, m: Told | null): Scene | null {
   const [along, say]: [Along, string] = !m ? ['still', '']
     : m.key === 't' ? ['rates', 'both move, but the point stays on the curve: that ties their rates']
     : m.key === 'k' ? ['step', `a step d${x} along, and the d${y} that keeps to the curve`]
+    : m.key === 'l' ? ['touch', 'where it is at that point, and the way it is going there']
     : ['roll', `the slope where you stand: it takes both ${x} and ${y}`];
-  return noted(relationScene([eq.lhs, eq.rhs], [x, y], along, say), rest);
+  const at = m?.key === 'l' ? numbersIn(m.typed) : [];
+  return noted(relationScene([eq.lhs, eq.rhs], [x, y], along, say, at.length === 2 ? [at[0], at[1]] : undefined), rest);
 }
 /** what is inside: g in f(g(x)) */
 function innerOf(n: Node, x: string): Node | null {

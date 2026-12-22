@@ -95,9 +95,10 @@ const PAGES: Page[] = [
   {
     name: 'The graph', say: 'It shows the line on the stage and moves with it. The list beside it is the same equation: change a row there and the stage changes.',
     lines: [
+      ['[Shift]+[V]', 'the keys go to the graph: walk a curve, move the end of an area or an arrow, turn a surface. [Enter] puts the point into the equation, [t] writes the line that touches there'], ['click a curve', 'stand there'],
       ['[Shift]+[Y]', 'a curve, a point or a value of your own'], ['[Shift]+[G]', 'beside, below, floating or hidden'], ['drag, scroll', 'move and zoom; Shift stretches one axis, a double click frames it again'], ['[ [ ] [ ] ]', 'zoom out, zoom in'],
       ['drag a line or an arrow', 'changes the system or the matrix'],
-    ], tries: ['y = a x^2 + b', 'x^2 + y^2 = 4', 'z = x^2 - y^2'], tour: 'graph',
+    ], tries: ['y = a x^2 + b', 'x^2 + y^2 = 25', 'z = x^2 - y^2'], tour: 'graph',
   },
   {
     name: 'The page', say: 'A LaTeX paper you write like a document, set as LaTeX sets it. Maths goes to the stage and its steps come back.',

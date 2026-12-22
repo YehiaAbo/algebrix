@@ -93,6 +93,7 @@ const PLAYS = {
   swap: [pick('x + 1'), async h => { await h.key('b'); await h.type('u'); await h.key('Enter'); }, calc('k'), calc('x'), keys('Escape', 'e')],
   back: [calc('b'), calc('b'), calc('o')],
   biggest: [calc('m'), keys('e'), calc('v'), keys('s')],
+  oncurve: [keys('Shift+V'), async h => { for (let i = 0; i < 12 && !(await h.p.evaluate(() => window.algebrix.graph.here?.values.map(v => v[1]).join() === '3,4')); i++) await h.key('ArrowRight'); }, keys('t'), both(keys('1'), keys('Shift+V'), keys('Enter')), both(keys('Shift+V'), keys('ArrowRight', 'Enter'))],
   pdp: [both(calc('v'), keys('e')), calc('w'), keys('e'), both(keys('1'), calc('w'), later(keys('e'), 300)), both(keys('1'), calc('p'))],
   matrices: [keys('ArrowRight', 'ArrowRight', 'ArrowDown'), keys('0'), keys('Escape', 'e'), calc('d'), keys('e'), both(calc('v'), keys('e'))],
   sets: [keys('ArrowRight'), keys('Tab'), keys('Escape', 'e'), keys('e')],

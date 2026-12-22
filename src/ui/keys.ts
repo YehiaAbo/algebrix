@@ -182,6 +182,7 @@ export function key(this: App, e: KeyboardEvent) {
     else { this.setMode('solve'); this.renderHints(); }
     return;
   }
+  if (this.mode === 'walk' && !ctrl && this.walkKey(e)) return e.preventDefault();
   this.flush();
   if (ctrl) {
     // hold Ctrl: ← grows the highlight to the left, → to the right; let go and it stays
@@ -239,6 +240,7 @@ export function key(this: App, e: KeyboardEvent) {
     case 'M': handled(); return this.toggleSound();
     case 'g': handled(); return this.tour.menu();
     case 'v': handled(); return this.openTree();
+    case 'V': handled(); return this.walkGraph();
     case 'y': handled(); return this.pagePort.keep();
     case 'Y': handled(); return this.addPlot();
     case 'q': handled(); return this.keepForm();

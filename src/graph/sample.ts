@@ -53,6 +53,12 @@ export function curve(f: Fn1, F: Frame, opts: { swapped?: boolean; every?: numbe
   return out;
 }
 
+/** f near where it is 0: its slope at a point, and the point of f = 0 beside one. h: how far apart to look */
+export function level(f: Fn2, h: number): { grad: (p: Pt) => Pt; back: (p: Pt) => Pt } {
+  const grad = ([x, y]: Pt): Pt => [(f(x + h, y) - f(x - h, y)) / (2 * h), (f(x, y + h) - f(x, y - h)) / (2 * h)];
+  return { grad, back: p => { for (let k = 0; k < 3; k++) { const g = grad(p), q = f(...p) / (g[0] ** 2 + g[1] ** 2); p = [p[0] - g[0] * q, p[1] - g[1] * q]; } return p; } };
+}
+
 /** a zero of f between a and b, where it changes sign; null at a pole, where f blows up instead */
 export function bisect(f: Fn1, a: number, b: number): number | null {
   const fa = f(a), fb = f(b);
@@ -182,10 +188,26 @@ export function meets(f: Fn2, g: Fn2, F: Frame): Pt[] {
       if (Math.abs(dx) + Math.abs(dy) < tol) break;
     }
     if (!(x >= x0 && x <= x1 && y >= y0 && y <= y1) || !(Math.abs(f(x, y)) < 1e-7 && Math.abs(g(x, y)) < 1e-7)) continue;
-    const tidy = (t: number) => { const r = Math.round(t * 1e4) / 1e4; return Math.abs(t - r) < 1e-8 * (1 + Math.abs(t)) ? r : t; };
+    const touch = touching(f, g, [x, y], 1e-3 * size), tidy = (t: number) => { const r = Math.round(t * 1e4) / 1e4; return Math.abs(t - r) < (touch ? 1e-6 : 1e-8) * (1 + Math.abs(t)) ? r + 0 : t; };
+    if (touch) [x, y] = touch;
     if (!out.some(p => Math.abs(p[0] - x) + Math.abs(p[1] - y) < 1e-5 * (1 + size))) out.push([tidy(x), tidy(y)]);
   }
   return out.sort((a, b) => a[0] - b[0]);
+}
+
+/** where f and g only touch, near p: both zero and running the same way there. Newton's method for their crossing
+ *  is lost at such a point (it stops some way off, on either side), so it is found by those two instead. Null: they cross */
+function touching(f: Fn2, g: Fn2, p: Pt, near: number): Pt | null {
+  const h = 1e-4 * (1 + Math.hypot(...p)), F = level(f, h).grad, G = level(g, h).grad;
+  const turn = (q: Pt) => { const a = F(q), b = G(q); return (a[0] * b[1] - a[1] * b[0]) / (Math.hypot(...a) * Math.hypot(...b)); };
+  if (!(Math.abs(turn(p)) < 0.02)) return null;
+  let q = p;
+  for (let n = 0; n < 12; n++) {
+    const a = f(...q), t = turn(q), A = F(q), T = level((x, y) => turn([x, y]), h).grad(q), det = A[0] * T[1] - A[1] * T[0];
+    if (!(Math.abs(det) > 1e-9)) return null;
+    q = [q[0] - (a * T[1] - t * A[1]) / det, q[1] - (t * A[0] - a * T[0]) / det];
+  }
+  return Math.hypot(q[0] - p[0], q[1] - p[1]) < near && Math.abs(f(...q)) < 1e-7 && Math.abs(g(...q)) < 1e-6 ? q : null;
 }
 
 /** where f(x, y) is level (both slopes 0) in the box around the middle, by Newton from a few starts */

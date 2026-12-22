@@ -6,7 +6,7 @@ import { compile } from '../engine/compile';
 import type { Drawn } from './plane';
 import { fmt, say } from './numbers';
 import { Pen, css, hue } from './paint';
-import { Frame, Pt } from './frame';
+import { Frame, Pt, clamp } from './frame';
 import { curve } from './sample';
 
 /** a value the best way: exact when it has a name, with its size beside it */
@@ -89,8 +89,8 @@ export function drawArea(pen: Pen, n: Int, id: string, hot = -1): Drawn {
       const top: Pt[] = xs.map(x => { const y = f(x); return [F.X(x), F.Y(Number.isFinite(y) ? s * Math.max(0, s * Math.max(-1e6, Math.min(1e6, y))) : 0)]; });
       pen.fill([[[F.X(lo), F.Y(0)], ...top, [F.X(hi), F.Y(0)]]], s > 0 ? A : hue(1), 0.22);
     }
-    // its value inside it when it is wide enough, else beside it
-    if (Number.isFinite(value)) nameArea(pen, xs, xs.map(x => { const y = f(x); return Number.isFinite(y) ? y : 0; }), say(value));
+    // its value inside the part of it in view when that is wide enough, else beside it
+    if (Number.isFinite(value)) nameArea(pen, xs, xs.map(x => { const y = f(x); return Number.isFinite(y) ? clamp(y, Math.min(0, F.y0), Math.max(0, F.y1)) : 0; }), say(value));
   }
   pen.pieces(curve(f, F), A);
   // its ends, each with a knob on the axis to take it by
@@ -101,7 +101,7 @@ export function drawArea(pen: Pen, n: Int, id: string, hot = -1): Drawn {
     pen.dot(F.X(x), F.Y(0), A, { ring: true, r: on ? 6.5 : 4.5 });
     if (on) pen.tag(F.X(x), F.Y(0), `${n.v} = ${say(x)}`, css('--ink'), true);
   });
-  out.tracks.push({ line: id, color: A, at: px => { const x = F.ux(px), y = f(x); return Number.isFinite(y) ? [x, y] : null; } });
+  out.tracks.push({ line: id, color: A, way: { f }, at: px => { const x = F.ux(px), y = f(x); return Number.isFinite(y) ? [x, y] : null; } });
   if (Number.isFinite(value)) out.facts.set(id, `area ${worth(value)}`);
   return out;
 }
