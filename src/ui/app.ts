@@ -227,7 +227,7 @@ export class App {
     const oy = Math.round(Math.min(low, Math.max(H * 0.56 - tall / 2, Math.min(230, H * 0.4)))) + this.room;
     this.stage.show(lay, Math.round(ox), oy, tr);
     this.pagePort?.stageMoved(tr);
-    renderAnswer(this, Math.round(oy + lay.asc + lay.desc + 22), all);
+    renderAnswer(this, { top: Math.round(oy + lay.asc + lay.desc + 22), mid: ox + lay.w / 2 }, all);
     host.classList.toggle('preview', !!this.preview || (!!this.peek && this.mode === 'op'));
     this.renderSelection();
     this.renderSpot();

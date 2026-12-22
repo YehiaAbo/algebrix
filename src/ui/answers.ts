@@ -88,12 +88,14 @@ function noneFits(app: App): string | null {
   return `${A.none ? 'no real answer: ' : ''}${said} ${xs.length === 1 ? 'fails' : xs.length === 2 ? 'both fail' : 'all fail'} the original equation`;
 }
 
-/** what is said under the line, `top` px down the stage: a final answer that isn't an equation, every
- *  answer of the cases, or that this one fails. Drawn again by itself when only the cases changed. */
-export function renderAnswer(app: App, top: number | null, all = allAnswers(app)) {
+/** what is said under the line, centred on it at `at`: a final answer that isn't an equation, every
+ *  answer of the cases, or that this one fails. Drawn again by itself (at null) when only the cases changed. */
+let under = { top: 0, mid: 0 };
+export function renderAnswer(app: App, at: typeof under | null, all = allAnswers(app)) {
   const eq = app.shown, ans = $('answer');
   if (!eq) return;
-  if (top !== null) ans.style.top = `${top}px`;
+  under = at ?? under;
+  ans.style.top = `${under.top}px`;
   const own = !app.preview && !app.peek;
   // an answer that came from a one-way step (squaring) and fails the original: never shown as solved
   const wrong = own && !!app.slot?.bad && !!solvedFor(eq);
@@ -111,6 +113,13 @@ export function renderAnswer(app: App, top: number | null, all = allAnswers(app)
     if (proved) ans.textContent = '∎ proved';
     else ans.replaceChildren(wrong ? '✗ ' : '', mathProse(text!, wrong ? 15 : 20));
   }
+  if (ans.hidden) return;
+  // the line is balanced on its =, so its middle isn't the stage's: go with it as far as there is room
+  ans.style.left = ans.style.right = '0';
+  const said = document.createRange(), W = $('stage').clientWidth;
+  said.selectNodeContents(ans);
+  const room = Math.max(0, (W - said.getBoundingClientRect().width) / 2 - 16), by = Math.round(Math.max(-room, Math.min(room, under.mid - W / 2)));
+  ans.style[by > 0 ? 'left' : 'right'] = `${2 * Math.abs(by)}px`;
 }
 
 /** the same as one line of LaTeX for the page, x = 1 \text{ or } x = 3, whichever case you are on */
