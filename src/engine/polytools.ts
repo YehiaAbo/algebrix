@@ -430,8 +430,9 @@ export function factorByRoots(n: Node): Node | null {
     const k = rdiv(rat(neg ? -1 : 1), rat(L));
     if (k.p !== 1 || k.q !== 1) parts.unshift(k.q === 1 ? num(k.p) : frac(num(k.p), num(k.q)));
   } else if (lead.p !== 1 || lead.q !== 1) parts.unshift(lead.q === 1 ? num(lead.p) : frac(num(lead.p), num(lead.q)));
-  if (parts.length < 2) return null;
-  const out = mul(parts);
+  // one root all the way, x³ + 3x² + 3x + 1 = (x + 1)³, is a factoring too
+  if (parts.length < 2 && parts[0]?.k !== 'pow') return null;
+  const out = parts.length === 1 ? parts[0] : mul(parts);
   // the safety net: the same polynomial at a few points
   const at = (m: Node, x: number) => evalNum(m, v, x);
   return [0.31, -1.7, 2.9].every(x => Math.abs(at(out, x) - at(n, x)) <= 1e-8 * (1 + Math.abs(at(n, x)))) ? out : null;
@@ -530,11 +531,18 @@ export function factorFully(n: Node, h: Hints): Node | null {
     const fs = a.factors.flatMap(g => { const q = g.k === 'add' ? factorByQuadratics(g) : null; return q ? (q.k === 'mul' ? q.factors : [q]) : [g]; });
     return fs.length > a.factors.length ? mul(fs, a.id) : a;
   };
+  // (x² − 1)², from x⁴ − 2x² + 1: what is inside factors as well, (x − 1)²(x + 1)²
+  const inside = (f: Node): Node | null => {
+    if (f.k !== 'pow' || f.base.k !== 'add' || f.exp.k !== 'num') return null;
+    const b = factorFully(f.base, newHints()), each = f.exp.v;
+    if (!b) return null;
+    return mul((b.k === 'mul' ? b.factors : [b]).map(g => (g.k === 'pow' && g.exp.k === 'num' ? pow(g.base, num(g.exp.v * each)) : pow(g, num(each)))));
+  };
   const r = factorize(n, h);
   if (!r) return rest(n);
-  if (r.k !== 'mul') return r;
+  if (r.k !== 'mul') return inside(r) ?? r;
   let changed = false;
-  const fs = r.factors.flatMap(f => { const g = f.k === 'add' ? rest(f) : null; if (!g) return [f]; changed = true; return g.k === 'mul' ? g.factors : [g]; });
+  const fs = r.factors.flatMap(f => { const g = f.k === 'add' ? rest(f) : inside(f); if (!g) return [f]; changed = true; return g.k === 'mul' ? g.factors : [g]; });
   return changed ? mul(fs, r.id) : r;
 }
 

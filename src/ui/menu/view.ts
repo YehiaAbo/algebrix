@@ -40,6 +40,27 @@ export function cardsEl(sec: Section, st: MenuState, face: (c: Card, i: number) 
   return el;
 }
 
+/** cards in a grid of `cols`, where some need more than one column for their maths to be read: each goes in
+ *  the first line with room for it, and what a line has left goes to its widest card (cards that all need one
+ *  column keep their even grid). Pure: [line, column, span] of each, from 1 */
+export function packed(need: number[], cols: number): [number, number, number][] {
+  const lines: number[][] = [], left: number[] = [];
+  need.forEach((n, i) => {
+    const w = Math.min(n, cols);
+    let l = left.findIndex(room => room >= w);
+    if (l < 0) l = lines.push([]) && left.push(cols) - 1;
+    lines[l].push(i); left[l] -= w;
+  });
+  const out: [number, number, number][] = [], even = need.every(n => n <= 1) && cols > 2;
+  lines.forEach((line, l) => {
+    const span = line.map(i => Math.min(need[i], cols)), most = Math.max(...span);
+    if (!even) span[span.lastIndexOf(most)] += left[l];
+    let at = 1;
+    line.forEach((i, k) => { out[i] = [l + 1, at, span[k]]; at += span[k]; });
+  });
+  return out;
+}
+
 /** the cards' boxes as drawn, in the order of cardsOf(section): every [data-i] in `host`, wherever the menu put it */
 export function rectsOf(host: Element | null): Rect[] {
   if (!host) return [];

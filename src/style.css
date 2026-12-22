@@ -448,7 +448,8 @@ kbd.wide { padding: 0 7px; }
 .bubble.beside::after { display: none; }
 
 /* E hub and the p palette: chips for techniques, cards for forms */
-.forms.hub { flex-direction: column; align-items: stretch; gap: 4px; padding: 8px; max-width: min(760px, calc(100% - 24px)); }
+/* (as wide as what is in it, wherever it stood before) */
+.forms.hub { width: max-content; flex-direction: column; align-items: stretch; gap: 4px; padding: 8px; max-width: min(760px, calc(100% - 24px)); }
 .hub-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .hub-title { font-size: 11.5px; font-weight: 600; color: var(--muted); margin: 0 6px 0 4px; }
 .chip { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px 0 5px; border: 0; border-radius: 8px; background: var(--bg); color: var(--ink); font-size: 12.5px; cursor: pointer; white-space: nowrap; transition: background .12s; }
@@ -512,8 +513,8 @@ kbd.wide { padding: 0 7px; }
 /* the cards fill the height of the picture: a card left over takes the whole line */
 .forms.calc .calc-body .pal-items { gap: 6px; }
 .forms.calc .calc-body .menu-line:not(.tab-chips) { flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
-.forms.calc .calc-body .menu-line:not(.tab-chips) .chip { max-width: none; }
-.forms.calc .calc-body:not(.many) .menu-line:not(.tab-chips) .chip:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* longer than its card even at the smallest: it goes out softly */
+.mini.cut { overflow: hidden; mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
 /* many cards: the picture is a wide strip over them, four to a line */
 .calc-body.many { flex-direction: column; }
 .calc-body.many .lens { flex: 0 0 auto; height: 122px; min-height: 0; }
@@ -1065,8 +1066,8 @@ body[data-mode="write"] .input-keys { display: flex; }
 @keyframes strike-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 /* Tab: the box on top, then one even grid of same-size cards (as the f menu) */
 .tabmenu .pal-items .menu-line { gap: 6px; }
-.tabmenu .pal-items .menu-line:not(.tab-chips) { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); }
-.tabmenu .pal-items .chip { max-width: 240px; min-height: 84px; height: auto; align-self: stretch; padding: 20px 6px 6px; justify-content: center; }
+.tabmenu .pal-items .menu-line:not(.tab-chips) { display: grid; grid-template-columns: repeat(var(--cols, auto-fit), minmax(0, 1fr)); }
+.tabmenu .pal-items .chip { min-height: 84px; height: auto; align-self: stretch; padding: 20px 6px 6px; justify-content: center; }
 .tabmenu .pal-items .chip .pal-name { max-width: 100%; white-space: normal; text-align: center; line-height: 1.25; text-wrap: balance; }
 .tabmenu .pal-items .chip .makes { position: absolute; right: 7px; top: 3px; font-size: 13px; color: var(--faint); }
 .tabmenu .pal-items .tab-chips .chip.tech { flex: none; max-width: none; height: 26px; min-height: 0; align-self: center; flex-direction: row; gap: 6px; padding: 0 9px 0 5px; color: var(--ink); font-size: 12px; }

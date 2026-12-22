@@ -134,11 +134,11 @@ export function goUnder(e: Eq, sel: string | null, far = false): MoveResult | nu
   }
   const next = against(T, rest, to.g), D = dOf(next)!, h = newHints();
   h.absorbs.set(g.id, D ? D.arg.id : T.id);
-  const { minus, c: size } = unsigned(to.c), c = `${minus ? '−' : ''}${isNum(size, 1) ? '' : `${toText(size)} `}`;
+  const { minus, c: size } = unsigned(to.c), [top, under] = size.k === 'frac' ? [size.num, `/${toText(size.den)}`] : [size, ''], c = `${minus ? '−' : ''}${isNum(top, 1) ? '' : `${toText(top)} `}`;
   // the same inside at every x is the whole check: the ends are as they were
   const was = T.arg, inner = next.arg, k = to.c;
   return {
-    eq: inFront(e, T, to.c, next), label: `${toText(gone.length ? mul([...gone, g]) : g)} d${H ? `(${toText(H)})` : v} = ${c}d(${toText(to.g)})`, hints: h, factor: one, select: D?.id ?? next.id, rule: 'under the d',
+    eq: inFront(e, T, to.c, next), label: `${toText(gone.length ? mul([...gone, g]) : g)} d${H ? `(${toText(H)})` : v} = ${c}d(${toText(to.g)})${under}`, hints: h, factor: one, select: D?.id ?? next.id, rule: 'under the d',
     check: env => { const at = { ...env, [v]: v in env ? env[v] : 0.73 }; return [[evaluate(k, at) * evaluate(inner, at), evaluate(was, at)]]; },
   };
 }

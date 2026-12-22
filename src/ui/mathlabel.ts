@@ -19,15 +19,20 @@ function shortened(n: Node): Node {
   return short.some((k, i) => k !== ks[i]) ? withChildren(m, short) : m;
 }
 
-/** math drawn small for a card, shrunk to fit its width; what is too long even then is shortened */
-export function cardMath(n: Node, size = 15, maxW = 240, maxH = Infinity): HTMLElement {
-  const fit = (of: Node) => { const l = layout(of, size); return Math.min(1, maxW / l.w, maxH / (l.asc + l.desc)) * size; };
+/** how much of `maxW` this maths wants at the size it reads well */
+export const roomFor = (n: Node, size: number) => layout(n, size).w;
+
+/** math drawn small for a card, shrunk to fit its width; what is too long even then is shortened, and goes out softly at the end */
+export function cardMath(n: Node, size = 15, maxW = 240, maxH = Infinity, least = 0): HTMLElement {
+  // tall maths (a fraction in a fraction) may stand higher than maxH rather than be set below `least`
+  const fit = (of: Node) => { const l = layout(of, size); return Math.min(1, maxW / l.w, Math.max(least / size, maxH / (l.asc + l.desc))) * size; };
   let shown = n, at = fit(n);
   if (at < SMALLEST) { shown = shortened(n); at = shown === n ? at : fit(shown); }
   const lay = layout(shown, Math.max(SMALLEST, at));
   const mini = document.createElement('div');
   mini.className = 'mini';
-  mini.style.width = lay.w + 'px';
+  mini.style.width = Math.min(lay.w, maxW) + 'px';
+  if (lay.w > maxW + 1) mini.classList.add('cut');
   mini.style.height = lay.asc + lay.desc + 'px';
   new Stage(mini).show(lay, 0, 0, null);
   return mini;

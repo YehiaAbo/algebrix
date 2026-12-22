@@ -1,7 +1,7 @@
 // The algebra hub (Tab): techniques by key, and forms to browse and apply.
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
 import { Card, Section, MenuSpec, MenuState, Effect, cardsOf, cardFor, menuKey, menuRelease, pickCard } from './menu/model';
-import { tabsEl, cardsEl, rectsOf, cardAt } from './menu/view';
+import { tabsEl, cardsEl, packed, rectsOf, cardAt } from './menu/view';
 import { find, symbols, relOf, DEFS, Eq, Node, key } from '../engine/ast';
 import { unfold, fold } from '../engine/goals';
 import { applyMove, isErr, solvedFor } from '../engine/moves';
@@ -22,7 +22,7 @@ import { givensScene } from '../story/givens';
 import { calcVar } from '../engine/calcmoves';
 import { calcForms } from './calcforms';
 import type { App } from './app';
-import { mathLabel, cardMath, stepShown } from './mathlabel';
+import { mathLabel, cardMath, roomFor, stepShown } from './mathlabel';
 import { crossOut } from '../engine/series';
 import { mathField, field } from './mathfield';
 import { doNothing, subIn } from '../engine/general';
@@ -476,6 +476,15 @@ function toldOf(sec: Section, st: MenuState): Told | null {
   return { key: t.key, label: m?.label ?? t.label, rule: m?.rule, eq: m?.eq };
 }
 
+/** the size a card's maths reads well at, px */
+const READ = 14;
+/** where each card goes in `cols` columns `colW` wide so that its maths is read: the place, and the room in it */
+function placed(ns: Node[], cols: number, colW: number): { at: string; line: number; room: number }[] {
+  const room = (span: number) => span * (colW + 6) - 33;
+  const need = ns.map(n => { const w = roomFor(n, READ); let s = 1; while (s < cols && room(s) < w) s++; return s === 3 && cols === 4 ? 4 : s; });
+  return packed(need, cols).map(([line, col, span]) => ({ at: `${line} / ${col} / auto / span ${span}`, line, room: room(span) }));
+}
+
 function renderCalcHub(this: App, host: HTMLElement) {
   const h = this.hub!;
   const spec = hubSpec(this, h), st = h.menu;
@@ -483,7 +492,11 @@ function renderCalcHub(this: App, host: HTMLElement) {
   host.style.setProperty('--cards', String(spec.sections[st.section] ? cardsOf(spec.sections[st.section]).length : 2));
   // the sub menus: only the sections with something here, each the same grid
   if (spec.sections.length > 1) host.append(tabsEl(spec, st));
-  const sec = spec.sections[st.section], roomy = cardsOf(sec).length <= 4;
+  const sec = spec.sections[st.section];
+  // cards whose maths wouldn't be read in one column take two, or the whole line
+  const made = cardsOf(sec).filter(c => { const t = TECH.get(c)!; return !t.ask && techShows(t); }), ns = made.map(c => techShows(TECH.get(c)!)!.n);
+  const two = placed(ns, 2, 135), roomy = cardsOf(sec).length <= 4 && ns.every(n => roomFor(n, READ) <= 249) && two.every(p => p.line <= 2);
+  const spots = new Map((roomy ? two : placed(ns, 4, 135)).map((p, i) => [made[i], p]));
   // the same cards as Tab: the key in the corner, what the step makes drawn as maths, its name under it
   const face = (c: Card) => {
     const t = TECH.get(c)!;
@@ -502,9 +515,16 @@ function renderCalcHub(this: App, host: HTMLElement) {
     name.append(label);
     // it goes beside this equation as a new one: a small + says so (the words took the name's room)
     if (shows.note) card.insertAdjacentHTML('beforeend', '<span class="makes" title="added as a new equation">+</span>');
-    const math = roomy ? cardMath(shows.n, 19, 112, 60) : cardMath(shows.n, 14, 104, 44);
+    const { at, room } = spots.get(c)!;
+    card.style.gridArea = at;
+    const math = roomy ? cardMath(shows.n, 19, room + 4, 60) : cardMath(shows.n, room > 120 ? 16 : 14, room, 44, 11);
     // the key keeps its corner to itself, as far as the maths leaves room for that
-    if (!roomy) math.style.marginLeft = `${Math.max(0, Math.min(20, 124 - parseFloat(math.style.width)))}px`;
+    // (and tall maths that leaves none stands under it)
+    if (!roomy) {
+      const spare = room + 20 - parseFloat(math.style.width);
+      math.style.marginLeft = `${Math.max(0, Math.min(20, spare))}px`;
+      if (t.key && spare < 16 && parseFloat(math.style.height) > 28) card.style.paddingTop = '24px';
+    }
     card.append(math, name);
     return card;
   };
@@ -581,25 +601,33 @@ export function renderHub(this: App) {
       b.addEventListener('mousedown', ev => { ev.preventDefault(); this.hubType(typed); });
       return b;
     }));
-    // one even grid of same-size cards, as the f menu: the key in the corner, the maths, the name under it
+    // one even grid of cards, as the f menu: the key in the corner, the maths, the name under it. Two cards share
+    // the line, and one whose maths is long takes the room of two
+    const drawn = (c: Card): Node | null => {
+      const form = FORM.get(c), tm = TECH.get(c)?.move;
+      if (form) return (form.select && find(form.eq, form.select)) || form.eq;
+      return tm && !isErr(tm) ? stepShown(tm, 200) : null;
+    };
+    const made = cardsOf(spec.sections[0]).filter(drawn), cols = made.length === 4 ? 2 : Math.min(3, made.length);
+    const spots = new Map(placed(made.map(c => drawn(c)!), cols, (480 + 6) / cols - 6).map((p, i) => [made[i], p]));
     const face = (c: Card) => {
       const card = document.createElement('button');
       card.dataset.k = c.key ?? '';
       card.className = 'chip';
-      const form = FORM.get(c);
+      const n = drawn(c);
       if (c.key) card.innerHTML = `<kbd>${c.key}</kbd>`;
       const name = document.createElement('span');
       name.className = 'pal-name';
       name.append(mathLabel(c.label, 11));
-      const tm = TECH.get(c)?.move;
-      if (!form && tm && !isErr(tm)) { card.append(cardMath(stepShown(tm), 15, 118, 44), name); return card; }
-      if (!form) { card.classList.add('tech'); card.append(mathLabel(c.label, 12)); return card; }
-      const piece = form.select ? find(form.eq, form.select) : null;
-      card.append(cardMath(piece ?? form.eq, 15, 118, 44), name);
+      if (!n) { card.classList.add('tech'); card.append(mathLabel(c.label, 12)); return card; }
+      const { at, room } = spots.get(c)!;
+      card.style.gridArea = at;
+      card.append(cardMath(n, room > 150 ? 18 : 15, room, 46, 11), name);
       return card;
     };
     if (cardsOf(spec.sections[0]).length) {
       const el = cardsEl(spec.sections[0], st, face, 'pal-items');
+      el.style.setProperty('--cols', String(cols));
       const first = el.querySelector('.menu-line');
       const c0 = first && cardsOf(spec.sections[0])[Number(first.querySelector('[data-i]')?.getAttribute('data-i'))];
       if (c0 && !FORM.get(c0) && !shows(TECH.get(c0)!)) first!.classList.add('tab-chips');

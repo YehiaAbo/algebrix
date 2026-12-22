@@ -311,7 +311,7 @@ class Parser {
     const t = this.peek();
     if (!t) return false;
     if (t.t === 'num' || t.t === 'id' || t.t === 'cmd') return true;
-    return t.t === 'op' && (t.v === '(' || t.v === '{' || t.v === '[' || t.v === '⟨' || t.v === '⦃' || (t.v === '|' && this.abs === 0));
+    return t.t === 'op' && (t.v === '(' || t.v === '{' || t.v === '[' || t.v === '⟨' || t.v === '⦃' || (LABEL && t.v === 'd:(') || (t.v === '|' && this.abs === 0));
   }
 
   group(): Node {

@@ -113,3 +113,14 @@ describe('letting go of the open key', () => {
   it('closes after a key was pressed while holding', () => expect(menuRelease(F, st({ sticky: false, chordUsed: true })).effect).toEqual({ k: 'close' }));
   it('stays open (sticky) after a plain tap', () => expect(menuRelease(F, st({ sticky: false })).state.sticky).toBe(true));
 });
+
+describe('cards that need room for their maths', () => {
+  it('each goes in the first line with room, and a line has no gap beside a wide card', async () => {
+    const { packed } = await import('../src/ui/menu/view');
+    // all plain: the even grid as it was
+    expect(packed([1, 1, 1, 1, 1], 4)).toEqual([[1, 1, 1], [1, 2, 1], [1, 3, 1], [1, 4, 1], [2, 1, 1]]);
+    // a wide one, two plain beside it; what is left of a line goes to its widest
+    expect(packed([2, 1, 4, 2, 1], 4)).toEqual([[1, 1, 2], [1, 3, 1], [2, 1, 4], [3, 1, 4], [1, 4, 1]]);
+    expect(packed([1, 2], 2)).toEqual([[1, 1, 2], [2, 1, 2]]);
+  });
+});
