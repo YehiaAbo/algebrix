@@ -183,10 +183,11 @@ export function readBackwards(f: Node, v: string): Node | null {
 
   // an answer goes up by one power of x, which is q of its root
   const step = xRoot ?? 1;
-  // first with each factor below one power lower (∫ 1/x² has 1/x), then as it stands (sin x/(1 + cos x))
-  for (const drop of [1, 0]) {
-    const ks = factors.map(x => (isExp(x.p) ? x.k : Math.max(0, x.k - drop)));
-    if (!drop && ks.every((k, i) => k === Math.max(0, factors[i].k - 1))) break;
+  // first with each factor below one power lower (∫ 1/x² has 1/x), then as it stands (sin x/(1 + cos x)),
+  // then with what is under a root below as well (∫ √(1 + sin x) is −2 cos x √(1 + sin x)/(1 + sin x))
+  const inRoot = (p: Poly) => roots2.some(l => divideExact(l.q!.n, p)), lower = (x: { p: Poly; k: number }, by: number) => (isExp(x.p) ? x.k : by < 0 ? x.k || Number(inRoot(x.p)) : Math.max(0, x.k - by));
+  const bottoms = [1, 0, -1].map(by => factors.map(x => lower(x, by)));
+  for (const ks of bottoms.filter((ks, i) => !bottoms.slice(0, i).some(o => String(o) === String(ks)))) {
     let B = one, R = one;
     factors.forEach((x, i) => { for (let j = 0; j < ks[i]; j++) B = times(B, x.p); R = times(R, x.p); });
     const room = divideExact(times(B, R), scaled(Q, lead < 0n ? -1n : 1n)) ?? divideExact(times(times(B, R), constantOf(lead < 0n ? -lead : lead, n)), scaled(Q, lead < 0n ? -1n : 1n));
@@ -217,9 +218,13 @@ export function readBackwards(f: Node, v: string): Node | null {
       if (!whole && (top.length === 1 || !shared.some(Boolean))) parts.push(...top.map(t => scaledNode(t.c, node(t.e))));
       else {
         const den = top.reduce((a, t) => (a * t.c.q) / gcd(a, t.c.q), 1), out = shared.map((k, i) => ({ k, i })).filter(o => o.k);
-        const N = toNode(new Map(top.map(t => [t.e.map((k, i) => k - shared[i]).join(','), BigInt((t.c.p * den) / t.c.q)])), S);
-        const up = [...(isNum(N, 1) && out.length ? [] : [N]), ...(out.length ? [node(shared)] : [])].flatMap(m => (m.k === 'mul' ? m.factors : [m]));
-        const below = [...(den > 1 ? [num(den)] : []), ...factors.flatMap((x, i) => (ks[i] ? [ks[i] > 1 ? pow(toNode(x.p, S), num(ks[i])) : toNode(x.p, S)] : []))].flatMap(m => (m.k === 'mul' ? m.factors : [m]));
+        // √g over g is 1/√g (g may stand below as −g)
+        const under = factors.map((x, i) => roots2.find(l => l.power === 2 && ks[i] === 1 && shared[l.i] === 1 && same(x.p, l.q!.n)));
+        for (const l of under) if (l) out.splice(out.findIndex(o => o.i === l.i), 1);
+        const sign = under.reduce((s, l, i) => (l && !plus(factors[i].p, l.q!.n, -1n).size ? s : l ? -s : s), 1);
+        const N = toNode(new Map(top.map(t => [t.e.map((k, i) => k - shared[i]).join(','), BigInt((sign * t.c.p * den) / t.c.q)])), S);
+        const up = [...(isNum(N, 1) && out.length ? [] : [N]), ...(out.length ? [node(shared.map((k, i) => (out.some(o => o.i === i) ? k : 0)))] : [])].flatMap(m => (m.k === 'mul' ? m.factors : [m]));
+        const below = [...(den > 1 ? [num(den)] : []), ...factors.flatMap((x, i) => (under[i] ? [atoms[under[i]!.i].node] : ks[i] ? [ks[i] > 1 ? pow(toNode(x.p, S), num(ks[i])) : toNode(x.p, S)] : []))].flatMap(m => (m.k === 'mul' ? m.factors : [m]));
         // x(ln x − 1): the letter goes in front of a sum, eˣ behind it
         if (up.length > 1 && up[0].k === 'add' && up[1].k !== 'add' && out[0].i === X) up.unshift(...up.splice(1, 1));
         const T = up.length > 1 ? mul(up) : up[0];
