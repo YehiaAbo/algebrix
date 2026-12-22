@@ -6,7 +6,8 @@ import { applyMove, checked, CheckedResult, isErr } from './moves';
 import { newHints } from './simplify';
 import { writeOutDots, moreTerms, foldBack } from './series';
 import { intStep, plugBounds } from './integrate';
-import { derivStep, plugIn } from './calcmoves';
+import { plugIn } from './limits';
+import { derivStep } from './calcmoves';
 
 const holdsDots = (n: Node) => (n.k === 'add' || n.k === 'mul') && (n.k === 'add' ? n.terms : n.factors).some(t => t.k === 'sum' && t.dots);
 const isInf = (n: Node | undefined) => !!n && n.k === 'sym' && n.name === '∞';

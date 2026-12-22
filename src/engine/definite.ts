@@ -6,8 +6,7 @@ import { averaged, flipped, fullTurn, halved } from './symmetry';
 import { knownIntegral } from './knownint';
 import { pairSplit, pairSub, quotientSub, rootSub, Sub } from './substitutions';
 import { bySeries, transformed } from './swaps';
-import { halfAngle } from './integrate';
-
+import { halfAngle } from './trigint';
 const first = (e: Eq): Int | null => { let T: Int | null = null; walk(e, n => { if (!T && n.k === 'int') T = n; }); return T; };
 /** the move, when what it leaves can be finished in one of these ways */
 const then = (r: CheckedResult, ways: ((e: Eq, T: Int) => boolean)[]): Checked | null => {

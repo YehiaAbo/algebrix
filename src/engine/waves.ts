@@ -1,6 +1,6 @@
 // Sines and cosines: a product of them as a sum of single ones, and the series Σ rᵏcos(ak + b). Pure.
 import { Node, Sum, num, sym, add, mul, neg, frac, pow, fn, key, evaluate, symbols, walk } from './ast';
-import { knownNumber } from './calcmoves';
+import { knownNumber } from './limits';
 import { apart, dependsOn, derivative, rateOf, substitute } from './calculus';
 import { newHints } from './simplify';
 import { combineFractions, expandAll } from './rewrite';

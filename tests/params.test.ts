@@ -6,7 +6,7 @@ import { isErr, MoveResult, setDomains } from '../src/engine/moves';
 import { toText } from '../src/engine/print';
 import { differentialsBoth, subIn } from '../src/engine/general';
 import { uSub, intStep } from '../src/engine/integrate';
-import { plugIn } from '../src/engine/calcmoves';
+import { plugIn } from '../src/engine/limits';
 import { simplify, newHints } from '../src/engine/simplify';
 
 const T = (r: MoveResult) => (isErr(r) ? r.error : toText(r.eq));

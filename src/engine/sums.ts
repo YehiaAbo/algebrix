@@ -8,7 +8,7 @@ import { CheckedResult, checked, isErr } from './moves';
 import { dependsOn, substitute, rateOf } from './calculus';
 import { newHints } from './simplify';
 import { toText } from './print';
-import { geometric, pSeries } from './integrate';
+import { geometric, pSeries } from './seriesmoves';
 import { telescopeOf, spreadOf } from './series';
 import { summandForms } from './summation';
 import { waveSeries } from './waves';

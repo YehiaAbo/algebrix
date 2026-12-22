@@ -3,7 +3,8 @@
 import { find, key, Node, symbols, walk, Eq } from '../engine/ast';
 import { isErr } from '../engine/moves';
 import type { Form } from '../engine/forms';
-import { derivStep, plugIn, lhopital, hasCalc } from '../engine/calcmoves';
+import { lhopital, plugIn } from '../engine/limits';
+import { derivStep, hasCalc } from '../engine/calcmoves';
 import { intStep, byParts, plugBounds, } from '../engine/integrate';
 import { knownSum } from '../engine/sums';
 import { writeOutDots } from '../engine/series';

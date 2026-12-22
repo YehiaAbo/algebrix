@@ -71,7 +71,8 @@ describe('limits', () => {
   });
 });
 
-import { derivStep, finishCalc, plugIn, lhopital, bothSides, definitionForm } from '../src/engine/calcmoves';
+import { derivStep, finishCalc, bothSides, definitionForm } from '../src/engine/calcmoves';
+import { plugIn, lhopital } from '../src/engine/limits';
 import { isErr, MoveResult, MoveOk } from '../src/engine/moves';
 import { tidy } from '../src/engine/isolate';
 

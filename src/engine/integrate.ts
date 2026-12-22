@@ -2,20 +2,21 @@
 // the bounds of a definite integral, and series (geometric sums, Taylor polynomials, the ratio
 // test). Checked like everything else: a definite integral by its value, an indefinite one by
 // its slope (calculus.ts and verify in moves.ts).
-import { Node, Eq, Int, At, Sum, num, sym, add, mul, neg, frac, pow, fn, call, int, at, lim, eq, findPath, replace, walk, cloneFresh, evaluate, symbols, key, Env, children, withChildren, sqrt as sqrtN, linkedTo, LETS } from './ast';
+import { Node, Eq, Int, At, num, sym, add, mul, neg, frac, pow, fn, call, int, at, lim, eq, findPath, replace, walk, cloneFresh, evaluate, symbols, key, Env, children, withChildren, sqrt as sqrtN, linkedTo, LETS } from './ast';
 import { toText } from './print';
 import { dependsOn, derivative, substitute } from './calculus';
 import { checked, MoveOk, CheckedResult, isErr, indefiniteVars, sampleIn, domainOf } from './moves';
 import { newHints, simplify } from './simplify';
-import { times, plus, prettyDerivative, knownNumber } from './calcmoves';
+import { knownNumber } from './limits';
+import { times, plus, prettyDerivative } from './calcmoves';
 import { partialFractions, longDivide, slopeSplit } from './polytools';
-import { expandAll, combineFractions } from './rewrite';
+import { expandAll } from './rewrite';
 import { isNum, tidy } from './small';
 
-const one = () => 1;
+export const one = () => 1;
 /** a letter raised, for labels: eˣ, eʸ, eᵗ */
 const SUP: Record<string, string> = { x: 'ˣ', y: 'ʸ', t: 'ᵗ', u: 'ᵘ', s: 'ˢ', w: 'ʷ', z: 'ᶻ' };
-const fresh = cloneFresh;
+export const fresh = cloneFresh;
 
 /** a number as an exact node when it is a simple fraction: 0.75 → 3/4 */
 export function ratNode(x: number): Node | null {
@@ -28,10 +29,10 @@ export function ratNode(x: number): Node | null {
   return null;
 }
 
-const powOf = (b: Node, e: Node): Node => (isNum(e, 1) ? b : isNum(e, 0) ? num(1) : e.k === 'frac' && isNum(e.num, 1) && isNum(e.den, 2) ? sqrtN(b) : pow(b, e));
+export const powOf = (b: Node, e: Node): Node => (isNum(e, 1) ? b : isNum(e, 0) ? num(1) : e.k === 'frac' && isNum(e.num, 1) && isNum(e.den, 2) ? sqrtN(b) : pow(b, e));
 
 /** u = a·v + b with a a plain number: a, else null */
-function slope(u: Node, v: string): number | null {
+export function slope(u: Node, v: string): number | null {
   if (!dependsOn(u, v)) return null;
   const d = derivative(u, v);
   if (!d || dependsOn(d, v) || symbols(d).length) return null;
@@ -50,7 +51,7 @@ const exponent = (n: Node): number | null => {
 };
 
 /** k ± m x² (s = +1 or −1 for the sign of x²), in any order: k and m when it is, else null */
-function quadK(n: Node, v: string, s: 1 | -1): { k: number; m: number } | null {
+export function quadK(n: Node, v: string, s: 1 | -1): { k: number; m: number } | null {
   const at = (x: number) => evaluate(n, { [v]: x });
   const k = at(0), m = s * (at(1) - k);
   if (!(k > 0) || !(m > 0) || !Number.isFinite(k) || !Number.isFinite(m)) return null;
@@ -68,7 +69,7 @@ function quadShift(n: Node, v: string, s: 1 | -1): { k: number; m: number; h: No
   return { k, m: Math.abs(A), h };
 }
 /** √q as an exact node: 2, 1/2, √3, √2/2 */
-const rootOf = (q: number): Node => tidy(sqrtN(ratNode(q) ?? num(q)));
+export const rootOf = (q: number): Node => tidy(sqrtN(ratNode(q) ?? num(q)));
 /** ∫ 1/(k − m x²), or 1/(m x² − k), where the roots are real but maybe not whole: the two halves of
  *  its partial fractions, as one log */
 function halvesOf(d: Node, v: string): { F: Node; label: string } | null {
@@ -213,7 +214,7 @@ export function quick(u: Node, v: string): { F: Node; label: string; conditions?
 const CALC_KINDS = ['deriv', 'lim', 'int', 'at', 'sum'];
 const holdsCalc = (n: Node) => { let f = false; walk(n, m => { if (m !== n && CALC_KINDS.includes(m.k)) f = true; }); return f; };
 
-function target<K extends 'int' | 'at' | 'sum'>(e: Eq, sel: string | null, k: K): Extract<Node, { k: K }> | null {
+export function target<K extends 'int' | 'at' | 'sum'>(e: Eq, sel: string | null, k: K): Extract<Node, { k: K }> | null {
   const path = sel && sel !== 'eq' ? findPath(e, sel) : null;
   let t = path ? [...path].reverse().find(n => n.k === k) : undefined;
   if (!t) walk(e, n => { if (!t && n.k === k && !holdsCalc(n)) t = n; });
@@ -579,7 +580,7 @@ export function uCandidate(e: Eq, sel: string | null): Node | null {
   return hit;
 }
 
-const withKids = (n: Node, f: (c: Node) => Node): Node => { const ks = children(n); return ks.length ? withChildren(n, ks.map(f)) : n; };
+export const withKids = (n: Node, f: (c: Node) => Node): Node => { const ks = children(n); return ks.length ? withChildren(n, ks.map(f)) : n; };
 
 /** back from u to x once the u-integral is done: the check puts u = g in */
 /** a trig function of an inverse one, read off the triangle: cos(sin⁻¹ x) = √(1 − x²) */
@@ -600,227 +601,6 @@ export function backSub(e: Eq, u: string, g: Node): CheckedResult {
   const raw = substitute(e, u, g) as Eq;
   const next = inverse ? (fresh(tidy(triangle(raw))) as Eq) : raw;
   return checked(e, { eq: next, label: `back to ${symbols(g).join(', ')}: ${u} = ${toText(g)}`, hints: newHints(), factor: one, select: null, rule: 'substitute back', check: env => [[evaluate(next, env), evaluate(e, { ...env, [u]: evaluate(g, env) })]] });
-}
-
-/* ---------- trig substitution ---------- */
-
-/** (3 sin θ)³ is 27 sin³ θ and (sin/cos)² is sin²/cos², so the rules can see the powers */
-function spread(x: Node): Node {
-  const y = withKids(x, spread);
-  if (y.k !== 'pow' || y.exp.k !== 'num' || !Number.isInteger(y.exp.v)) return y;
-  const n = (y.exp as Extract<Node, { k: 'num' }>).v;
-  if (y.base.k === 'mul') return mul(y.base.factors.map(b => pow(fresh(b), num(n))));
-  if (y.base.k === 'frac') return frac(pow(fresh(y.base.num), num(n)), pow(fresh(y.base.den), num(n)));
-  return y;
-}
-
-/** √(k − m x²), √(k + m x²) or √(m x² − k) (or that to a half power): x = a sin θ, a tan θ or
- *  a sec θ, so the root is a cos θ, a sec θ or a tan θ, and dx comes along. One step that plays
- *  what b (x = 3 sin θ), C k and sub in do by hand. Returns θ and what it is in x, for going back. */
-export function trigSub(e: Eq, sel: string | null, bottoms = false): { move: CheckedResult; u?: string; g?: Node } {
-  const T = target(e, sel, 'int');
-  if (!T) return { move: { error: 'No integral here.' } };
-  const v = T.v, f = T.arg;
-  let R: Node | null = null;
-  walk(f, n => {
-    if (R) return;
-    const q = n.k === 'sqrt' ? n.arg : n.k === 'pow' && n.exp.k === 'frac' && isNum(n.exp.den, 2) && n.exp.num.k === 'num' ? n.base : null;
-    if (q && dependsOn(q, v) && (quadK(q, v, -1) || quadK(q, v, 1) || quadK(neg(fresh(q)), v, -1))) R = n;
-  });
-  // a bottom a² + x² beside a log or a root (∫₀¹ ln(1 + x)/(1 + x²) dx) opens the same way
-  const flat = !R && bottoms;
-  if (flat) walk(f, n => { if (!R && n.k === 'frac' && dependsOn(n.num, v)) for (const d of n.den.k === 'mul' ? n.den.factors : [n.den]) if (!R && d.k === 'add' && quadK(d, v, 1)) R = d; });
-  if (!R) return { move: { error: 'No √(a² − x²), √(a² + x²) or √(x² − a²) here.' } };
-  if (flat) { const r2 = R as Node; R = sqrtN(r2, r2.id); }
-  const r = R as Node;
-  const q = r.k === 'sqrt' ? r.arg : (r as Extract<Node, { k: 'pow' }>).base;
-  const half = r.k === 'sqrt' ? 1 : ((r as Extract<Node, { k: 'pow' }>).exp as Extract<Node, { k: 'frac' }>).num as Extract<Node, { k: 'num' }>;
-  const n = typeof half === 'number' ? 1 : half.v;
-  const th = ['θ', 'φ', 'ψ'].find(c => !symbols(e).includes(c))!;
-  const TH = () => sym(th), sin = () => fn('sin', TH()), cos = () => fn('cos', TH()), tan = () => fn('tan', TH());
-  let kind: 'sin' | 'tan' | 'sec', k: number, m: number;
-  if (quadK(q, v, -1)) { kind = 'sin'; ({ k, m } = quadK(q, v, -1)!); }
-  else if (quadK(q, v, 1)) { kind = 'tan'; ({ k, m } = quadK(q, v, 1)!); }
-  else { kind = 'sec'; ({ k, m } = quadK(neg(fresh(q)), v, -1)!); }
-  const a = rootOf(k / m), rk = rootOf(k);
-  // x, the root, and dx/dθ, each in θ
-  const X = kind === 'sin' ? times(a, sin()) : kind === 'tan' ? times(a, tan()) : frac(fresh(a), cos());
-  const root = kind === 'sin' ? times(rk, cos()) : kind === 'tan' ? frac(fresh(rk), cos()) : times(rk, tan());
-  const dX = kind === 'sin' ? times(fresh(a), cos()) : kind === 'tan' ? frac(fresh(a), pow(cos(), num(2))) : frac(times(fresh(a), sin()), pow(cos(), num(2)));
-  const swap = (x: Node): Node => (flat && x.id === r.id ? pow(fresh(root), num(2)) : x === r ? (n === 1 ? root : pow(fresh(root), num(n))) : x.k === 'sym' && x.name === v ? fresh(X) : withKids(x, swap));
-  const Q = tidy(spread(tidy(times(swap(f), dX))));
-  if (dependsOn(Q, v)) return { move: { error: 'The substitution leaves some x behind.' } };
-  // θ in x: sin⁻¹(x/a), tan⁻¹(x/a), and for sec, cos⁻¹(a/x) (x > a)
-  const ratio = () => (isNum(a, 1) ? sym(v) : frac(sym(v), fresh(a)));
-  const g = tidy(kind === 'sin' ? fn('asin', ratio()) : kind === 'tan' ? fn('atan', ratio()) : fn('acos', frac(fresh(a), sym(v))));
-  const def = !!(T.lo && T.hi);
-  const bound = (b: Node) => endOf(g, v, b);
-  const next = def ? int(th, Q, bound(T.lo!), bound(T.hi!)) : int(th, Q);
-  const label = `trig substitution: ${v} = ${toText(X)}, so ${toText(r)} = ${toText(n === 1 ? root : pow(fresh(root), num(n)))}`;
-  const dg = derivative(g, v);
-  // x = a sec θ covers x > a only (θ in [0, π/2)), so that is where it is checked
-  const aV = evaluate(a, {});
-  const check = def || !dg ? undefined : (env: Env) => (kind === 'sec' && !(env[v] > aV) ? [[NaN, NaN]] : [[evaluate(Q, { ...env, [th]: evaluate(g, env) }) * evaluate(dg, env), evaluate(f, env)]]) as [number, number][];
-  // and says so: the answer it leads to holds there (√(x² − 1) = tan θ needs tan θ ≥ 0)
-  const move = checked(e, { eq: replace(e, T.id, next), label, hints: newHints(), factor: one, select: null, rule: 'trig substitution', check, conditions: kind === 'sec' && !def ? [`${v} > ${toText(a)}`] : [] });
-  return isErr(move) ? { move } : { move, u: th, g };
-}
-
-/* ---------- trig rewrites ---------- */
-
-/** any fraction made of sin x and cos x: u = tan(x/2) makes it a fraction of polynomials in u, with
- *  sin x = 2u/(1 + u²), cos x = (1 − u²)/(1 + u²) and dx = 2/(1 + u²) du */
-export function halfAngle(e: Eq, sel: string | null): { move: CheckedResult; u?: string; g?: Node } {
-  const T = target(e, sel, 'int');
-  if (!T) return { move: { error: 'No integral here.' } };
-  const v = T.v, f = T.arg;
-  let ok = true, trig = false;
-  const seen = (n: Node): void => {
-    if (!dependsOn(n, v)) return;
-    if (n.k === 'fn') { if (['sin', 'cos', 'tan'].includes(n.name) && n.arg.k === 'sym') trig = true; else ok = false; return; }
-    if (n.k === 'sym' || n.k === 'sqrt' || (n.k === 'pow' && !(n.exp.k === 'num' && Number.isInteger(n.exp.v)))) { ok = false; return; }
-    children(n).forEach(seen);
-  };
-  seen(f);
-  if (!ok || !trig) return { move: { error: 'u = tan(x/2) is for fractions made only of sin x and cos x.' } };
-  if (T.lo && T.hi) {
-    const [a, b] = [T.lo, T.hi].map(x => evaluate(x, {}));
-    if (!(Math.min(a, b) >= -Math.PI - 1e-12 && Math.max(a, b) <= Math.PI + 1e-12)) return { move: { error: 'tan(x/2) jumps at π, so the bounds must lie between −π and π. Split the integral first.' } };
-  }
-  const u = ['u', 'w', 's', 'q'].find(c => !symbols(e).includes(c))!, U = () => sym(u);
-  const one_ = () => add([num(1), pow(U(), num(2))]);
-  const put = (n: Node): Node => {
-    if (n.k === 'fn' && dependsOn(n, v)) {
-      const s = mul([num(2), U()]), c = add([num(1), neg(pow(U(), num(2)))]);
-      return n.name === 'sin' ? frac(s, one_()) : n.name === 'cos' ? frac(c, one_()) : frac(s, c);
-    }
-    const ks = children(n);
-    return ks.length ? withChildren(n, ks.map(put)) : fresh(n);
-  };
-  const h = newHints();
-  // one fraction of polynomials: the little (1 + u²)s cancel
-  const flat = (n: Node): Node => { const ks = children(n), m = ks.length ? withChildren(n, ks.map(flat)) : n; return m.k === 'add' ? combineFractions(m, h) ?? m : m.k === 'frac' ? unstack(m) : m; };
-  const Q = tidy(unstack(tidy(frac(mul([flat(put(f)), num(2)]), one_()))));
-  const g = fn('tan', frac(sym(v), num(2)));
-  const end = (b: Node) => (Math.abs(Math.abs(evaluate(b, {})) - Math.PI) < 1e-12 ? (evaluate(b, {}) > 0 ? sym('∞') : neg(sym('∞'))) : tidy(fn('tan', frac(fresh(b), num(2)))));
-  const def = !!(T.lo && T.hi);
-  const next = def ? int(u, Q, end(T.lo!), end(T.hi!)) : int(u, Q);
-  const dg = derivative(g, v)!;
-  const check = def ? undefined : (env: Env) => [[evaluate(Q, { ...env, [u]: evaluate(g, env) }) * evaluate(dg, env), evaluate(f, env)]] as [number, number][];
-  const move = checked(e, { eq: replace(e, T.id, next), label: `${u} = tan(${v}/2): sin ${v} = 2${u}/(1 + ${u}²), cos ${v} = (1 − ${u}²)/(1 + ${u}²)`, hints: h, factor: one, select: null, rule: 'half-angle substitution', check });
-  return isErr(move) ? { move } : { move, u, g };
-}
-/** (a/b)/(c/d) is ad/(bc), and what the top and bottom share cancels */
-function unstack(n: Node): Node {
-  if (n.k !== 'frac') return n;
-  const split = (m: Node): [Node[], Node[]] => (m.k === 'mul' ? m.factors.map(split).reduce<[Node[], Node[]]>(([a, b], [c, d]) => [[...a, ...c], [...b, ...d]], [[], []]) : m.k === 'frac' ? (() => { const [a, b] = split(m.num), [c, d] = split(m.den); return [[...a, ...d], [...b, ...c]] as [Node[], Node[]]; })() : [[m], []]);
-  let [ups, downs] = split(n);
-  for (const x of [...ups]) { const i = downs.findIndex(y => key(tidy(y)) === key(tidy(x))); if (i >= 0) { ups = ups.filter(y => y !== x); downs = downs.filter((_, j) => j !== i); } }
-  const all = (xs: Node[]) => (xs.length === 0 ? num(1) : xs.length === 1 ? xs[0] : mul(xs));
-  return downs.length ? frac(all(ups), all(downs)) : all(ups);
-}
-
-/** the identity a trig integral needs before a rule or u-substitution fits:
- *  tan = sin/cos (so sec x tan x is sin x/cos² x, a u = cos x), and an odd power keeps one
- *  factor back: sin³ x = (1 − cos² x) sin x, sin⁵ x cos² x = (1 − cos² x)² cos² x sin x */
-export function trigRewrite(e: Eq, sel: string | null): CheckedResult {
-  const T = target(e, sel, 'int');
-  if (!T) return { error: 'No integral here.' };
-  const v = T.v, f = T.arg;
-  let hasTan = false;
-  walk(f, n => { if (n.k === 'fn' && n.name === 'tan' && dependsOn(n, v)) hasTan = true; });
-  const done = (next: Node, label: string, rule: string) => checked(e, { eq: replace(e, T.arg.id, next), label, hints: newHints(), factor: one, select: null, rule });
-  if (hasTan && !(f.k === 'fn' && f.name === 'tan')) {
-    const swap = (n: Node): Node => (n.k === 'fn' && n.name === 'tan' ? frac(fn('sin', swap(fresh(n.arg))), fn('cos', swap(fresh(n.arg)))) : withKids(n, swap));
-    return done(tidy(spread(tidy(swap(fresh(f))))), 'tan = sin/cos', 'trig identity');
-  }
-  // tan² = sec² − 1 (and cot² = csc² − 1): sin²/cos² is 1/cos² − 1
-  const sq = (n: Node, nm: string) => n.k === 'pow' && isNum(n.exp, 2) && n.base.k === 'fn' && n.base.name === nm ? n.base.arg : null;
-  if (f.k === 'frac' && ((sq(f.num, 'sin') && sq(f.den, 'cos')) || (sq(f.num, 'cos') && sq(f.den, 'sin')))) {
-    const top = (f.num as Extract<Node, { k: 'pow' }>).base as Extract<Node, { k: 'fn' }>, bot = (f.den as Extract<Node, { k: 'pow' }>).base as Extract<Node, { k: 'fn' }>;
-    if (key(top.arg) === key(bot.arg)) return done(add([frac(num(1), pow(fn(bot.name, fresh(bot.arg)), num(2))), num(-1)]), top.name === 'sin' ? 'tan² = sec² − 1' : 'cot² = csc² − 1', 'trig identity');
-  }
-  const fs = f.k === 'mul' ? f.factors : [f];
-  const powOfTrig = (n: Node, name: 'sin' | 'cos') => (n.k === 'fn' && n.name === name ? { L: n.arg, n: 1 } : n.k === 'pow' && n.base.k === 'fn' && n.base.name === name && n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v > 0 ? { L: n.base.arg, n: n.exp.v } : null);
-  // sin⁵x/cos⁶x is sin⁵x·cos⁻⁶x: the bottom's powers of the other one count too
-  const ups = f.k === 'frac' ? [...(f.num.k === 'mul' ? f.num.factors : [f.num]), ...(f.den.k === 'mul' ? f.den.factors : [f.den]).map(d => { const q = (['sin', 'cos'] as const).map(nm => powOfTrig(d, nm)).find(Boolean); return q ? pow((d.k === 'pow' ? d.base : d), num(-q.n)) : frac(num(1), d); })] : fs;
-  const anyPow = (n: Node, name: 'sin' | 'cos') => powOfTrig(n, name) ?? (n.k === 'pow' && n.base.k === 'fn' && n.base.name === name && n.exp.k === 'num' && Number.isInteger(n.exp.v) ? { L: n.base.arg, n: n.exp.v } : null);
-  for (const [name, other] of [['sin', 'cos'], ['cos', 'sin']] as const) {
-    const fs = ups;
-    const i = fs.findIndex(x => { const p = powOfTrig(x, name); return !!p && p.n >= 3 && p.n % 2 === 1; });
-    if (i < 0) continue;
-    const p = powOfTrig(fs[i], name)!;
-    // the rest must be powers of the other one (same inside, on top or below) or constants
-    if (!fs.every((x, j) => j === i || !dependsOn(x, v) || (anyPow(x, other) && key(anyPow(x, other)!.L) === key(p.L)))) continue;
-    const k = (p.n - 1) / 2;
-    const sq = add([num(1), neg(pow(fn(other, fresh(p.L)), num(2)))]);
-    const kept = [...fs.slice(0, i).map(fresh), k === 1 ? sq : pow(sq, num(k)), ...fs.slice(i + 1).map(fresh), fn(name, fresh(p.L))];
-    const below = kept.filter(x => x.k === 'pow' && x.exp.k === 'num' && x.exp.v < 0) as Extract<Node, { k: 'pow' }>[];
-    const shaped = below.length ? frac(mul(kept.filter(x => !below.includes(x as Extract<Node, { k: 'pow' }>))), mul(below.map(x => pow(x.base, num(-(x.exp as Extract<Node, { k: 'num' }>).v))))) : mul(kept);
-    return done(shaped, `${name}${k === 1 ? '²' : ''}${k > 1 ? `^${2 * k}` : ''} = ${k > 1 ? '(' : ''}1 − ${other}²${k > 1 ? `)^${k}` : ''}, keeping one ${name} back`, 'trig identity');
-  }
-  // an odd power on the bottom (sin² x/cos³ x): × cos/cos makes it even, cos⁴ = (1 − sin²)², and u = sin x is ready
-  // sec³ x is (1/cos x)³: read as 1/cos³ x
-  const fq = f.k === 'pow' && f.base.k === 'frac' && f.exp.k === 'num' && Number.isInteger(f.exp.v) && f.exp.v > 0 ? frac(pow(fresh(f.base.num), num(f.exp.v)), pow(fresh(f.base.den), num(f.exp.v))) : f;
-  if (fq.k === 'frac') {
-    const tops = (fq.num.k === 'mul' ? fq.num.factors : [fq.num]).filter(x => !(x.k === 'pow' && x.base.k === 'num' && x.base.v === 1));
-    for (const [name, other] of [['cos', 'sin'], ['sin', 'cos']] as const) {
-      const p = powOfTrig(fq.den, name);
-      if (!p || p.n % 2 === 0) continue;
-      if (!tops.every(x => !dependsOn(x, v) || (powOfTrig(x, other) && key(powOfTrig(x, other)!.L) === key(p.L)))) continue;
-      const k = (p.n + 1) / 2;
-      const sq = add([num(1), neg(pow(fn(other, fresh(p.L)), num(2)))]);
-      return done(frac(mul([...tops.map(fresh), fn(name, fresh(p.L))]), k === 1 ? sq : pow(sq, num(k))), `× ${name}/${name}: ${name}${k === 1 ? '²' : `^${2 * k}`} = ${k === 1 ? '' : '('}1 − ${other}²${k === 1 ? '' : `)^${k}`}`, 'trig identity');
-    }
-  }
-  // two waves multiplied: sin A cos B = (sin(A + B) + sin(A − B))/2, and the like; sin x cos x is sin 2x/2
-  const waves = fs.filter(x => x.k === 'fn' && (x.name === 'sin' || x.name === 'cos') && slope(x.arg, v) !== null);
-  if (waves.length >= 2) {
-    const [p, q] = waves as Extract<Node, { k: 'fn' }>[];
-    const [s1, c1] = p.name === 'sin' || q.name !== 'sin' ? [p, q] : [q, p];
-    const A = () => fresh(s1.arg), B = () => fresh(c1.arg);
-    const sum = () => tidy(add([A(), B()])), diff = () => tidy(add([A(), neg(B())]));
-    const pair = s1.name === 'sin' && c1.name === 'cos' ? add([fn('sin', sum()), fn('sin', diff())])
-      : s1.name === 'cos' ? add([fn('cos', diff()), fn('cos', sum())])
-      : add([fn('cos', diff()), neg(fn('cos', sum()))]);
-    const rest = fs.filter(x => x !== p && x !== q).map(fresh);
-    const h = newHints();
-    return done(simplify(mul([...rest, frac(pair, num(2))]), h), s1.name === 'sin' && c1.name === 'cos' ? 'sin A cos B = (sin(A + B) + sin(A − B))/2' : s1.name === 'cos' ? 'cos A cos B = (cos(A − B) + cos(A + B))/2' : 'sin A sin B = (cos(A − B) − cos(A + B))/2', 'trig identity');
-  }
-  // even powers of both (sin² x cos² x): each by its half-angle identity, then multiply out
-  const evens = fs.filter(x => (['sin', 'cos'] as const).some(nm => { const p = powOfTrig(x, nm); return !!p && p.n >= 2 && p.n % 2 === 0; }));
-  if (evens.length >= 2 && fs.every(x => evens.includes(x) || !dependsOn(x, v))) {
-    const half = (x: Node) => { const pw = x as Extract<Node, { k: 'pow' }>, b = pw.base as Extract<Node, { k: 'fn' }>, k = (pw.exp as Extract<Node, { k: 'num' }>).v / 2; const w = add([num(1), b.name === 'sin' ? neg(fn('cos', times(num(2), fresh(b.arg)))) : fn('cos', times(num(2), fresh(b.arg)))]); return [frac(num(1), num(2 ** k)), k === 1 ? w : pow(w, num(k))]; };
-    const h = newHints();
-    const next = simplify(expandAll(mul(fs.flatMap(x => (evens.includes(x) ? half(x) : [fresh(x)]))), h), h);
-    return done(next, 'sin² = (1 − cos 2x)/2 and cos² = (1 + cos 2x)/2, then multiply out', 'trig identity');
-  }
-  // an even power alone (cos⁴ θ): the half-angle identity, then multiply out
-  const ev = fs.findIndex(x => (['sin', 'cos'] as const).some(nm => { const p = powOfTrig(x, nm); return !!p && p.n >= 4 && p.n % 2 === 0; }));
-  if (ev >= 0 && fs.every((x, j) => j === ev || !dependsOn(x, v))) {
-    const x = fs[ev] as Extract<Node, { k: 'pow' }>, b = x.base as Extract<Node, { k: 'fn' }>, k = (x.exp as Extract<Node, { k: 'num' }>).v / 2;
-    const halfAngle = add([num(1), b.name === 'sin' ? neg(fn('cos', times(num(2), fresh(b.arg)))) : fn('cos', times(num(2), fresh(b.arg)))]);
-    const h = newHints();
-    const next = simplify(expandAll(mul([...fs.filter((_, j) => j !== ev).map(fresh), frac(num(1), num(2 ** k)), pow(halfAngle, num(k))]), h), h);
-    return done(next, `${b.name}² = (1 ${b.name === 'sin' ? '−' : '+'} cos 2θ)/2, then multiply out`, 'trig identity');
-  }
-  // the half angle read backwards under a root: √(c − c cos A) = √(2c)·|sin(A/2)|, √(c + c cos A) = √(2c)·|cos(A/2)|
-  let root: Extract<Node, { k: 'sqrt' }> | null = null, out: Node | null = null;
-  walk(f, n => {
-    if (root || n.k !== 'sqrt' || n.arg.k !== 'add' || n.arg.terms.length !== 2 || !dependsOn(n, v)) return;
-    const [a, b] = n.arg.terms;
-    const [c, w] = a.k === 'num' ? [a, b] : b.k === 'num' ? [b, a] : [null, null];
-    if (!c || !w || c.v <= 0) return;
-    const k = w.k === 'fn' && w.name === 'cos' ? { s: 1, cs: w } : w.k === 'neg' && w.arg.k === 'fn' && w.arg.name === 'cos' ? { s: -1, cs: w.arg } : w.k === 'mul' && w.factors.length === 2 && w.factors[0].k === 'num' && w.factors[1].k === 'fn' && w.factors[1].name === 'cos' ? { s: w.factors[0].v, cs: w.factors[1] } : null;
-    if (!k || Math.abs(Math.abs(k.s) - c.v) > 1e-12) return;
-    root = n;
-    out = mul([sqrtN(num(2 * c.v)), fn('abs', fn(k.s < 0 ? 'sin' : 'cos', tidy(frac(fresh(k.cs.arg), num(2)))))]);
-  });
-  if (root && out) {
-    const r = root as Extract<Node, { k: 'sqrt' }>;
-    return done(tidy(replace(f, r.id, out)), `1 ${r.arg.k === 'add' && toText(r.arg).includes('−') ? '− cos A = 2 sin²' : '+ cos A = 2 cos²'}(A/2), under the root`, 'trig identity');
-  }
-  return { error: 'No trig identity helps here.' };
 }
 
 /* ---------- by parts ---------- */
@@ -900,140 +680,3 @@ export function plugBounds(e: Eq, sel: string | null): CheckedResult {
   return checked(e, { eq: replace(e, A.id, next), label: 'plug in the bounds', hints: newHints(), factor: one, select: next.id, rule: 'fundamental theorem', conditions });
 }
 const limOf = (A: At, b: Node): Node => lim(A.v, fresh(b), fresh(A.arg));
-
-/* ---------- series ---------- */
-
-/** a·rⁿ: the ratio r (free of n), if every factor is a constant or a constant to a linear power of n */
-function ratio(a: Node, n: string): Node | null {
-  const r = tidy(frac(substitute(a, n, add([sym(n), num(1)])), fresh(a)));
-  if (!dependsOn(r, n)) return r;
-  // powers b^(n + k) over the same: simplify may not see it, so check numerically and build it
-  const env: Env = {};
-  symbols(a).filter(s => s !== n).forEach((s, i) => (env[s] = 0.3 + 0.1 * i));
-  const at = (k: number) => evaluate(a, { ...env, [n]: k + 1 }) / evaluate(a, { ...env, [n]: k });
-  const r0 = at(2);
-  if (![3, 5, 9].every(k => Math.abs(at(k) - r0) < 1e-9 * (1 + Math.abs(r0)))) return null;
-  const parts: Node[] = [];
-  const visit = (m: Node, inv: boolean) => {
-    if (m.k === 'mul') return m.factors.forEach(f => visit(f, inv));
-    if (m.k === 'frac') { visit(m.num, inv); visit(m.den, !inv); return; }
-    if (m.k === 'neg') return visit(m.arg, inv);
-    if (m.k === 'pow' && !dependsOn(m.base, n) && dependsOn(m.exp, n)) {
-      const d = derivative(m.exp, n);
-      if (d && !dependsOn(d, n)) parts.push(inv ? frac(num(1), powOf(fresh(m.base), tidy(d))) : powOf(fresh(m.base), tidy(d)));
-    }
-  };
-  visit(a, false);
-  if (!parts.length) return null;
-  const R = tidy(parts.length === 1 ? parts[0] : mul(parts));
-  return Math.abs(evaluate(R, env) - r0) < 1e-9 * (1 + Math.abs(r0)) ? R : null;
-}
-
-/** C + g on Σ a·rⁿ to ∞: first term/(1 − r), for |r| < 1 */
-export function geometric(e: Eq, sel: string | null): CheckedResult {
-  const S = target(e, sel, 'sum') as Sum | null;
-  if (!S) return { error: 'No sum here.' };
-  if (S.prod) return { error: 'That is a product, not a sum.' };
-  const env: Env = {};
-  symbols(S).forEach((s, i) => (env[s] = 0.3 + 0.1 * i));
-  if (evaluate(S.hi, env) !== Infinity) return { error: 'The geometric series formula is for a sum to ∞.' };
-  const r = ratio(S.arg, S.v);
-  if (!r) return { error: 'Not geometric: the ratio between terms changes with ' + S.v + '.' };
-  const first = tidy(substitute(S.arg, S.v, S.lo));
-  const next = frac(first, plus(num(1), times(num(-1), fresh(r))));
-  const rv = evaluate(r, env);
-  if (!symbols(r).length && Math.abs(rv) >= 1) return { error: `The ratio is ${toText(r)}, and |r| ≥ 1, so it diverges.` };
-  const cond = `|${toText(r)}| < 1`;
-  // a letter an integral around it runs over (∫₀¹ Σ (−t)ⁿ dt) takes the values of that range, so the
-  // check is of the whole as it stands, not of the ratio at any value
-  const bound = new Set((findPath(e, S.id) ?? []).filter(P => P.k === 'int' && P.lo).map(P => (P as { v: string }).v));
-  const free = symbols(r).filter(w => !bound.has(w));
-  return checked(e, {
-    eq: replace(e, S.id, next), label: `geometric series, r = ${toText(r)}`, hints: newHints(), factor: one, select: null, rule: 'geometric series', conditions: free.length ? [cond] : [],
-    check: free.length ? env2 => (Math.abs(evaluate(r, env2)) < 0.9 ? [[evaluate(replace(e, S.id, next), env2), evaluate(e, env2)]] : [[NaN, NaN]]) : undefined,
-  });
-}
-
-/** Σ c/nᵖ from n = 1 to ∞: π²/6 and π⁴/90 by name; else whether it converges (p > 1) or not */
-export function pSeries(e: Eq, sel: string | null): CheckedResult {
-  const S = target(e, sel, 'sum') as Sum | null;
-  if (!S || S.prod) return { error: 'No sum here.' };
-  if (evaluate(S.hi, {}) !== Infinity || !isNum(S.lo, 1)) return { error: 'A p-series runs from 1 to ∞.' };
-  // c/nᵖ: the term at n and 2n differ by 2ᵖ whatever n is
-  const at = (n: number) => evaluate(S.arg, { [S.v]: n });
-  const p = Math.log2(at(3) / at(6)), c = at(1);
-  if (!Number.isFinite(p) || !Number.isFinite(c) || c === 0 || symbols(S.arg).some(w => w !== S.v)) return { error: 'Not a p-series.' };
-  for (const n of [2, 5, 7]) if (Math.abs(at(n) - c / n ** p) > 1e-9 * Math.abs(c)) return { error: 'Not a p-series.' };
-  const P = Math.round(p * 1e9) / 1e9, pt = ratNode(P) ? toText(ratNode(P)!) : String(+P.toPrecision(4));
-  if (P <= 1) return { error: `A p-series with p = ${pt} ≤ 1${P === 1 ? ' (the harmonic series)' : ''}: it diverges.` };
-  const known: Record<number, Node> = { 2: frac(pow(sym('π'), num(2)), num(6)), 4: frac(pow(sym('π'), num(4)), num(90)) };
-  if (!known[P]) return { error: `A p-series with p = ${pt} > 1, so it converges (to about ${+(c * zeta(P)).toPrecision(6)}), but has no simple closed form.` };
-  const next = tidy(times(ratNode(c) ?? num(c), known[P]));
-  return checked(e, { eq: replace(e, S.id, next), label: `p-series, p = ${pt}: ${P === 2 ? 'Σ 1/n² = π²/6' : 'Σ 1/n⁴ = π⁴/90'}`, hints: newHints(), factor: one, select: null, rule: 'p-series' });
-}
-/** ζ(p) by summing, with the tail as an integral */
-function zeta(p: number) { let s = 0; const N = 2000; for (let n = 1; n < N; n++) s += n ** -p; return s + N ** (1 - p) / (p - 1) + 0.5 * N ** -p; }
-
-/** a Σ or ∏ with whole-number bounds and at most 12 terms: how many, or why not */
-export function finiteTerms(S: Sum): number[] | string {
-  const env: Env = {};
-  symbols(S).forEach((s, i) => (env[s] = 0.3 + 0.1 * i));
-  const lo = evaluate(S.lo, env), hi = evaluate(S.hi, env);
-  if (hi === Infinity) return 'It goes on forever, so it can’t be written out.';
-  if (!Number.isInteger(lo) || !Number.isInteger(hi)) return 'The bounds must be whole numbers to write it out.';
-  if (hi - lo > 11) return `That is ${hi - lo + 1} terms: too many to write out.`;
-  return Array.from({ length: Math.max(0, hi - lo + 1) }, (_, i) => lo + i);
-}
-
-/** C + x: a finite Σ or ∏ written out, term by term */
-export function writeOut(e: Eq, sel: string | null): CheckedResult {
-  const S = target(e, sel, 'sum') as Sum | null;
-  if (!S) return { error: 'No sum or product here.' };
-  const ks = finiteTerms(S);
-  if (typeof ks === 'string') return { error: ks };
-  const terms = ks.map(k => cloneFresh(substitute(S.arg, S.v, num(k))));
-  const next = terms.length === 0 ? num(S.prod ? 1 : 0) : terms.length === 1 ? terms[0] : S.prod ? mul(terms) : add(terms);
-  const label = S.prod ? 'write out the product' : 'write out the sum';
-  return checked(e, { eq: replace(e, S.id, next), label, hints: newHints(), factor: one, select: null, rule: label });
-}
-
-/** C + r on a series: the ratio test, as a verdict for the bar */
-export function ratioTest(e: Eq, sel: string | null): string {
-  const S = target(e, sel, 'sum') as Sum | null;
-  if (!S) return 'No sum here.';
-  if (S.prod) return 'The ratio test is for sums.';
-  const env: Env = {};
-  symbols(S).forEach((s, i) => (env[s] = 0.5 + 0.1 * i));
-  const a = (k: number) => Math.abs(evaluate(S.arg, { ...env, [S.v]: k }));
-  const rs = [400, 800].map(k => a(k + 1) / a(k));
-  if (!rs.every(Number.isFinite)) return 'Ratio test: the terms are undefined far out.';
-  // the ratio settles like L + c/n: extrapolate
-  const L = 2 * rs[1] - rs[0];
-  const shown = ratNode(Math.round(L * 1e6) / 1e6);
-  const t = shown ? toText(shown) : L.toFixed(4);
-  if (Math.abs(L - 1) < 2e-3) return `Ratio test: |aₙ₊₁/aₙ| → 1, so it can't tell. Compare with ∫ or a p-series instead.`;
-  return L < 1 ? `Ratio test: |aₙ₊₁/aₙ| → ${t} < 1, so it converges.` : `Ratio test: |aₙ₊₁/aₙ| → ${t} > 1, so it diverges.`;
-}
-
-/** C + t: the Taylor polynomial of degree k about a (0, else 1), as a new expression */
-export function taylor(e: Eq, v: string, k = 5): { poly: Eq; about: number } | { error: string } {
-  const f = e.rel === 'expr' ? e.lhs : e.rel === 'def' ? e.rhs : null;
-  if (!f) return { error: 'Taylor polynomials are for a function: type f(x) = … or an expression.' };
-  if (symbols(f).some(s => s !== v)) return { error: `Only ${v} may vary here.` };
-  for (const a of [0, 1]) {
-    let d: Node | null = f;
-    const terms: Node[] = [];
-    let ok = true;
-    let fact = 1;
-    for (let j = 0; j <= k && d; j++) {
-      if (j > 0) fact *= j;
-      const c = ratNode(evaluate(d, { [v]: a }) / fact);
-      if (!c) { ok = false; break; }
-      if (!isNum(c, 0)) terms.push(times(c, a === 0 ? powOf(sym(v), num(j)) : powOf(add([sym(v), num(-a)]), num(j))));
-      d = derivative(d, v);
-    }
-    if (ok && d) return { poly: eq(terms.length ? plus(...terms) : num(0), num(0), 'expr'), about: a };
-  }
-  return { error: 'Its coefficients aren’t simple numbers, so I can’t write the Taylor polynomial exactly.' };
-}
-

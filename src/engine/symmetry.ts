@@ -8,7 +8,7 @@ import { CheckedResult, checked, isErr } from './moves';
 import { substitute, dependsOn } from './calculus';
 import { newHints } from './simplify';
 import { expandAll, combineFractions } from './rewrite';
-import { knownNumber } from './calcmoves';
+import { knownNumber } from './limits';
 import type { Known } from './powerseries';
 import { combineLogs } from './isolate';
 import { reduced } from './multipoly';

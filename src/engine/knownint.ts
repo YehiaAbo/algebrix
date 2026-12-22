@@ -4,7 +4,7 @@ import { Node, Eq, Int, Env, num, add, mul, neg, frac, pow, fn, sqrt, sym, evalu
 import { Checked, checked, isErr } from './moves';
 import { newHints } from './simplify';
 import { expandAll, polyOf } from './rewrite';
-import { knownNumber } from './calcmoves';
+import { knownNumber } from './limits';
 import { dependsOn } from './calculus';
 import { target } from './symmetry';
 import { fresh } from './terms';
