@@ -472,3 +472,18 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     integral rules' names are true formulas, drawn as maths.
   - *Code:* `App`, `Page`, `Paper` and the calculus files split by concern; copies of small helpers merged;
     the map (`docs/ARCHITECTURE.md`) rewritten as the code is, and a test keeps every file on it.
+- **The person doing the maths, not `e`** (12-22, same branch; the user: solving by `e` "is not that important of a
+  feature to be that invested in", put it into the hand, the page, the menus and the feel). Four ways to say a step,
+  the menu last: push a piece where it goes, write what it becomes, point at two things, look it up.
+  - *Push it:* the aimed piece, a given, a line of the tree or a row of a matrix is dragged; the line opens where it
+    can land and shows what it makes there, and where it lands is what says which move it is (`engine/carry.ts`).
+  - *Write it:* Shift + I writes over a piece where it stands; each `?` in it is worked out (`ui/writein.ts`).
+  - *Under the d:* Shift + → takes a factor under the d (x dx = ½ d(x²)), so a substitution is a push, not a menu.
+  - *The page and the stage as one desk:* what a problem says is in hand under the equation (`;`) and the work is
+    played again when it changes; kept lines fly to the paper; a derivation plays there line out of line (Alt + P);
+    a piece dragged over the page opens the words for it. The page leans in while it is written on.
+  - *By hand, to the end:* parts twice and solve, implicit, rates, separable, matrices to A = P D P⁻¹, optimisation;
+    each with its picture on the graph (a tangent that traces the slope, an area a substitution reshapes).
+  - *Looking:* C shows live pictures, menu cards take the room their maths needs, resting on a step of the tree takes
+    the stage and graph there and back, arrows between equations pass every step.
+  - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").
