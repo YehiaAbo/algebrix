@@ -19,6 +19,7 @@ and recipes for common changes. Read this before changing code.
   src/engine/    AST, parser, moves, forms, calculus, matrices, sets, safety net   no DOM, unit-tested
         │  returns a new Eq + "hints" (what merged, what flew where)
   src/render/    layout (tree → glyphs keyed by node id) + Stage (FLIP animation)
+  src/story/     the pictures C plays: what a move does to an area, a slope, a sum, a system
   src/graph/     what a line of work looks like: curves, regions, surfaces, arrows, bars, sets
   src/doc/       the page: a LaTeX document set as pdflatex sets it, written on in place
 ```
@@ -28,6 +29,7 @@ and recipes for common changes. Read this before changing code.
 | `src/engine/` | 16.8k lines | Pure algebra. No DOM. Test-first (`npm test`). Every step it returns must pass the numeric check. |
 | `src/render/` | 0.9k | Turns a tree into positioned glyphs; animates between two layouts by glyph key. |
 | `src/ui/` | 9.2k | The app. `App` class plus "parts" (files whose functions are copied onto `App.prototype`). |
+| `src/story/` | 0.7k | The pictures in C: what a calculus or matrix move does, drawn from the equation itself. Told what to draw by `ui/hub.ts`. |
 | `src/graph/` | 2.9k | The graph section. Told what to draw by `ui/graphwork.ts`; a change made in it goes back the same way. |
 | `src/doc/` | 10.8k | The page. Knows Algebrix only through `doc/port.ts`; never imports `ui/app`. |
 | `src/packs/` | 0.5k | Sound sets and looks, one file each, listed in `index.ts`, typed in `types.ts` (`docs/EXTENDING.md`). |
@@ -165,6 +167,19 @@ change, never only where they are drawn.
 | `space.ts`, `calculus.ts` | Surfaces in a box you turn; areas, limits and sums. |
 | `matrix.ts`, `arrows.ts`, `rows.ts`, `venn.ts` | A system as lines or planes, a matrix as arrows you drag, its rows as equations; sets as a Venn diagram. |
 
+The pictures in C (`src/story/`): `sceneFor(section, equation, aim, letter, move)` gives a `Scene`, which draws
+itself at a moment (`i`: how far it has come in, `t`: how far the move has played). `ui/lens.ts` plays them:
+the last move back, then the next one from the same picture.
+
+| `src/story/` | Owns |
+|---|---|
+| `scene.ts`, `pick.ts` | What a scene is and its small pens; which picture a section shows and what each move does to it. |
+| `strips.ts`, `integral.ts` | An area in thin strips, and the same strips along u (each keeps what it holds); by parts, reflections, the area so far. |
+| `slope.ts` | Tangents, flat places, secants, the product and chain rules; limits close up and from far away. |
+| `series.ts`, `flat.ts` | Sums that stack or cancel, Taylor; systems turning about their solution, matrices, level curves, slope fields, fields with dust. |
+
+A new move in C gets its picture in `pick.ts`: by its key or rule, one line that says what it does, and the way the scene bends.
+
 ## 6. The interface
 
 ### 6.1 App and its parts
@@ -175,7 +190,7 @@ change, never only where they are drawn.
 |---|---|
 | `keys.ts` | All mouse and key routing, the hint bar at the bottom, pasting onto the stage. |
 | `ops.ts`, `general.ts` | The small box (both sides, a value, a factor, rewrite as …); b, p, sub in, rewrite, multiply by 1, chains. |
-| `hub.ts`, `calc.ts`, `calcforms.ts`, `fnpal.ts`, `fntabs.ts` | What Tab, C and f offer (6.2). |
+| `hub.ts`, `calc.ts`, `calcforms.ts`, `fnpal.ts`, `fntabs.ts` | What Tab, C and f offer (6.2); `lens.ts` plays C's picture. |
 | `solving.ts`, `answers.ts` | e, cases, domains, inverses; all the answers of an equation that was split. |
 | `matrixkeys.ts`, `matrixfield.ts`, `setkeys.ts` | Matrices on the stage and in a typing box; the sets part. |
 | `graphwork.ts` | What the graph is told to draw, and what a change made in it does to the equations. |

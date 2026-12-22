@@ -57,8 +57,8 @@ export function calcTechniques(this: App): Tech[] {
   const isFn = rel === 'expr' || rel === 'def';
   const isEq = rel === '=' || rel === 'def';
   const vs = isFn ? calcVars(eq) : [];
-  const multi = vs.length >= 2 && !hasCalc(eq);
   const field = rel === 'expr' && eq.lhs.k === 'vec' && !hasCalc(eq);
+  const multi = vs.length >= 2 && !hasCalc(eq) && !field;
   const fresh = isFn && !hasCalc(eq) && !!v && !multi && !field;
   const diffs = hasDifferentials(eq);
   const slopes = !!letters(eq) && !diffs;
@@ -86,7 +86,7 @@ export function calcTechniques(this: App): Tech[] {
     const r = slopes ? toDifferentials(eq) : differentialsBoth(eq);
     add('Derivatives', { key: 'k', label: slopes ? 'as differentials: dy = … dx' : 'differentials of both sides', ok: !isErr(r), move: r, run: () => (slopes ? this.apply(toDifferentials(this.eq), 1.1) : this.differentialsKey()) });
   }
-  if (fresh) add('Derivatives', { key: 'm', label: 'critical points (f′ = 0)', shortcut: true, ok: true, run: () => this.addWork(criticalOf(this.eq, v!), 'critical points') });
+  if (fresh) add('Derivatives', { key: 'm', label: 'critical points (f′ = 0)', shortcut: true, ok: true, makes: () => criticalOf(eq, v!), run: () => this.addWork(criticalOf(this.eq, v!), 'critical points') });
 
   // Limits
   if (has(eq, 'lim')) {
@@ -133,7 +133,7 @@ export function calcTechniques(this: App): Tech[] {
     const turned = isErr(r) && T?.lo ? otherAxis(eq, T) : null;
     if (turned && !isErr(turned)) add('Integrals', { key: 'y', label: 'read along the other axis', ok: true, move: turned, run: () => { const I = target(this.eq, this.sel); if (I) this.apply(otherAxis(this.eq, I), 1.1); } });
     if (T) this.addWays(T, w => add('Integrals', w));
-    add('Integrals', { key: 'u', label: u ? `u-substitution: u = ${toText(u)}` : 'u-substitution', shortcut: true, ok: !!u, why: u ? undefined : (() => { const m = uSub(eq, this.sel).move; return isErr(m) ? m.error : undefined; })(), run: () => this.uSubShortcut() });
+    add('Integrals', { key: 'u', label: u ? `u-substitution: u = ${toText(u)}` : 'u-substitution', shortcut: true, ok: !!u, move: u ? uSub(eq, this.sel).move : undefined, why: u ? undefined : (() => { const m = uSub(eq, this.sel).move; return isErr(m) ? m.error : undefined; })(), run: () => this.uSubShortcut() });
   } else if (isEq && !diffs && bv) {
     const r = integrateBoth(eq, bv);
     add('Integrals', { key: 'i', label: `∫ both sides d${bv}`, ok: !isErr(r), why: isErr(r) ? r.error : undefined, move: r, run: () => this.integrateBothKey() });
@@ -182,12 +182,12 @@ export function calcTechniques(this: App): Tech[] {
     if (host) this.addWays(host, w => add('Series', w));
     if (has(eq, 'sum')) add('Series', { key: 'r', label: 'ratio test', ok: true, run: () => { this.say(ratioTest(this.eq, this.sel)); this.tour.check(); } });
   }
-  if (fresh) add('Series', { key: 't', label: 'Taylor polynomial', shortcut: true, ok: true, run: () => { const t = taylor(this.eq, v!); if ('error' in t) return this.refuse(t.error); this.addWork(t.poly, `Taylor polynomial of degree 5 about ${v} = ${t.about}`); } });
+  if (fresh) add('Series', { key: 't', label: 'Taylor polynomial', shortcut: true, ok: true, makes: () => { const t = taylor(eq, v!); return 'error' in t ? t : t.poly; }, run: () => { const t = taylor(this.eq, v!); if ('error' in t) return this.refuse(t.error); this.addWork(t.poly, `Taylor polynomial of degree 5 about ${v} = ${t.about}`); } });
 
   // Several variables
   if (multi) {
     add('Several variables', { key: 'n', label: 'gradient ∇', ok: true, makes: () => mkEq(grad(cloneFresh(body(eq)), vs), num(0), 'expr'), run: () => this.addWork(mkEq(grad(cloneFresh(body(this.eq)), vs), num(0), 'expr'), 'gradient') });
-    add('Several variables', { key: 'm', label: 'critical points (∇ = 0)', shortcut: true, ok: true, run: () => this.addWork(gradientZero(this.eq), 'critical points: every partial is 0') });
+    add('Several variables', { key: 'm', label: 'critical points (∇ = 0)', shortcut: true, ok: true, makes: () => gradientZero(eq), run: () => this.addWork(gradientZero(this.eq), 'critical points: every partial is 0') });
     const j = this.slots.findIndex((_, i) => i !== this.cur && !('error' in lagrange(eq, this.eqOf(i))));
     add('Several variables', { key: 'k', label: j >= 0 ? `Lagrange condition, with (${j + 1})` : 'Lagrange (type a constraint first)', ok: j >= 0, run: () => this.addWork(lagrange(this.eq, this.eqOf(j)), `Lagrange condition with equation ${j + 1}`) });
   }
@@ -201,8 +201,9 @@ export function calcTechniques(this: App): Tech[] {
     add('Differential equations', { lead: true, key: 'i', label: 'integrate both sides', ok: !isErr(r), move: r, run: () => this.apply(integrateDifferentials(this.eq), 1.1) });
   }
   if (ode && ode !== 'second') {
-    add('Differential equations', { lead: true, key: 's', label: 'separate the variables', shortcut: true, ok: ode === 'separable', run: () => this.separateShortcut() });
-    add('Differential equations', { lead: true, key: 'f', label: 'integrating factor', shortcut: true, ok: Array.isArray(linearSteps(asPrime(eq), slopeVar(eq))), run: () => this.integratingFactor() });
+    const linear = linearSteps(asPrime(eq), slopeVar(eq));
+    add('Differential equations', { lead: true, key: 's', label: 'separate the variables', shortcut: true, ok: ode === 'separable', move: ode === 'separable' ? separate(asPrime(eq), slopeVar(eq)) : undefined, run: () => this.separateShortcut() });
+    add('Differential equations', { lead: true, key: 'f', label: 'integrating factor', shortcut: true, ok: Array.isArray(linear), move: Array.isArray(linear) ? linear[linear.length - 1] : undefined, run: () => this.integratingFactor() });
   } else if (ode === 'second') {
     add('Differential equations', { lead: true, key: 'r', label: 'try y = e^(rx)', shortcut: true, ok: true, run: () => this.characteristicShortcut() });
     add('Differential equations', { key: 'g', label: 'general solution (a theorem)', ok: true, run: () => this.addWork(generalSolution(asPrime(this.eq), slopeVar(this.eq)), 'general solution, checked in the equation') });

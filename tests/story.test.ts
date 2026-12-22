@@ -1,0 +1,73 @@
+// The pictures C plays (src/story/): strips keep what they hold however they are measured, every kind of
+// calculus has a picture, and each one's moves say what they do and draw at every moment.
+import { describe, expect, it, beforeAll } from 'vitest';
+import { parseEquation as read } from '../src/engine/parse';
+import { between, cut, remeasure, stretch } from '../src/story/strips';
+import { sceneFor } from '../src/story/pick';
+import { byParts, uSub } from '../src/engine/integrate';
+import { isErr } from '../src/engine/moves';
+
+const parseEquation = (s: string) => read(s, true);
+const holds = (s: { at: number[]; up: number[] }) => s.up.map((y, i) => y * Math.abs(s.at[i + 1] - s.at[i]));
+
+describe('strips', () => {
+  it('each strip keeps what it holds, all the way along u', () => {
+    const a = cut(x => 2 * x * Math.exp(x * x), 0, 1.5, 26), b = remeasure(a, x => x * x, 0, 1.5);
+    for (const t of [0, 0.2, 0.5, 0.9, 1]) holds(between(a, b, t)).forEach((h, i) => expect(h).toBeCloseTo(holds(a)[i], 9));
+    // the last one ends where u does
+    expect(b.at[0]).toBeCloseTo(0); expect(b.at[26]).toBeCloseTo(1);
+  });
+  it('an antiderivative is shown where its area closes by itself', () => {
+    const [a, b] = stretch(x => x * Math.cos(x), [Math.sin, x => x], [x => x])!;
+    expect(a).toBeCloseTo(0, 6); expect(b).toBeCloseTo(Math.PI / 2, 6);
+    const half = stretch(x => Math.sqrt(9 - x * x))!;
+    expect(half[0]).toBeCloseTo(-3, 3); expect(half[1]).toBeCloseTo(3, 3);
+  });
+});
+
+/** a canvas that only counts what is drawn, and minds a point that is not a number */
+let drawn = 0, bad = 0;
+const pen = () => new Proxy({ canvas: null, globalAlpha: 1, lineWidth: 1, measureText: () => ({ width: 10 }) } as Record<string, unknown>, {
+  get: (o, k: string) => (k in o ? o[k] : (...xs: unknown[]) => { if (['lineTo', 'moveTo', 'arc', 'fillText', 'rect'].includes(k)) { drawn++; if (xs.some(x => typeof x === 'number' && !Number.isFinite(x))) bad++; } }),
+  set: (o, k: string, v) => { if (typeof v === 'number' && !Number.isFinite(v)) bad++; o[k] = v; return true; },
+}) as unknown as CanvasRenderingContext2D;
+beforeAll(() => {
+  const g = globalThis as Record<string, unknown>;
+  g.matchMedia ??= () => ({ matches: false });
+  g.document ??= { documentElement: { className: '', dataset: {} }, body: { className: '' } };
+  g.getComputedStyle ??= () => ({ getPropertyValue: () => '#888888' });
+});
+
+const SECTIONS: [string, string, string[]][] = [
+  ['Integrals', 'int x cos(x) dx', ['g']], ['Integrals', 'int_0^2 x^2 dx', ['i', 'r', 'v', 'y']], ['Integrals', 'int_{-1}^{1} x^3 dx', ['i']], ['Integrals', 'x^3 - 3x', ['i', 'a']], ['Integrals', 'int 1/x dx', ['i']], ['Integrals', 'int_0^∞ e^(-x) dx', ['i']],
+  ['Derivatives', 'x^3 - 3x', ['d', 'm']], ['Derivatives', 'd/dx(x^2 sin(x))', ['d', 'h']], ['Derivatives', 'd/dx(1/x)', ['d']], ['Derivatives', 'ln(x)', ['d', 'm']], ['Derivatives', 'u = x^2 + 1', ['k']],
+  ['Limits', 'lim x->0 sin(x)/x', ['p', 'l', 't']], ['Limits', 'lim x->∞ (3x^2+1)/(x^2+5x)', ['l', 'h', 't']], ['Limits', 'lim x->0 1/x', ['p']],
+  ['Series', 'sum_{n=1}^∞ 1/2^n', ['k', 'x', 'm']], ['Series', 'sum_{k=1}^{9} k', ['k', 'x']], ['Series', 'sin(x)', ['t']], ['Series', 'ln(x)', ['t']],
+  ['Several variables', 'x^2 y + y^3 - 3y', ['d', 'n', 'm']],
+  ['Differential equations', "y' = x y", ['s', 'f']],
+  ['Vector fields', '(-y, x, 0)', ['v', 'w']], ['Vector fields', '(x, y)', ['v', 'w']],
+  ['Matrices', '[1 2 | 5; 3 4 | 6]', ['r', 's', 'k']], ['Matrices', '[2 1; 1 2]', ['d', 'i', 'v', 't', 'r']], ['Matrices', '[1 2 1 | 8; 2 1 3 | 13; 1 1 1 | 6]', ['r', 's']], ['Matrices', '[1 2 | 5; 2 4 | 10]', ['r']],
+];
+describe('a picture for every section of C', () => {
+  for (const [section, src, keys] of SECTIONS) it(`${section}: ${src}`, () => {
+    const eq = parseEquation(src), v = src.includes('n=') ? 'n' : 'x', base = sceneFor(section, eq, null, v, null);
+    expect(base, 'a picture').toBeTruthy();
+    for (const m of [null, ...keys.map(key => ({ key, label: key === 'd' ? 'power rule' : key }))]) {
+      const s = sceneFor(section, eq, null, v, m)!;
+      expect(s, m?.key).toBeTruthy();
+      for (const [i, t] of [[0, 0], [0.4, 0], [1, 0], [1, 0.3], [1, 0.7], [1, 1]]) { drawn = bad = 0; s.draw(pen(), 280, 150, t, i); if (i === 1) expect(drawn).toBeGreaterThan(3); expect(bad, `${m?.key} at ${i}, ${t}`).toBe(0); }
+    }
+  });
+  it('by parts, u-substitution and x = 3 sin θ are told along what they use', () => {
+    const e = parseEquation('int x cos(x) dx'), b = byParts(e, null);
+    if (isErr(b)) throw new Error(b.error);
+    expect(sceneFor('Integrals', e, null, 'x', { key: 'b', label: b.label, rule: b.rule, eq: b.eq })!.say).toContain('box');
+    const s = parseEquation('int 2x e^(x^2) dx'), u = uSub(s, null).move;
+    if (isErr(u)) throw new Error(u.error);
+    expect(sceneFor('Integrals', s, null, 'x', { key: 'u', label: u.label, rule: u.rule, eq: u.eq })!.say).toContain('along u');
+    expect(sceneFor('Integrals', parseEquation('int sqrt(9 - x^2) dx'), null, 'x', { key: 't', label: 'x = 3sin(θ)' })!.say).toContain('along θ');
+  });
+  it('a picture that makes no sense here is no picture, and never an error', () => {
+    for (const src of ['int a^x b dx', 'x + y + z', '[a b; c d]', 'lim x->a f(x)', 'sum_{n=1}^{N} a_n']) for (const [section] of SECTIONS) expect(() => sceneFor(section, parseEquation(src), null, 'x', null)).not.toThrow();
+  });
+});

@@ -221,7 +221,7 @@ export function matrixTechniques(this: App, put: (group: string, t: Omit<Tech, '
   const n = A.rows.length, m = A.rows[0].items.length, square = n === m && !A.bar, W = () => cloneFresh(A) as Mat;
   const make = (key: string, label: string, node: () => Node, why: string, lead = false) => put(G, { lead, key, label, ok: true, makes: () => lone(node()), run: () => this.addWork(lone(node()), why) });
   const step = MX.reduceStep(e, this.sel);
-  put(G, { lead: !square, key: 'r', label: 'reduce it', shortcut: true, ok: !isErr(step), why: isErr(step) ? step.error : undefined, run: () => { this.solveReduce(); } });
+  put(G, { lead: !square, key: 'r', label: 'reduce it', shortcut: true, ok: !isErr(step), move: isErr(step) ? undefined : last(MX.reduceAll(e, this.sel)), why: isErr(step) ? step.error : undefined, run: () => { this.solveReduce(); } });
   if (!isErr(step)) put(G, { key: 's', label: step.label, ok: true, move: checked(e, step), run: () => this.apply(checked(this.eq, MX.reduceStep(this.eq, this.sel)), 1.05) });
   if (square && n > 1) {
     make('d', 'determinant', () => fn('det', W()), 'determinant', true);
@@ -235,6 +235,9 @@ export function matrixTechniques(this: App, put: (group: string, t: Omit<Tech, '
   }
   put(G, { key: 'k', label: 'rank', ok: true, run: () => this.sayRank(A) });
 }
+
+/** where a run of steps ends */
+const last = (steps: Checked[] | { error: string }) => ('error' in steps ? undefined : steps[steps.length - 1]);
 
 export function solveReduce(this: App) { rowsPlay(this, MX.reduceAll(this.eq, this.sel)); }
 

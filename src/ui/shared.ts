@@ -1,4 +1,5 @@
 // Types, constants and small helpers shared by the app and its parts.
+import type { Lens } from './lens';
 import type { MenuState } from './menu/model';
 import { Eq } from '../engine/ast';
 import { Domain, MoveResult } from '../engine/moves';
@@ -61,7 +62,7 @@ export interface Tech {
 }
 /** calc: the calculus hub (C) rather than the algebra hub (Tab); there, menu is where you are in it
  *  (ui/menu/model.ts) and asking the technique waiting for typed input */
-export interface Hub { forms: Form[]; techs: Tech[]; sticky: boolean; awaitVar: boolean; pending?: string; calc?: boolean; asking?: Tech; menu: MenuState; typing?: boolean; typed?: string }
+export interface Hub { forms: Form[]; techs: Tech[]; sticky: boolean; awaitVar: boolean; pending?: string; calc?: boolean; asking?: Tech; /** C's picture of what you are working on */ lens?: Lens; menu: MenuState; typing?: boolean; typed?: string }
 
 /** words that are on their way while you type them: their first letters shouldn't show as a·b */
 const WORDS = [...FNS, 'int', 'integral', 'iint', 'iiint', 'lim', 'sum', 'prod', 'pi', 'grad', 'div', 'curl', 'inf',

@@ -16,6 +16,9 @@ import type { Form } from '../engine/forms';
 import { areCases } from './sheet';
 import { appearsIn } from '../engine/general';
 import { CALC_GROUPS } from './calc';
+import { Lens } from './lens';
+import { sceneFor, Told } from '../story/pick';
+import { calcVar } from '../engine/calcmoves';
 import { calcForms } from './calcforms';
 import type { App } from './app';
 import { mathLabel, cardMath, stepShown } from './mathlabel';
@@ -455,6 +458,14 @@ function toCalc(app: App, h: Hub): Tech[] {
   return own ? [{ key: 'c', label: `the moves of ${own}`, ok: true, run: () => app.openHub(true, true) }] : [];
 }
 
+/** the card browsed in C, as its picture needs it told */
+function toldOf(sec: Section, st: MenuState): Told | null {
+  const t = st.at === null ? undefined : TECH.get(cardsOf(sec)[st.at]);
+  if (!t) return null;
+  const m = t.move && !isErr(t.move) ? t.move : null;
+  return { key: t.key, label: m?.label ?? t.label, rule: m?.rule, eq: m?.eq };
+}
+
 function renderCalcHub(this: App, host: HTMLElement) {
   const h = this.hub!;
   const spec = hubSpec(this, h), st = h.menu;
@@ -462,6 +473,7 @@ function renderCalcHub(this: App, host: HTMLElement) {
   host.style.setProperty('--cards', String(spec.sections[st.section] ? cardsOf(spec.sections[st.section]).length : 2));
   // the sub menus: only the sections with something here, each the same grid
   if (spec.sections.length > 1) host.append(tabsEl(spec, st));
+  const sec = spec.sections[st.section], roomy = cardsOf(sec).length <= 4;
   // the same cards as Tab: the key in the corner, what the step makes drawn as maths, its name under it
   const face = (c: Card) => {
     const t = TECH.get(c)!;
@@ -480,19 +492,28 @@ function renderCalcHub(this: App, host: HTMLElement) {
     name.append(label);
     // it goes beside this equation as a new one: a small + says so (the words took the name's room)
     if (shows.note) card.insertAdjacentHTML('beforeend', '<span class="makes" title="added as a new equation">+</span>');
-    card.append(cardMath(shows.n, 15, 118, 44), name);
+    const math = roomy ? cardMath(shows.n, 19, 112, 60) : cardMath(shows.n, 14, 104, 44);
+    // the key keeps its corner to itself, as far as the maths leaves room for that
+    if (!roomy) math.style.marginLeft = `${Math.max(0, Math.min(20, 124 - parseFloat(math.style.width)))}px`;
+    card.append(math, name);
     return card;
   };
-  const sec = spec.sections[st.section];
+  const body = document.createElement('div');
+  body.className = `calc-body${roomy ? '' : ' many'}`;
+  // the picture of what you are working on; the card you are on plays what it does to it
+  h.lens ??= new Lens();
+  h.lens.show(sceneFor(sec.name, this.eq, this.sel, calcVar(this.eq, null), toldOf(sec, st)));
+  body.append(h.lens.el);
+  host.append(body);
   if (cardsOf(sec).length) {
     const el = cardsEl(sec, st, face, 'pal-items');
     const first = el.querySelector('.menu-line');
     const c0 = first && cardsOf(sec)[Number(first.querySelector('[data-i]')?.getAttribute('data-i'))];
     const t0 = c0 && TECH.get(c0);
     if (t0 && (t0.ask || !techShows(t0))) first!.classList.add('tab-chips');
-    host.append(el);
+    body.append(el);
   } else {
-    host.insertAdjacentHTML('beforeend', '<div class="calc-empty">Nothing in C applies here. Try an integral, a Σ, a limit, or an expression in x.</div>');
+    body.insertAdjacentHTML('beforeend', '<div class="calc-empty">Nothing in C applies here. Try an integral, a Σ, a limit, or an expression in x.</div>');
   }
   if (h.asking) {
     const ask = document.createElement('div');

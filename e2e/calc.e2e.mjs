@@ -195,4 +195,29 @@ export const tests = {
     await key('u');
     await until(s => s.eq === '∫_{0}^{1} (1 − x^7)^(1/3) dx', 'undone');
   },
+  async 'C draws what you work on, and plays what each card does to it'({ load, p, key, until, assert, wait }) {
+    // how the picture looks now, as one number per pixel column
+    const look = () => p.evaluate(() => { const c = document.querySelector('.lens canvas'); if (!c) return ''; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let ink = 0, h = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { ink++; h = (h * 31 + d[i] + i) | 0; } return `${ink > 200 ? 'drawn' : 'empty'} ${h}`; });
+    const says = () => p.evaluate(() => document.querySelector('.lens-say')?.textContent ?? '');
+    await load('int x cos(x) dx');
+    await key('c'); await wait(700);
+    const still = await look();
+    assert(still.startsWith('drawn'), 'the area is there before anything is chosen');
+    assert(await says() === '', 'and says nothing yet');
+    await key('ArrowDown'); await wait(1500);
+    const box = await look();
+    assert(box !== still && box.startsWith('drawn'), 'by parts changes the picture');
+    assert((await says()).includes('box'), `and says what it does: ${await says()}`);
+    await key('ArrowDown'); await wait(1300);
+    assert((await says()).includes('height'), `the next card plays its own: ${await says()}`);
+    await key('Escape');
+    await until(s => s.mode === 'solve' && s.eq.startsWith('∫'), 'Escape puts the integral back');
+    // a system: its lines, and a row operation turning one of them
+    await load('[1 2 | 5; 3 4 | 6]');
+    await key('c'); await wait(600);
+    assert((await look()).startsWith('drawn'), 'two rows are two lines');
+    await key('s');
+    await until(s => s.mode === 'solve', 'its key takes the step');
+    assert(await p.evaluate(() => document.getElementById('forms').hidden), 'and the menu goes with its picture');
+  },
 };
