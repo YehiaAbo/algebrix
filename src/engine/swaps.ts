@@ -129,6 +129,13 @@ function risingSum(L: Lim): Sum | null {
   return S;
 }
 
+/** g with n still written but not mattering (n/√(n² + n²x²)): g at n = 1, when it is the same at every n */
+function heldAt1(g: Node, n: string, x: string): Node | null {
+  const at = (N: number, y: number) => evaluate(g, { [n]: N, [x]: y });
+  const same = [0.21, 0.47, 0.83].every(y => { const a = at(1, y); return Number.isFinite(a) && [2, 7, 40].every(N => Math.abs(at(N, y) - a) < 1e-9 * (1 + Math.abs(a))); });
+  return same ? tidy(substitute(fresh(g), n, num(1))) : null;
+}
+
 /** ∫ g dx for the Σ in L, when L is a Riemann sum: k = nx, and what is left has no n in it */
 export function strips(L: Lim): { int: Int; k: string; at: (N: number, t: number) => [number, number] } | null {
   const S = risingSum(L), n = L.v;
@@ -138,8 +145,8 @@ export function strips(L: Lim): { int: Int; k: string; at: (N: number, t: number
   const x = ['x', 't', 'u'].find(w => w !== n && w !== S.v)!, term = (m: Node): Node => (m === S ? fresh(S.arg) : children(m).length ? withChildren(m, children(m).map(term)) : m), f = term(L.arg);
   // inside a function too: ln(1 + (nx)²/n²) has no n in it
   const inside = (m: Node): Node => { const ks = children(m).map(inside); return !ks.length ? m : withChildren(m, m.k === 'fn' || m.k === 'sqrt' ? ks.map(k => reduced(k) ?? k) : ks); };
-  const strip = tidy(expandAll(tidy(inside(tidy(substitute(mul([sym(n), f]), S.v, mul([sym(n), sym(x)]))))), newHints())), g = reduced(strip) ?? strip;
-  if (dependsOn(g, n)) return null;
+  const strip = tidy(expandAll(tidy(inside(tidy(substitute(mul([sym(n), f]), S.v, mul([sym(n), sym(x)]))))), newHints())), plain = reduced(strip) ?? strip, g = dependsOn(plain, n) ? heldAt1(plain, n, x) : plain;
+  if (!g) return null;
   const end = (b: Node) => { const q = [1e5, 1e7].map(N => evaluate(b, { [n]: N }) / N), r = Math.round(q[1] * 1e3) / 1e3; return q.every(y => Math.abs(y - r) < 1e-4) ? r : null; };
   const lo = end(S.lo), hi = end(S.hi);
   if (lo === null || hi === null || lo === hi) return null;

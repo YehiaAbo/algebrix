@@ -14,7 +14,7 @@ import { tidy } from '../engine/isolate';
 import { asQuotient, conjugateLim, divideHighest, expLog, lhopital, limTarget, plugIn } from '../engine/limits';
 import { derivStep, finishCalc, hasCalc, calcVar, derivativeOf, criticalOf, bothSides, definitionForm, calcVars, partialOf, gradStep, dotStep, gradientZero, lagrange, components } from '../engine/calcmoves';
 import { ratioTest, taylor } from '../engine/seriesmoves';
-import { halfAngle } from '../engine/trigint';
+import { tangent } from '../engine/trigint';
 import { intStep, uSub, uCandidate, byParts, plugBounds } from '../engine/integrate';
 import { averaged, reflect, target } from '../engine/symmetry';
 import { otherAxis } from '../engine/substitutions';
@@ -121,7 +121,7 @@ export function calcTechniques(this: App): Tech[] {
     // the symmetry of a definite integral, tan(x/2), and the ones known by name
     const known = knownIntegral(eq, this.sel);
     if (known) add('Integrals', { lead: true, key: 'k', label: known.label, ok: true, move: known, run: () => { const m = knownIntegral(this.eq, this.sel); if (m) this.apply(m, 1.1); } });
-    const avg = averaged(eq, this.sel), refl = reflect(eq, this.sel), half = halfAngle(eq, this.sel);
+    const avg = averaged(eq, this.sel), refl = reflect(eq, this.sel), half = tangent(eq, this.sel);
     if (!isErr(avg)) add('Integrals', { lead: !!avg.constant || !!avg.simpler, key: 'v', label: avg.label, ok: true, move: avg, run: () => this.apply(averaged(this.eq, this.sel), 1.1) });
     if (!isErr(refl)) add('Integrals', { key: 'r', label: refl.label, ok: true, move: refl, run: () => this.apply(reflect(this.eq, this.sel), 1.05) });
     // no rule for it as it stands: its answer read backwards, when it is made of its own pieces
@@ -131,7 +131,7 @@ export function calcTechniques(this: App): Tech[] {
     const turned = isErr(r) && T?.lo ? otherAxis(eq, T) : null;
     if (turned && !isErr(turned)) add('Integrals', { key: 'y', label: 'read along the other axis', ok: true, move: turned, run: () => { const I = target(this.eq, this.sel); if (I) this.apply(otherAxis(this.eq, I), 1.1); } });
     // only with bounds: without them the new letter would need a name of its own to go back to x
-    if (!isErr(half.move) && T?.lo) add('Integrals', { key: 'h', label: half.move.label.split(':')[0], ok: true, move: half.move, run: () => this.apply(halfAngle(this.eq, this.sel).move, 1.1) });
+    if (!isErr(half.move) && T?.lo) add('Integrals', { key: 'h', label: half.move.label.split(':')[0], ok: true, move: half.move, run: () => this.apply(tangent(this.eq, this.sel).move, 1.1) });
     add('Integrals', { key: 'u', label: u ? `u-substitution: u = ${toText(u)}` : 'u-substitution', shortcut: true, ok: !!u, why: u ? undefined : (() => { const m = uSub(eq, this.sel).move; return isErr(m) ? m.error : undefined; })(), run: () => this.uSubShortcut() });
   } else if (isEq && !diffs && bv) {
     const r = integrateBoth(eq, bv);

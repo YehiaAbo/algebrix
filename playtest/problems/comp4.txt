@@ -1,0 +1,119 @@
+# Fourth set (2026-12-22): picked to break the engine. Known contest and exam problems and their kin.
+# --- equations ---
+CY-1 | solve | (x^2 - 7x + 11)^(x^2 - 13x + 42) = 1 | 2, 3, 4, 5, 6, 7 | powers of 1
+CY-2 | solve | sqrt(x + 1) + sqrt(x + 6) = 5 | 3 | roots
+CY-3 | solve | (6 - x)^4 + (8 - x)^4 = 16 | 6, 8 | centre
+CY-4 | solve | x^2 + x + 12 sqrt(x + 1) = 36 | 3 | roots
+CY-5 | solve | 8^x + 2 = 4^x + 2^(x + 1) | 0, 1/2 | exponentials
+CY-6 | solve | sin(x)^3 cos(3x) + cos(x)^3 sin(3x) = 3/8 | π/24, 5π/24, 13π/24, 17π/24, 25π/24, 29π/24, 37π/24, 41π/24 | trig
+CY-7 | solve | sin(x)^6 + cos(x)^6 = 1/4 | π/4, 3π/4, 5π/4, 7π/4 | trig
+CY-8 | solve | 2^(sin(x)^2) + 2^(cos(x)^2) = 3 | 0, π/2, π, 3π/2 | exponentials, trig
+CY-9 | solve | cbrt(x) + cbrt(2x - 3) = cbrt(12(x - 1)) | 1, 3 | cube roots
+CY-10 | solve | (x^2 + x - 2)^3 + (2x^2 - x - 1)^3 = 27(x^2 - 1)^3 | -2, -1, -1/2, 1 | a³ + b³ = (a + b)³
+CY-11 | solve | x^4 - 2x^2 - 400x = 9999 | -9, 11 | difference of squares
+CY-12 | solve | sqrt(x^2 + 3x + 5) + sqrt(x^2 - 2x + 5) = 5sqrt(x) | 1, 5 | roots
+CY-13 | solve | log_3(x) log_4(x) log_5(x) = log_3(x) log_4(x) + log_4(x) log_5(x) + log_5(x) log_3(x) | 1, 60 | logs
+CY-14 | solve | 2 sin(x)^2 - 3 sin(x) cos(x) + cos(x)^2 = 0 | π/4, 5π/4, arctan(1/2), arctan(1/2) + π | homogeneous trig
+CY-15 | solve | cos(x)^2 + cos(2x)^2 + cos(3x)^2 = 1 | π/6, π/4, π/2, 3π/4, 5π/6, 7π/6, 5π/4, 3π/2, 7π/4, 11π/6 | IMO 1962
+CY-16 | solve | cos(x) - cos(2x) + cos(3x) = 1/2 | π/7, 3π/7, 5π/7, 9π/7, 11π/7, 13π/7 | IMO 1963 kin
+CY-17 | solve | abs(x - 1) + abs(x - 2) + abs(x - 3) = 4 | x = 2/3 or x = 10/3 | bars
+CY-18 | solve | x^3 + 3x = 4 | 1 | cubic
+CY-19 | solve | 2^x + 3^x + 6^x = 7^x | 2 | a single crossing
+CY-20 | solve | (x - 2)/(x + 1) + (x + 1)/(x - 2) = 5/2 | -4, 5 | a + 1/a
+CY-21 | solve | x^2 - 4x + 6 = 3 sin(x)^2 + 3cos(x)^2 | 1, 3 | trig hidden
+CY-22 | solve | sqrt(x - 1) + sqrt(3 - x) = x^2 - 4x + 6 | 2 | bounds meet
+CY-23 | solve | x^2 + 4x cos(x) + 4 = 0 | none | bounds
+CY-25 | solve | (x + 2)(x + 3)(x + 8)(x + 12) = 4x^2 | -6, -4, (-15 + sqrt(129))/2, (-15 - sqrt(129))/2 | pairs
+CY-26 | solve | sqrt(x) - 1/sqrt(x) = 3/2 | 4 | a − 1/a
+CY-27 | solve | e^(2x) - 3e^x + 2 = 0 | 0, ln(2) | exponentials
+CY-28 | solve | ln(x)^2 - ln(x^3) + 2 = 0 | e, e^2 | logs
+CY-29 | solve | x^8 - 97x^4 + 1296 = 0 | -3, -2, 2, 3 | in x⁴
+CY-30 | solve | sin(x) = cos(2x) | π/6, 5π/6, 3π/2 | trig
+# --- numbers ---
+CY-31 | value | tan(π/9) tan(2π/9) tan(4π/9) | sqrt(3) | trig product
+CY-32 | value | cos(π/9) cos(2π/9) cos(4π/9) | 1/8 | trig product
+CY-33 | value | sqrt(3 + 2sqrt(2)) - sqrt(3 - 2sqrt(2)) | 2 | denest
+CY-34 | value | cbrt(7 + 5sqrt(2)) - cbrt(5sqrt(2) - 7) | 2 | denest
+CY-35 | value | sum_{k=1}^10 k^2 k! / k | 11! - 1 | telescope
+CY-36 | value | sum_{n=1}^∞ n^3/3^n | 33/8 | Eulerian
+CY-37 | value | sum_{n=1}^∞ n^2/n! | 2e | e
+CY-38 | value | sum_{n=0}^∞ (-1)^n/(2n + 1) | π/4 | Leibniz
+CY-39 | value | sum_{n=1}^∞ (-1)^(n + 1)/n^2 | π^2/12 | zeta
+CY-40 | value | sum_{n=1}^∞ 1/(2n - 1)^2 | π^2/8 | zeta
+CY-41 | value | sum_{n=1}^∞ 1/(n^2 (n + 1)^2) | π^2/3 - 3 | zeta
+CY-42 | value | sum_{n=2}^∞ 1/(n^3 - n) | 1/4 | telescope
+CY-43 | value | sum_{n=1}^∞ sin(n)/2^n | 2sin(1)/(5 - 4cos(1)) | waves
+CY-44 | value | prod_{n=1}^∞ (1 + 1/(n(n + 2))) | 2 | telescope
+CY-45 | value | prod_{n=2}^∞ (1 - 2/(n(n + 1))) | 1/3 | telescope
+CY-46 | value | sum_{n=1}^∞ 1/(n 3^n) | ln(3/2) | log
+CY-47 | value | sum_{n=0}^∞ (n + 1)/2^n | 4 | geometric
+CY-48 | value | sum_{k=1}^100 k (-1)^k | 50 | alternating
+CY-49 | value | sum_{n=1}^∞ (sqrt(n + 1) - sqrt(n))/sqrt(n^2 + n) | 1 | telescope
+CY-50 | value | sum_{n=0}^20 binom(20, n) (-1)^n/(n + 1) | 1/21 | binomial
+# --- limits ---
+CY-51 | value | lim x->0 ((1 + x)^(1/x) - e)/x | -e/2 | series
+CY-52 | value | lim x->0 (e^x - e^(-x) - 2x)/(x - sin(x)) | 2 | L'Hôpital
+CY-53 | value | lim x->inf (x/(x + 1))^x | 1/e | 1^∞
+CY-54 | value | lim x->1 (x^100 - 100x + 99)/(x - 1)^2 | 4950 | L'Hôpital
+CY-55 | value | lim x->0 (1 - cos(x) cos(2x) cos(3x))/x^2 | 7 | product
+CY-56 | value | lim x->0 (cbrt(1 + 3x) - sqrt(1 + 2x))/x^2 | -1/2 | series
+CY-57 | value | lim n->inf n (sqrt(n^2 + 1) - n) | 1/2 | conjugate
+CY-58 | value | lim n->inf sum_{k=1}^n 1/sqrt(n^2 + k^2) | ln(1 + sqrt(2)) | Riemann
+CY-59 | value | lim n->inf sum_{k=1}^n 1/(n + k) | ln(2) | Riemann
+CY-60 | value | lim x->0 (sin(x)/x)^(1/x^2) | e^(-1/6) | 1^∞
+CY-61 | value | lim x->inf (2^x + 3^x)^(1/x) | 3 | dominant
+CY-62 | value | lim x->0+ x^x | 1 | 0⁰
+CY-63 | value | lim x->inf x^2 (1 - cos(1/x)) | 1/2 | substitution
+CY-64 | value | lim x->0 int_0^x sin(t^2) dt/x^3 | 1/3 | FTC
+CY-65 | value | lim x->(π/2) (1 - sin(x))/(π/2 - x)^2 | 1/2 | shifted
+# --- definite integrals ---
+CY-66 | value | int_0^∞ x/(e^x - 1) dx | π^2/6 | zeta
+CY-67 | value | int_0^∞ x^3/(e^x - 1) dx | π^4/15 | zeta
+CY-68 | value | int_0^∞ sin(x)^2/x^2 dx | π/2 | Dirichlet
+CY-69 | value | int_0^∞ sqrt(x)/(1 + x^2) dx | π/sqrt(2) | substitution
+CY-70 | value | int_0^∞ cos(x)/(1 + x^2) dx | π/(2e) | Laplace
+CY-71 | value | int_0^∞ 1/(1 + x^2)^3 dx | 3π/16 | reduction
+CY-72 | value | int_0^(π/2) cos(x)^7 dx | 16/35 | Wallis
+CY-73 | value | int_0^(π/2) 1/(1 + sin(x)^2) dx | π/(2sqrt(2)) | t = tan x
+CY-74 | value | int_0^(π/2) sin(x)/(sin(x) + cos(x)) dx | π/4 | symmetry
+CY-75 | value | int_0^π x/(1 + sin(x)) dx | π | symmetry
+CY-76 | value | int_0^1 sqrt(x) ln(x) dx | -4/9 | by parts
+CY-77 | value | int_0^1 sqrt(x(1 - x)) dx | π/8 | half circle
+CY-78 | value | int_0^2 sqrt(x/(2 - x)) dx | π | substitution
+CY-79 | value | int_1^2 sqrt(x^2 - 1)/x dx | sqrt(3) - π/3 | sec
+CY-80 | value | int_0^1 x/(1 + x^4) dx | π/8 | u = x²
+CY-81 | value | int_0^(π/2) sin(2x) ln(tan(x)) dx | 0 | symmetry
+CY-82 | value | int_0^3 abs(x^2 - 3x + 2) dx | 11/6 | bars
+CY-83 | value | int_0^∞ ln(1 + 1/x^2) dx | π | by parts
+CY-84 | value | int_0^1 x^4 arctan(x) dx | ? | by parts
+CY-85 | value | int_0^(ln(2)) sqrt(e^x - 1) dx | 2 - π/2 | u = √(eˣ − 1)
+CY-86 | value | int_0^∞ e^(-2x) sin(3x) dx | 3/13 | cyclic
+CY-87 | value | int_0^1 arcsin(x)^2 dx | π^2/4 - 2 | by parts
+CY-88 | value | int_0^1 (1 - x)^5 x^3 dx | 1/504 | beta
+CY-89 | value | int_0^(2π) cos(x)^4 dx | 3π/4 | powers
+CY-90 | value | int_0^(π/3) sec(x)^3 dx | sqrt(3) + ln(2 + sqrt(3))/2 | cyclic
+# --- antiderivatives ---
+CY-91 | antideriv | int sqrt(tan(x)) dx | ? | rationalise
+CY-92 | antideriv | int 1/(1 + x^4) dx | ? | partial fractions
+CY-93 | antideriv | int x arctan(x)^2 dx | ? | by parts
+CY-94 | antideriv | int sec(x)^3 dx | ? | cyclic
+CY-95 | antideriv | int 1/(sin(x)^4 + cos(x)^4) dx | ? | t = tan x
+CY-96 | antideriv | int sqrt(1 + sin(x)) dx | ? | half angle
+CY-97 | antideriv | int ln(x + sqrt(x^2 + 1)) dx | ? | by parts
+CY-98 | antideriv | int e^(arcsin(x)) dx | ? | substitution
+CY-99 | antideriv | int (x^2 + 1)/(x^4 + 1) dx | ? | x − 1/x
+CY-100 | antideriv | int 1/(x^2 sqrt(x^2 - 4)) dx | ? | sec
+CY-101 | antideriv | int 1/sqrt(e^(2x) - 1) dx | ? | substitution
+CY-102 | antideriv | int cos(ln(x)) dx | ? | cyclic
+CY-103 | antideriv | int x e^x cos(x) dx | ? | by parts
+CY-104 | antideriv | int 1/(1 + tan(x)) dx | ? | symmetry
+CY-105 | antideriv | int (1 + x^2)/((1 - x^2) sqrt(1 + x^4)) dx | ? | x − 1/x
+# --- identities ---
+CY-106 | same | (sin(x) + sin(3x) + sin(5x))/(cos(x) + cos(3x) + cos(5x)) | tan(3x) | trig
+CY-107 | same | sum_{k=0}^n k^2 binom(n, k) | n(n + 1) 2^(n - 2) | binomial
+CY-108 | same | sum_{k=1}^n 1/((2k - 1)(2k + 1)) | n/(2n + 1) | telescope
+CY-109 | same | sum_{k=1}^n k (k + 1)(k + 2) | n(n + 1)(n + 2)(n + 3)/4 | telescope
+CY-110 | same | sum_{k=1}^n cos(k x) | sin(n x/2) cos((n + 1)x/2)/sin(x/2) | waves
+CY-111 | deriv | d/dx(x^(x^x)) | x^(x^x) x^x (ln(x)^2 + ln(x) + 1/x) | logarithmic
+CY-112 | deriv | d/dx(int_(x)^(x^2) e^(t^2) dt) | 2x e^(x^4) - e^(x^2) | FTC
+CY-113 | deriv | d/dx(arctan((1 + x)/(1 - x))) | 1/(1 + x^2) | hidden

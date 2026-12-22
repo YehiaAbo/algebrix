@@ -5,6 +5,7 @@ import { combineFractions, expandAll } from './rewrite';
 import { dependsOn, derivative } from './calculus';
 import { endOf, fresh, one, quadK, rootOf, slope, target, withKids } from './integrate';
 import { isNum, newLetter, tidy } from './small';
+import { reduced } from './multipoly';
 import { newHints, simplify } from './simplify';
 import { times } from './calcmoves';
 import { toText } from './print';
@@ -72,6 +73,48 @@ export function trigSub(e: Eq, sel: string | null, bottoms = false, taken: strin
 }
 
 /* ---------- trig rewrites ---------- */
+
+/** a fraction of sin x and cos x that is the same half a turn on (only sin², cos² and sin·cos in it): u = tan x,
+ *  with sin x = u cos x and cos² x = 1/(1 + u²), leaves half the powers tan(x/2) does */
+export function tanSub(e: Eq, sel: string | null, taken: string[] = []): { move: CheckedResult; u?: string; g?: Node } {
+  const T = target(e, sel, 'int'), no = { move: { error: 'u = tan x is for fractions of sin x and cos x that repeat every π.' } };
+  if (!T) return { move: { error: 'No integral here.' } };
+  const v = T.v, f = T.arg, bounds = T.lo && T.hi ? [T.lo, T.hi].map(b => evaluate(b, {})) : null;
+  if (bounds && !(Math.min(...bounds) >= -Math.PI / 2 - 1e-12 && Math.max(...bounds) <= Math.PI / 2 + 1e-12)) return no;
+  if (![0.3, 0.8, 1.2].every(x => { const a = evaluate(f, { [v]: x }), b = evaluate(f, { [v]: x + Math.PI }); return Number.isFinite(a) && Math.abs(a - b) < 1e-9 * (1 + Math.abs(a)); })) return no;
+  const u = newLetter(e, taken), c = '⟦cos⟧';
+  let ok = true;
+  const put = (n: Node): Node => {
+    if (n.k === 'fn' && dependsOn(n, v)) {
+      if (n.arg.k !== 'sym' || !['sin', 'cos', 'tan'].includes(n.name)) ok = false;
+      return n.name === 'sin' ? mul([sym(u), sym(c)]) : n.name === 'cos' ? sym(c) : sym(u);
+    }
+    if (n.k === 'sym' && n.name === v) ok = false;
+    const ks = children(n);
+    return ks.length ? withChildren(n, ks.map(put)) : fresh(n);
+  };
+  // a fraction in u and c = cos x, with c only in even powers once the ones they share are gone
+  const one_ = () => add([num(1), pow(sym(u), num(2))]), g = put(f), flat = ok ? reduced(g) : null;
+  if (!flat) return no;
+  const even = (n: Node): Node => {
+    if (n.k === 'pow' && n.base.k === 'sym' && n.base.name === c && n.exp.k === 'num' && n.exp.v % 2 === 0) return n.exp.v === 2 ? frac(num(1), one_()) : pow(frac(num(1), one_()), num(n.exp.v / 2));
+    const ks = children(n);
+    return ks.length ? withChildren(n, ks.map(even)) : n;
+  };
+  const Q = reduced(frac(even(flat), one_()));
+  if (!Q || symbols(Q).includes(c)) return no;
+  const end = (b: Node) => (Math.abs(Math.abs(evaluate(b, {})) - Math.PI / 2) < 1e-12 ? (evaluate(b, {}) > 0 ? sym('∞') : neg(sym('∞'))) : tidy(fn('tan', fresh(b))));
+  const next = bounds ? int(u, Q, end(T.lo!), end(T.hi!)) : int(u, Q), t = fn('tan', sym(v));
+  const check = bounds ? undefined : (env: Env) => [[evaluate(Q, { ...env, [u]: evaluate(t, env) }) / Math.cos(env[v]) ** 2, evaluate(f, env)]] as [number, number][];
+  const move = checked(e, { eq: replace(e, T.id, next), label: `${u} = tan ${v}: sin ${v} = ${u} cos ${v}, cos² ${v} = 1/(1 + ${u}²)`, hints: newHints(), factor: one, select: null, rule: 'tangent substitution', check });
+  return isErr(move) ? { move } : { move, u, g: t };
+}
+
+/** the shorter of the two: tan x when it will do, else tan(x/2) */
+export function tangent(e: Eq, sel: string | null, taken: string[] = []): { move: CheckedResult; u?: string; g?: Node } {
+  const whole = tanSub(e, sel, taken);
+  return isErr(whole.move) ? halfAngle(e, sel, taken) : whole;
+}
 
 /** any fraction made of sin x and cos x: u = tan(x/2) makes it a fraction of polynomials in u, with
  *  sin x = 2u/(1 + u²), cos x = (1 − u²)/(1 + u²) and dx = 2/(1 + u²) du */

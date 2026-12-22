@@ -58,8 +58,10 @@ function tidy(src) {
         let top = s.slice(i + 1, j);
         const m = top.match(/(^|\s)d([a-zθ])\s*$/);
         if (m && /^int/.test(src.trim())) { dvar = m[2]; top = top.slice(0, m.index).trim() || '1'; }
-        out += `((${go(top)})/(${go(s.slice(j + 3, k))}))`;
-        i = k;
+        // a power on the bottom is the bottom's: (x − 1)^2 below, not the whole fraction squared
+        const power = s.slice(k + 1).match(/^\^(\d+|\([^()]*\))/)?.[0] ?? '';
+        out += `((${go(top)})/(${go(s.slice(j + 3, k))})${power})`;
+        i = k + power.length;
       } else { out += `(${go(s.slice(i + 1, j))})`; i = j; }
     }
     return out;

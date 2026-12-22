@@ -8,7 +8,7 @@ import { checked, CheckedResult, Checked, isErr, indefiniteVars } from './moves'
 import { gcd } from './terms';
 import { newHints, simplify } from './simplify';
 import { finiteTerms, geometric, pSeries, writeOut } from './seriesmoves';
-import { halfAngle, trigRewrite, trigSub } from './trigint';
+import { tangent, trigRewrite, trigSub } from './trigint';
 import { quick as known, intStep, uSub, byParts, plugBounds, backSub, ratNode } from './integrate';
 import { toText } from './print';
 import { timesOne } from './general';
@@ -327,7 +327,7 @@ function work(e: Eq, subs: Record<string, Node>, backwards: boolean): { steps: C
       const back = turned ?? (origin && t.k === 'int' ? cameBack(cur, origin, t) : null);
       r = back ?? intStep(cur, t.id);
       if (backwards && t.k === 'int' && !back && !known(t.arg, t.v)) {
-        const F = backwardsStep(cur, t.id), half = isErr(F) ? halfAngle(cur, t.id, Object.keys(active)) : null;
+        const F = backwardsStep(cur, t.id), half = isErr(F) ? tangent(cur, t.id, Object.keys(active)) : null;
         if (!isErr(F)) r = F;
         else if (half && !isErr(half.move)) { r = half.move; if (half.u && half.g && !t.lo) active[half.u] = half.g; }
       }
@@ -363,7 +363,7 @@ function work(e: Eq, subs: Record<string, Node>, backwards: boolean): { steps: C
             r = b;
           } else { const x = expandInside(cur, t); if (x) r = x; }
         }
-        if (isErr(r) && t.k === 'int') { const w = halfAngle(cur, t.id, taken); if (!isErr(w.move)) r = took(w); }
+        if (isErr(r) && t.k === 'int') { const w = tangent(cur, t.id, taken); if (!isErr(w.move)) r = took(w); }
         // stuck only because the sign of a letter decides where u ends up: say that, not "no rule"
         if (isErr(r) && isErr(s.move) && /depending on the sign/.test(s.move.error)) r = s.move;
       }

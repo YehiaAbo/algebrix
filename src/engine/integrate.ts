@@ -434,7 +434,8 @@ export function uSub(e: Eq, sel: string | null, taken: string[] = []): { move: C
   const aimed = sel && sel !== 'eq' ? findPath(e, sel)?.slice(-1)[0] : null;
   const cands: Node[] = [], exps: Node[] = [];
   const consider = (n: Node) => { if (dependsOn(n, v) && !(n.k === 'sym') && !cands.some(c => key(c) === key(n))) cands.push(n); };
-  if (aimed && aimed !== T && findPath(T.arg, aimed.id)) consider(aimed);
+  const chosen = !!aimed && aimed !== T && !!findPath(T.arg, aimed.id);
+  if (chosen) consider(aimed!);
   else walk(f, n => {
     if (n.k === 'fn' || n.k === 'sqrt') consider(n.arg);
     if (n.k === 'pow') { consider(n.base); consider(n.exp); }
@@ -447,6 +448,8 @@ export function uSub(e: Eq, sel: string | null, taken: string[] = []): { move: C
   });
   cands.sort((a, b) => JSON.stringify(b).length - JSON.stringify(a).length);
   cands.push(...exps.filter(x => !cands.some(c => key(c) === key(x))));
+  // a power that isn't written: x/(1 + x⁴) is made of x², and its slope is there
+  if (!chosen) for (const k of [4, 3, 2]) consider(pow(sym(v), num(k)));
   for (const g of cands) {
     const dg = derivative(g, v);
     if (!dg) continue;
