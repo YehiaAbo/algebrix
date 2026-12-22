@@ -80,25 +80,25 @@ function nameArea(pen: Pen, xs: number[], ys: number[], text: string) {
 
 /** hot: the end the pointer is on or holds (0 the lower bound, 1 the upper) */
 export function drawArea(pen: Pen, n: Int, id: string, hot = -1): Drawn {
-  const { F } = pen, f = compile(n.arg, [n.v]), A = hue(0), out: Drawn = { spots: [], tracks: [], facts: new Map() }, a = evaluate(n.lo!, {}), b = evaluate(n.hi!, {}), value = evaluate(n, {});
+  const { F } = pen, f = compile(n.arg, [n.v]), of = { n: n.arg, v: n.v, given: {} }, A = hue(0), out: Drawn = { spots: [], tracks: [], facts: new Map() }, a = evaluate(n.lo!, {}), b = evaluate(n.hi!, {}), value = evaluate(n, {});
   const lo = Math.max(Math.min(a, b), F.x0), hi = Math.min(Math.max(a, b), F.x1);
   if (hi > lo) {
     // up counts for it, down against: the two parts in two colours
     const k = Math.max(2, Math.ceil((F.X(hi) - F.X(lo)) / 2)), xs = Array.from({ length: k + 1 }, (_, i) => lo + (hi - lo) * i / k);
     for (const s of [1, -1]) {
       const top: Pt[] = xs.map(x => { const y = f(x); return [F.X(x), F.Y(Number.isFinite(y) ? s * Math.max(0, s * Math.max(-1e6, Math.min(1e6, y))) : 0)]; });
-      pen.fill([[[F.X(lo), F.Y(0)], ...top, [F.X(hi), F.Y(0)]]], s > 0 ? A : hue(1), 0.22);
+      pen.fill([[[F.X(lo), F.Y(0)], ...top, [F.X(hi), F.Y(0)]]], s > 0 ? A : hue(1), 0.22, of);
     }
     // its value inside the part of it in view when that is wide enough, else beside it
     if (Number.isFinite(value)) nameArea(pen, xs, xs.map(x => { const y = f(x); return Number.isFinite(y) ? clamp(y, Math.min(0, F.y0), Math.max(0, F.y1)) : 0; }), say(value));
   }
-  pen.pieces(curve(f, F), A);
+  pen.pieces(curve(f, F), A, { of });
   // its ends, each with a knob on the axis to take it by
   [a, b].forEach((x, i) => {
     if (!Number.isFinite(x)) return;
     const y = f(x), on = i === hot;
     pen.pieces([[[F.X(x), F.Y(0)], [F.X(x), F.Y(Number.isFinite(y) ? y : 0)]]], A, { width: on ? 2.5 : 1.5, alpha: on ? 1 : 0.7 });
-    pen.dot(F.X(x), F.Y(0), A, { ring: true, r: on ? 6.5 : 4.5 });
+    pen.knob(F.X(x), F.Y(0), A, on ? 6.5 : 4.5);
     if (on) pen.tag(F.X(x), F.Y(0), `${n.v} = ${say(x)}`, css('--ink'), true);
   });
   out.tracks.push({ line: id, color: A, way: { f }, at: px => { const x = F.ux(px), y = f(x); return Number.isFinite(y) ? [x, y] : null; } });

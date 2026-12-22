@@ -105,6 +105,7 @@ export class Finder {
     a.slots.forEach((_, j) => { if (j !== a.cur) out.push({ name: `go to equation ${j + 1}`, words: 'switch', keys: [String(j + 1)], makes: a.eqOf(j), take: () => a.switchTo(j) }); });
     const page = a.pagePort.page.menus();
     for (const menu of ['File', 'View']) for (const it of page[menu]) if (it !== 'sep') out.push({ name: it.label, words: 'page document', keys: [], kind: `page, ${menu}`, take: it.run });
+    if (a.graph.flat) out.push({ name: 'put the graph on the page', words: 'figure picture plot pgfplots tikz latex export', keys: ['V', 'y'], take: () => a.graphToPaper() });
     a.settings.names().forEach((name, row) => out.push({ name, keys: [','], kind: 'setting', take: () => a.settings.open(row) }));
     for (const t of TOURS) out.push({ name: t.name, words: t.blurb, keys: ['g'], kind: 'tour', take: () => a.tour.start(t.id) });
     // not when the menus have it here already, by this name or by its key (eliminate y with x + y = 5)

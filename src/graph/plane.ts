@@ -84,7 +84,7 @@ function drawCurve(P: Plane, l: Line, s: Shape & { k: 'curve' }, out: Drawn) {
     const below = (side < 0) === (l.eq.lhs.k === 'sym' && l.eq.lhs.name === (s.swapped ? h : v)), f = compile(s.of, [letter], P.values);
     pen.fill(contour(s.swapped ? (x, y) => x - f(y) : (x, y) => y - f(x), F, below ? -1 : 1).inside, color, 0.14);
   }
-  pen.pieces(on ? curve(on, F, { swapped: s.swapped }) : g.ps, color, { width: width(P, l), dash: strict(l.eq) ? [7, 6] : undefined });
+  pen.pieces(on ? curve(on, F, { swapped: s.swapped }) : g.ps, color, { width: width(P, l), dash: strict(l.eq) ? [7, 6] : undefined, of: { n: s.of, v: letter, given: P.values, swapped: s.swapped } });
   if (on) return;
   out.tracks.push({ line: l.id, color, way: { f: g.real, swapped: s.swapped }, at: (px, py) => { const t = s.swapped ? F.uy(py) : F.ux(px), w = g.f(t); return !Number.isFinite(w) ? null : s.swapped ? [w, t] : [t, w]; } });
   if (g.quick && !side) {
@@ -114,9 +114,9 @@ function drawSides(P: Plane, l: Line, s: Shape & { k: 'sides' }, out: Drawn) {
   const { pen } = P, F = pen.F, h = P.plan.axes[0], L = pieces(P, s.l), R = pieces(P, s.r), colors = [hue(0), hue(1)];
   if (!L || !R) return;
   const was = P.before(l.id), from = was?.shape.k === 'sides' ? was : null, W = from?.shape as (Shape & { k: 'sides' }) | undefined;
-  const draw = (g: typeof L, a: Node | undefined, color: string) => {
+  const draw = (g: typeof L, n: Node, a: Node | undefined, color: string) => {
     const on = a && from ? mixed(P, a, from.values, g!.f, from.t, h) : null;
-    pen.pieces(on ? curve(on, F) : g!.ps, color, { width: width(P, l) });
+    pen.pieces(on ? curve(on, F) : g!.ps, color, { width: width(P, l), of: { n, v: h, given: P.values } });
   };
   const xs = Array.from({ length: 301 }, (_, i) => F.x0 + (F.x1 - F.x0) * i / 300), f = (x: number) => L.f(x) - R.f(x), side = sideOf(l.eq);
   const { roots, parts, says } = P.work.keep(`sides ${key(l.eq)} ${l.root ?? ''} ${sigOf(P.values)}${P.sig} ${F.x0} ${F.x1}`, () => {
@@ -135,7 +135,7 @@ function drawSides(P: Plane, l: Line, s: Shape & { k: 'sides' }, out: Drawn) {
     // shaded where it holds
     pen.fill(contour(f, F, side).inside, hue(l.hue), 0.12);
   }
-  draw(R, W?.r, colors[1]); draw(L, W?.l, colors[0]);
+  draw(R, s.r, W?.r, colors[1]); draw(L, s.l, W?.l, colors[0]);
   if (from && from.t < 1) return;
   for (const g of [{ ...L, color: colors[0] }, { ...R, color: colors[1] }]) out.tracks.push({ line: l.id, color: g.color, way: { f: g.real }, at: px => { const x = F.ux(px), y = g.f(x); return Number.isFinite(y) ? [x, y] : null; } });
   for (const p of parts) {

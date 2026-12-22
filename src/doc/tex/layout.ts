@@ -7,6 +7,7 @@
 import { readCD } from '../diagram';
 import { wordsOf } from '../latexin';
 import { setCD } from './cd';
+import { Plot, plotMaths, readPlot, setPlot } from './plot';
 import { Doc, PaperClass, DEFAULT_CLASS, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, boxName, boxNumbered, italicKind, shownLines, fullRow, bareRows, relAt, kept, refText, pictureSize } from '../model';
 import { Face, measure, dimen, italicCorrection, has } from './metrics';
 import { breakLines, ARTICLE, Piece, glueWidth, Item, MathSeg } from './para';
@@ -147,10 +148,11 @@ const parskip = (v: VList) => { v.glue(0, C.parskipSt); v.glue(0); };
 /** something drawn on a page; y is the baseline (a rule's or picture's y is its top) */
 export type Draw =
   | { k: 'text'; x: number; y: number; s: string; face: Face; id?: string; from?: number; to?: number; href?: string; at?: number; live?: true; atom?: true; rise?: number }
-  | { k: 'math'; x: number; y: number; latex: string; display: boolean; w: number; h: number; d: number; id?: string; from?: number; part?: MathPart; live?: true; cell?: number; arrow?: number; side?: 'above' | 'below' | 'mid' }
+  | { k: 'math'; x: number; y: number; latex: string; display: boolean; w: number; h: number; d: number; id?: string; from?: number; part?: MathPart; live?: true; cell?: number; arrow?: number; side?: 'above' | 'below' | 'mid'; turn?: true }
   | { k: 'rule'; x: number; y: number; w: number; h: number }
-  /** a line or curve (an SVG path in pt from x, y): a diagram's arrows; under: the paper's colour (a gap) */
-  | { k: 'path'; x: number; y: number; d: string; lw: number; dash?: string; under?: number; id?: string; arrow?: number; cell?: number }
+  /** a line or curve (an SVG path in pt from x, y): a diagram's arrows, a plot; under: the paper's colour (a
+   *  gap); c, fill, alpha, in: a plot's (plot.ts) */
+  | { k: 'path'; x: number; y: number; d: string; lw: number; dash?: string; under?: number; id?: string; arrow?: number; cell?: number; c?: string; fill?: true; alpha?: number; in?: [number, number] }
   | { k: 'img'; x: number; y: number; w: number; h: number; src: string; file?: string; id: string }
   | { k: 'box'; x: number; y: number; w: number; h: number; id: string; part: string };
 
@@ -1123,6 +1125,7 @@ export function wants(doc: Doc): [string, boolean][] {
   const out: [string, boolean][] = [];
   for (const b of doc.blocks) {
     if (b.k === 'p') { for (const r of b.runs) if (r.t === 'math') out.push([r.latex, false]); }
+    else if (b.k === 'img') { const p = b.tex && plotOf(b.tex); if (p) for (const l of plotMaths(p)) out.push([l, false]); }
     else if (b.k === 'math' && !/^\s*\\begin\{(?:tabular|tikzcd)/.test(b.latex)) {
       if (!b.lines.length) { out.push([b.latex, true]); continue; }
       for (const l of b.lines) for (const [n] of l.rule.matchAll(/\$[^$]+\$/g)) out.push([n.slice(1, -1), false]);
@@ -1154,11 +1157,20 @@ function caption(v: VList, id: string, head: string, runs: Run[], refs: Map<stri
   paragraph(v, id, body, refs, m, one ? { ...o, left: (TEXT.width - w) / 2, width: w + 0.01 } : { ...o, left: ind, width });
 }
 
+/** a TikZ picture as a plot, when it is one the page can set (read once) */
+const PLOTS = new Map<string, Plot | null>();
+export function plotOf(tex: string): Plot | null {
+  let p = PLOTS.get(tex);
+  if (p === undefined) { if (PLOTS.size > 200) PLOTS.clear(); PLOTS.set(tex, p = readPlot(tex)); }
+  return p;
+}
+
 function figure(v: VList, b: ImgBlock, refs: Map<string, { text: string }>, m: Measure) {
-  const { w, h } = pictureSize(b, TEXT.width);
+  const plot = b.tex ? plotOf(b.tex) : null, set = plot && setPlot(plot, l => m(l, false), C.em), { w, h } = set ?? pictureSize(b, TEXT.width);
   v.addv(C.intext.w, C.intext.st, C.intext.sh);
   v.prev = -1000;
-  v.items.push({ t: 'box', h, d: 0, draws: [{ k: 'img', x: (TEXT.width - w) / 2, y: -h, w, h, src: b.src, ...(b.src ? {} : { file: b.tex ? 'TikZ picture: drawn by LaTeX, kept as written' : b.file }), id: b.id }], id: b.id });
+  if (set) { const left = (TEXT.width - w) / 2; v.items.push({ t: 'box', h, d: 0, draws: set.draws.map((d): Draw => (d.k === 'math' ? { ...d, display: false, x: left + d.x, y: d.y - h, id: b.id } : { ...d, x: left + d.x, y: d.y - h, id: b.id })), id: b.id }); }
+  else v.items.push({ t: 'box', h, d: 0, draws: [{ k: 'img', x: (TEXT.width - w) / 2, y: -h, w, h, src: b.src, ...(b.src ? {} : { file: b.tex ? 'TikZ picture: drawn by LaTeX, kept as written' : b.file }), id: b.id }], id: b.id });
   v.prev = 0;
   if (b.caption.length) {
     // \abovecaptionskip: article 10pt, amsart 12pt

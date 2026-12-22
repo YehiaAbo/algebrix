@@ -51,6 +51,9 @@ export interface WorkPort {
 /** a claim checked: the same; loses or gains solutions; wrong; or unknown (can't be compared) */
 export interface Checked { k: 'same' | 'loses' | 'gains' | 'wrong' | 'unknown'; at?: Record<string, number>; say?: string }
 
+/** something on its way to the paper: a copy to fly there, the place, and what happens when it is there */
+export interface Lands { copy: HTMLElement; place: () => DOMRect | null; land: () => void }
+
 /** what Algebrix tells (and asks) the page */
 export interface PageEvents {
   /** what the page says about this work: the equalities given in its problem. Null: it isn't on the page */
@@ -80,5 +83,8 @@ export interface PageEvents {
   drop(): boolean;
   /** the lines the page has from this work, for a copy of each to fly to: the copy, where it goes, and what
    *  to do when it is there (a line is out of sight until then). None when the paper isn't seen */
-  landed(work: string): { copy: HTMLElement; place: () => DOMRect | null; land: () => void }[];
+  landed(work: string): Lands[];
+  /** a picture as LaTeX (pgfplots, which the page draws) becomes a figure: after what the page has of this work,
+   *  else where you last wrote. One of the same thing (its caption's words) from the same work is drawn anew */
+  figure(work: string | null, tex: string, caption: string): { done: 'new' | 'again' | 'same'; land?: Lands };
 }

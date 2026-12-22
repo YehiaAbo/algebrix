@@ -17,7 +17,7 @@ import { definitionsOf } from './latexin';
 import * as keysPart from './paperkeys';
 import * as mathPart from './papermath';
 import * as dropPart from './paperdrop';
-import { flow, landings, rowsOf } from './paperink';
+import { figureLands, figureParts, flow, landings, rowsOf } from './paperink';
 import { PaperPlay } from './paperplay';
 import { PaperHost, sigOf, spots, Writing, said, handRows, SIGS, slide, claimKey, RANK, motion } from './papertools';
 
@@ -774,6 +774,8 @@ export class Paper {
 
   /** the rows of a line of maths, for a copy of each to fly to from the stage */
   landings(id: string) { return landings(this.pagesEl, id); }
+  figureLands(id: string) { return figureLands(this.pagesEl, id); }
+  showFigure(id: string) { figureParts(this.pagesEl, id)[0]?.closest('.tx-page')?.querySelector(`.tx-path[data-id="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   /** where a formula stands on screen (its row, when it has several; its first line, when it breaks) */
   placeOf(id: string, run: number): DOMRect | null {
     const at = [...this.pagesEl.querySelectorAll<HTMLElement>(`.tx-m[data-id="${id}"]`)].filter(e => run < 0 || (e.dataset.run ?? '0') === String(run));

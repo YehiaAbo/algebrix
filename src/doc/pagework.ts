@@ -1,6 +1,7 @@
 // Maths going to the stage and back: opening a formula there, and writing its work under it.
 // Methods of Page, kept in their own file; page.ts puts them on Page.prototype.
-import { MBlock, MathRun, blockId, relAt, shownLines } from './model';
+import { readLatex } from './latexin';
+import { ImgBlock, MBlock, MathRun, blockId, relAt, shownLines } from './model';
 import type { WorkLine } from './port';
 import type { Page } from './page';
 import { Said, saidFor } from './givens';
@@ -259,6 +260,30 @@ export function keep(this: Page, work: string, first: { latex: string }, path: (
 export function landed(this: Page, work: string): Landing[] {
   const b = this.view === 'visual' && motion() ? blockOfWork(this, work) : null;
   return b ? this.paper.landings(b.id) : [];
+}
+
+/** the graph's picture as a figure (port.ts) */
+export function figure(this: Page, work: string | null, tex: string, caption: string): { done: 'new' | 'again' | 'same'; land?: Landing } {
+  const of = `${work ?? ''}|${caption}`, old = this.doc.blocks.find((b): b is ImgBlock => b.k === 'img' && b.of === of);
+  if (old?.tex === tex) { if (this.view === 'visual') this.paper.showFigure(old.id); return { done: 'same' }; }
+  this.remember();
+  let b = old;
+  if (b) b.tex = tex;
+  else {
+    let at = work ? this.doc.blocks.findIndex(x => x.k === 'math' && x.work === work) : -1;
+    if (at < 0) at = this.doc.blocks.findIndex(x => x.id === this.lastAt);
+    if (at < 0) at = this.doc.blocks.length - 1;
+    const there = this.doc.blocks[at], runs = readLatex(caption).blocks[0];
+    b = { id: blockId(), k: 'img', src: '', file: '', w: 0.7, caption: runs?.k === 'p' ? runs.runs : [], tex, of, ...(there?.box ? { box: there.box } : {}) };
+    // (an empty line there makes way for it)
+    this.doc.blocks.splice(there?.k === 'p' && !there.runs.length ? at : at + 1, there?.k === 'p' && !there.runs.length ? 1 : 0, b);
+    // (and there is always a line to go on writing on)
+    if (this.doc.blocks[this.doc.blocks.length - 1] === b) this.doc.blocks.push({ id: blockId(), k: 'p', runs: [] });
+  }
+  this.save(); this.remember(); this.render();
+  if (this.view !== 'visual') return { done: old ? 'again' : 'new' };
+  this.paper.showFigure(b.id);
+  return { done: old ? 'again' : 'new', land: motion() && !old ? this.paper.figureLands(b.id) : undefined };
 }
 
 /** maths in hand over the paper: it opens where that would go */

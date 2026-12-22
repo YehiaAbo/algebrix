@@ -502,4 +502,8 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     Under the equation stands what it is worth where you are: x = 4: 16 ≠ 11, each side in its curve's colour, green
     where the line is true. A long decimal in any label is set as a decimal, not as 61906129/100000000.
     A line that only touches a curve meets it at one exact point (Newton's method had left two, some way off).
+  - *The graph on the page (y while you stand on it, or its button):* the picture flies over and is a figure there, with
+    its number and a few words to start from. It is LaTeX (pgfplots: `\addplot {x^2}`, not a screenshot), which the page
+    now draws itself, any paper's plain plots too. Compiled with the real pdflatex and laid over the page: axes, numbers
+    and curves match. ln near 0 was drawn as a straight line in its last pixel; it is not now.
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").

@@ -117,6 +117,33 @@ export function landings(host: HTMLElement, id: string): Landing[] {
   });
 }
 
+/** what a drawn figure is made of on the paper: its lines and its labels (not its caption) */
+export const figureParts = (host: HTMLElement, id: string) => [...host.querySelectorAll<HTMLElement>(`.tx-path[data-id="${id}"], .tx-m[data-id="${id}"]:not([data-run])`)];
+const around = (els: HTMLElement[]): DOMRect | null => {
+  const rs = els.map(e => (e.classList.contains('tx-path') && !e.classList.contains('cut') ? e.firstElementChild! : e).getBoundingClientRect()).filter(r => r.width || r.height);
+  if (!rs.length) return null;
+  const l = Math.min(...rs.map(r => r.left)), t = Math.min(...rs.map(r => r.top));
+  return new DOMRect(l, t, Math.max(...rs.map(r => r.right)) - l, Math.max(...rs.map(r => r.bottom)) - t);
+};
+/** the figure as the graph sends it over, whole */
+export function figureLands(host: HTMLElement, id: string): Landing | undefined {
+  const k = host.getBoundingClientRect().width / host.offsetWidth || 1, find = () => figureParts(host, id), els = find(), at = around(els), page = els[0]?.parentElement?.getBoundingClientRect();
+  if (!at || !page) return undefined;
+  const copy = document.createElement('div');
+  copy.className = 'tx-page tx-gone tx-figure';
+  copy.dataset.w = String(at.width / k);
+  Object.assign(copy.style, { width: `${at.width / k}px`, height: `${at.height / k}px` });
+  for (const e of els) {
+    const c = e.cloneNode(true) as HTMLElement;
+    delete c.dataset.id;
+    Object.assign(c.style, { left: `${parseFloat(e.style.left) - (at.left - page.left) / k}px`, top: `${parseFloat(e.style.top) - (at.top - page.top) / k}px` });
+    copy.append(c);
+  }
+  const hide = (v: string) => find().forEach(e => { e.style.visibility = v; });
+  hide('hidden');
+  return { copy, place: () => around(find()), land: () => hide('') };
+}
+
 /** a piece on its way. (A symbol inside a line can't be transformed: it is moved by its place) */
 function move(p: Piece, dx: number, dy: number, opts: KeyframeAnimationOptions, over = 0) {
   const at = getComputedStyle(p.el).position;

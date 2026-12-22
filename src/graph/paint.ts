@@ -1,5 +1,6 @@
 // The graph's pens: colours read from the page once per theme, strokes, dots, and labels that keep
 // clear of each other and of the edge.
+import type { Node } from '../engine/ast';
 import { Frame, Pt } from './frame';
 import { Ticks, ticks } from './numbers';
 
@@ -20,6 +21,9 @@ export function css(name: string): string {
 export const HUES = ['--graph-a', '--graph-b', '--graph-c', '--graph-d', '--graph-e', '--graph-f'];
 export const hue = (i: number) => css(HUES[i % HUES.length]);
 
+/** the formula a curve is drawn from: n in the letter v, the others given. swapped: it lies on its side, x = f(y) */
+export interface Source { n: Node; v: string; given: Record<string, number>; swapped?: boolean }
+
 interface Tag { x: number; y: number; text: string; color: string; loud: boolean; /** where it may go (its middle), best first; else round its point */ at?: Pt[] }
 
 export class Pen {
@@ -28,14 +32,21 @@ export class Pen {
   private ink: Pt[] = [];
   constructor(readonly c: CanvasRenderingContext2D, readonly F: Frame, readonly fade: number) { c.lineJoin = 'round'; c.lineCap = 'round'; }
 
-  pieces(ps: Pt[][], color: string, opts: { width?: number; alpha?: number; dash?: number[] } = {}) {
+  /** true when this pen has a grid of its own (figure.ts): none is drawn under it */
+  ground(_names: [string, string], _angle: [boolean, boolean]) { return false; }
+
+  pieces(ps: Pt[][], color: string, opts: { width?: number; alpha?: number; dash?: number[]; of?: Source } = {}) {
     const { c } = this;
     c.save();
     c.strokeStyle = color; c.lineWidth = opts.width ?? 2.5; c.globalAlpha = (opts.alpha ?? 1) * this.fade; c.setLineDash(opts.dash ?? []);
     c.beginPath();
     for (const p of ps) p.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
     c.stroke(); c.restore();
-    if ((opts.width ?? 2.5) >= 2) for (const p of ps) for (let i = 0; i < p.length; i++) { const [x, y] = p[i], q = p[i + 1]; this.ink.push([x, y]); if (q) for (let k = 1, n = Math.min(60, Math.hypot(q[0] - x, q[1] - y) / 10); k < n; k++) this.ink.push([x + (q[0] - x) * k / n, y + (q[1] - y) * k / n]); }
+    this.keepOff(ps, opts.width);
+  }
+  /** labels stay off these lines, unless they are thin */
+  protected keepOff(ps: Pt[][], width = 2.5) {
+    if (width >= 2) for (const p of ps) for (let i = 0; i < p.length; i++) { const [x, y] = p[i], q = p[i + 1]; this.ink.push([x, y]); if (q) for (let k = 1, n = Math.min(60, Math.hypot(q[0] - x, q[1] - y) / 10); k < n; k++) this.ink.push([x + (q[0] - x) * k / n, y + (q[1] - y) * k / n]); }
   }
 
   /** pairs of ends, as contour() gives them */
@@ -49,7 +60,8 @@ export class Pen {
     c.stroke(); c.restore();
   }
 
-  fill(ps: Pt[][], color: string, alpha: number) {
+  /** of: the first and last points stand on the axis, and between them this curve runs */
+  fill(ps: Pt[][], color: string, alpha: number, _of?: Source) {
     const { c } = this;
     c.save();
     c.fillStyle = color; c.globalAlpha = alpha * this.fade;
@@ -68,17 +80,32 @@ export class Pen {
     c.restore();
   }
 
+  /** a dot to take hold of (none on paper) */
+  knob(x: number, y: number, color: string, r: number) { this.dot(x, y, color, { ring: true, r }); }
+
+  /** from one point to another. hot: its tip can be taken hold of */
+  arrow([x0, y0]: Pt, [x1, y1]: Pt, color: string, hot = false) {
+    const { c, fade } = this, l = Math.hypot(x1 - x0, y1 - y0);
+    c.save();
+    c.globalAlpha = fade; c.strokeStyle = c.fillStyle = color; c.lineWidth = 2.75;
+    if (l > 3) {
+      const u = (x1 - x0) / l, v = (y1 - y0) / l, h = Math.min(11, l * 0.4);
+      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1 - u * h * 0.8, y1 - v * h * 0.8); c.stroke();
+      c.beginPath(); c.moveTo(x1, y1); c.lineTo(x1 - u * h - v * h * 0.5, y1 - v * h + u * h * 0.5); c.lineTo(x1 - u * h + v * h * 0.5, y1 - v * h - u * h * 0.5); c.closePath(); c.fill();
+    }
+    if (hot || l <= 3) { c.globalAlpha = fade * 0.3; c.beginPath(); c.arc(x1, y1, 13, 0, 7); c.fill(); }
+    c.restore();
+  }
+
   /** a label for this point, placed with the others once everything is drawn. loud: in a box, on top */
   tag(x: number, y: number, text: string, color = css('--ink'), loud = false) { this.tags.push({ x, y, text, color, loud }); }
   /** a label for a part of the picture, in the first of these places that is clear */
   name(at: Pt[], text: string) { this.tags.push({ x: 0, y: 0, text, color: css('--ink'), loud: false, at }); }
 
-  /** the labels, each in the corner round its point with the least drawn under it, inside the view and
+  /** where each label goes: the corner round its point with the least drawn under it, inside the view and
    *  clear of the others; one with no room is left out */
-  flush() {
-    const { c, F } = this, taken: [number, number, number, number][] = [];
-    c.save();
-    c.globalAlpha = this.fade;
+  protected placed(): { t: Tag; x: number; y: number; w: number; h: number }[] {
+    const { c, F } = this, taken: [number, number, number, number][] = [], out: ReturnType<Pen['placed']> = [];
     for (const t of [...this.tags].sort((a, b) => +b.loud - +a.loud)) {
       const w = write(c, t.text, 0, 0, true) + 14, h = 22;
       const inside = ([x, y]: Pt): Pt => (t.loud ? [Math.max(4, Math.min(F.W - w - 4, x)), Math.max(4, Math.min(F.H - h - 4, y))] : [x, y]);
@@ -89,6 +116,16 @@ export class Pen {
       const under = ([x, y]: Pt) => this.ink.reduce((n, [a, b]) => n + (a > x - 2 && a < x + w + 2 && b > y && b < y + h ? 1 : 0), 0);
       const [x, y] = t.loud ? spots[0] : spots.map(p => ({ p, n: under(p) })).sort((a, b) => a.n - b.n)[0].p;
       taken.push([x, y, w, h]);
+      out.push({ t, x, y, w, h });
+    }
+    return out;
+  }
+  /** the labels, once everything is drawn */
+  flush() {
+    const { c } = this;
+    c.save();
+    c.globalAlpha = this.fade;
+    for (const { t, x, y, w, h } of this.placed()) {
       if (t.loud) { c.fillStyle = css('--bg'); c.strokeStyle = css('--line'); c.lineWidth = 1; c.beginPath(); c.roundRect(x, y, w, h, 6); c.fill(); c.stroke(); }
       else { c.lineWidth = 4; c.strokeStyle = css('--desk'); write(c, t.text, x + 7, y + h / 2, false, true); }
       c.fillStyle = t.color;

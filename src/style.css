@@ -1402,6 +1402,8 @@ h3.pb.h::after { content: '.'; }
 .tx-pages > .tx-shell { content-visibility: hidden; }
 /* pieces of the stage's line that went into others, on their way out (doc/paperink.ts) */
 .tx-page.tx-gone.tx-gone { position: absolute; background: none; box-shadow: none; color: var(--sel); pointer-events: none; }
+/* the graph's picture on its way there, in its own colours */
+.tx-page.tx-figure.tx-figure { color: var(--ink); }
 /* a line crossing between the stage and the paper (ui/flight.ts) */
 .flying { position: fixed; left: 0; top: 0; z-index: 7; transform-origin: 0 0; pointer-events: none; will-change: transform; }
 .flying > .tx-page.tx-gone { position: relative; }
@@ -1489,6 +1491,14 @@ body.printing-page .tx-sugs { display: none !important; }
 @media print { .tx-page .tx-nopic { display: none; } }
 .tx-page .tx-rule { position: absolute; background: currentColor; }
 .tx-page .tx-path { position: absolute; overflow: visible; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+/* a plot: its own colours, and nothing outside its axes */
+.tx-page .tx-path.cut { overflow: hidden; }
+.tx-page .tx-path path[style*="--c"] { --as: var(--c); stroke: var(--as); stroke-linecap: butt; }
+.tx-page .tx-path path.filled { fill: var(--as, currentColor); stroke: none; }
+/* on dark paper a colour is as far from the paper as it was from white: a deep blue is a light one, a tint a dark one */
+@media screen and (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tx-page .tx-path path[style*="--c"] { --as: oklch(from var(--c) min(max(l, .72), .27 + (1 - l) * 3) calc(c * .9) h); } }
+@media screen { :root[data-theme="dark"] .tx-page .tx-path path[style*="--c"] { --as: oklch(from var(--c) min(max(l, .72), .27 + (1 - l) * 3) calc(c * .9) h); } }
+.tx-page .tx-turn { transform: rotate(-90deg); transform-origin: 0 100%; }
 .tx-page .tx-gap { stroke: var(--paper, #fff); }
 .tx-page .tx-path.tx-grab:not(.tx-gap) { stroke: var(--sel); }
 .tx-page .tx-ghost { opacity: 0; stroke: var(--sel); transition: opacity .2s cubic-bezier(.3,.6,.2,1); }

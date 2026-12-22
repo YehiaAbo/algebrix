@@ -177,6 +177,7 @@ change, never only where they are drawn.
 | `graph.ts`, `frame.ts`, `framing.ts`, `paint.ts` | The canvas: view, pan, zoom, pointer; units to pixels; what a view should hold for a new problem; pens and labels. |
 | `scene.ts`, `answers.ts`, `numbers.ts` | What a line of work is a picture of (axes, sliders, kind); what it answers in words; ticks and exact coordinates. |
 | `plane.ts`, `sample.ts`, `patient.ts` | Curves, regions and where they meet; sampling with jumps and poles; slow functions without holding up a key. |
+| `figure.ts` | The picture as LaTeX (y on the graph): a pen that writes down what it is told to draw, and that as a pgfplots axis, each curve as its formula when LaTeX would draw the same one from it. |
 | `stand.ts`, `walk.ts` | The graph by the keys (Shift + V): what you stand on and what each key moves; where the next stop along a curve is, also round one that closes. |
 | `space.ts`, `calculus.ts` | Surfaces in a box you turn; limits, sums and slope fields. |
 | `pair.ts` | A curve beside its slope (d/dx f) or its area so far (∫ f dx): one picture from the question to the last line. |
@@ -269,7 +270,7 @@ environments. LaTeX out: `docLatex`/`bodyLatex`; `latexin.collapse` puts the aut
 (`expand`, `ownWords`), splits align/eqnarray rows at `&`. Helpers: `diagram.ts` (xymatrix, tikz-cd),
 `table.ts` (tabular as an array), `mathed/tree.ts` (maths as a tree of slots: unknown commands are
 kept as written, `latex(parse(s))` draws the same as `s`), `braces.ts` (reading a `{…}` group),
-`tex/packages.ts` (what papers take from packages KaTeX lacks), `tex/cd.ts` (diagrams set as tikz-cd sets them),
+`tex/packages.ts` (what papers take from packages KaTeX lacks), `tex/cd.ts` (diagrams set as tikz-cd sets them), `tex/plot.ts` (a pgfplots axis read and set as pgfplots sets it; anything in it the page doesn't know keeps the whole picture as source), `tex/pgfmath.ts` (the formulas and colours in it),
 `tex/katex.d.ts` (KaTeX's types).
 
 **Setting the page** (`doc/tex/`, pure, lengths in TeX points): `layout.ts` sets the document as

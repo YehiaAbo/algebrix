@@ -25,7 +25,10 @@ export function curve(f: Fn1, F: Frame, opts: { swapped?: boolean; every?: numbe
       // where the domain ends, to a hair
       let p = fa ? a : b, q = fa ? b : a, v = fa ? va : vb;
       for (let i = 0; i < 22 && every <= 2; i++) { const m = (p + q) / 2, vm = at(m); if (Number.isFinite(vm)) { p = m; v = vm; } else q = m; }
-      if (fa) { add(p, v); lift(); } else { add(p, v); add(b, vb); }
+      // on the way there halfway points, each nearer the end: a log runs off downward in its last pixel
+      const near: Pt[] = [];
+      for (let u = fa ? a : b, i = 0; i < 24; i++) { u = (u + p) / 2; const vu = at(u); near.push([u, vu]); if (off(vu) || Math.abs(vu - v) < 0.25) break; }
+      if (fa) { near.forEach(q => add(...q)); add(p, v); lift(); } else { add(p, v); near.reverse().forEach(q => add(...q)); add(b, vb); }
       return;
     }
     const d = Math.abs(vb - va), m = (a + b) / 2;

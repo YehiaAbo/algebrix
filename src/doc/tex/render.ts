@@ -430,6 +430,7 @@ function makeOne(d: Draw, px: number): HTMLElement {
     if (d.cell !== undefined) s.dataset.cell = String(d.cell);
     if (d.arrow !== undefined) s.dataset.arrow = String(d.arrow);
     if (d.side) s.dataset.side = d.side;
+    if (d.turn) s.classList.add('tx-turn');
     return s;
   }
   if (d.k === 'img' && (!d.src || d.src.startsWith('pic:'))) {
@@ -459,6 +460,11 @@ function makeOne(d: Draw, px: number): HTMLElement {
     p.setAttribute('transform', `scale(${px})`);
     p.setAttribute('stroke-width', String(d.lw));
     if (d.dash) p.setAttribute('stroke-dasharray', d.dash);
+    if (d.c) p.style.setProperty('--c', d.c);
+    if (d.fill) p.classList.add('filled');
+    if (d.alpha !== undefined) p.style.opacity = String(d.alpha);
+    // a plot shows only what is inside its axes
+    if (d.in) { s.classList.add('cut'); s.style.width = `${d.in[0] * px}px`; s.style.height = `${d.in[1] * px}px`; }
     s.appendChild(p);
     if (d.id) s.dataset.id = d.id;
     if (d.arrow !== undefined) s.dataset.arrow = String(d.arrow);

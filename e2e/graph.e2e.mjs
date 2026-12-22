@@ -123,6 +123,27 @@ export const tests = {
     await key('Shift+V', 'ArrowRight', 'x'); await until(s => s.mode === 'solve' && s.eq === 'x − 3 = y', 'x swapped the sides');
   },
 
+  async 'y on the graph: the picture is a figure on the page, drawn there and written as LaTeX'({ p, load, key, wait, until, assert }) {
+    const figures = () => p.evaluate(() => window.algebrix.pagePort.page.doc.blocks.filter(b => b.k === 'img').map(b => b.tex));
+    const said = what => poll(p, async () => { const t = await p.evaluate(() => window.algebrix.message?.text ?? ''); return what.test(t) || t; }, `it says ${what}`);
+    await load('x^2 = 2x + 3'); await wait(500); await key('Shift+V', 'y');
+    await poll(p, async () => (await figures()).length === 1, 'a figure on the page');
+    const [tex] = await figures();
+    for (const has of ['\\begin{axis}[', '{x^2};', '{2*x + 3};', '{$x=3$};', 'xlabel=$x$']) assert(tex.includes(has), `${has} in\n${tex}`);
+    same(await p.evaluate(() => window.algebrix.mode), 'solve', 'back on the stage');
+    // it is drawn, not a place held for it, and its words are below it
+    await poll(p, () => p.evaluate(() => document.querySelectorAll('.tx-pages .tx-path.cut').length >= 2 && !document.querySelector('.tx-pages .tx-nopic') && [...document.querySelectorAll('.tx-pages .tx-path')].every(e => e.style.visibility !== 'hidden')), 'drawn on the paper once it has landed');
+    assert(/Figure 1/.test((await p.locator('.tx-pages').innerText()).replace(/\s+/g, ' ')), 'Figure 1');
+    // the same picture again is not a second figure; moved, it is drawn anew in its place
+    await key('Shift+V', 'y'); await said(/already/); same((await figures()).length, 1, 'still one');
+    await p.evaluate(() => document.querySelector('[data-zoom="in"]').click()); await wait(400); await key('Shift+V', 'y'); await wait(400);
+    await poll(p, async () => (await figures())[0] !== tex, 'as it looks now'); same((await figures()).length, 1, 'in its place');
+    // another equation is another figure
+    await load('[2 1; 1 3]'); await wait(900); await key('Shift+V', 'y'); await poll(p, async () => (await figures()).length === 2, 'a second one');
+    // a surface stays on the screen
+    await load('z = x^2 + y^2'); await wait(900); await p.locator('[data-paper]').click(); await said(/flat picture/); same((await figures()).length, 2, 'no third');
+  },
+
   async 'on the graph by keys: round a circle, a check where two sides meet, the end of an area, an arrow, a surface'({ p, load, key, wait, until, assert }) {
     const here = () => p.evaluate(() => window.algebrix.graph.here?.values.map(v => v[1]).join(', ') ?? null);
     await load('x^2 + y^2 = 25'); await wait(500); await key('Shift+V');

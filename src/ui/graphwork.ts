@@ -1,8 +1,9 @@
 // The graph's section and the stage: what the graph is told to draw, and what a change made in its
 // list (a row typed over, a line or an arrow dragged, a slider's value put in) does to the equations.
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
-import { Eq } from '../engine/ast';
+import { Eq, relOf, symbols } from '../engine/ast';
 import { holdsForEvery, tryValue } from '../engine/general';
+import { toLatex } from '../engine/latex';
 import type { Around, PaneHost } from '../graph/pane';
 import { say } from '../graph/numbers';
 import { cycleGraph } from './panels';
@@ -49,6 +50,7 @@ export function graphHost(this: App): PaneHost {
     changed: () => this.save(),
     felt: (x, landed) => sound.tick(landed ? 4 : 1, 2 * x / window.innerWidth - 1),
     stand: at => this.walkGraph(at),
+    paper: () => this.graphToPaper(),
   };
 }
 
@@ -107,7 +109,8 @@ export function walkGraph(this: App, at?: { i: number; at: [number, number] }) {
   this.graph.stand(at, on => {
     if (this.mode !== 'walk' || early !== held) return;
     early = null;
-    if (!on) { this.leaveGraph(false); return this.refuse('There is nothing to walk on in this picture.'); }
+    // (nothing to walk on, it can still go on the page)
+    if (!on && !this.graph.flat) { this.leaveGraph(false); return this.refuse('There is nothing to walk on in this picture.'); }
     this.renderHints();
     renderAnswer(this, null);
     held.forEach(e => this.key(e));
@@ -130,8 +133,9 @@ export function walkKey(this: App, e: KeyboardEvent): boolean {
   const { keys } = this.graph, k = e.key, way = { ArrowLeft: [-1, 0], h: [-1, 0], H: [-1, 0], ArrowRight: [1, 0], l: [1, 0], L: [1, 0], ArrowUp: [0, 1], k: [0, 1], K: [0, 1], ArrowDown: [0, -1], j: [0, -1], J: [0, -1] }[k] as [-1 | 0 | 1, -1 | 0 | 1] | undefined;
   if (k === '[' || k === ']') return false;
   if (early && k !== 'Escape') { early.push(e); return true; }
-  if (!keys.foot) { this.leaveGraph(false); return false; }
   if (k === 'Escape' || k === 'V') this.leaveGraph(false);
+  else if (k === 'y') this.graphToPaper();
+  else if (!keys.foot) { this.leaveGraph(false); return false; }
   else if (way) keys.go(...way, e.shiftKey);
   else if (k === 'Tab') keys.next(e.shiftKey);
   else if (k === 'Enter') { if (!keys.start()) this.takeFromGraph(); }
@@ -164,10 +168,34 @@ export function touchFromGraph(this: App) {
   this.addWork(line, `line that touches it at ${at.values.map(p => p.join(' = ')).join(', ')}`, true);
 }
 
+/** y on the graph: the picture as you see it is a figure on the page, in LaTeX's own drawing (pgfplots) */
+export function graphToPaper(this: App) {
+  if (prefs.graphAt === 'hidden') cycleGraph('below');
+  if (this.mode === 'walk') this.leaveGraph(true); else this.closeModes();
+  late?.();
+  this.graph.figure(f => {
+    if (!f) return this.refuse('Only a flat picture can go on the page so far: a curve, a region, an area, arrows.');
+    const { slot } = this, said = this.pagePort.figure(slot?.focus ? null : slot?.uid ?? null, f.tex, captionOf(f), f.from);
+    if (said === 'same') return this.refuse('That picture is on the page already.');
+    this.say(said === 'new' ? 'On the page, as LaTeX. Its words are yours to write.' : 'The picture on the page is this one now.');
+  });
+}
+/** what a figure is of, in a few words to start from */
+function captionOf({ of, kind, mat }: { of: Eq[]; kind: string; mat?: string }): string {
+  const all = of.map(e => `$${toLatex(e)}$`), list = all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}` : all[0] ?? '', e = of[0];
+  if (!e) return '';
+  if (mat && relOf(e) === 'expr') return mat === 'map' ? `What ${list} does to the plane.` : `${list}.`;
+  if (kind === 'slopes') return `The slopes of ${list}.`;
+  if (kind === 'area') return `The area ${all[0]}.`;
+  if (kind !== 'plane') return `${list}.`;
+  return of.length === 1 && symbols(e).length === 1 && !['expr', 'def'].includes(relOf(e)) ? `Where ${list}.` : `The graph${all.length > 1 ? 's' : ''} of ${list}.`;
+}
+
 /** the bar while you stand on the graph */
 export function walkHints(this: App): string {
   const f = this.graph.keys.foot, cap = (k: string) => `<kbd${k.length > 1 ? ' class="wide"' : ''}>${k}</kbd>`, hint = (keys: string, what: string) => `<span class="hint">${keys} ${what}</span>`, sides = cap('←') + cap('→'), all = sides + cap('↑') + cap('↓');
-  const on = '<span class="hint">On the graph</span>', back = hint(cap('Esc'), 'back');
+  const on = '<span class="hint">On the graph</span>', back = (this.graph.flat ? hint(cap('y'), 'onto the page') : '') + hint(cap('Esc'), 'back');
+  if (!f) return on + back;
   if (f?.k === 'box') return on + hint(all, 'turn it') + back;
   if (f?.k === 'pair') return on + hint(sides, 'walk') + back;
   if (f?.k === 'field') return on + hint(all, 'move') + hint(cap('Enter'), 'the solution through here') + back;

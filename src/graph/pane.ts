@@ -37,6 +37,8 @@ export interface PaneHost {
   felt(x: number, landed: boolean): void;
   /** the keys come to the graph, to where a curve was clicked */
   stand(at?: { i: number; at: Pt }): void;
+  /** the picture goes to the paper */
+  paper(): void;
 }
 /** where the keys stand, for the stage: its letters' values as they are typed, the one to put into the equation
  *  (on a circle the rounder of the two), and the line that touches there */
@@ -86,6 +88,7 @@ export class GraphPane {
     });
     side.querySelectorAll<HTMLElement>('[data-zoom]').forEach(b => b.addEventListener('click', () => (b.dataset.zoom === 'fit' ? this.graph.reset() : this.graph.zoom(b.dataset.zoom === 'in' ? 0.7 : 1.4))));
     side.querySelector('[data-walk]')!.addEventListener('click', () => host.stand());
+    side.querySelector('[data-paper]')!.addEventListener('click', () => host.paper());
     side.querySelector('.gl-toggle')!.addEventListener('click', () => side.classList.toggle(side.classList.contains('narrow') ? 'open' : 'shut'));
     // narrow: the picture has the room until you ask for the list
     new ResizeObserver(es => { const w = es[es.length - 1].contentRect.width; if (w) requestAnimationFrame(() => side.classList.toggle('narrow', w < 430)); }).observe(side);
@@ -305,6 +308,12 @@ export class GraphPane {
   /** once the picture is still: stand on it, or where it was clicked. then(false): there is nothing to stand on */
   stand(at: { i: number; at: Pt } | undefined, then: (on: boolean) => void) { this.graph.settled(() => then(this.graph.keys.begin(at))); }
   leave() { this.graph.keys.end(); this.graph.render(); }
+  /** the picture for the paper, once it is still: its LaTeX and what it is of. Null: it isn't a flat one */
+  figure(then: (f: { tex: string; of: Eq[]; kind: Plan['kind']; mat?: string; from: DOMRect } | null) => void) {
+    this.graph.settled(() => { const s = this.graph.scene, tex = this.graph.figure(); const of = s?.lines.filter(l => !l.aim).map(l => l.eq); then(s && tex ? { tex, of: of!.length ? of! : [s.main], kind: s.plan.kind, mat: s.mat?.kind, from: this.graph.place } : null); });
+  }
+  /** a picture the paper can have */
+  get flat() { return this.graph.flat; }
   get keys() { return this.graph.keys; }
   get here(): Here | null {
     const { foot } = this.graph, s = this.graph.scene, t = foot?.k === 'curve' ? this.graph.drawn.tracks[foot.i] : null, line = t && s!.lines.find(l => l.id === t.line);

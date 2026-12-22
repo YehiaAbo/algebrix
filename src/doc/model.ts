@@ -58,9 +58,10 @@ export type BoxBlock = Common & { k: 'box'; kind: string; title: string; label?:
  *  name it goes out as, its width as a share of the line, and its caption */
 /** w: share of the text width; opts: \includegraphics's options as written (width=4in,height=3.5in), its
  *  size on the paper and out again; ar: the picture's height over its width, once it is known */
-/** tex: a drawing the page can't draw (a TikZ picture), kept as written: its place shown, written out as
- *  it came in; bare: one that stood on its own, not in a figure (no number, no figure around it) */
-export type ImgBlock = Common & { k: 'img'; src: string; file: string; w: number; caption: Run[]; label?: string; opts?: string; ar?: number; tex?: string; bare?: true };
+/** tex: a drawing in LaTeX (a TikZ picture), kept as written and written out as it came in: a plot is drawn
+ *  (tex/plot.ts), any other has its place shown; bare: one that stood on its own, not in a figure (no number,
+ *  no figure around it); of: a picture of the graph, the work it is from and what it shows */
+export type ImgBlock = Common & { k: 'img'; src: string; file: string; w: number; caption: Run[]; label?: string; opts?: string; ar?: number; tex?: string; bare?: true; of?: string };
 /** a TeX length in pt (4in, 3.5cm, .5\textwidth with the text width given), or null */
 export function texLength(s: string, textwidth: number): number | null {
   const m = /^\s*([\d.]*)\s*(in|cm|mm|pt|bp|pc|em|ex|\\(?:textwidth|linewidth|columnwidth|hsize))\s*$/.exec(s);
@@ -429,13 +430,15 @@ export function docLatex(d: Doc, body: (tex: string) => string = s => s): string
   // pictures, links, and mathtools for a diagram's side labels and hooked arrows
   const has = (pkg: string) => new RegExp(`\\\\usepackage(\\[[^\\]]*\\])?\\{[^}]*\\b${pkg}\\b`).test(pre);
   const needs: string[] = [];
-  if (d.preamble && d.blocks.some(b => b.k === 'img') && !has('graphicx')) needs.push('graphicx');
+  if (d.preamble && d.blocks.some(b => b.k === 'img' && !b.tex) && !has('graphicx')) needs.push('graphicx');
   if (d.preamble && hasLinks(d) && !has('hyperref')) needs.push('hyperref');
   if (/\\(?:mathllap|mathrlap|xhook(?:left|right)arrow|xmapsto)\b/.test(tex) && !has('mathtools')) needs.push('mathtools');
   // diagrams go out as written: tikz-cd's, and xy-pic's \xymatrix from a paper that had one
   if (tex.includes('\\begin{tikzcd}') && !has('tikz-cd')) needs.push('tikz-cd');
+  if (/\\begin\{(?:semilog[xy]|loglog)?axis\}/.test(tex) && !has('pgfplots')) needs.push('pgfplots');
+  else if (tex.includes('\\begin{tikzpicture}') && !has('tikz') && !has('pgfplots') && !has('tikz-cd')) needs.push('tikz');
   if (/\\xymatrix\b/.test(tex) && !/\\usepackage(\[[^\]]*\])?\{xy\}/.test(pre)) needs.push('[all]{xy');
-  if (needs.length) pre += '\n' + needs.map(n => (n.startsWith('[') ? `\\usepackage${n}}` : `\\usepackage{${n}}`)).join('\n');
+  if (needs.length) pre += '\n' + needs.map(n => (n.startsWith('[') ? `\\usepackage${n}}` : `\\usepackage{${n}}`) + (n === 'pgfplots' ? '\n\\pgfplotsset{compat=1.18}' : '')).join('\n');
   // amsart sets its abstract with \maketitle: it is written before it
   const abs = /\\documentclass\s*(?:\[[^\]]*\])?\s*\{amsart\}/.test(pre) ? /\\begin\{abstract\}[\s\S]*?\\end\{abstract\}\n?/.exec(tex) : null;
   const rest = abs ? tex.slice(0, abs.index) + tex.slice(abs.index + abs[0].length) : tex;

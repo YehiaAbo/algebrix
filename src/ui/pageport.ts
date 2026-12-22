@@ -285,6 +285,15 @@ export class PagePort implements WorkPort {
     });
   }
 
+  /** the graph's picture onto the page, as LaTeX: from its place on screen to its place there. A picture of
+   *  the same thing from this work is drawn anew instead of twice */
+  figure(work: string | null, tex: string, caption: string, from: DOMRect): 'new' | 'again' | 'same' {
+    const got = this.page.figure(work, tex, caption);
+    if (got.done === 'same') return 'same';
+    if (got.land) { const l = got.land; fly(l.copy, from, l.place, () => { l.land(); sound.tick(4); }); } else sound.tick(3);
+    return got.done;
+  }
+
   /** a piece in hand over the page (ui/carry.ts), which leans in for it; and let go there */
   over(x: number, y: number, latex: string) {
     const wide = this.page.over(x, y, latex);

@@ -16,9 +16,10 @@ import { Pair, drawPair, inView, restAt } from './pair';
 import { EYE, Eye, Face, P3, drawSpace, facing, flatWay, mix, rgb, surface, touching } from './space';
 import { Field, Line, Plan, asSurface, numberPicture, plane, shapeOf } from './scene';
 import { MatPic, blend, byColumn, column, crossLine, drawLines, inSpace, matrixFact, planeFaces, rowAt, sent, swing, times } from './matrix';
-import { arrow, blockCorners, blockFaces, drawArrows, drawMap, tipAt } from './arrows';
+import { blockCorners, blockFaces, drawArrows, drawMap, tipAt } from './arrows';
 import { VennPic, bitsOf, drawVenn } from './venn';
 import { spotsToFit } from './framing';
+import { Sketch, figureTex } from './figure';
 import { Foot, Ground, Stand } from './stand';
 import { ease } from '../render/stage';
 
@@ -326,6 +327,9 @@ export class Graph implements Ground {
   readonly keys = new Stand(this);
   /** once nothing is on its way to somewhere else: a curve half way between two has no points to stand on */
   settled(fn: () => void, frames = 90) { if (frames && (this.before.size || this.fade < 1 || this.shape || this.turning || this.onCanvas !== this.scene)) requestAnimationFrame(() => this.settled(fn, frames - 1)); else fn(); }
+  get flat() { const s = this.scene; return !!s && !s.venn && !is3d(s) && (!!s.mat || s.plan.kind !== 'none'); }
+  /** where it is on screen */
+  get place() { return this.canvas.getBoundingClientRect(); }
   get foot(): Foot | null { return this.keys.foot; }
   stepOf(axis: 0 | 1): number {
     const s = this.scene, turn = s && !s.mat && anAngle(s, axis ? plane(s.plan.axes)[1] : s.plan.axes[0]);
@@ -357,6 +361,7 @@ export class Graph implements Ground {
   /** the grid and its numbers stay the same from frame to frame while the view stands still: drawn
    *  once on a canvas of their own and copied in */
   private grid(pen: Pen, names: [string, string], angle: [boolean, boolean]) {
+    if (pen.ground(names, angle)) return;
     const { F } = pen, { pw, ph } = this.box, k = [F.key, pw, ph, angle, themeKey()].join('|');
     if (this.grids?.key !== k) {
       const img = this.grids?.img ?? document.createElement('canvas');
@@ -384,6 +389,17 @@ export class Graph implements Ground {
     this.onCanvas = s;
     pen.flush();
     this.host.said(this.drawn.facts, s.mat || s.venn ? '' : s.plan.why ?? '');
+  }
+
+  /** the picture as it stands, as LaTeX. Null for one with nothing flat to draw */
+  figure(): string | null {
+    const s = this.scene;
+    if (!s || !this.flat || !this.box.w) return null;
+    const pen = new Sketch(this.c, this.F);
+    if (s.mat) this.drawMatrix(s.mat, pen); else this.drawPlan(s, pen);
+    this.drawPins(pen);
+    pen.flush();
+    return figureTex(pen);
   }
 
   private drawPlan(s: Scene, pen: Pen): Drawn {
@@ -447,7 +463,8 @@ export class Graph implements Ground {
     return { spots: [], tracks: [], facts: new Map([[line, `area ${worth(evaluate(n, {}))}`]]) };
   }
 
-  private drawPointer(pen: Pen, s: Scene) {
+  /** the points you clicked keep their labels */
+  private drawPins(pen: Pen) {
     const { F } = pen;
     for (const p of this.pins) {
       // a pinned point goes where its curve takes it
@@ -457,6 +474,10 @@ export class Graph implements Ground {
       pen.dot(F.X(now.x), F.Y(now.y), css('--ink'));
       pen.tag(F.X(now.x), F.Y(now.y), now.text, css('--ink'), true);
     }
+  }
+  private drawPointer(pen: Pen, s: Scene) {
+    const { F } = pen;
+    this.drawPins(pen);
     if (!this.mouse || s.plan.kind === 'slopes' || s.pair || this.shape || this.canvas.style.cursor === 'grabbing') return;
     const [px, py] = this.mouse, spot = this.near(px, py);
     const run = this.drawn.tracks.map(t => ({ t, p: t.at(px, py) })).filter((o): o is { t: typeof o.t; p: Pt } => !!o.p).map(o => ({ ...o, d: Math.hypot(F.X(o.p[0]) - px, F.Y(o.p[1]) - py) })).sort((a, b) => a.d - b.d)[0];
@@ -533,8 +554,8 @@ export class Graph implements Ground {
       const hot = this.hot?.startsWith('column') ? +this.hot.slice(6) : -1, col = mix(rgb(hue(3)), [255, 255, 255], 0.12);
       drawSpace(this.c, this.box.w, this.box.h, this.eye, m.names, m.kind === 'solid' ? blockFaces(rows).map((f): Face => ({ ...f, c: col })) : [], this.fade, at => {
         const spot = (p: number[]): Pt => { const q = at(p as P3); return [q.x, q.y]; };
-        rows[0].forEach((_, j) => arrow(pen, spot([0, 0, 0]), spot(column(rows, j)), hue(j), hot === j));
-        if (m.on) arrow(pen, spot([0, 0, 0]), spot(sent(rows, m.on)), css('--ink'));
+        rows[0].forEach((_, j) => pen.arrow(spot([0, 0, 0]), spot(column(rows, j)), hue(j), hot === j));
+        if (m.on) pen.arrow(spot([0, 0, 0]), spot(sent(rows, m.on)), css('--ink'));
       });
       return { spots: [], tracks: [], facts };
     }
@@ -552,7 +573,7 @@ export class Graph implements Ground {
     }
     const hot = this.held >= 0 ? this.held : this.hot ? +this.hot.replace(/\D/g, '') : -1;
     this.grid(pen, [m.names[0], m.names[1]], [false, false]);
-    if (m.kind === 'map') { drawMap(rows, pen, hot); if (m.on) { const [x, y] = sent(rows, m.on), { F } = pen; arrow(pen, [F.X(0), F.Y(0)], [F.X(x), F.Y(y)], css('--ink')); if (!this.turning) pen.tag(F.X(x), F.Y(y), point([x, y])); } } else if (m.kind === 'arrows') drawArrows(rows, pen, hot); else drawLines(m, rows, pen, hot);
+    if (m.kind === 'map') { drawMap(rows, pen, hot); if (m.on) { const [x, y] = sent(rows, m.on), { F } = pen; pen.arrow([F.X(0), F.Y(0)], [F.X(x), F.Y(y)], css('--ink')); if (!this.turning) pen.tag(F.X(x), F.Y(y), point([x, y])); } } else if (m.kind === 'arrows') drawArrows(rows, pen, hot); else drawLines(m, rows, pen, hot);
     return { spots: [], tracks: [], facts };
   }
 

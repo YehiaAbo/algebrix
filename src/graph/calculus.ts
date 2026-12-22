@@ -13,7 +13,7 @@ import type { Drawn } from './plane';
 const got = (): Drawn => ({ spots: [], tracks: [], facts: new Map() });
 export function drawLimit(pen: Pen, n: Lim, id: string): Drawn {
   const { F } = pen, f = compile(n.arg, [n.v]), A = hue(0), out = got(), to = evaluate(n.to, {}), value = evaluate(n, {});
-  pen.pieces(curve(f, F), A);
+  pen.pieces(curve(f, F), A, { of: { n: n.arg, v: n.v, given: {} } });
   if (Number.isFinite(value) && Number.isFinite(to)) { pen.dot(F.X(to), F.Y(value), A, { ring: true }); pen.tag(F.X(to), F.Y(value), say(value)); }
   else if (Number.isFinite(value)) { pen.pieces([[[0, F.Y(value)], [F.W, F.Y(value)]]], A, { width: 1.5, dash: [6, 5] }); pen.tag(F.W - 80, F.Y(value), say(value)); }
   out.tracks.push({ line: id, color: A, way: { f }, at: px => { const x = F.ux(px), y = f(x); return Number.isFinite(y) ? [x, y] : null; } });
@@ -43,24 +43,21 @@ export function totals(n: Sum, to: number): { k: number; term: number; total: nu
 
 /** y′ = f(x, y): a dash of that slope at each point of a grid, and the solutions through `through` */
 export function drawSlopes(pen: Pen, e: Eq, [x, y, p]: string[], values: Record<string, number>, through: Pt[], faint = false) {
-  const { F, c } = pen, { W, H } = F, L = compile(e.lhs, [x, y, p], values), R = compile(e.rhs, [x, y, p], values);
+  const { F } = pen, { W, H } = F, L = compile(e.lhs, [x, y, p], values), R = compile(e.rhs, [x, y, p], values);
   // y′ from the equation as typed: it is linear in y′, so two looks give it
   const at = (a: number, b: number, s: number) => L(a, b, s) - R(a, b, s);
   const slope = (a: number, b: number) => {
     const f0 = at(a, b, 0), f1 = at(a, b, 1), s = -f0 / (f1 - f0);
     return Number.isFinite(s) && Math.abs(at(a, b, 2) - (2 * f1 - f0)) < 1e-6 * (1 + Math.abs(f0) + Math.abs(f1)) ? s : NaN;
   };
-  const gap = 26, len = 8;
-  c.save();
-  c.strokeStyle = css('--muted'); c.lineWidth = 1.4; c.globalAlpha = (faint ? 0.35 : 0.55) * pen.fade;
-  c.beginPath();
+  const gap = 26, len = 8, dashes: Pt[][] = [];
   for (let py = gap / 2; py < H; py += gap) for (let px = gap / 2; px < W; px += gap) {
     const m = slope(F.ux(px), F.uy(py)) * F.view.tall;
     if (!Number.isFinite(m)) continue;
     const t = Math.atan(m), dx = Math.cos(t) * len, dy = -Math.sin(t) * len;
-    c.moveTo(px - dx, py - dy); c.lineTo(px + dx, py + dy);
+    dashes.push([[px - dx, py - dy], [px + dx, py + dy]]);
   }
-  c.stroke(); c.restore();
+  pen.pieces(dashes, css('--muted'), { width: 1.4, alpha: faint ? 0.35 : 0.55 });
   // the solution through a point, both ways, by Runge-Kutta
   const h = (2 * F.view.span) / 300;
   through.forEach((q, i) => {

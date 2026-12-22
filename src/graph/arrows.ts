@@ -23,21 +23,7 @@ export function drawMap(rows: number[][], pen: Pen, hot = -1, kept = true) {
 /** each column an arrow from the middle of the plane */
 export function drawArrows(rows: number[][], pen: Pen, hot = -1) {
   const { F } = pen;
-  rows[0].forEach((x, j) => arrow(pen, [F.X(0), F.Y(0)], [F.X(x), F.Y(rows[1][j])], hue(j), hot === j));
-}
-
-/** from one point of the canvas to another. hot: its tip can be taken hold of */
-export function arrow({ c, fade }: Pen, [x0, y0]: Pt, [x1, y1]: Pt, color: string, hot = false) {
-  const l = Math.hypot(x1 - x0, y1 - y0);
-  c.save();
-  c.globalAlpha = fade; c.strokeStyle = c.fillStyle = color; c.lineWidth = 2.75;
-  if (l > 3) {
-    const u = (x1 - x0) / l, v = (y1 - y0) / l, h = Math.min(11, l * 0.4);
-    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1 - u * h * 0.8, y1 - v * h * 0.8); c.stroke();
-    c.beginPath(); c.moveTo(x1, y1); c.lineTo(x1 - u * h - v * h * 0.5, y1 - v * h + u * h * 0.5); c.lineTo(x1 - u * h + v * h * 0.5, y1 - v * h - u * h * 0.5); c.closePath(); c.fill();
-  }
-  if (hot || l <= 3) { c.globalAlpha = fade * 0.3; c.beginPath(); c.arc(x1, y1, 13, 0, 7); c.fill(); }
-  c.restore();
+  rows[0].forEach((x, j) => pen.arrow([F.X(0), F.Y(0)], [F.X(x), F.Y(rows[1][j])], hue(j), hot === j));
 }
 
 /** the arrow whose tip is under this point, or −1 */
