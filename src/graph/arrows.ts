@@ -7,7 +7,7 @@ import type { P3 } from './space';
 
 /** a 2 by 2 matrix as what it does to the plane: the grid it makes, where the two unit arrows go, and
  *  the square between them, whose area is the determinant */
-export function drawMap(rows: number[][], pen: Pen, hot = -1) {
+export function drawMap(rows: number[][], pen: Pen, hot = -1, kept = true) {
   const { F } = pen, [[a, b], [d, e]] = rows, n = 12;
   const at = (x: number, y: number): Pt => [F.X(a * x + b * y), F.Y(d * x + e * y)];
   for (let i = -n; i <= n; i++) {
@@ -16,7 +16,7 @@ export function drawMap(rows: number[][], pen: Pen, hot = -1) {
   }
   pen.fill([[at(0, 0), at(1, 0), at(1, 1), at(0, 1)]], hue(2), 0.22);
   // the directions it only stretches
-  for (const v of eigen(rows)) { const L = 4 * F.view.span / (Math.hypot(...v.dir) || 1), q = (s: number): Pt => [F.X(v.dir[0] * L * s), F.Y(v.dir[1] * L * s)]; pen.pieces([[q(-1), q(1)]], css('--ink'), { width: 1.25, alpha: 0.7, dash: [5, 5] }); }
+  if (kept) for (const v of eigen(rows)) { const L = 4 * F.view.span / (Math.hypot(...v.dir) || 1), q = (s: number): Pt => [F.X(v.dir[0] * L * s), F.Y(v.dir[1] * L * s)]; pen.pieces([[q(-1), q(1)]], css('--ink'), { width: 1.25, alpha: 0.7, dash: [5, 5] }); }
   drawArrows(rows, pen, hot);
 }
 

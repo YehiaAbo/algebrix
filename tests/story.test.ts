@@ -5,6 +5,7 @@ import { parseEquation as read } from '../src/engine/parse';
 import { between, cut, remeasure, stretch } from '../src/story/strips';
 import { sceneFor } from '../src/story/pick';
 import { traced } from '../src/story/relation';
+import { apart, gone } from '../src/story/flat';
 import { byParts, uSub } from '../src/engine/integrate';
 import { isErr } from '../src/engine/moves';
 
@@ -41,6 +42,20 @@ describe('along a curve', () => {
   });
 });
 
+describe('A as three moves, P D P⁻¹', () => {
+  const by = (A: number[][], [x, y]: number[]) => A.map(r => r[0] * x + r[1] * y);
+  it('its own directions land on the axes, are stretched along them, and end where A takes them', () => {
+    for (const [A, own] of [[[[2, 1], [1, 2]], [[1, 1], [1, -1]]], [[[-1, 3], [0, 2]], [[1, 0], [1, 1]]], [[[1, 2], [2, 4]], [[1, 2], [2, -1]]]] as [number[][], number[][]][]) {
+      const s = apart(A)!, [, , back, long, end] = s.map(x => x.at);
+      for (const M of [back, long]) for (const v of own) expect(Math.min(...by(M, v).map(Math.abs))).toBeCloseTo(0, 9);
+      expect(back[0][0] * back[1][1] - back[0][1] * back[1][0], 'turned, not flipped').toBeGreaterThan(0);
+      expect(end).toEqual(A);
+    }
+  });
+  it('what a flattening one takes to 0', () => { const v = gone([[1, 2], [2, 4]])!; expect(v[0] + 2 * v[1]).toBeCloseTo(0, 9); expect(gone([[2, 1], [1, 2]])).toBeNull(); });
+  it('a turn, a shear and a plain stretch have no such picture', () => { for (const A of [[[0, -1], [1, 0]], [[1, 1], [0, 1]], [[2, 0], [0, 2]]]) expect(apart(A)).toBeNull(); });
+});
+
 /** a canvas that only counts what is drawn, and minds a point that is not a number */
 let drawn = 0, bad = 0;
 const pen = () => new Proxy({ canvas: null, globalAlpha: 1, lineWidth: 1, measureText: () => ({ width: 10 }), createLinearGradient: () => ({ addColorStop() {} }) } as Record<string, unknown>, {
@@ -65,7 +80,7 @@ const SECTIONS: [string, string, string[]][] = [
   ['Several variables', 'z = ln(x) + 1/y', ['d', 'n', 'm', 'p', 'a']],
   ['Differential equations', "y' = x y", ['s', 'f']], ['Differential equations', "y'' + y = 0", ['r', 'g']], ['Differential equations', "y'' + 2y' + 5y = 0", ['g']], ['Differential equations', 'dy/dx = x/y', ['s']], ['Differential equations', 'y dy = x dx', ['i']],
   ['Vector fields', '(-y, x, 0)', ['v', 'w']], ['Vector fields', '(x, y)', ['v', 'w']],
-  ['Matrices', '[1 2 | 5; 3 4 | 6]', ['r', 's', 'k']], ['Matrices', '[2 1; 1 2]', ['d', 'i', 'v', 't', 'r']], ['Matrices', 'A = [2 1; 1 2]', ['d', 'i']], ['Matrices', '[1 2 1 | 8; 2 1 3 | 13; 1 1 1 | 6]', ['r', 's']], ['Matrices', '[1 2 | 5; 2 4 | 10]', ['r']],
+  ['Matrices', '[1 2 | 5; 3 4 | 6]', ['r', 's', 'k']], ['Matrices', '[2 1; 1 2]', ['d', 'i', 'v', 't', 'r', 'p', 'n']], ['Matrices', '[-1 3; 0 2]', ['p']], ['Matrices', '[1 2; 2 4]', ['n', 'p']], ['Matrices', 'A = [2 1; 1 2]', ['d', 'i']], ['Matrices', '[1 2 1 | 8; 2 1 3 | 13; 1 1 1 | 6]', ['r', 's']], ['Matrices', '[1 2 | 5; 2 4 | 10]', ['r']],
 ];
 describe('a picture for every section of C', () => {
   for (const [section, src, keys] of SECTIONS) it(`${section}: ${src}`, () => {

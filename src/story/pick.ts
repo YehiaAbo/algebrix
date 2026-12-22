@@ -13,7 +13,7 @@ import { bisect } from '../graph/sample';
 import { Bend, chainScene, limitScene, productScene, slopeScene } from './slope';
 import { Turn, asFn, integralScene } from './integral';
 import { sumScene, taylorScene, telescopeScene } from './series';
-import { fieldScene, matrixScene, slopesScene, swingScene } from './flat';
+import { fieldScene, gone, matrixScene, slopesScene, swingScene } from './flat';
 import { OnHill, hillScene } from './hill';
 import { Along, relationScene } from './relation';
 import { given, said } from './given';
@@ -250,6 +250,8 @@ function matrices(eq: Eq, m: Told | null): Scene | null {
   if (system) return matrixScene(P, m.key === 'r' ? solved(P) : Q, m.key === 'k' ? '' : P.at ? 'the row turns about the solution, which stays put' : 'the row turns; what they share stays put');
   if (m.key === 'd') return matrixScene(P, null, P.kind === 'map' ? 'how many times bigger areas get' : 'how many times bigger volumes get', 'area');
   if (m.key === 'i') return matrixScene(P, null, 'the way back to where the arrows began', 'back');
+  if (m.key === 'p') { const s = matrixScene(P, null, 'turn onto its own directions, stretch along them, and turn back', 'apart'); if (s) return s; }
+  if (m.key === 'n' && P.kind === 'map') return matrixScene(P, null, gone(P.rows) ? 'every point of this line lands on 0' : 'only 0 lands on 0', 'lost');
   if (m.key === 'v' || m.key === 'w') return matrixScene(P, null, 'the directions it only stretches', 'keeps');
   if (m.key === 't') return matrixScene(P, null, 'rows and columns trade places', 'mirror');
   return matrixScene(P, Q, m.eq && Q ? 'the rows as they become' : '');

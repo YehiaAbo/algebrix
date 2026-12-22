@@ -16,15 +16,41 @@ const axes = (c: CanvasRenderingContext2D, F: Frame) => { stroke(c, [[0, F.Y(0)]
 
 /* ---------- matrices ---------- */
 
-/** P turning into Q (a row operation, an inverse), or P by itself. how: eigen: only the lines it keeps */
-export function matrixScene(P: MatPic, Q: MatPic | null, words: string, how: 'turn' | 'area' | 'keeps' | 'back' | 'mirror' = 'turn'): Scene | null {
+/** the whole line through 0 this way */
+const across = (c: CanvasRenderingContext2D, F: Frame, [x, y]: number[], width: number, alpha: number) => { const L = 3 * F.view.span / (Math.hypot(x, y) || 1); stroke(c, [[F.X(-x * L), F.Y(-y * L)], [F.X(x * L), F.Y(y * L)]], css('--ink'), width, alpha); };
+
+/** A as three moves, P D P⁻¹: where the grid stands before and after each. null: too few directions of its own */
+export function apart(A: number[][]): { at: number[][]; from: number; name: string }[] | null {
+  const own = eigen(A).map(({ value, dir }) => ({ value, dir: dir.map(x => x / Math.hypot(...dir)) }));
+  if (own.length < 2) return null;
+  // the one nearest across is the first, both turned so that P only turns the plane, never flips it
+  if (Math.abs(own[1].dir[0]) > Math.abs(own[0].dir[0])) own.reverse();
+  const [u, v] = own.map(o => o.dir), s = u[0] < 0 ? -1 : 1, p = [u[0] * s, u[1] * s], q = p[0] * v[1] - p[1] * v[0] < 0 ? [-v[0], -v[1]] : v, D = p[0] * q[1] - q[0] * p[1];
+  if (Math.abs(D) < 1e-6) return null;
+  const back = [[q[1] / D, -q[0] / D], [-p[1] / D, p[0] / D]];
+  return [{ at: A, from: 0, name: '' }, { at: [[1, 0], [0, 1]], from: 0.14, name: '' }, { at: back, from: 0.42, name: 'P⁻¹' }, { at: back.map((r, i) => r.map(x => x * own[i].value)), from: 0.68, name: 'D P⁻¹' }, { at: A, from: 0.96, name: 'P D P⁻¹' }];
+}
+
+/** the direction it takes to 0, one unit long. null: only 0 itself */
+export function gone([u, v]: number[][]): number[] | null {
+  if (Math.abs(u[0] * v[1] - u[1] * v[0]) > 1e-9) return null;
+  const [a, b] = Math.hypot(...u) > Math.hypot(...v) ? u : v, l = Math.hypot(a, b);
+  return l ? [-b / l, a / l] : null;
+}
+
+/** P turning into Q (a row operation, an inverse), or P by itself. how: keeps: the lines it only stretches;
+ *  apart: onto those, along them, and back; lost: what it takes to 0 */
+export function matrixScene(P: MatPic, Q: MatPic | null, words: string, how: 'turn' | 'area' | 'keeps' | 'back' | 'mirror' | 'apart' | 'lost' = 'turn'): Scene | null {
   const flat = P.kind === 'lines' || P.kind === 'map', columns = P.kind === 'map' || P.kind === 'solid';
   if (P.kind === 'arrows') return null;
   const unit = P.rows.map((r, i) => r.map((_, j) => (i === j ? 1 : 0)));
   const target = how === 'back' ? unit : how === 'mirror' ? P.rows.map((r, i) => r.map((_, j) => P.rows[j]?.[i] ?? 0)) : Q && Q.rows.length === P.rows.length && Q.rows[0].length === P.rows[0].length ? Q.rows : P.rows;
+  const lost = how === 'lost' && P.kind === 'map' ? gone(P.rows) : null;
+  const steps = P.kind !== 'map' ? null : how === 'apart' ? apart(P.rows) : how === 'lost' ? [{ at: P.rows, from: 0, name: '' }, { at: unit, from: 0.3, name: '' }, { at: P.rows, from: 0.95, name: '' }] : null;
+  if (how === 'apart' && !steps) return null;
   const far = columns ? Math.max(1, ...P.rows.flat().map(Math.abs)) * 1.5 : P.at ? Math.max(3, ...P.at.map(Math.abs)) * 1.5 : 5;
   return {
-    base: `matrix ${P.kind} ${P.rows.join('|')}`, say: words, ms: how === 'turn' ? 1200 : 1400,
+    base: `matrix ${P.kind} ${P.rows.join('|')}`, say: words, ms: how === 'apart' ? 3600 : how === 'lost' ? 2400 : how === 'turn' ? 1200 : 1400,
     draw(c, W, H, t, i) {
       const go = part(t, 0, 0.9), rows = blend(P.rows, target, go, columns);
       if (flat) {
@@ -39,8 +65,16 @@ export function matrixScene(P: MatPic, Q: MatPic | null, words: string, how: 'tu
           if (P.at) { dot(c, P0[0], P0[1], css('--ink'), 4.5); if (t > 0.9) name(c, `(${P.at.map(x => +x.toPrecision(4)).join(', ').replace(/-/g, '−')})`, P0[0] + 10, P0[1] + (P0[1] < H / 2 ? 15 : -14), css('--ink'), 13, part(t, 0.9, 1), 'left'); }
         } else {
           const e = part(i, 0, 1), shown = i < 1 ? blend(unit, P.rows, e, true) : rows;
-          if (how === 'keeps') { for (const v of eigen(P.rows)) { const L = 3 * F.view.span / (Math.hypot(...v.dir) || 1); stroke(c, [[F.X(-v.dir[0] * L), F.Y(-v.dir[1] * L)], [F.X(v.dir[0] * L), F.Y(v.dir[1] * L)]], css('--ink'), 2.5, go); } }
-          drawMap(shown, pen);
+          if (how === 'keeps') for (const v of eigen(P.rows)) across(c, F, v.dir, 2.5, go);
+          if (steps && t > 0) {
+            const next = steps.findIndex(s => t < s.from), k = next < 0 ? steps.length - 1 : Math.max(1, next), [was, to] = [steps[k - 1], steps[k]], M = blend(was.at, to.at, part(t, was.from, to.from), true);
+            drawMap(M, pen, -1, false);
+            const by = ([x, y]: number[]) => M.map(r => r[0] * x + r[1] * y);
+            if (how === 'apart') for (const v of eigen(P.rows)) across(c, F, by(v.dir), 2, 0.9);
+            // every point of the line slides into 0; where nothing is lost, only 0 stays put
+            if (how === 'lost') { if (lost) across(c, F, lost, 2, 0.35); for (let q = -6; q <= 6; q++) if (lost || !q) { const [x, y] = by(lost ? lost.map(z => z * q) : [0, 0]); dot(c, F.X(x), F.Y(y), css('--ink'), 4); } }
+            name(c, to.name, 12, 15, css('--ink'), 15, part(t, was.from, was.from + 0.06), 'left');
+          } else drawMap(shown, pen);
           if (how === 'area') { const q = (x: number, y: number): Pt => [F.X(P.rows[0][0] * x + P.rows[0][1] * y), F.Y(P.rows[1][0] * x + P.rows[1][1] * y)]; shape(c, [q(0, 0), q(1, 0), q(1, 1), q(0, 1)], hue(2), 0.45 * go); const m = q(0.5, 0.5); name(c, 'det', m[0], m[1], css('--ink'), 14, part(t, 0.4, 0.9)); }
         }
         c.restore();

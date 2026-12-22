@@ -488,7 +488,8 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     equation's) or on an equation in the list takes the stage and graph there and back; a derivation played on the
     page (Alt+P) takes the stage, the tree and the graph through its steps, and the page leans in for it; arrows between equations pass every step.
   - *A picture for every equation in C:* a circle or any relation (the tangent rolls along it with its slope read out,
-    x and y as two shadows for rates), y″ as a weight let go, sums to n, letters given a value the corner names.
+    x and y as two shadows for rates), y″ as a weight let go, sums to n, letters given a value the corner names,
+    A = P D P⁻¹ as three moves (its own directions onto the axes, stretched, and back).
   - *Surfaces and guesses:* z = f(x, y) is a hill C walks on (∂ by name, gradient, the plane that touches it, a volume),
     drawn with its plane on the graph; Newton's method a line at a time; what a card asks for shows its result and
     moves the picture as it is typed. d/dx of both sides is refused where it does not follow (x² = 4), as ∫ was.

@@ -191,7 +191,7 @@ card is given (a point, bounds, a target) drives its picture and its result as i
 | `scene.ts`, `pick.ts` | What a scene is and its small pens; which picture a section shows and what each move does to it. |
 | `strips.ts`, `integral.ts` | An area in thin strips, and the same strips along u (each keeps what it holds); by parts, reflections, the area so far. |
 | `slope.ts` | Tangents, flat places, secants, the product and chain rules; limits close up and from far away. |
-| `series.ts`, `flat.ts` | Sums that stack or cancel, Taylor; systems turning about their solution, matrices, slope fields, y″ let go from a height, fields with dust. |
+| `series.ts`, `flat.ts` | Sums that stack or cancel, Taylor; systems turning about their solution, matrices (A = P D P⁻¹ as three moves of the plane), slope fields, y″ let go from a height, fields with dust. |
 | `relation.ts`, `given.ts` | x² + y² = 25 and other equations between letters: the curve, and the point that rolls along it (its tangent, its rates, one small step); values for the letters a picture isn't about. |
 | `hill.ts` | f(x, y) as ridge lines: a walk along one (∂), the way up, level places, a plane touching, columns under it. |
 | `givens.ts` | What is given as curves, where they all hold, and the line you are on as the level curve through those points. |
