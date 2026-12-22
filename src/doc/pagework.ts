@@ -1,8 +1,10 @@
 // Maths going to the stage and back: opening a formula there, and writing its work under it.
 // Methods of Page, kept in their own file; page.ts puts them on Page.prototype.
-import { MBlock, blockId, relAt, lhsOf } from './model';
+import { MBlock, blockId } from './model';
+import type { WorkLine } from './port';
 import type { Page } from './page';
-import { workable } from './pagetools';
+import { Said, saidFor } from './givens';
+import { asRow, lastLine, workable } from './pagetools';
 
 export function workOn(this: Page, el: HTMLElement, row = 0) {
   const b = this.blockOf(el);
@@ -16,6 +18,7 @@ export function workOn(this: Page, el: HTMLElement, row = 0) {
   // every line stays as you wrote it; the lines you keep from here on go under them
   b.work = r.work;
   b.from = this.port.current(r.work)?.latex;
+  b.since = b.lines.length;
   this.writeOn();
   this.save();
   this.replaceBlock(el, b);
@@ -93,8 +96,14 @@ export function showWork(this: Page, work: string): boolean {
   return true;
 }
 
+/** what the page says in the problem this work belongs to (doc/givens.ts) */
+export function said(this: Page, work: string): Said[] | null {
+  const b = this.doc.blocks.find(x => x.k === 'math' && x.work === work);
+  return b ? saidFor(this.doc, b.id) : null;
+}
+
 /** y on the stage: the line you are on goes onto the page under the lines before it */
-export function keep(this: Page, work: string, first: { latex: string }, path: { latex: string; rule: string; minor?: boolean }[]) {
+export function keep(this: Page, work: string, first: { latex: string }, path: (WorkLine & { minor?: boolean })[]) {
   let i = this.doc.blocks.findIndex(b => b.k === 'math' && b.work === work);
   const fresh = i < 0;
   if (fresh) {
@@ -112,18 +121,16 @@ export function keep(this: Page, work: string, first: { latex: string }, path: {
     this.writeOn();
   }
   const b = this.doc.blocks[i] as MBlock;
-  const rows = [b.latex, ...b.lines.map(l => l.latex)];
-  let last = workable(rows, rows.length - 1);
+  let last = lastLine(b);
   // the steps after the last line the page has: the whole way here, as you would write it on paper
+  const none = b.lines.length <= (b.since ?? 0);
   let j = path.length - 1;
   while (j >= 0 && path[j].latex !== last) j--;
-  const next = j >= 0 || last === b.from ? path.slice(j + 1) : path.slice(-1);
+  const next = j >= 0 || none || last === b.from ? path.slice(j + 1) : path.slice(-1);
   let added = 0;
   for (const line of next) {
     if (line.latex === last || line.latex === b.from) continue;
-    // a book writes a line with the same left side as the line above as = the rest
-    const at = relAt(line.latex);
-    b.lines.push({ latex: at > 0 && lhsOf(line.latex) === lhsOf(last) ? line.latex.slice(at) : line.latex, rule: line.rule, ...(line.minor ? { minor: true as const } : {}) });
+    b.lines.push({ latex: asRow(line, last), rule: line.rule, ...(line.minor ? { minor: true as const } : {}) });
     last = line.latex;
     added++;
   }
@@ -144,7 +151,7 @@ export function keep(this: Page, work: string, first: { latex: string }, path: {
   kept.forEach((r, k) => r.animate([{ opacity: 0.4, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: k * 60, fill: 'backwards', easing: 'cubic-bezier(.3,.6,.2,1)' }));
   node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   // on the paper the kept lines are set as TeX sets them, and shown
-  if (this.view === 'visual') { this.paper.draw(); this.paper.show(b.id); }
+  if (this.view === 'visual') { this.fitPaper(true); this.paper.draw(); this.paper.show(b.id); }
   return added + (fresh ? 1 : 0);
 }
 

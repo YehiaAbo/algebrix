@@ -30,7 +30,7 @@ export interface Card {
 /** a section: C's Derivatives, Limits …; f's families. Tab has one. rows: forced line breaks in the drawing */
 export interface Section { name: string; rows: Card[][]; live?: boolean }
 
-export interface MenuSpec { id: 'tab' | 'calc' | 'fn'; openKey: string; sections: Section[] }
+export interface MenuSpec { id: 'tab' | 'calc' | 'fn' | 'given'; openKey: string; sections: Section[] }
 
 /** at: the card browsed (an index into the section's cards), or null when on the section tabs / nothing */
 export interface MenuState { section: number; at: number | null; sticky: boolean; chordUsed: boolean; asking?: Card }

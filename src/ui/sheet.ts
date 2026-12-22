@@ -11,6 +11,14 @@ export interface Sheet { slots: Slot[]; cur: number }
 
 export const MAX_EQUATIONS = 9;
 
+/** the equation a case came out of (itself, when it isn't a case) */
+export const homeOf = (s: Sheet, of: Slot): Slot => (of.origin && of.from ? s.slots.find(h => h.uid === of.from!.slot) : null) ?? of;
+
+/** the other equations on the sheet, as facts about the one you are on: not another case of it (that is
+ *  an alternative), nor a piece taken aside */
+export const sheetFacts = (s: Sheet): { at: string; eq: Eq; slot: number }[] =>
+  s.slots.flatMap((o, j) => (j === s.cur || o.focus || !o.uid || areCases(s, s.cur, j) ? [] : [{ at: o.uid, eq: eqOf(s, j), slot: j }]));
+
 export const eqOf = (s: Sheet, i: number): Eq => { const sl = s.slots[i]; return sl.steps[sl.at].eq; };
 
 /** what an equation was before it was typed over (or changed in the graph's list), and what it became,
@@ -76,7 +84,7 @@ export function addStep(s: Sheet, r: Checked, opts: { link?: Link | null; out?: 
   let answer = r.answer;
   const sv = solvedFor(r.eq);
   if (!answer && isIneq(r.eq) && sv && symbols(r.eq).length === 1) { const a = solveInequality(r.eq, sv); if (!('error' in a)) answer = a.text; }
-  const step: Step = { eq: r.eq, label: r.label, conditions, auto: r.auto, rule: r.rule ?? r.label, dir: direction(r), answer, id: newId(), ...(opts.link ? { link: opts.link } : {}) };
+  const step: Step = { eq: r.eq, label: r.label, conditions, auto: r.auto, rule: r.rule ?? r.label, dir: direction(r), answer, id: newId(), ...(opts.link ? { link: opts.link } : {}), ...(r.given?.length ? { given: r.given } : {}) };
   if (r.hints.absorbs.size || r.hints.flights.length || r.hints.passes) step.fx = { absorbs: [...r.hints.absorbs], flights: r.hints.flights.map(f => ({ ...f })), ...(r.hints.passes ? { passes: r.hints.passes } : {}) };
   if (slot.steps.length > slot.at + 1) keepLine(slot, slot.steps);
   slot.steps = slot.steps.slice(0, slot.at + 1);

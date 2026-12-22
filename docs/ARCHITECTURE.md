@@ -106,6 +106,7 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `forms.ts`, `polytools.ts` | Tab's forms, each verified; long division, partial fractions, completing the square, trig forms, prime factors. |
 | `multipoly.ts` | Polynomials in several letters, exactly: division, common factors, factoring. |
 | `powers.ts`, `occurrences.ts` | Powers by base and exponent: what cancels in aᵐ/aⁿ, and Tab's ways to split and join them; everywhere a named piece shows up (inside a longer sum, as a power). |
+| `givens.ts` | What the problem says, put to use: x + y = 7 goes in wherever it is written, and a line that only hides x + y is written with it first (found by matching values, so any line that can be). |
 | `surds.ts`, `exact.ts`, `exacttrig.ts`, `addup.ts` | Roots inside roots and off the bottom; numbers written the long way round; exact values of sines at fractions of a turn; a long finite sum added term by term, exactly. |
 | `squares.ts`, `iterates.ts`, `hidden.ts` | Sums of squares; an expression put into itself; a repeated piece to rename, and the substitution that isn't written. |
 | `judge.ts` | Is this line what the line above says? (a line written by hand on the stage or the page) |
@@ -177,6 +178,7 @@ the last move back, then the next one from the same picture.
 | `strips.ts`, `integral.ts` | An area in thin strips, and the same strips along u (each keeps what it holds); by parts, reflections, the area so far. |
 | `slope.ts` | Tangents, flat places, secants, the product and chain rules; limits close up and from far away. |
 | `series.ts`, `flat.ts` | Sums that stack or cancel, Taylor; systems turning about their solution, matrices, level curves, slope fields, fields with dust. |
+| `givens.ts` | What is given as curves, where they all hold, and the line you are on as the level curve through those points. |
 
 A new move in C gets its picture in `pick.ts`: by its key or rule, one line that says what it does, and the way the scene bends.
 
@@ -191,6 +193,7 @@ A new move in C gets its picture in `pick.ts`: by its key or rule, one line that
 | `keys.ts` | All mouse and key routing, the hint bar at the bottom, pasting onto the stage. |
 | `ops.ts`, `general.ts` | The small box (both sides, a value, a factor, rewrite as …); b, p, sub in, rewrite, multiply by 1, chains. |
 | `hub.ts`, `calc.ts`, `calcforms.ts`, `fnpal.ts`, `fntabs.ts` | What Tab, C and f offer (6.2); `lens.ts` plays C's picture. |
+| `givens.ts` | What the page says, in hand under the equation (lit where it is written, ticked once used); `;` is C's menu over it. |
 | `solving.ts`, `answers.ts` | e, cases, domains, inverses; all the answers of an equation that was split. |
 | `matrixkeys.ts`, `matrixfield.ts`, `setkeys.ts` | Matrices on the stage and in a typing box; the sets part. |
 | `graphwork.ts` | What the graph is told to draw, and what a change made in it does to the equations. |
@@ -262,7 +265,7 @@ offers word chips (int → ∫, the author's macros). Speed: `relayoutPar`/`rela
 in place on each key; the full layout runs 450 ms after typing stops; only pages near the view are drawn.
 
 `Page` is the shell around it: `page.ts` (files, undo, the LaTeX view in `codeview.ts`, saving),
-`pagebar.ts` (the toolbar and its menus), `pagerefs.ts` (references, links, pictures), `pagework.ts` (a
+`pagebar.ts` (the toolbar and its menus), `pagerefs.ts` (references, links, pictures), `givens.ts` (what the page says in the problem a piece of work belongs to: told, not asked; `Page.said`), `pagework.ts` (a
 formula to the stage and its work back), `pagetools.ts` (what they share).
 
 **The engine on the page.** `doc/steps.ts` (pure) reads what the rows of a display claim (a chain of

@@ -5,6 +5,7 @@ import { shiftVertical } from '../engine/levels';
 import { moveAny } from '../engine/wrap';
 import { sound } from './sound';
 import { cycleGraph, toggleGraph } from './panels';
+import { openKeyOf } from './hub';
 import { $, MOVE_KEYS, OP_KEYS, escapeHtml } from './shared';
 import type { App } from './app';
 import { notationAt, noteTex } from './notation';
@@ -71,7 +72,7 @@ export function bind(this: App) {
   window.addEventListener('blur', () => document.body.classList.remove('ctrl'));
   window.addEventListener('keyup', e => {
     if (e.key.toLowerCase() === 'f' && this.mode === 'fnpal') this.palRelease();
-    else if (this.mode === 'hub' && this.hub && (this.hub.calc ? e.key.toLowerCase() === 'c' : e.key === 'Tab')) this.hubRelease();
+    else if (this.mode === 'hub' && this.hub && openKeyOf(this.hub) === e.key.toLowerCase().replace(':', ';')) this.hubRelease();
     else return;
     // a quick tap keeps it open: the bar says how to take a card now
     this.renderHints();
@@ -162,7 +163,7 @@ export function key(this: App, e: KeyboardEvent) {
   if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return;
   const k = e.key;
   const ctrl = e.ctrlKey || e.metaKey;
-  if (this.mode === 'hub') { e.preventDefault(); if (this.hub?.calc ? k.toLowerCase() !== 'c' : k !== 'Tab') this.chordUsed = true; return this.hubKey(e); }
+  if (this.mode === 'hub') { e.preventDefault(); if (this.hub && openKeyOf(this.hub) !== k.toLowerCase()) this.chordUsed = true; return this.hubKey(e); }
   if (this.mode === 'fnpal') { e.preventDefault(); if (k.toLowerCase() !== 'f') this.chordUsed = true; return this.palKey(e); }
   if (this.mode === 'labels') {
     e.preventDefault();
@@ -217,6 +218,7 @@ export function key(this: App, e: KeyboardEvent) {
     case 'Enter': handled(); return this.openHub(true);
     case 'f': case 'F': handled(); if (!e.repeat) this.openPal(false); return;
     case 'c': case 'C': handled(); if (!e.repeat) this.openHub(false, true); return;
+    case ';': handled(); if (!e.repeat) this.openGivens(false); return;
     case 'i': handled(); return this.edit(false);
     case 'n': handled(); return this.edit(true);
     case 'Delete': case 'Backspace': handled(); return this.removeCurrent();

@@ -2,7 +2,7 @@
 import type { Lens } from './lens';
 import type { MenuState } from './menu/model';
 import { Eq } from '../engine/ast';
-import { Domain, MoveResult } from '../engine/moves';
+import { Domain, Lean, MoveResult } from '../engine/moves';
 import { FNS, parseEquation } from '../engine/parse';
 import { MoveName } from '../engine/moves';
 import { Form } from '../engine/forms';
@@ -11,9 +11,10 @@ import type { Flight } from '../engine/simplify';
 /** a step in another equation's tree: the equation (by its uid) and the step (by its id) */
 export interface Link { slot: string; step: string }
 /** one step of work: what it is, the rule it used, and whether it is reversible (⇔) or one-way (⇒).
- *  id: stable, for the work tree. link: the step in another equation this one used (a substitution) */
+ *  id: stable, for the work tree. link: the step in another equation this one used (a substitution).
+ *  given: what the problem says that it leans on */
 /** side: a name taken with b on this step and kept on the side (u = x² + 1), not as an equation of its own */
-export interface Step { eq: Eq; label: string; conditions: string[]; side?: Eq; auto?: boolean; rule?: string; dir?: '⇔' | '⇒'; answer?: string; id?: string; link?: Link; fx?: StepFx; back?: number }
+export interface Step { eq: Eq; label: string; conditions: string[]; side?: Eq; auto?: boolean; rule?: string; dir?: '⇔' | '⇒'; answer?: string; id?: string; link?: Link; fx?: StepFx; back?: number; given?: Lean[] }
 /** how the move's pieces travelled (what merged into what, what was copied where), so undo can play it backwards */
 export interface StepFx { absorbs: [string, string][]; flights: Flight[]; passes?: [string, string] }
 /** origin: the equation a case came from, to check answers against. bad: why its answer fails.
@@ -62,7 +63,7 @@ export interface Tech {
 }
 /** calc: the calculus hub (C) rather than the algebra hub (Tab); there, menu is where you are in it
  *  (ui/menu/model.ts) and asking the technique waiting for typed input */
-export interface Hub { forms: Form[]; techs: Tech[]; sticky: boolean; awaitVar: boolean; pending?: string; calc?: boolean; asking?: Tech; /** C's picture of what you are working on */ lens?: Lens; menu: MenuState; typing?: boolean; typed?: string }
+export interface Hub { forms: Form[]; techs: Tech[]; sticky: boolean; awaitVar: boolean; pending?: string; calc?: boolean; /** ; : the same menu, over what is given (ui/givens.ts) */ given?: boolean; asking?: Tech; /** C's picture of what you are working on */ lens?: Lens; menu: MenuState; typing?: boolean; typed?: string }
 
 /** words that are on their way while you type them: their first letters shouldn't show as a·b */
 const WORDS = [...FNS, 'int', 'integral', 'iint', 'iiint', 'lim', 'sum', 'prod', 'pi', 'grad', 'div', 'curl', 'inf',

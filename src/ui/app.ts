@@ -57,6 +57,7 @@ import * as matrixPart from './matrixkeys';
 import { isSetEq } from '../engine/sets';
 import * as setPart from './setkeys';
 import * as graphPart from './graphwork';
+import * as givensPart from './givens';
 import { cardMath, mathLabel, mathProse, upgradeMath } from './mathlabel';
 import { PagePort } from './pageport';
 import { dropStruck } from '../engine/series';
@@ -353,6 +354,7 @@ export class App {
     this.renderTree();
     this.renderMain(tr);
     this.renderOriginal();
+    this.renderGivens();
     this.renderRail();
     this.renderHints();
     this.graph.extra = this.slot?.bad && this.shown && solvedFor(this.shown) && !this.preview ? 'This answer came from a one-way step and fails the original: not a solution.' : '';
@@ -473,14 +475,14 @@ export class App {
   /** the bar while a menu is open: what it works on, and how to look through it and take a card. The
    *  menu itself has only its cards */
   private menuHints(): string {
-    const h = this.mode === 'hub' ? this.hub : null, key = !h ? 'f' : h.calc ? 'C' : 'Tab', cap = `<kbd${key === 'Tab' ? ' class="wide"' : ''}>${key}</kbd>`;
+    const h = this.mode === 'hub' ? this.hub : null, key = !h ? 'f' : h.given ? ';' : h.calc ? 'C' : 'Tab', cap = `<kbd${key === 'Tab' ? ' class="wide"' : ''}>${key}</kbd>`;
     const hint = (keys: string, what: string) => `<span class="hint">${keys} ${what}</span>`;
     if (h?.awaitVar) {
       const more = h.pending && symbols(this.eq).some(v => v.replace(/″/g, '′′') === h.pending);
       return h.pending ? hint("<kbd>'</kbd>", `for ${h.pending}′`) + (more ? hint('<kbd class="wide">Enter</kbd>', `for ${h.pending}`) : '') : '<span class="hint">Solve for which letter? Press it.</span>' + hint('<kbd>Esc</kbd>', 'back');
     }
     if (h ? h.asking || h.typing : this.pal.ask) return hint('<kbd class="wide">Enter</kbd>', 'do it') + hint('<kbd>Esc</kbd>', 'back');
-    const on = `<span class="hint">${!h ? 'Functions of both sides' : `${h.calc ? 'Calculus' : 'Algebra'} on`}</span>${h ? this.aimHint() || whatHtml('whole equation', false) : ''}`;
+    const on = `<span class="hint">${!h ? 'Functions of both sides' : `${h.given ? 'What is given, for' : h.calc ? 'Calculus on' : 'Algebra on'}`}</span>${h ? this.aimHint() || whatHtml('whole equation', false) : ''}`;
     return on + hint('<kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd>', 'look') + ((h ?? this.pal.menu).sticky ? hint(cap, 'take it') + hint('<kbd>Esc</kbd>', 'close') : `<span class="hint">release ${cap} to take it</span>`);
   }
 
@@ -1255,8 +1257,8 @@ function runOf(e: Eq, id: string | null): [string, string] | null {
 
 /** the methods that live in their own files */
 type Part<M> = { [K in keyof M]: M[K] };
-export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart>, Part<typeof setPart>, Part<typeof graphPart> {}
-for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, generalPart, replayPart, matrixPart, setPart, graphPart]) Object.assign(App.prototype, part);
+export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart>, Part<typeof setPart>, Part<typeof graphPart>, Part<typeof givensPart> {}
+for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, generalPart, replayPart, matrixPart, setPart, graphPart, givensPart]) Object.assign(App.prototype, part);
 
 /** solved for a letter, but what it equals has no finite value (∫₀¹ dx/x, a limit that doesn't exist) */
 const valueless = new Map<string, boolean>();

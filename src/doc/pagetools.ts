@@ -1,5 +1,5 @@
 // What the page's files share: reading blocks back from what is on screen, ranges, small conversions.
-import { Doc, Block, Run, relAt, lhsOf } from './model';
+import { Doc, Block, MBlock, Run, relAt, lhsOf } from './model';
 import { Suggestion } from './port';
 import { MathField } from '../ui/mathfield';
 
@@ -116,12 +116,26 @@ export function grow(el: HTMLElement | undefined) {
 /** a drawn line shown from its relation on (its left side left out, as under the same left side above) */
 export const bareClip = (eqX: number, px: number) => `inset(-50% -50% -50% ${Math.max(0, eqX - px * 0.55)}px)`;
 
-/** a line of maths as an equation Algebrix can read: the left side of the line above it when it starts
- *  at =, and the full stop or comma that ends a displayed line in a book left off */
+/** a line of maths as an equation Algebrix can read: the left side of the line above it (or the
+ *  expression it is) when it starts at =, and the full stop or comma that ends a displayed line in a book left off */
 export function workable(rows: string[], k: number): string {
   let latex = rows[k].trim().replace(/(?:\\[,;!: ]|\\quad|\\qquad|~|\s)*[.,;]\s*$/, '').trim();
-  if (relAt(latex) === 0) for (let j = k - 1; j >= 0; j--) { const l = lhsOf(rows[j]); if (l) { latex = `${l}${latex}`; break; } }
+  if (relAt(latex) === 0) for (let j = k - 1; j >= 0; j--) { const l = relAt(rows[j]) < 0 ? rows[j].trim() : lhsOf(rows[j]); if (l) { latex = `${l}${latex}`; break; } }
   return latex;
+}
+
+/** the last row of a derivation, as the stage would say it: in full, or, when an expression is being
+ *  worked out (x² + y², then = 29), only what it has come to */
+export function lastLine(b: MBlock): string {
+  const rows = [b.latex, ...b.lines.map(l => l.latex)], k = rows.length - 1;
+  return relAt(b.latex) < 0 && relAt(rows[k].trim()) === 0 ? workable([rows[k].trim().replace(/^=\s*/, '')], 0) : workable(rows, k);
+}
+/** a line from the stage as the page writes it under the one before: = in front of what an expression has
+ *  come to, and only = the rest when the left side is the same as above */
+export function asRow(line: { latex: string; equal?: true }, last: string): string {
+  const at = relAt(line.latex);
+  if (at < 0) return line.equal ? `=${line.latex}` : line.latex;
+  return at > 0 && lhsOf(line.latex) === lhsOf(last) ? line.latex.slice(at) : line.latex;
 }
 
 /** a picture made small enough to keep in the page: at most 1600px wide, PNG kept for drawings */

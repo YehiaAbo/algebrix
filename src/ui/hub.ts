@@ -18,6 +18,7 @@ import { appearsIn } from '../engine/general';
 import { CALC_GROUPS } from './calc';
 import { Lens } from './lens';
 import { sceneFor, Told } from '../story/pick';
+import { givensScene } from '../story/givens';
 import { calcVar } from '../engine/calcmoves';
 import { calcForms } from './calcforms';
 import type { App } from './app';
@@ -109,8 +110,8 @@ export function techniques(this: App): Tech[] {
 }
 
 /** what Tab (or C) offers for what is aimed */
-function buildHub(app: App, sticky: boolean, calc: boolean): Hub {
-  const techs = calc ? app.calcTechniques() : app.techniques();
+function buildHub(app: App, sticky: boolean, calc: boolean, given = false): Hub {
+  const techs = given ? app.givenTechs() : calc ? app.calcTechniques() : app.techniques();
   // the calculus rules for the aimed piece come first; a key another form or technique needs stays theirs
   const algebra = calc ? [] : formsFor(app.eq, app.sel);
   const taken = new Set([...algebra.map(f => f.chord), ...techs.map(t => t.key)]);
@@ -118,7 +119,7 @@ function buildHub(app: App, sticky: boolean, calc: boolean): Hub {
   const seen = new Set<string>();
   // one card per result: "write the sum out" came from both lists
   const forms = calc ? [] : [...cf.map(f => (taken.has(f.chord) ? { ...f, chord: '' } : f)), ...algebra].filter(f => { const k = key(f.eq); if (seen.has(k)) return false; seen.add(k); return true; });
-  return { forms, techs, sticky, awaitVar: false, calc, menu: { section: 0, at: null, sticky, chordUsed: false } };
+  return { forms, techs, sticky, awaitVar: false, calc, given, menu: { section: 0, at: null, sticky, chordUsed: false } };
 }
 
 /** a card of Tab or C as Ctrl K lists it: what it makes, how to play it on the stage, how to take it */
@@ -137,11 +138,15 @@ export function menuEntries(this: App, calc: boolean): MenuEntry[] {
   }));
 }
 
-export function openHub(this: App, sticky: boolean, calc = false) {
+/** the key that opened this menu: held, it stays only as long; pressed again, it takes the card you are on */
+export const openKeyOf = (h: Hub) => (h.given ? ';' : h.calc ? 'c' : 'tab');
+
+/** given: the same menu as C, over what the problem says (;) */
+export function openHub(this: App, sticky: boolean, calc = false, given = false) {
   this.flush();
   // a move's name from before goes: the menu opens over clear space
   document.querySelectorAll('#stage .bubble').forEach(b => b.remove());
-  showHub(this, buildHub(this, sticky, calc));
+  showHub(this, buildHub(this, sticky, calc, given));
   sound.labels();
 }
 
@@ -415,7 +420,7 @@ function calcSections(h: Hub): Section[] {
 function hubSpec(app: App, h: Hub): MenuSpec {
   const had = SPEC.get(h);
   if (had) return had;
-  const spec: MenuSpec = h.calc
+  const spec: MenuSpec = h.given ? { id: 'given', openKey: ';', sections: [{ name: 'Givens', live: true, rows: [h.techs.map(techCard)] }] } : h.calc
     ? { id: 'calc', openKey: 'c', sections: calcSections(h) }
     : { id: 'tab', openKey: 'Tab', sections: [{ name: 'Tab', rows: [
       // what has no result to show yet (it asks first: solve for a letter, take out a factor) is a slim chip
@@ -502,7 +507,7 @@ function renderCalcHub(this: App, host: HTMLElement) {
   body.className = `calc-body${roomy ? '' : ' many'}`;
   // the picture of what you are working on; the card you are on plays what it does to it
   h.lens ??= new Lens();
-  h.lens.show(sceneFor(sec.name, this.eq, this.sel, calcVar(this.eq, null), toldOf(sec, st)));
+  h.lens.show(h.given ? givensScene(this.facts().map(f => f.eq), this.eq, st.at !== null) : sceneFor(sec.name, this.eq, this.sel, calcVar(this.eq, null), toldOf(sec, st)));
   body.append(h.lens.el);
   host.append(body);
   if (cardsOf(sec).length) {

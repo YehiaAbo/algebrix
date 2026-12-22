@@ -3,25 +3,31 @@
 import { answersTex } from './answers';
 import type { App } from './app';
 import { Page } from '../doc/page';
-import { WorkPort, Suggestion, Checked } from '../doc/port';
+import { WorkPort, WorkLine, Suggestion, Checked } from '../doc/port';
 import { judge, follows } from '../engine/judge';
 import { fromLatex, toLatex } from '../engine/latex';
-import { Eq, key } from '../engine/ast';
+import { Eq, key, relOf } from '../engine/ast';
 import { isIdentity } from '../engine/goals';
+import type { Lean } from '../engine/moves';
 import { layout } from '../render/layout';
 import { Stage, Transition } from '../render/stage';
-import { place } from './sheet';
+import { homeOf, place } from './sheet';
 import { notationAt, noteTex } from './notation';
 import { sound } from './sound';
 import { $ } from './shared';
 import { pageFocus } from './panels';
 import { works, PAGE } from './works';
-import type { Slot } from './shared';
+import type { Slot, Step } from './shared';
 
-interface LiveView { host: HTMLElement; stage: Stage; size: number; onLine: (cur: { latex: string; rule: string }) => void; shown: string }
+/** step i is an expression that equals the one before it (a row operation makes another matrix, not the
+ *  same one) */
+const equals = (steps: Step[], i: number): { equal?: true } => {
+  const a = steps[i - 1]?.eq, b = steps[i].eq;
+  return a && relOf(a) === 'expr' && relOf(b) === 'expr' && !(a.lhs.k === 'mat' && b.lhs.k === 'mat') ? { equal: true } : {};
+};
 
-/** the equation a case came out of (itself, when it isn't a case) */
-const homeOf = (a: App, s: Slot): Slot => (s.origin && s.from ? a.slots.find(h => h.uid === s.from!.slot) : null) ?? s;
+interface LiveView { host: HTMLElement; stage: Stage; size: number; onLine: (cur: WorkLine) => void; shown: string }
+
 /** the step of s its cases came out of */
 const splitAt = (a: App, s: Slot): number => {
   const from = a.slots.find(c => c.origin && c.from?.slot === s.uid)?.from;
@@ -89,17 +95,17 @@ export class PagePort implements WorkPort {
 
   /** where a work stands: its step, and what the page writes for it. An equation split into cases is
    *  written with every answer once they are all found (x = 1 or x = 3), not with the one case you are on */
-  private lineOf(work: string): { eq: Eq; latex: string; rule: string } | null {
+  private lineOf(work: string): (WorkLine & { eq: Eq }) | null {
     const i = this.slotOf(work);
     if (i < 0) return null;
     const s = this.app.slots[i], st = s.steps[s.at], all = answersTex(this.app, i);
     if (all) return { eq: st.eq, latex: all, rule: s.steps[splitAt(this.app, s) + 1]?.label ?? '' };
-    return { eq: st.eq, latex: toLatex(st.eq), rule: s.at === 0 ? '' : st.label };
+    return { eq: st.eq, latex: toLatex(st.eq), rule: s.at === 0 ? '' : st.label, ...equals(s.steps, s.at) };
   }
 
   current(work: string) { return this.lineOf(work); }
 
-  live(work: string, host: HTMLElement, size: number, onLine: (cur: { latex: string; rule: string }) => void) {
+  live(work: string, host: HTMLElement, size: number, onLine: (cur: WorkLine) => void) {
     const v: LiveView = { host, stage: new Stage(host), size, onLine, shown: '' };
     host.classList.add('mini');
     let set = this.views.get(work);
@@ -121,7 +127,7 @@ export class PagePort implements WorkPort {
     v.host.dataset.eqx = lay.eqX === null ? '' : String(lay.eqX);
     // the same move as on the stage, the same pieces travelling, only smaller
     v.stage.show(lay, 0, 0, tr);
-    v.onLine({ latex: c.latex, rule: c.rule });
+    v.onLine({ latex: c.latex, rule: c.rule, ...(c.equal ? { equal: c.equal } : {}) });
   }
 
   /** the stage drew the current step of the current equation: the page's live lines follow it (and the
@@ -132,6 +138,31 @@ export class PagePort implements WorkPort {
     for (const work of new Set([s.uid, homeOf(a, s).uid!])) for (const v of this.views.get(work) ?? []) this.show(v, work, work === s.uid ? tr : null);
   }
 
+  /** what the page says in the problem this work is part of, read as equations. Work that came out of
+   *  other work (a new equation made from it) is still part of its problem */
+  said(of: Slot): Lean[] {
+    const a = this.app, seen = new Set<Slot>();
+    for (let s: Slot | undefined = of; s && !seen.has(s); s = s.from && a.slots.find(o => o.uid === s!.from!.slot)) {
+      seen.add(s);
+      const got = s.uid ? this.page.said(s.uid) : null;
+      if (got) return got.flatMap(({ at, latex }) => { const eq = this.readOnce(latex); return eq ? [{ at, eq }] : []; });
+    }
+    return [];
+  }
+  private reading = new Map<string, Eq | null>();
+  private readOnce(latex: string): Eq | null {
+    if (!this.reading.has(latex)) { let eq: Eq | null = null; try { eq = fromLatex(latex, true); } catch { /* maths the stage can't read stays on the page */ } this.reading.set(latex, eq); }
+    return this.reading.get(latex)!;
+  }
+
+  /** the page changed: what it says under the equation follows */
+  written() {
+    clearTimeout(this.later);
+    // once you pause: it reads the problem's formulas again
+    this.later = window.setTimeout(() => this.app.renderGivens(), 140);
+  }
+  private later = 0;
+
   /** y: the line you are on goes onto the page, with the steps that led there since the last line it has */
   keep() {
     const a = this.app, on = a.slot;
@@ -139,7 +170,7 @@ export class PagePort implements WorkPort {
     // with every case solved, the work goes on the page as you would write it: up to the split, then all the answers
     const all = answersTex(a), s = all ? homeOf(a, on) : on;
     // a tidying step (played by itself after a move, or a simplify) is minor: Key steps on the page leave it out
-    const path = s.steps.slice(1, (all ? splitAt(a, s) : s.at) + 1).map(st => ({ latex: toLatex(st.eq), rule: st.label, minor: !!st.auto || /^(simplify|tidy|arrange|standard order|collect)/i.test(st.label) }));
+    const path = s.steps.slice(1, (all ? splitAt(a, s) : s.at) + 1).map((st, i) => ({ latex: toLatex(st.eq), rule: st.label, ...equals(s.steps, i + 1), minor: !!st.auto || /^(simplify|tidy|arrange|standard order|collect)/i.test(st.label) }));
     if (all) path.push({ latex: all, rule: this.lineOf(s.uid!)!.rule, minor: false });
     const n = this.page.keep(s.uid!, { latex: toLatex(s.steps[0].eq) }, path);
     if (n) { sound.tick(3); a.say(n > 1 ? `${n} lines on the page.` : 'On the page.'); }

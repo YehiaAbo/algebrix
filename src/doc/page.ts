@@ -20,7 +20,7 @@ import { parse, latex } from './mathed/tree';
 import * as barPart from './pagebar';
 import * as refsPart from './pagerefs';
 import * as workPart from './pagework';
-import { keepSame, caretAtEdge, marked, STORE, idle, caretTo, Where, relX, workable, DocFile, mathBeside, Sug, bareClip, insertAtCaret, OPERATORS, noteEl, caretAfterChild, grow, download } from './pagetools';
+import { keepSame, caretAtEdge, marked, STORE, idle, caretTo, Where, relX, asRow, lastLine, DocFile, mathBeside, Sug, bareClip, insertAtCaret, OPERATORS, noteEl, caretAfterChild, grow, download } from './pagetools';
 
 export class Page implements PageEvents {
   doc: Doc;
@@ -161,6 +161,7 @@ export class Page implements PageEvents {
   private codeStale = true;
   save() {
     this.codeStale = true;
+    this.port.written();
     clearTimeout(this.saveTimer);
     this.savedEl.textContent = 'Saving…';
     // written in a pause, not between two keys: a long book is megabytes of text to write
@@ -313,7 +314,7 @@ export class Page implements PageEvents {
   }
 
   private fitW = -1;
-  private fitPaper(force = false) {
+  fitPaper(force = false) {
     const scroller = this.el.querySelector<HTMLElement>('.page-scroll')!, paper = this.el.querySelector<HTMLElement>('.page-paper')!;
     // (the column grows taller as pages are set: only a change of width can change the fit, and measuring
     // the paper again lays out every page of a long book)
@@ -327,10 +328,14 @@ export class Page implements PageEvents {
     const at = (scroller.scrollTop + ay) / was;
     paper.style.zoom = '';
     if (!this.zoom) {
-      const room = scroller.clientWidth - 32, w = paper.offsetWidth;
-      if (w > room && room > 0) paper.style.zoom = String(room / w);
+      // a narrower column shows the whole paper; while its lines are worked on on the stage, it leans in on
+      // them: the margins go off its sides, the text never does
+      const lean = this.view === 'visual' && this.doc.blocks.some(b => b.k === 'math' && !!b.work && this.port.has(b.work));
+      const room = scroller.clientWidth - 32, w = paper.offsetWidth, text = lean ? w * this.paper.textShare() : w;
+      if (w > room && room > 0) paper.style.zoom = String(Math.min(1, room / text));
       const now = parseFloat(paper.style.zoom) || 1;
       if (Math.abs(now - was) > 1e-3) scroller.scrollTop = at * now - ay;
+      scroller.scrollLeft = Math.max(0, (scroller.scrollWidth - scroller.clientWidth) / 2);
       return;
     }
     const over = scroller.scrollWidth - scroller.clientWidth;
@@ -535,8 +540,7 @@ export class Page implements PageEvents {
       live.append(box, rule);
       el.append(live);
       this.stops.set(b.id, this.port.live(b.work, box, px, cur => {
-        const rows = [b.latex, ...b.lines.map(l => l.latex)];
-        const last = workable(rows, rows.length - 1);
+        const last = lastLine(b);
         // the line you are on, unless it is the one you last kept (or the one the work started from)
         live.classList.toggle('same', cur.latex === last || cur.latex === b.from);
         // set as the book would under the line above: = the rest
@@ -546,7 +550,7 @@ export class Page implements PageEvents {
         this.alignRows(el);
         // the paper draws the same line, set as TeX sets it
         const same = cur.latex === last || cur.latex === b.from;
-        this.liveLines.set(b.id, same ? null : cur);
+        this.liveLines.set(b.id, same ? null : { ...cur, latex: cur.equal ? asRow(cur, last) : cur.latex });
         if (this.view === 'visual' && !this.liveDraw) this.liveDraw = requestAnimationFrame(() => { this.liveDraw = 0; this.paper.draw(); });
       }));
     }

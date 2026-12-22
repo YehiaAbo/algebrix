@@ -161,6 +161,8 @@ export class Paper {
     if (b) { this.pos = start(doc, b.id); this.place(); }
     el?.scrollIntoView({ block: 'start' });
   }
+  /** how much of the paper's width, as it is drawn, its lines take with a little air each side */
+  textShare(): number { return Math.min(1, (TEXT.width + 30) * this.px / (this.el.clientWidth || PAPER.w)); }
   /** a block's place on the paper: the caret at its start (or the next block it can stand in), in view */
   showBlock(id: string) {
     const doc = this.h.doc(), ids = writable(doc), at = doc.blocks.findIndex(b => b.id === id);

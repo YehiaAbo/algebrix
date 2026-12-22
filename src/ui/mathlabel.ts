@@ -41,7 +41,10 @@ export function stepShown(r: { eq: Node; select?: string | null }, maxW = 118): 
 /** names that are maths though they are words */
 const FN = new Set([...OPERATORS, 'sqrt', 'lim', 'dx', 'dy', 'dt', 'du', 'dv']);
 // a hyphenated word (u-substitution) and a short form (doesn't) are words too
-const isWord = (t: string) => (/^[A-Za-z]{2,}([’'](t|s|re|ll|ve|d))?[:,;.…]?$/.test(t) || /^[A-Za-z]+(-[A-Za-z]+)+[:,;.…]?$/.test(t)) && !FN.has(t.replace(/[:,;.…]$/, ''));
+const isWord = (t: string) => (/^[A-Za-z]{2,}([’'](t|s|re|ll|ve|d))?[:,;.…]?$/.test(t) || /^[A-Za-z]+(-[A-Za-z]+)+[:,;.…]?$/.test(t)) && !isProduct(t.replace(/[:,;.…]$/, '')) && !FN.has(t.replace(/[:,;.…]$/, ''));
+/** letters side by side that are no word: xy, ab, xyz are products */
+const SHORT = new Set('of to in by at on as it is or no an be do go if so up we us my me he am vs ok'.split(' '));
+const isProduct = (t: string) => (/^[a-z]{2}$/.test(t) && !SHORT.has(t)) || /^(?:xyz|abc)$/.test(t);
 const LEAD = /^([Σ∏∫÷×±√·])\s*/;
 // in a sentence, a lone letter or number ("press e", "equation 2") is a word; maths has an operator
 const MATHY = /[=<>≤≥≠≈↔₀-₉^_/√∫Σ∏+−*·′|()π]|\d[a-zA-Zα-ω]/;

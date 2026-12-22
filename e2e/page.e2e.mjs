@@ -1077,6 +1077,35 @@ See Appendix~\ref{p}.
     assert((await flat()).endsWith('now '), `Esc leaves the picker and puts nothing in: ${await flat()}`);
   },
 
+  async 'what the page says is in hand on the stage: ; writes the line with the givens and puts them in, each is ticked, and y writes the whole derivation'(h) {
+    const { load, p, key, assert, wait, until } = h;
+    await load('2x + 3 = 7');
+    const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
+    await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
+    await wait(300);
+    await write(p, 'Given `x+y=7` and `xy=10`, show `z=1`, find `x^2+y^2` ');
+    await key('ArrowLeft', 'ArrowLeft', 'Control+Enter');
+    await until(s => s.eq === 'x^2 + y^2', 'on the stage');
+    await wait(200);
+    const given = () => p.evaluate(() => [...document.querySelectorAll('#givens .given')].map(b => `${window.said(b)}${b.classList.contains('live') ? ' live' : ''}${b.classList.contains('used') ? ' used' : ''}`));
+    assert((await given()).length === 2 && !(await given()).some(t => / live| used/.test(t)), `two givens (z = 1 is asked, not given), not written here yet: ${await given()}`);
+    await key(';', '1');
+    await until(s => s.eq === '(x + y)^2 − 2xy', 'written with them');
+    assert((await given()).every(t => t.endsWith('live used')), `both are in the line now: ${await given()}`);
+    await p.click('#givens .given');
+    await until(s => s.eq === '7^2 − 2xy', 'a click puts it in');
+    await key(';', 'ArrowDown', 'Enter');
+    await until(s => s.eq === '7^2 − 2·10', 'and the other by keys');
+    await key('s', 'y');
+    await wait(300);
+    const lines = (await doc(p)).blocks[1].lines.map(l => l.latex.replace(/\s/g, ''));
+    assert(lines.length === 4 && lines.every(l => l.startsWith('=')) && lines[3] === '=29', `the whole way there, each = the last: ${JSON.stringify(lines)}`);
+    // undone, the ticks go back
+    await key('u', 'u', 'u', 'u');
+    await until(s => s.eq === 'x^2 + y^2', 'undone');
+    assert(!(await given()).some(t => t.includes('used')), `nothing used: ${await given()}`);
+  },
+
   async 'the paper: a derivation clicked is picked whole; the toolbar folds its steps (Final line), numbers it, and Ctrl+Enter goes to its work; Esc lets it go'(h) {
     const { load, p, key, assert, wait, until } = h;
     await load('2x + 3 = 7');

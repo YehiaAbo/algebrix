@@ -2,6 +2,7 @@
 // Chromium, and check what happens. `npm run e2e` runs every *.e2e.mjs file here;
 // `npm run e2e -- tours` runs only the files whose name contains "tours"; a second word runs only the
 // tests whose name contains it (`npm run e2e -- page derivation`).
+// PART=1/3 runs every third test, so a long file can run in parts at the same time.
 // Needs Playwright with Chromium (npm i -D playwright && npx playwright install chromium).
 import { createServer } from 'vite';
 import { createRequire } from 'node:module';
@@ -13,18 +14,20 @@ import { helpers } from './helpers.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const here = dirname(fileURLToPath(import.meta.url));
 const only = process.argv[2] ?? '', named = process.argv[3] ?? '';
+const [part, parts] = (process.env.PART ?? '1/1').split('/').map(Number);
 
 const server = await createServer({ root: join(here, '..'), server: { port: 0, strictPort: false }, logLevel: 'error' });
 await server.listen();
 const url = server.resolvedUrls.local[0];
 const browser = await chromium.launch();
-let failed = 0, passed = 0;
+let failed = 0, passed = 0, at = 0;
 try {
   const files = (await readdir(here)).filter(f => f.endsWith('.e2e.mjs') && f.includes(only)).sort();
   for (const file of files) {
     const { tests } = await import(join(here, file));
     console.log(`\n${file}`);
     for (const [name, run] of Object.entries(tests).filter(([n]) => n.includes(named))) {
+      if (at++ % parts !== part - 1) continue;
       const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
       const errors = [];
       page.on('pageerror', e => errors.push(String(e)));

@@ -675,6 +675,26 @@ body > .overlay { position: fixed; inset: 0; display: grid; place-items: center;
 /* hover: where a click would aim */
 .hover { position: absolute; pointer-events: none; opacity: 0; border-radius: 6px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--sel) 45%, transparent); transition: opacity .1s, left calc(.12s * var(--pace, 1)) var(--ease), top calc(.12s * var(--pace, 1)) var(--ease), width calc(.12s * var(--pace, 1)) var(--ease), height calc(.12s * var(--pace, 1)) var(--ease); }
 .hover.on { opacity: 1; }
+
+/* what the problem says, in hand under the equation: lit when it is written in the line, ticked once used */
+.givens { display: flex; align-items: center; gap: 12px; padding: 0 30px 2px; min-height: 44px; }
+
+.givens[hidden] { display: none; }
+.gv-name { color: var(--muted); font: 12.5px var(--ui-font); }
+.gv-row { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.gv-key { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--faint); font: 12px var(--ui-font); white-space: nowrap; }
+.given {
+  position: relative; display: inline-flex; align-items: center; height: 36px; padding: 0 12px; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--ink);
+  transition: transform calc(.18s * var(--pace, 1)) var(--ease), border-color .15s, box-shadow .15s, padding calc(.2s * var(--pace, 1)) var(--ease);
+}
+.given:hover { transform: translateY(-2px); }
+.given.live { border-color: color-mix(in srgb, var(--copy) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--copy) 14%, transparent); }
+.given.used { padding-right: 30px; }
+.gv-tick { position: absolute; right: 10px; width: 12px; height: 12px; fill: none; stroke: var(--good); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 12; stroke-dashoffset: 12; transition: stroke-dashoffset calc(.3s * var(--pace, 1)) var(--ease); }
+.given.used .gv-tick { stroke-dashoffset: 0; }
+.touch i { position: absolute; pointer-events: none; border-radius: 7px; background: color-mix(in srgb, var(--copy) 16%, transparent); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--copy) 75%, transparent); animation: lit calc(.18s * var(--pace, 1)) var(--ease); }
+@keyframes lit { from { transform: scale(1.12); opacity: 0; } }
 .stage { cursor: crosshair; }
 
 /* tour menu */

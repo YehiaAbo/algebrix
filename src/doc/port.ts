@@ -5,6 +5,10 @@
 /** what a card in the menu above maths types: what it looks like, its name, and LaTeX ($ = cursor) */
 export interface Suggestion { look: string; name: string; tex: string }
 
+/** a line of the work: its maths and the move that made it. equal: it is an expression that equals the
+ *  line before it, so a book writes = in front */
+export interface WorkLine { latex: string; rule: string; equal?: true }
+
 export interface WorkPort {
   /** maths drawn the way the stage draws it; eqX is where its = sits (for lining lines up), or null */
   draw(latex: string, size: number): { el: HTMLElement; eqX: number | null; w: number } | null;
@@ -15,15 +19,17 @@ export interface WorkPort {
   /** is this work still there (an equation can be deleted on the stage) */
   has(work: string): boolean;
   /** the line the work is on now: maths and the move that made it */
-  current(work: string): { latex: string; rule: string } | null;
+  current(work: string): WorkLine | null;
   /** a live view of the work's current line in host: it moves as the stage moves, and onLine hears
    *  each new line (host.dataset.eqx is where its = sits). Returns a stop */
-  live(work: string, host: HTMLElement, size: number, onLine: (cur: { latex: string; rule: string }) => void): () => void;
+  live(work: string, host: HTMLElement, size: number, onLine: (cur: WorkLine) => void): () => void;
   /** the notation cards for what is being typed (int, sum, lim, alpha…): what they replace and them */
   suggest(before: string, latex: string): { from: number; to: number; items: Suggestion[] } | null;
   /** is a claim the paper makes right: with rel, a rel b for every value (a link of a chain); with
    *  none, line b says what line a says (the same solutions). at: the values that show it isn't */
   check?(a: string, b: string, rel?: string): Checked;
+  /** something was written on the page: what it says about the work on the stage may be different now */
+  written(): void;
   /** the stage gives the keyboard back to the page */
   release(): void;
   /** the document was renamed: the work it belongs to takes the name */
@@ -41,10 +47,12 @@ export interface WorkPort {
 /** a claim checked: the same; loses or gains solutions; wrong; or unknown (can't be compared) */
 export interface Checked { k: 'same' | 'loses' | 'gains' | 'wrong' | 'unknown'; at?: Record<string, number>; say?: string }
 
-/** what Algebrix tells the page */
+/** what Algebrix tells (and asks) the page */
 export interface PageEvents {
+  /** what the page says about this work: the equalities given in its problem. Null: it isn't on the page */
+  said(work: string): { at: string; latex: string }[] | null;
   /** keep the work's lines on the page (its block, or a new one for work that has none): path is every
    *  step from the first line to the line you are on; the page adds the ones after the last it has.
    *  The number of lines added (a new block counts its first line) */
-  keep(work: string, first: { latex: string }, path: { latex: string; rule: string; minor?: boolean }[]): number;
+  keep(work: string, first: { latex: string }, path: (WorkLine & { minor?: boolean })[]): number;
 }

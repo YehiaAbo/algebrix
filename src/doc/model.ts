@@ -45,10 +45,11 @@ export type PBlock = Common & { k: 'p'; runs: Run[]; center?: true };
 /** level 3: \paragraph, a bold head run into its paragraph; app: the first section after \appendix (A, B, …) */
 export type HBlock = Common & { k: 'h'; text: string; level?: 1 | 2 | 3; star?: true; app?: true };
 /** work: the equation on the stage these lines are tied to; from: the line it started from, as Algebrix wrote it */
+/** since: how many lines it had when the work began: the ones after them were kept from it */
 /** num: it carries a number, (1), and label is how references name it */
 /** show: which kept lines the paper shows: every one (by default), the key moves, or only the final line */
 /** edit: (only while drawn, never saved) the row being written, set whole so the caret can stand anywhere in it */
-export type MBlock = Common & { k: 'math'; latex: string; lines: Line[]; work?: string; from?: string; num?: true; label?: string; show?: 'key' | 'final'; edit?: number; cap?: Run[]; capBelow?: true; tag?: string; each?: true; off?: true };
+export type MBlock = Common & { k: 'math'; latex: string; lines: Line[]; work?: string; from?: string; since?: number; num?: true; label?: string; show?: 'key' | 'final'; edit?: number; cap?: Run[]; capBelow?: true; tag?: string; each?: true; off?: true };
 /** the head of a box: Theorem (its title), Definition, Example, Exercise, Proof… */
 export type BoxBlock = Common & { k: 'box'; kind: string; title: string; label?: string };
 /** a figure: the picture (a data URL; empty when a .tex named a file the page doesn't have), the file

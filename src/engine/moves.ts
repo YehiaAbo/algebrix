@@ -49,9 +49,14 @@ export interface MoveOk {
   ties?: Record<string, Node>;
   /** text renamed in the conditions carried forward: 2C is called C from here on */
   rename?: [string, string][];
+  /** what the problem says that this step leans on (x + y = 7), and where that is written */
+  given?: Lean[];
   /** what to say if the safety net refuses it (a rule that holds only where a part is ≥ 0) */
   ifRefused?: string;
 }
+
+/** a fact a step leans on. at: where it is written (a place on the page, or an equation's uid) */
+export interface Lean { at: string; eq: Eq }
 
 /** ⇔: the new equation has exactly the same solutions. ⇒: every old solution survives but new ones may
  *  appear (squaring both sides, multiplying by something that might be 0), so answers must be checked. */
