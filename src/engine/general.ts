@@ -622,6 +622,9 @@ export function bothVar(e: Eq, sel: string | null): string | null {
 export function differentialsBoth(e: Eq): CheckedResult {
   if (relOf(e) !== '=' && relOf(e) !== 'def') return { error: 'Take the differential of both sides of an equation (=).' };
   if (symbols(e).some(isDiff)) return { error: 'This is already in differentials.' };
+  // x² = 4 is true at two values of x, so nothing changes along it: 2x dx = 0 says only dx = 0
+  const [v, more] = symbols(e);
+  if (v && !more && onlySome(e, v)) return { error: `This holds only at some ${v} (it is solved by particular values), so nothing in it changes with ${v}. Differentials are for letters that change together, like y = ${v}².` };
   // in the order they are written: πr²h changes with r first
   const vars = (n: Node) => { const out = new Set<string>(); walk(n, m => { if (m.k === 'sym') out.add(m.name); }); const real = symbols(n); return [...out].filter(w => real.includes(w) && w !== 'C' && !w.endsWith('′')); };
   const dOf = (n: Node): Node | null => {

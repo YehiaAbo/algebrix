@@ -3,7 +3,7 @@
 // ▶ stands beside the one under the pointer; Alt + P plays the one the caret is in.
 import { ms } from '../ui/prefs';
 import { Row, rowsOf, unfold } from './paperink';
-import { motion } from './papertools';
+import { PaperHost, motion } from './papertools';
 
 const ICON = { play: '<path d="M4.2 2.6v8.8l7.2-4.4z"/>', stop: '<rect x="3.4" y="3.4" width="7.2" height="7.2" rx="1.4"/>' };
 const face = (k: keyof typeof ICON) => `<svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor">${ICON[k]}</svg>`;
@@ -14,7 +14,7 @@ export class PaperPlay {
   private by: { id: string; first: HTMLElement; last: HTMLElement } | null = null;
   private now: { id: string; rows: Row[]; at: number; timer: number } | null = null;
 
-  constructor(private el: HTMLElement, private pages: HTMLElement, private step?: (n: number, last: boolean) => void) {
+  constructor(private el: HTMLElement, private pages: HTMLElement, private step?: PaperHost['played']) {
     this.btn.type = 'button';
     this.btn.className = 'tx-play';
     this.btn.hidden = true;
@@ -67,6 +67,7 @@ export class PaperPlay {
     this.el.classList.add('playing');
     rows.slice(1).forEach(r => seen(r, false));
     this.show(id);
+    this.step?.({ id, n: 0, last: false });
     this.now.timer = window.setTimeout(() => this.next(), ms(420));
     // any key or press: all of it at once
     window.addEventListener('keydown', this.cut, true);
@@ -87,7 +88,7 @@ export class PaperPlay {
     p.timer = window.setTimeout(() => {
       seen(r, true);
       row.come();
-      this.step?.(p.at, last);
+      this.step?.({ id: p.id, n: p.at, last });
       p.timer = window.setTimeout(() => (last ? this.stop() : this.next()), ms(last ? 700 : 1050));
     }, ms(220));
   }
@@ -102,6 +103,7 @@ export class PaperPlay {
     this.el.classList.remove('playing');
     p.rows.forEach(r => seen(r, true));
     this.show(this.el.matches(':hover') ? p.id : null);
+    this.step?.(null);
   }
 }
 

@@ -484,9 +484,12 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     a piece dragged over the page opens the words for it. The page leans in while it is written on.
   - *By hand, to the end:* parts twice and solve, implicit, rates, separable, matrices to A = P D P⁻¹, optimisation;
     each with its picture on the graph (a tangent that traces the slope, an area a substitution reshapes).
-  - *Looking:* C shows live pictures, menu cards take the room their maths needs, resting on a step of the tree takes
-    the stage and graph there and back, arrows between equations pass every step.
+  - *Looking:* C shows live pictures, menu cards take the room their maths needs, resting on a step of the tree (any
+    equation's) or on an equation in the list takes the stage and graph there and back; a derivation played on the
+    page (Alt+P) takes the stage, the tree and the graph through its steps, and the page leans in for it; arrows between equations pass every step.
   - *Surfaces and guesses:* z = f(x, y) is a hill C walks on (∂ by name, gradient, the plane that touches it, a volume),
     drawn with its plane on the graph; Newton's method a line at a time; what a card asks for shows its result and
     moves the picture as it is typed. d/dx of both sides is refused where it does not follow (x² = 4), as ∫ was.
+  - *Found by filming it:* `.bar`, the class of the stage's bottom bar, was a fraction bar's class too, so every fraction
+    bar had a grey line over it (`tests/style.test.ts` keeps the two apart); 2 − (x − 6)/(x − 3) keeps its minus in front.
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").

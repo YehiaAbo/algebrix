@@ -273,6 +273,11 @@ export function drop(this: Page): boolean {
   return !!block;
 }
 
+/** the n-th line a derivation shows, in full, and the work it was kept from */
+export function rowOf(this: Page, id: string, n: number): { latex: string; work?: string } {
+  const b = this.doc.blocks.find((b): b is MBlock => b.k === 'math' && b.id === id)!;
+  return { latex: n ? lastLine(b, shownLines(b)[n - 1] + 1) : b.from ?? b.latex, work: b.work };
+}
 /** play a derivation: this work's, or the one the caret is in; else the last one worked on, or the first there is */
 export function playDerivation(this: Page, work?: string) {
   if (this.view !== 'visual') this.setView('visual');

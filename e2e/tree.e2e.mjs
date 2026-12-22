@@ -156,4 +156,24 @@ export const tests = {
     await wait(700);
     assert(await shown() === '2x + 3 = 7', 'and stays, whatever the tree moved under the pointer');
   },
+
+  async 'a step of another equation, looked at from the tree and from the list: it comes out of its place, and a click takes it'(h) {
+    const { p, load, key, until, wait, assert } = h;
+    const now = () => p.evaluate(() => { const a = window.algebrix; return { eq: window.toText(a.shown), n: document.querySelector('#stage').dataset.n, cur: a.cur }; });
+    const same = async (want, what) => { let s; for (let i = 0; i < 40; i++) { s = await now(); if (JSON.stringify(s) === JSON.stringify(want)) return; await wait(50); } assert(false, `${what}: ${JSON.stringify(s)}`); };
+    const mid = async l => { const r = await l.boundingBox(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+    await load('x^2 = 2x + 3');
+    await key('e'); await until(s => s.eq === 'x = −1', 'solved', 9000); await wait(900);
+    const home = { eq: 'x = −1', n: '1', cur: 0 }, other = { eq: 'x = 3', n: '2', cur: 0 };
+    const step = await mid(p.locator('#tree .titem[data-col="1"]').last());
+    await p.mouse.move(step.x + 90, step.y + 60); await p.mouse.move(step.x, step.y, { steps: 4 });
+    await same(other, 'the other answer, and its number');
+    await p.mouse.move(step.x + 90, step.y + 90, { steps: 4 });
+    await same(home, 'back on your own');
+    const row = await mid(p.locator('.eq-row').nth(1));
+    await p.mouse.move(row.x, row.y + 60); await p.mouse.move(row.x, row.y, { steps: 4 });
+    await same(other, 'from the list');
+    await p.mouse.click(row.x, row.y);
+    await same({ ...other, cur: 1 }, 'a click: it is the one you are on');
+  },
 };

@@ -151,7 +151,7 @@ describe('fuzz: random legal moves never break the equation', () => {
 
 import { formsFor } from '../src/engine/forms';
 import { factorize, expandAll, combineFractions } from '../src/engine/rewrite';
-import { newHints } from '../src/engine/simplify';
+import { newHints, simplify } from '../src/engine/simplify';
 import { parseExpr } from '../src/engine/parse';
 
 describe('rewrites', () => {
@@ -175,6 +175,15 @@ describe('rewrites', () => {
   it('combines fractions over the least common denominator', () => {
     expect(T(combineFractions(parseExpr('x/2 + x/3'), newHints())!)).toBe('5x/6');
     expect(T(combineFractions(parseExpr('1/x + 1/2'), newHints())!)).toBe('(x + 2)/(2x)');
+  });
+});
+
+describe('a minus before a fraction', () => {
+  it('stays in front, rather than turning every sign over the line; one it frees goes', () => {
+    const tidy = (s: string) => toText(simplify(parseEquation(`y = ${s}`).rhs, newHints()));
+    expect(tidy('2 - (e^2 - 3*2)/(e^2 - 3)')).toBe('2 − (e^2 − 6)/(e^2 − 3)');
+    expect(tidy('5 - (x - 6)/(x - 3)')).toBe('5 − (x − 6)/(x − 3)');
+    expect(tidy('5 - (-x - 6)/(x - 3)')).toBe('5 + (x + 6)/(x − 3)');
   });
 });
 

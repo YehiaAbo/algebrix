@@ -64,21 +64,32 @@ export function replayKey(this: App, e: KeyboardEvent): boolean {
   return false;
 }
 
-/** the pointer rests on a step of the tree: the stage goes there, every piece the way it went when the move
- *  was made, and the graph with it; it comes back when the pointer leaves (null), a key or a press comes */
-export function lookAt(this: App, id: string | null) {
+/** a step looked at without going there (the pointer rests on it in the tree, or its line plays on the
+ *  page): the stage goes there, every piece the way it went when the move was made, and the graph with it.
+ *  A step of another equation (col) comes out of its place in the tree. null: back to where you are, as when
+ *  the pointer leaves, a key or a press comes */
+export function lookAt(this: App, id: string | null, col = this.cur, quiet = false) {
   const slot = this.slot;
-  if (!slot || (id && (this.mode !== 'solve' || this.replaying))) return;
-  const at = visibleAt(slot), to = id ?? at, from = this.looking ?? at;
-  if (to === from) return;
-  const { back, on } = between(slot, from, to), step = linesOf(slot).flat().find(s => s.id === to);
-  this.looking = to === at ? null : to;
+  if (!slot || (id && (this.mode !== 'solve' || this.replaying || !this.slots[col]))) return;
+  const home = { slot, id: visibleAt(slot) }, to = id ? { slot: this.slots[col], id } : home, from = this.looking ?? home;
+  if (to.slot === from.slot && to.id === from.id) return;
+  const step = linesOf(to.slot).flat().find(s => s.id === to.id);
+  this.looking = to.slot === slot && to.id === home.id ? null : to;
   this.peek = this.looking && step ? step.eq : null;
-  this.renderMain(this.travel(back, on));
+  $('stage').dataset.n = String(this.slots.indexOf(to.slot) + 1);
+  this.tree.see(this.looking && this.tree.elOf(this.slots.indexOf(to.slot), to.id));
+  if (to.slot === from.slot) {
+    const { back, on } = between(to.slot, from.id, to.id);
+    this.renderMain(this.travel(back, on));
+  } else {
+    this.stage.clear();
+    this.renderMain(null);
+    this.growFrom(to);
+  }
   this.graph.draw(this.shown, true);
-  if (this.looking) this.bubble(treeOf(slot).nodes.get(to)?.label || 'where it started', false, 'eq');
+  if (this.looking) this.bubble(treeOf(to.slot).nodes.get(to.id)?.label || (col !== this.cur && to.slot.steps[0].label) || 'where it started', false, 'eq');
   else $('stage').querySelectorAll('.bubble').forEach(b => b.remove());
-  sound.tick(this.looking ? 2 : 1, 0.6);
+  if (!quiet) sound.tick(this.looking ? 2 : 1, 0.6);
 }
 
 function replayBar(app: App) {

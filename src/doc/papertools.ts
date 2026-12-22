@@ -42,8 +42,9 @@ export interface PaperHost {
   check?(a: string, b: string, rel?: string): Checked;
   /** why a key did nothing */
   say?(why: string): void;
-  /** a derivation is playing: its n-th row came (last: the final one) */
-  played?(n: number, last: boolean): void;
+  /** a derivation (block id) is playing: its n-th row is there (0: it starts with its first; last: the final
+   *  one); null: it is over, or was cut short */
+  played?(at: { id: string; n: number; last: boolean } | null): void;
 }
 
 /** a formula being written: the paragraph's run, or a whole line of maths (run -1); cmd: a \name

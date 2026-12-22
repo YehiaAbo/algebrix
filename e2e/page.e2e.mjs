@@ -1468,10 +1468,15 @@ The square commutes:
     await wait(300);
     await key('Alt+p');
     await till(s => s.on && s.seen === 1, 'only the first line shows');
+    // the page has the room meanwhile, and the stage goes through the steps with it
+    const with_ = () => p.evaluate(() => `${window.toText(window.algebrix.shown)} ${document.querySelector('.app').dataset.at} ${document.querySelectorAll('.titem.seen').length}`);
+    assert(await with_() === '3(x + 2) = 2x + 11 page 1', `the stage is at the start: ${await with_()}`);
     await till(s => s.on && s.seen === 2, 'the second came');
     await till(s => s.on && s.seen === 3, 'and the third');
     await key('ArrowLeft');
     await till(s => !s.on && s.seen === all, 'a key: all of it at once');
+    await wait(1300);
+    assert(await with_() === 'x = 5 stage 0', `and the stage is where you were: ${await with_()}`);
     // the line that is a matrix's or a vector's answer isn't written twice (once kept, once as where the stage is)
     await load('[1 2 | 5; 3 4 | 6]');
     await key('e'); await until(s => /^⟨x, y⟩ =/.test(s.eq), 'reduced', 9000);

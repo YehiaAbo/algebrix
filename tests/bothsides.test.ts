@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { Eq } from '../src/engine/ast';
 import { bothSides, finishCalc, heldStill } from '../src/engine/calcmoves';
-import { bothVar, ratesChain } from '../src/engine/general';
+import { bothVar, differentialsBoth, ratesChain } from '../src/engine/general';
 import { isErr } from '../src/engine/moves';
 import { parseEquation as ex } from '../src/engine/parse';
 import { toText } from '../src/engine/print';
@@ -30,6 +30,10 @@ describe('d/dx of both sides, by hand', () => {
     expect(isErr(no) && no.error).toMatch(/only at some x.*write y = x\^2 − 4\./);
     expect(isErr(bothSides(ex('x^2 + 4x - 5 = 0'), 'x'))).toBe(true);
     for (const s of ['(x + 1)^2 = x^2 + 2x + 1', 'sin(2x) = 2 sin(x) cos(x)', 'y = x^2', 'x^2 + y^2 = 25', 'f(x)^2 = x']) expect(isErr(bothSides(ex(s), 'x')), s).toBe(false);
+  });
+  it('and no differentials either: eˣ = 3x, x₁ = 2 (u = x² and a curve have them)', () => {
+    for (const s of ['e^x = 3x', 'x_1 = 2', 'x^2 = 4']) expect(isErr(differentialsBoth(ex(s))), s).toBe(true);
+    for (const s of ['u = x^2', 'x^2 + y^2 = 25']) expect(isErr(differentialsBoth(ex(s))), s).toBe(false);
   });
   it('V = πr²h is differentiated by r, not by V', () => expect(bothVar(ex('V = π r^2 h'), null)).toBe('r'));
 });

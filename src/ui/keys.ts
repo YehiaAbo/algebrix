@@ -50,7 +50,7 @@ export function bind(this: App) {
   $('stage').addEventListener('mousemove', e => this.hover(e));
   $('stage').addEventListener('mouseleave', () => $('hover').classList.remove('on'));
   // a button pressed with the mouse doesn't take the keys: Space after it still aims
-  document.querySelectorAll('.rail-foot, .bar').forEach(el => el.addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('button')) e.preventDefault(); }));
+  document.querySelectorAll('.rail-foot, .stage-foot').forEach(el => el.addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('button')) e.preventDefault(); }));
   $('graph-btn').addEventListener('click', () => { toggleGraph(); sound.tick(2); });
   $('manual-btn').addEventListener('click', () => this.manual.open());
   $('find-btn').addEventListener('click', () => this.finder.open());

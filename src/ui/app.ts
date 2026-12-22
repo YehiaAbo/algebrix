@@ -29,6 +29,7 @@ import { Settings } from './settings';
 import { Finder } from './find';
 import { Manual } from './manual';
 import { allAnswers, renderAnswer } from './answers';
+import { onRest } from './rest';
 import { initMeter } from './fps';
 import { Step, Slot, Mode, $, MOVE_KEYS, LABEL_CHARS, DOMAIN_TEXT, Hub, livePreview, varHtml, escapeHtml, whatHtml, setHtml, onResize, aimBox } from './shared';
 import * as nav from './nav';
@@ -89,7 +90,7 @@ export class App {
   preview: Eq | null = null;
   peek: Eq | null = null;
   /** the step of the tree under the pointer, which the stage shows meanwhile (ui/replay.ts) */
-  looking: string | null = null;
+  looking: { slot: Slot; id: string } | null = null;
   hub: Hub | null = null;
   /** the notation cards under the typing box, and the one picked */
   nota: (NonNullable<ReturnType<typeof notationAt>> & { i: number }) | null = null;
@@ -142,7 +143,8 @@ export class App {
   pal = { menu: { section: 0, at: null, sticky: false, chordUsed: false } as MenuState, ask: null as WrapItem | null, started: '', startedTex: '', primes: 0 };
   constructor() {
     this.stage = new Stage($('stage'));
-    this.tree = new TreeView($('tree'), { size: 16, strip: true, pick: (c, id) => this.goStep(c, id), look: (c, id) => this.lookAt(c === this.cur ? id : null), open: (c, id) => this.openTree(c, id), take: (c, eq, el, e) => this.grab(e, () => this.pickLine(c, eq, el, e), () => {}), ink: (c, id) => this.pagePort.pressMark(c, id) });
+    onRest($('eqs'), el => { const col = Number(el.closest<HTMLElement>('.eq-row')?.dataset.col ?? -1); return this.slots[col] ? { key: String(col), at: col } : null; }, col => this.lookAt(col === null ? null : visibleAt(this.slots[col]), col ?? undefined));
+    this.tree = new TreeView($('tree'), { size: 16, strip: true, pick: (c, id) => this.goStep(c, id), look: (c, id) => this.lookAt(id, c), open: (c, id) => this.openTree(c, id), take: (c, eq, el, e) => this.grab(e, () => this.pickLine(c, eq, el, e), () => {}), ink: (c, id) => this.pagePort.pressMark(c, id) });
     this.treeBig = new TreeBig((c, id) => this.goStep(c, id), (c, id) => this.pagePort.pressMark(c, id));
     onResize($('tree'), () => { if (!$('tree').hidden) this.renderTree(false); });
     this.graph = new GraphPane(document.querySelector<HTMLElement>('.side')!, this.graphHost());
@@ -349,11 +351,14 @@ export class App {
   goStep(col: number, id: string | null) {
     if (this.mode === 'write') this.cancelEdit();
     this.closeModes();
-    if (col !== this.cur) this.switchTo(col);
-    if (!id) return;
     const sl = this.slots[col];
-    if (!sl || visibleAt(sl) === id) return this.lookAt(null);
-    const { back, on } = between(sl, this.looking ?? here(sl).step, id);
+    if (!sl) return;
+    if (col !== this.cur) {
+      if (id && visibleAt(sl) !== id) goto(sl, id);
+      return this.switchTo(col);
+    }
+    if (!id || visibleAt(sl) === id) return this.lookAt(null);
+    const { back, on } = between(sl, this.looking?.slot === sl ? this.looking.id : here(sl).step, id);
     if (!goto(sl, id)) return;
     this.looking = this.peek = null;
     this.afterJump(this.travel(back, on));
@@ -851,34 +856,40 @@ export class App {
   switchTo(i: number) {
     if (i === this.cur || !this.slots[i]) return;
     if (this.mode === 'write') this.cancelEdit();
-    const host = $('stage').getBoundingClientRect();
-    const from = this.tree.elOf(i, visibleAt(this.slots[i]))?.querySelector<HTMLElement>('.mini')?.getBoundingClientRect();
+    const host = $('stage').getBoundingClientRect(), to = { slot: this.slots[i], id: visibleAt(this.slots[i]) }, from = this.cardOf(to);
     const eqBox = this.stage.box('eq');
     const old = this.cur;
+    // looked at already (the pointer rests on it): it is there
+    const there = this.looking?.slot === to.slot && this.looking.id === to.id;
     this.cur = i;
     // a message about the equation you left ("Equation 2. …") doesn't hold for this one
     this.message = null;
     sound.tick(1);
-    this.stage.clear();
-    this.renderAll(null);
-    const to = this.stage.box('eq');
-    if (from && to && from.width) {
-      // every glyph starts where it sat in the small card and grows into place
-      const k = from.width / to.w;
-      $('stage').querySelectorAll<HTMLElement>('.g').forEach(el => {
-        // (an svg glyph, like ∫ or a bracket, has no offsetLeft)
-        const r = el.getBoundingClientRect(), gx = r.left - host.left, gy = r.top - host.top;
-        const sx = from.left - host.left + (gx - to.x) * k, sy = from.top - host.top + (gy - to.y) * k;
-        el.animate([{ transform: `translate(${sx - gx}px, ${sy - gy}px) scale(${k})`, opacity: 0.6 }, { transform: 'none' }], { duration: ms(340), easing: SMOOTH });
-      });
-    } else this.entrance();
+    if (!there) this.stage.clear();
+    this.renderAll(there ? { quick: true } : null);
+    if (!there) this.growFrom(to, from);
     // and the equation you left shrinks into its step in the tree
     const card = this.slots[old] ? this.tree.elOf(old, visibleAt(this.slots[old]))?.querySelector<HTMLElement>('.mini') : null;
-    if (card && eqBox) {
+    if (card && eqBox && !there) {
       const c = card.getBoundingClientRect(), k = eqBox.w / c.width;
       card.animate([{ transform: `translate(${host.left + eqBox.x - c.left}px, ${host.top + eqBox.y - c.top}px) scale(${k})`, transformOrigin: '0 0', opacity: 0.3 }, { transform: 'none', transformOrigin: '0 0', opacity: 1 }], { duration: ms(340), easing: SMOOTH });
     }
     this.save();
+  }
+
+  /** where a step stands in the tree */
+  private cardOf(s: { slot: Slot; id: string }) { return this.tree.elOf(this.slots.indexOf(s.slot), s.id)?.querySelector<HTMLElement>('.mini')?.getBoundingClientRect(); }
+  /** the line just drawn grows out of its step in the tree: every glyph from where it sat in it */
+  growFrom(s: { slot: Slot; id: string }, from = this.cardOf(s)) {
+    const host = $('stage').getBoundingClientRect(), to = this.stage.box('eq');
+    if (!from?.width || !to) return this.entrance();
+    const k = from.width / to.w;
+    $('stage').querySelectorAll<HTMLElement>('.g').forEach(el => {
+      // (an svg glyph, like ∫ or a bracket, has no offsetLeft)
+      const r = el.getBoundingClientRect(), gx = r.left - host.left, gy = r.top - host.top;
+      const sx = from.left - host.left + (gx - to.x) * k, sy = from.top - host.top + (gy - to.y) * k;
+      el.animate([{ transform: `translate(${sx - gx}px, ${sy - gy}px) scale(${k})`, opacity: 0.6 }, { transform: 'none' }], { duration: ms(340), easing: SMOOTH });
+    });
   }
 
   removeCurrent() {

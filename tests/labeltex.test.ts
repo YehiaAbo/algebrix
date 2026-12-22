@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { labelTex } from '../src/ui/mathlabel';
+import { labelTex, pieces } from '../src/ui/mathlabel';
 import { docLatex, Doc } from '../src/doc/model';
 import { readLatex } from '../src/doc/latexin';
 
@@ -21,5 +21,13 @@ describe('a move\'s name as a paper writes it', () => {
     expect(tex).toContain('&& \\text{by parts: $u = x^{2}$}');
     const back = readLatex(tex).blocks[0];
     expect(back.k === 'math' && back.lines[0].rule).toBe('by parts: $u = x^{2}$');
+  });
+});
+
+describe('maths inside a sentence', () => {
+  it('ends where the sentence does: the keys named after it are not part of it', () => {
+    const got = pieces('Equation 2: u = x². C k changes the d of it.', true);
+    expect(got.filter(p => typeof p !== 'string')).toEqual([{ math: 'u = x²', sym: undefined }]);
+    expect(got.map(p => (typeof p === 'string' ? p : p.math)).join('')).toBe('Equation 2: u = x². C k changes the d of it.');
   });
 });

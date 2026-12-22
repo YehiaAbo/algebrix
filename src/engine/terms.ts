@@ -45,7 +45,8 @@ export function negate(n: Node): Node {
       if (c) return { ...n, factors: [num(-c.v, c.id), ...n.factors.slice(1)] };
       return neg(n);
     }
-    case 'frac': return { ...n, num: negate(n.num) };
+    // over a line the minus stays in front, a − (x − 6)/b, rather than turning every sign on top (one it frees goes: −(−x − 6)/b)
+    case 'frac': return { ...n, num: n.num.k === 'add' && !isNeg(n.num.terms[0]) ? neg(n.num) : negate(n.num) };
     case 'add': return { ...n, terms: n.terms.map(negate) };
     default: return neg(n);
   }

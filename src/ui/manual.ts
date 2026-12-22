@@ -62,7 +62,7 @@ const PAGES: Page[] = [
     name: 'Several equations', say: 'The one you work on has the stage. The tree on top has every equation as a column of its steps, with an arrow where one came from another.',
     lines: [
       ['[n]', 'a new equation'], ['[i]', 'type over this one'], ['[Shift]+[I]', 'write the aimed piece another way, right where it stands; ? for what you don’t know yet'], ['[1] to [9]', 'go to that equation'], ['[Alt]+[←] [→]', 'the one before, or after'], ['[Tab]+[k]', 'take a letter out with another equation'],
-      ['[Delete] twice', 'remove this one'], ['[v]', 'the whole tree, big; click a step to go back to it'], ['rest on a step in the tree', 'the stage and the graph go there, and come back when you leave; a click stays'], ['[Shift]+[P]', 'play the steps from the start'], ['[Shift]+[R] twice', 'every equation back at its start'],
+      ['[Delete] twice', 'remove this one'], ['[v]', 'the whole tree, big; click a step to go back to it'], ['rest on a step in the tree', 'or on an equation in the list: the stage and the graph go there, and come back when you leave; a click stays'], ['[Shift]+[P]', 'play the steps from the start'], ['[Shift]+[R] twice', 'every equation back at its start'],
     ], tries: ['x + y = 10'], tour: 'systems',
   },
   {
@@ -103,7 +103,7 @@ const PAGES: Page[] = [
     name: 'The page', say: 'A LaTeX paper you write like a document, set as LaTeX sets it. Maths goes to the stage and its steps come back.',
     lines: [
       ['[$]', 'maths in a sentence'], ['[$] [$]', 'maths on a line of its own; Enter adds a row'], ['[#] and a space', 'a heading'], ['[-] or [1.] and a space', 'a list'], ['[@]', 'refer to an equation, a theorem or a figure'],
-      ['[Ctrl]+[Enter]', 'work on this maths on the stage, and on the stage, back to the page'], ['[y]', 'on the stage: your steps go on the page; on an earlier step, leave its line out, or put it back (the dots in the tree say which are there)'], ['[Alt]+[P]', 'play a derivation: each line comes out of the one above it (▶ beside it does too)'], ['[Esc]', 'the keys go back to the stage'], ['File', 'open or save .tex, print a PDF'],
+      ['[Ctrl]+[Enter]', 'work on this maths on the stage, and on the stage, back to the page'], ['[y]', 'on the stage: your steps go on the page; on an earlier step, leave its line out, or put it back (the dots in the tree say which are there)'], ['[Alt]+[P]', 'play a derivation: each line comes out of the one above it, and the stage and the graph go with it (▶ beside it does too)'], ['[Esc]', 'the keys go back to the stage'], ['File', 'open or save .tex, print a PDF'],
     ],
   },
   {

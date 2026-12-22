@@ -294,9 +294,15 @@ export class PagePort implements WorkPort {
   drop(): boolean {
     const put = this.page.drop();
     if (put) sound.tick(3);
-    window.setTimeout(() => { if (!this.app.carry && !$('page').contains(document.activeElement)) pageFocus(false); }, ms(900));
+    this.leave();
     return put;
   }
+  /** what the page leaned in for is over: a moment later the stage has its room back (unless you write there now) */
+  private leave() {
+    clearTimeout(this.leaving);
+    this.leaving = window.setTimeout(() => { if (!this.app.carry && !$('page').contains(document.activeElement)) pageFocus(false); }, ms(900));
+  }
+  private leaving = 0;
 
   /** a tour writes on a page of its own */
   lend(words: string | null) { this.page.lend(words); }
@@ -353,7 +359,17 @@ export class PagePort implements WorkPort {
     this.app.openWork(made.id);
   }
 
-  played(n: number, last: boolean) { if (last) sound.commit(); else sound.move(1 + 0.05 * n, { from: 0.6, to: 0.6 }); }
+  /** a derivation plays on the page, which leans in for it: the stage and the graph go through the steps its
+   *  lines are of, and come back to where you are with the last one */
+  played(at: Parameters<NonNullable<WorkPort['played']>>[0]) {
+    const a = this.app, col = at?.work && !at.last ? this.slotOf(at.work) : -1, s = a.slots[col];
+    const line = s && at!.n ? this.linesOf(s, true).filter(l => l.latex === at!.latex).pop()?.id : s?.steps[0].id;
+    a.lookAt((line && treeOf(s).vis.get(line)) ?? null, Math.max(0, col), true);
+    if (!at) return this.leave();
+    clearTimeout(this.leaving);
+    pageFocus(true);
+    if (at.last) sound.commit(); else if (at.n) sound.move(1 + 0.05 * at.n, { from: 0.6, to: 0.6 });
+  }
 
   check(a: string, b: string, rel?: string): Checked {
     const v = rel === '⇒' ? judge(a, b, true) : rel ? follows(a, rel, b) : judge(a, b);

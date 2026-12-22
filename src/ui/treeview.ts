@@ -8,6 +8,7 @@ import { Stage } from '../render/stage';
 import { Arrow, arrowPath, Edge, Item, LABEL_GAP, Layout, LayoutOpts, layoutTree, TNode, Tree } from './tree';
 import { ms } from './prefs';
 import { mathLabel } from './mathlabel';
+import { onRest } from './rest';
 import { ease } from '../render/stage';
 
 export interface HeadInfo { tag: { text: string; cls: string } | null; offer: string; linked: boolean; focus: boolean }
@@ -69,29 +70,7 @@ export class TreeView {
     host.append(this.world);
     // the strip keeps the numbers in a row along its top; the big view puts each over its equation
     (o.strip ? host : this.world).append(this.headsEl);
-    if (o.look) this.watch(o.look);
-  }
-
-  /** the step under a moving pointer: it has to rest on the first for a moment (on its way across the tree
-   *  it looks at nothing), then each one it passes follows at once. The tree moving under a still pointer
-   *  is not a look, and neither is what comes under it right after a click */
-  private watch(look: (col: number, id: string | null) => void) {
-    let at: string | null = null, seen = false, timer = 0, x = 0, y = 0, still = { x: -99, y: -99 };
-    const go = (el: HTMLElement | null, wait: number) => {
-      const key = el?.dataset.key ?? null;
-      if (key === at) return;
-      at = key;
-      clearTimeout(timer);
-      timer = window.setTimeout(() => { seen = !!el; look(Number(el?.dataset.col ?? 0), el?.dataset.id ?? null); }, wait);
-    };
-    this.host.addEventListener('mousemove', e => {
-      if (e.buttons || (e.clientX === x && e.clientY === y) || Math.hypot(e.clientX - still.x, e.clientY - still.y) < 6) return;
-      x = e.clientX; y = e.clientY;
-      const el = (e.target as HTMLElement).closest<HTMLElement>('.titem');
-      go(el?.dataset.id ? el : null, el?.dataset.id ? (seen ? 0 : ms(140)) : ms(180));
-    });
-    this.host.addEventListener('mousedown', e => { still = { x: e.clientX, y: e.clientY }; clearTimeout(timer); at = null; seen = false; });
-    this.host.addEventListener('mouseleave', () => { still = { x: -99, y: -99 }; go(null, ms(60)); });
+    if (o.look) onRest(host, el => { const { key, col, id } = el.closest<HTMLElement>('.titem')?.dataset ?? {}; return key && id ? { key, at: { col: Number(col), id } } : null; }, at => o.look!(at?.col ?? 0, at?.id ?? null));
   }
 
   /** the drawing of one step, made once; a step played again on another number changes in place */
@@ -393,6 +372,8 @@ export class TreeView {
     const k = t && this.lay?.itemOf.get(`${t.uid}:${id}`);
     return (k && this.shown.get(k)?.el) || null;
   }
+  /** the step the stage shows while it is only looked at stands out (null: none) */
+  see(el: HTMLElement | null) { this.layer.querySelectorAll('.titem.seen').forEach(e => e.classList.remove('seen')); el?.classList.add('seen'); }
   items(): Item[] { return this.lay?.items ?? []; }
 }
 

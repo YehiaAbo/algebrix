@@ -118,7 +118,11 @@ export function pieces(text: string, prose: boolean): Piece[] {
     if (/^\s+$/.test(t) || t === '') run += t;
     // (nor is the arrow of a one-way step)
     else if (isWord(t) || article || t === '⇒' || t === '⇔') { flush(); out.push(t); }
-    else run += t;
+    else {
+      run += t;
+      // the sentence ends here: what comes after it (C k) is not part of its maths
+      if (/[^.][.;]$/.test(t)) flush();
+    }
   });
   flush();
   const merged = out.filter(p => p !== '');

@@ -46,6 +46,7 @@ export function eqRows(app: Host): HTMLElement[] {
     b.type = 'button';
     b.className = `eq-row${j === app.cur ? ' on' : ''}${bad ? ' no' : ''}`;
     b.title = bad ? 'It fails the original equation: not a solution' : j === app.cur ? 'You are working on this one' : `Work on it (${j + 1}). Hold Tab and press ${j + 1} to substitute it into the one you are on`;
+    b.dataset.col = String(j);
     b.innerHTML = `<kbd>${j + 1}</kbd>`;
     b.append(cardMath(app.eqOf(j), 14, Math.max(90, prefs.railW - 74), 34));
     b.addEventListener('click', () => app.switchTo(j));

@@ -215,7 +215,8 @@ A new move in C gets its picture in `pick.ts`: by its key or rule, one line that
 | `solving.ts`, `answers.ts` | e, cases, domains, inverses; all the answers of an equation that was split. |
 | `matrixkeys.ts`, `matrixfield.ts`, `setkeys.ts` | Matrices on the stage and in a typing box; the sets part. |
 | `graphwork.ts` | What the graph is told to draw, and what a change made in it does to the equations. |
-| `persist.ts`, `replay.ts` | Saving and loading; playing the steps back, and looking at one from the tree without going there (`lookAt`). |
+| `persist.ts`, `replay.ts` | Saving and loading; playing the steps back, and looking at one, of any equation, without going there (`lookAt`). |
+| `rest.ts` | The pointer resting on something small (a step in the tree, an equation in the list) to see it large. |
 
 Classes and modules of their own:
 
