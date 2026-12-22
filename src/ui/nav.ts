@@ -100,7 +100,7 @@ export function side(v: NavView, sel: string | null, dir: -1 | 1): string | null
   for (;;) {
     const p = parentOf(v, id);
     // the one piece there is has no neighbour: → goes into it (a matrix, an integral)
-    if (!p) return id === sel && dir > 0 && relOf(v.root) === 'expr' ? down(v, sel) : null;
+    if (!p) return dir > 0 && relOf(v.root) === 'expr' && sel === v.root.lhs.id ? down(v, sel) : null;
     const sibs = v.kids(p);
     const j = sibs.findIndex(s => s.id === id) + dir;
     // top and bottom of a fraction aren't left/right of each other: step out instead

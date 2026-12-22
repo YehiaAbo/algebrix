@@ -5,7 +5,7 @@ import { toText } from '../src/engine/print';
 import { children, find, Eq } from '../src/engine/ast';
 import { up, down, side, flip, NavView } from '../src/ui/nav';
 
-const view = (src: string): NavView => ({ root: parseEquation(src), kids: children, same: () => false, memory: new Map() });
+const view = (src: string): NavView => ({ root: parseEquation(src, true), kids: children, same: () => false, memory: new Map() });
 const txt = (v: NavView, id: string | null) => (id === null ? null : id === 'eq' ? 'eq' : toText(find(v.root as Eq, id)!));
 const idOf = (v: NavView, text: string) => {
   let hit = '';
@@ -39,4 +39,15 @@ describe('edges do nothing', () => {
   it('← past the first piece gives nothing', () => expect(side(v, idOf(v, '2x'), -1)).toBeNull());
   it('↓ on the smallest piece gives nothing', () => expect(down(v, idOf(v, '3'))).toBeNull());
   it('walking still crosses the equals sign', () => expect(txt(v, side(v, idOf(v, '3'), 1))).toBe('7'));
+});
+
+describe('a piece that stands alone', () => {
+  // what is drawn: the "= 0" behind an expression isn't
+  const alone = (src: string): NavView => { const v = view(src); return { ...v, kids: n => (n.k === 'eq' ? [n.lhs] : children(n)) }; };
+  it('→ → goes into a matrix, to its first entry', () => {
+    const v = alone('[2 1 | 5; 4 3 | 11]'), M = side(v, null, 1);
+    expect(M).toBe((v.root as Eq).lhs.id);
+    expect(txt(v, side(v, M, 1))).toBe('2');
+  });
+  it('→ past its last piece still gives nothing', () => { const v = alone('sin(x)'); expect(side(v, idOf(v, 'x'), 1)).toBeNull(); });
 });
