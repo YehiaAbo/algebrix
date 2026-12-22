@@ -173,7 +173,7 @@ function mergeText(runs: Run[]): Run[] {
   for (const r of runs) {
     if (r.t === 'text' && !r.s) continue;
     const last = out[out.length - 1];
-    if (r.t === 'text' && last?.t === 'text' && !!last.b === !!r.b && !!last.i === !!r.i && !!last.u === !!r.u && last.href === r.href) out[out.length - 1] = { ...last, s: last.s + r.s };
+    if (r.t === 'text' && last?.t === 'text' && !!last.b === !!r.b && !!last.i === !!r.i && !!last.u === !!r.u && last.f === r.f && last.href === r.href && last.gap === r.gap) out[out.length - 1] = { ...last, s: last.s + r.s };
     else out.push(r);
   }
   return out;

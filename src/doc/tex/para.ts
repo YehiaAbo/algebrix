@@ -73,6 +73,14 @@ export function items(pieces: Piece[], p: Params, opts: { indent: boolean; hyphe
       if (m[1]) {
         // spaces: one glue (TeX reads several as one), none at the very start
         const prev = out[out.length - 1];
+        // \\: \unskip \nobreak \hfil \break, once for each
+        const ends = out.length ? m[1].split('\u2028').length - 1 : 0;
+        if (ends) {
+          if (prev.t === 'glue' && prev.seg === undefined && prev.to > prev.from) out.pop();
+          const here = { from: at, to: at };
+          for (let k = 0; k < ends; k++) out.push({ t: 'pen', w: 0, p: 10000, flag: false, ...here }, { t: 'glue', w: 0, st: 1, sh: 0, fil: true, ...here }, { t: 'pen', w: 0, p: -10000, flag: false, ...here });
+          continue;
+        }
         if (!out.length || (prev.t === 'glue')) continue;
         if (prev.t === 'box' && prev.to === 0 && prev.from === 0 && out.length === 1 && opts.indent) continue;
         const g = spaceGlue(face, sf);

@@ -4,7 +4,7 @@
 // preamble is kept as it is, so the file's own commands still work when the page goes back out as
 // LaTeX; simple \newcommand macros are expanded in the maths so the page can draw them.
 // Pure: no DOM (tests/latexin.test.ts).
-import { Doc, Block, Run, TextRun, blockId, tidyRuns, relAt } from './model';
+import { BREAK, Doc, Block, Run, TextRun, blockId, tidyRuns, relAt } from './model';
 import { group } from './braces';
 
 /** a file's macros: how many arguments, the first one's default when it is optional ([2][x]) */
@@ -284,6 +284,16 @@ function inline(s: string, macros: Macros, marks: Marks = {}, nested = false): R
       const name = /^[a-zA-Z]+/.exec(s.slice(i + 1, i + 40))?.[0];
       if (!name) {
         const ch = s[i + 1];
+        // \\ (and \\*, \\[2pt]): the line ends here
+        if (ch === '\\') {
+          i += 2; if (s[i] === '*') i++;
+          const g = /^\s*\[([^\]]*)\]/.exec(s.slice(i, i + 40)), gap = g?.[1].trim();
+          if (g) i += g[0].length;
+          while (/\s/.test(s[i] ?? '')) i++;
+          text = text.replace(/ +$/, '');
+          if (gap) { push(); out.push({ t: 'text', s: BREAK, ...marks, gap }); } else text += BREAK;
+          continue;
+        }
         // accents: \'e, \"{o}, \^a as the letters they make (é, ö, â)
         const acc = ACCENTS[ch];
         if (acc) {
@@ -366,6 +376,7 @@ function inline(s: string, macros: Macros, marks: Marks = {}, nested = false): R
         for (let a = 0; a < (/^(?:set|addto)counter$/.test(name) ? 2 : 1); a++) { while (s[k] === ' ') k++; if (s[k] === '{') k = group(s, k)[1]; }
         i = k; continue;
       }
+      if (name === 'newline') { text = text.replace(/ +$/, '') + BREAK; i = j; while (/\s/.test(s[i] ?? '')) i++; continue; }
       if (DROP.has(name)) {
         // and the {…} they take (\hspace*{\fill}), or the length or number after them (\vskip 1em, \penalty-100)
         let k = j; if (s[k] === '*') k++;
@@ -523,19 +534,58 @@ function nextStart(s: string, i: number): RegExpExecArray | null {
       if (c === '\\') { if (s[p + 1] === '(') inMath = true; else if (s[p + 1] === ')') inMath = false; p++; continue; }
       if (c === '$') inMath = !inMath;
     }
-    // (a blank line ends any formula, as TeX's error would)
-    if (!inMath || m[0].startsWith('\n')) return m;
+    // (a blank line ends any formula, as TeX's error would; the \[ in \\[2pt] is the end of a line and its space)
+    const slashes = m[0][0] === '\\' ? /\\*$/.exec(s.slice(i, m.index))![0].length : 0;
+    if (slashes % 2 === 0 && (!inMath || m[0].startsWith('\n'))) return m;
     BLOCK_START.lastIndex = m.index + 1;
   }
   return null;
 }
 
+/** what steers the page between two paragraphs: room (\bigskip, \vspace{1cm}, \vfill) or a new page */
+const STEER = String.raw`\\(?:(?:(?:small|med|big)skip|(?:new|clear|cleardouble)page|vfill|pagebreak(?:\s*\[\d\])?)(?![a-zA-Z])|vspace\*?\s*\{[^{}]*\}|vskip\s*-?[\d.]+\s*[a-z]{2}(?:\s*(?:plus|minus)\s*[\d.]+\s*[a-z]{2})*)`;
+const STEER_FIRST = new RegExp(`^\\s*(?:(${STEER})|\\\\(noindent|indent|par|leavevmode|maketitle|tableofcontents)(?![a-zA-Z@]))\\s*`);
+const STEER_LAST = new RegExp(`\\s*(${STEER})\\s*$`);
+/** what of it still waits for the block it stands above */
+let above = '';
+/** the first command, outside any {…}, that ends the paragraph it stands in */
+function paraEnd(s: string): number {
+  for (const m of s.matchAll(/\\(?:par|(?:new|clear|cleardouble)page|vfill|vskip)(?![a-zA-Z@])/g)) {
+    const pre = s.slice(0, m.index).replace(/\\[\s\S]/g, '');
+    if (!/\\$/.test(s.slice(0, m.index)) && pre.split('{').length === pre.split('}').length && pre.split('$').length % 2) return m.index;
+  }
+  return -1;
+}
+
 function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib'; depth?: number; center?: true }, macros: Macros, out: Block[]) {
-  let label: string | undefined, item = false;
+  // gap: a blank line since the last block
+  // on: an environment ended here and no blank line since (the words after it are not indented)
+  let label: string | undefined, item = false, gap = false, on = false;
+  const add = (b: Block) => { if (above) { b.above = above; above = ''; } out.push(b); };
   const para = (raw: string) => {
+    for (let cut = 0; cut >= 0;) {
+      let flush = on, after = '';
+      for (let m; (m = STEER_FIRST.exec(raw)); raw = raw.slice(m[0].length)) {
+        if (m[1]) { above += (above && '\n') + m[1]; if (/page$/.test(m[1])) flush = false; }
+        else if (m[2] === 'noindent') flush = true;
+        else if (m[2] === 'par' || m[2] === 'indent') flush = false;
+      }
+      cut = paraEnd(raw);
+      let line = cut < 0 ? raw : raw.slice(0, cut);
+      for (let m; (m = STEER_LAST.exec(line)); line = line.slice(0, m.index)) after = m[1] + (after && '\n') + after;
+      words(line, flush);
+      if (after) above += (above && '\n') + after;
+      if (line.trim()) on = false;
+      raw = raw.slice(cut);
+    }
+  };
+  const words = (raw: string, flush: boolean) => {
     const runs = inline(raw, macros);
     if (!runs.length && !item) return;
-    out.push({ id: blockId(), k: 'p', runs, ...(ctx.box ? { box: ctx.box } : {}), ...(ctx.center && !ctx.list ? { center: true as const } : {}), ...(ctx.list && item ? { list: ctx.list, ...(label ? { label } : {}), ...((ctx.depth ?? 1) > 1 ? { depth: Math.min(4, ctx.depth!) as 2 | 3 | 4 } : {}) } : {}) });
+    // (ended by hand at its very end, a paragraph has an empty line after it; centred lines are paragraphs each)
+    if (runs.length && !ctx.center && /(?:\\\\\s*(?:\*|\[[^\]]*\])?|\\newline)\s*$/.test(raw)) runs.push({ t: 'text', s: BREAK });
+    const own = gap && !ctx.list && !ctx.center && out[out.length - 1]?.k === 'math';
+    add({ id: blockId(), k: 'p', runs, ...(own ? { own: true as const } : {}), ...(flush && !ctx.list && !ctx.center ? { flush: true as const } : {}), ...(ctx.box ? { box: ctx.box } : {}), ...(ctx.center && !ctx.list ? { center: true as const } : {}), ...(ctx.list && item ? { list: ctx.list, ...(label ? { label } : {}), ...((ctx.depth ?? 1) > 1 ? { depth: Math.min(4, ctx.depth!) as 2 | 3 | 4 } : {}) } : {}) });
     item = false; label = undefined;
   };
   const math = (list: { latex: string; rule: string; off?: true; label?: string; tag?: string }[], num?: { label?: string; tag?: string; each?: boolean }) => {
@@ -543,11 +593,11 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
     // align: each row numbered on its own (the first row's number on the block, the others' on their lines)
     if (num?.each && list.length > 1) {
       const [r0, ...rest] = list;
-      out.push({ id: blockId(), k: 'math', latex: r0.latex, lines: rest, num: true, each: true, ...(r0.off ? { off: true as const } : {}), ...(r0.label ? { label: r0.label } : {}), ...(r0.tag ? { tag: r0.tag } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
+      add({ id: blockId(), k: 'math', latex: r0.latex, lines: rest, num: true, each: true, ...(r0.off ? { off: true as const } : {}), ...(r0.label ? { label: r0.label } : {}), ...(r0.tag ? { tag: r0.tag } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
       return;
     }
     list = list.map(({ latex, rule }) => ({ latex, rule }));
-    out.push({ id: blockId(), k: 'math', latex: list[0].latex, lines: list.slice(1), ...(ctx.box ? { box: ctx.box } : {}), ...(num ? { num: true as const, ...(num.label ? { label: num.label } : {}), ...(num.tag ? { tag: num.tag } : {}) } : {}) });
+    add({ id: blockId(), k: 'math', latex: list[0].latex, lines: list.slice(1), ...(ctx.box ? { box: ctx.box } : {}), ...(num ? { num: true as const, ...(num.label ? { label: num.label } : {}), ...(num.tag ? { tag: num.tag } : {}) } : {}) });
   };
   let i = 0;
   BLOCK_START.lastIndex = 0;
@@ -557,7 +607,8 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
     if (at > i) para(s.slice(i, at));
     if (!m) break;
     const tok = m[0];
-    if (/^\n/.test(tok)) { i = at + tok.length; continue; }
+    if (/^\n/.test(tok)) { gap = true; on = false; i = at + tok.length; continue; }
+    gap = false; on = false;
     if (tok === '\\[' || tok === '$$') {
       const close = tok === '\\[' ? '\\]' : '$$';
       const e = s.indexOf(close, at + 2);
@@ -597,7 +648,7 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
         const tz = /\\begin\{tikzpicture\}[\s\S]*?\\end\{tikzpicture\}|\\begin\{tikzcd\}[\s\S]*?\\end\{tikzcd\}|\\input\s*\{[^}]*\.(?:tikz|pgf|tex)\}/.exec(inner);
         if (!g && tz && !/^\\begin\{tikzcd\}/.test(tz[0])) {
           const c = /\\caption\s*(?:\[[^\]]*\])?\s*\{/.exec(inner), label = labelIn(inner);
-          out.push({ id: blockId(), k: 'img', src: '', file: '', w: 0.6, ar: 0.5, caption: c ? inline(group(inner, c.index + c[0].length - 1)[0], macros) : [], tex: tz[0], ...(label ? { label } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
+          add({ id: blockId(), k: 'img', src: '', file: '', w: 0.6, ar: 0.5, caption: c ? inline(group(inner, c.index + c[0].length - 1)[0], macros) : [], tex: tz[0], ...(label ? { label } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
           i = after; continue;
         }
         if (g) {
@@ -606,20 +657,20 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
           const caption = c ? inline(group(inner, c.index + c[0].length - 1)[0], macros) : [];
           const label = labelIn(inner);
           const opts = g[1]?.slice(1, -1).trim();
-          out.push({ id: blockId(), k: 'img', src: '', file: g[2].trim(), w: w ? Number(w[1] || 1) : 0.8, caption, ...(opts && !w ? { opts } : {}), ...(label ? { label } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
+          add({ id: blockId(), k: 'img', src: '', file: g[2].trim(), w: w ? Number(w[1] || 1) : 0.8, caption, ...(opts && !w ? { opts } : {}), ...(label ? { label } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
         }
         i = after; continue;
       }
       if (env === 'thebibliography') {
         // References, then each \bibitem[label]{key} an item of the list, as LaTeX sets it ([1] or [label])
-        out.push({ id: blockId(), k: 'h', text: 'References', star: true, ...(ctx.box ? { box: ctx.box } : {}) });
+        add({ id: blockId(), k: 'h', text: 'References', star: true, ...(ctx.box ? { box: ctx.box } : {}) });
         const inner = s.slice(inner0, end);
         const [widest, w1] = /^\s*\{/.test(inner) ? group(inner, inner.indexOf('{')) : ['9', 0];
         for (const it of inner.slice(w1).split(/\\bibitem\b/).slice(1)) {
           const [lab, e0] = optional(it, 0);
           let k = e0; while (it[k] === ' ') k++;
           const [key, e1] = it[k] === '{' ? group(it, k) : ['', k];
-          out.push({ id: blockId(), k: 'p', runs: tidyRuns(inline(it.slice(e1).replace(/\\\\\s*$/, ''), macros)), list: 'bib', bib: { key: key.trim(), widest: widest.trim() }, ...(lab?.trim() ? { label: lab.trim() } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
+          add({ id: blockId(), k: 'p', runs: tidyRuns(inline(it.slice(e1).replace(/\\\\\s*$/, ''), macros)), list: 'bib', bib: { key: key.trim(), widest: widest.trim() }, ...(lab?.trim() ? { label: lab.trim() } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
         }
         i = after; continue;
       }
@@ -628,15 +679,15 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
         // (the item's own words before the inner list are its paragraph; enumitem's [label=…] is the list's)
         if (item) para('');
         blocks(s.slice(optional(s, inner0)[1], end), { ...ctx, list: LIST_ENVS[env], depth: ctx.list ? (ctx.depth ?? 1) + 1 : 1 }, macros, out);
-        i = after; continue;
+        i = after; on = true; continue;
       }
       // a table: kept as its source (the page draws it as an array, and it goes out as it came in)
       if (/^tabular\*?$/.test(env)) { math([{ latex: expand(s.slice(at, after), macros), rule: '' }]); i = after; continue; }
       // verbatim: its lines as they are, each a line of the box (kept raw before comments were taken out)
       if (/^(?:verbatim\*?|lstlisting|Verbatim|minted|BVerbatim|alltt)$/.test(env)) {
         const id = blockId(), raw = VERB[Number(/\x00(\d+)\x00/.exec(s.slice(inner0, end))?.[1] ?? -1)] ?? s.slice(inner0, end);
-        out.push({ id, k: 'box', kind: 'verbatim', title: '', box: id });
-        for (const line of raw.replace(/^[ \t]*\n|\n[ \t]*$/g, '').split('\n')) out.push({ id: blockId(), k: 'p', runs: line ? [{ t: 'text', s: line }] : [], box: id });
+        add({ id, k: 'box', kind: 'verbatim', title: '', box: id });
+        for (const line of raw.replace(/^[ \t]*\n|\n[ \t]*$/g, '').split('\n')) add({ id: blockId(), k: 'p', runs: line ? [{ t: 'text', s: line }] : [], box: id });
         i = after; continue;
       }
       // a table float: its tabular, numbered Table 1 by its caption (above or below, as written)
@@ -647,14 +698,14 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
           const te = inner.indexOf('\\end{tabular', t.index), close = inner.indexOf('}', te) + 1;
           const label = labelIn(inner);
           const cap = c ? inline(group(inner, c.index + c[0].length - 1)[0], macros) : null;
-          out.push({ id: blockId(), k: 'math', latex: expand(inner.slice(t.index, close), macros), lines: [],
+          add({ id: blockId(), k: 'math', latex: expand(inner.slice(t.index, close), macros), lines: [],
             ...(cap ? { cap, ...(c!.index > t.index ? { capBelow: true as const } : {}), ...(label ? { label } : {}) } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
         }
         i = after; continue;
       }
       // a TikZ picture on its own: its place, its source kept
-      if (env === 'tikzpicture') { out.push({ id: blockId(), k: 'img', src: '', file: '', w: 0.5, ar: 0.5, caption: [], tex: s.slice(at, after), bare: true, ...(ctx.box ? { box: ctx.box } : {}) }); i = after; continue; }
-      if (PLAIN_ENVS.test(env) || /^(figure|table|tikzpicture)\*?$/.test(env)) { if (!/^(figure|table|tikzpicture)/.test(env)) blocks(s.slice(inner0, end), env === 'center' ? { ...ctx, center: true } : ctx, macros, out); i = after; continue; }
+      if (env === 'tikzpicture') { add({ id: blockId(), k: 'img', src: '', file: '', w: 0.5, ar: 0.5, caption: [], tex: s.slice(at, after), bare: true, ...(ctx.box ? { box: ctx.box } : {}) }); i = after; continue; }
+      if (PLAIN_ENVS.test(env) || /^(figure|table|tikzpicture)\*?$/.test(env)) { if (!/^(figure|table|tikzpicture)/.test(env)) blocks(s.slice(inner0, end), env === 'center' ? { ...ctx, center: true } : ctx, macros, out); i = after; on = /^(?:center|flush|quot)/.test(env); continue; }
       // an environment that isn't a theorem (one the file never declares with \newtheorem and that has no
       // theorem's name): its insides, as they are (a list if it is one: compactitem, inparaenum)
       if (!isTheorem(env)) {
@@ -682,7 +733,7 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
       const [title, e2] = optional(s, inner0);
       const id = blockId();
       const lab = /^\s*\\label\s*\{([^}]*)\}/.exec(s.slice(e2, end))?.[1].trim();
-      out.push({ id, k: 'box', kind: env, title: title ? inline(title, macros).map(r => (r.t === 'text' ? r.s : r.t === 'math' ? `$${r.latex}$` : '')).join('') : '', box: id, ...(lab ? { label: lab } : {}) });
+      add({ id, k: 'box', kind: env, title: title ? inline(title, macros).map(r => (r.t === 'text' ? r.s : r.t === 'math' ? `$${r.latex}$` : '')).join('') : '', box: id, ...(lab ? { label: lab } : {}) });
       blocks(s.slice(e2, end), { box: id }, macros, out);
       i = after; continue;
     }
@@ -691,7 +742,7 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
     const [title, e] = group(s, at + tok.length - 1);
     // \section*{…} has no number; a \label right after it is what \ref{…} to it says
     const star = /\*\s*\{$/.test(tok), lab = /^\s*\\label\s*\{([^}]*)\}/.exec(s.slice(e));
-    out.push({ id: blockId(), k: 'h', text: inline(title, macros).map(r => (r.t === 'text' ? r.s : r.t === 'math' ? `$${r.latex}$` : '')).join(''), ...(level > 1 ? { level } : {}), ...(star ? { star: true as const } : {}), ...(lab ? { label: lab[1].trim() } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
+    add({ id: blockId(), k: 'h', text: inline(title, macros).map(r => (r.t === 'text' ? r.s : r.t === 'math' ? `$${r.latex}$` : '')).join(''), ...(level > 1 ? { level } : {}), ...(star ? { star: true as const } : {}), ...(lab ? { label: lab[1].trim() } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
     i = lab ? e + lab[0].length : e;
   }
 }
@@ -824,7 +875,7 @@ let VERB: string[] = [];
 
 /** a .tex file (or a piece of one) as a page */
 export function readLatex(src: string, name = 'Untitled'): Doc {
-  VERB = [];
+  VERB = []; above = '';
   src = src.replace(/(\\begin\{(verbatim\*?|lstlisting|Verbatim|minted|BVerbatim|alltt)\}(?:\[[^\]]*\])?(?:\{[^}]*\})?)([\s\S]*?)(\\end\{\2\})/g, (_, a: string, _e: string, body: string, z: string) => `${a}\x00${VERB.push(body) - 1}\x00${z}`);
   // (\begin{math}…\end{math} is \(…\))
   src = src.replace(/\\begin\{math\}/g, '\\(').replace(/\\end\{math\}/g, '\\)');

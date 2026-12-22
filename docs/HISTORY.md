@@ -506,4 +506,8 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     its number and a few words to start from. It is LaTeX (pgfplots: `\addplot {x^2}`, not a screenshot), which the page
     now draws itself, any paper's plain plots too. Compiled with the real pdflatex and laid over the page: axes, numbers
     and curves match. ln near 0 was drawn as a straight line in its last pixel; it is not now.
+  - *Pasted LaTeX, laid over the real pdflatex:* whole documents (a homework, lecture notes) set both ways and laid over
+    each other. `\\[2pt]` in words opened a display and swallowed what came after; `\\` did not end the line; a blank line
+    after a formula, `\noindent`, `\bigskip`, `\vspace`, `\newpage` and `\vfill` were dropped; list bullets were too small.
+    All are kept, drawn where pdflatex draws them, and written back as they came.
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").

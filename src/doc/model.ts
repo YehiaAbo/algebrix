@@ -10,7 +10,8 @@
 
 /** href: the words are a link */
 /** f: typewriter (\texttt, \verb, \url) or small capitals (\textsc) */
-export interface TextRun { t: 'text'; s: string; b?: true; i?: true; u?: true; f?: 'tt' | 'sc'; href?: string }
+/** gap: the room under a line it ends by hand (\\[2pt]) */
+export interface TextRun { t: 'text'; s: string; b?: true; i?: true; u?: true; f?: 'tt' | 'sc'; href?: string; gap?: string }
 /** a formula; src: what was typed for it on the paper (plain keys, read as maths by doc/auto.ts), so typing on after it goes on writing it */
 export interface MathRun { t: 'math'; latex: string; src?: string }
 /** a reference to a numbered thing by its label: drawn as its number, (3) or Theorem 2 */
@@ -38,9 +39,13 @@ interface Common {
   /** a \bibitem (list 'bib'): its key, and the widest label the bibliography is set for ({99}) */
   bib?: { key: string; widest: string };
   depth?: 2 | 3 | 4;
+  /** what was written above it to steer the page, as it came (\bigskip, \vspace{1cm}, \newpage): the room or the page it makes */
+  above?: string;
 }
 /** center: set as \begin{center} sets it (each line centred) */
-export type PBlock = Common & { k: 'p'; runs: Run[]; center?: true };
+/** own: right after a display, a paragraph of its own (a blank line between them), not the same one going on */
+/** flush: its first line starts at the margin (\noindent) */
+export type PBlock = Common & { k: 'p'; runs: Run[]; center?: true; own?: true; flush?: true };
 /** star: \section* (no number); label: what \ref{…} to it says */
 /** level 3: \paragraph, a bold head run into its paragraph; app: the first section after \appendix (A, B, …) */
 export type HBlock = Common & { k: 'h'; text: string; level?: 1 | 2 | 3; star?: true; app?: true };
@@ -198,7 +203,7 @@ export function tidyRuns(runs: Run[]): Run[] {
   for (const r of runs) {
     if (r.t === 'text' && !r.s) continue;
     const last = out[out.length - 1];
-    if (r.t === 'text' && last?.t === 'text' && !!last.b === !!r.b && !!last.i === !!r.i && !!last.u === !!r.u && last.f === r.f && last.href === r.href) last.s += r.s;
+    if (r.t === 'text' && last?.t === 'text' && !!last.b === !!r.b && !!last.i === !!r.i && !!last.u === !!r.u && last.f === r.f && last.href === r.href && last.gap === r.gap) last.s += r.s;
     else out.push({ ...r });
   }
   return out;
@@ -206,12 +211,15 @@ export function tidyRuns(runs: Run[]): Run[] {
 
 /* ---------- LaTeX out ---------- */
 
-const TEXT_ESC: Record<string, string> = { '\\': '\\textbackslash{}', '{': '\\{', '}': '\\}', '$': '\\$', '&': '\\&', '%': '\\%', '#': '\\#', '_': '\\_', '^': '\\^{}', '~': '\\~{}' };
+/** a line ended by hand inside a paragraph (\\), as a character of its words */
+export const BREAK = '\u2028';
+
+const TEXT_ESC: Record<string, string> = { '\\': '\\textbackslash{}', '{': '\\{', '}': '\\}', '$': '\\$', '&': '\\&', '%': '\\%', '#': '\\#', '_': '\\_', '^': '\\^{}', '~': '\\~{}', [BREAK]: '\\\\\n' };
 // what a move's name may hold that plain LaTeX text can't take (pdflatex stops at −): as maths
 const TEXT_MATH: Record<string, string> = { '−': '-', '·': '$\\cdot$', '×': '$\\times$', '÷': '$\\div$', '±': '$\\pm$', '≠': '$\\neq$', '≤': '$\\le$', '≥': '$\\ge$', '→': '$\\to$', '∞': '$\\infty$', '√': '$\\surd$', '∫': '$\\int$', 'Σ': '$\\Sigma$', '∏': '$\\prod$', '∂': '$\\partial$', '∇': '$\\nabla$', 'π': '$\\pi$', 'θ': '$\\theta$', 'α': '$\\alpha$', 'β': '$\\beta$', 'λ': '$\\lambda$', '′': "'", '⋯': '$\\cdots$', '…': '\\dots{}', '⁻¹': '$^{-1}$', '²': '$^2$', '³': '$^3$', 'ⁿ': '$^n$', '₀': '$_0$', '₁': '$_1$', '₂': '$_2$', '⇔': '$\\Leftrightarrow$', '⇒': '$\\Rightarrow$' };
 /** a title's words with its $…$ maths kept as maths (a heading, a theorem's note) */
 export const texTitle = (s: string) => s.split(/(\$[^$]*\$)/).map((p, k) => (k % 2 ? p : texText(p))).join('');
-export const texText = (s: string) => s.replace(/[\\{}$&%#_^~]/g, c => TEXT_ESC[c]).replace(/⁻¹|[−·×÷±≠≤≥→∞√∫Σ∏∂∇πθαβλ′⋯…²³ⁿ₀₁₂⇔⇒]/g, c => TEXT_MATH[c]);
+export const texText = (s: string) => s.replace(/[\\{}$&%#_^~\u2028]/g, c => TEXT_ESC[c]).replace(/⁻¹|[−·×÷±≠≤≥→∞√∫Σ∏∂∇πθαβλ′⋯…²³ⁿ₀₁₂⇔⇒]/g, c => TEXT_MATH[c]);
 
 /** lines kept from work on the stage (set as a book sets them: = the rest under the same left side),
  *  not rows written by hand or read from a file (set as they were written) */
@@ -288,6 +296,7 @@ export function runsLatex(runs: Run[], refs?: Map<string, Numbered>): string {
     // (a \url: its address, as written)
     if (r.href && r.f === 'tt' && r.s === r.href && !r.b && !r.i && !r.u) return `\\url{${r.href.replace(/[%#]/g, c => '\\' + c)}}`;
     let s = texText(r.s);
+    if (r.gap) s = s.replace(/\\\\\n/g, `\\\\[${r.gap}]\n`);
     if (r.f) s = `\\text${r.f}{${s}}`;
     if (r.i) s = `\\emph{${s}}`;
     if (r.b) s = `\\textbf{${s}}`;
@@ -348,6 +357,7 @@ export function bodyLatex(blocks: Block[], pre = ''): string {
     if (box && b.box !== box.id) endBox();
     if (b.k === 'box') {
       endBox();
+      if (b.above) out.push('\u0004' + b.above);
       box = { id: b.id, kind: b.kind };
       out.push(`\\begin{${b.kind}}${b.title.trim() ? `[${texTitle(b.title.trim())}]` : ''}${b.label ? `\\label{${b.label}}` : ''}`);
       continue;
@@ -361,6 +371,7 @@ export function bodyLatex(blocks: Block[], pre = ''): string {
       return false;
     })();
     if (!inItem && (lists.length > d || (d && lists.length === d && lists[d - 1] !== b.list))) endList(d && lists[d - 1] !== b.list ? d - 1 : d);
+    if (b.above) out.push('\u0004' + b.above);
     const body = blockLatex(b, refs);
     if (b.list === 'bib') {
       // thebibliography writes its own heading (References): the one shown before it is that heading
@@ -373,7 +384,7 @@ export function bodyLatex(blocks: Block[], pre = ''): string {
       out.push(`\\item${b.label ? `[${b.label}]` : ''} ${body}`);
       continue;
     }
-    if (body.trim()) out.push(body);
+    if (body.trim()) out.push((b.k === 'p' && b.own ? '\u0003' : '') + (b.k === 'p' && b.flush ? '\\noindent ' : '') + body);
   }
   endBox();
   // as the page sets them: a display or a list belongs to the paragraph before it (no blank line, so no
@@ -381,18 +392,25 @@ export function bodyLatex(blocks: Block[], pre = ''): string {
   let tex = '';
   out.forEach((s, i) => {
     if (i) {
-      const prev = out[i - 1], para = (t: string) => !/^\\(begin|end|section|subsection|item|bibitem)\b/.test(t) && !isDisplay(t);
+      // (the room asked for above a block, \u0004, is written between it and the one before, joined to both
+      // where they are one paragraph)
+      const prev = out[i - 1][0] === '\u0004' && i > 1 ? out[i - 2] : out[i - 1];
+      if (s[0] === '\u0004') { tex += (para(prev) && (isDisplay(out[i + 1] ?? '') || isList(out[i + 1] ?? '')) ? '\n' : '\n\n') + s; return; }
+      // (right after an environment, with no blank line, a paragraph isn't indented)
+      if (s.startsWith('\\noindent ') && prev === out[i - 1] && /\\end\{(?:enumerate|itemize|description|center)\}$/.test(prev)) { tex += '\n' + s.slice(10); return; }
       // (and nothing between a box's \begin and its first paragraph, or its last and \end: a blank line
       // there would set the head, "Proof.", as a paragraph of its own)
-      const joined = (isDisplay(s) && (para(prev) || isDisplay(prev) || /^\\item\b/.test(prev))) || (isDisplay(prev) && para(s)) || (/^\\begin\{(?:enumerate|itemize|description)\}/.test(s) && (para(prev) || /^\\item\b/.test(prev)))
+      const joined = (isDisplay(s) && (para(prev) || isDisplay(prev) || /^\\item\b/.test(prev))) || (isDisplay(prev) && para(s) && !s.startsWith('\u0003')) || (isList(s) && (para(prev) || /^\\item\b/.test(prev)))
         || s.startsWith('\u0002') || (prev.startsWith('\u0002') && /^\\end\{/.test(s))
         || (/^\\begin\{/.test(prev) && !isDisplay(prev) && !prev.includes('\n')) || /^\\end\{/.test(s);
       tex += joined ? '\n' : '\n\n';
     }
     tex += s;
   });
-  return tex.replace(/\n\n(\\(?:bib)?item|\\end\{(?:enumerate|itemize|description|thebibliography)\})/g, '\n$1').replace(/(\\begin\{(?:enumerate|itemize|description|thebibliography)\}(?:\{[^}]*\})?)\n\n/g, '$1\n').replace(/\u0002/g, '');
+  return tex.replace(/\n\n(\\(?:bib)?item|\\end\{(?:enumerate|itemize|description|thebibliography)\})/g, '\n$1').replace(/(\\begin\{(?:enumerate|itemize|description|thebibliography)\}(?:\{[^}]*\})?)\n\n/g, '$1\n').replace(/[\u0002-\u0004]/g, '');
 }
+const para = (t: string) => !/^\\(begin|end|section|subsection|item|bibitem)\b/.test(t) && !isDisplay(t);
+const isList = (t: string) => /^\\begin\{(?:enumerate|itemize|description)\}/.test(t);
 const isDisplay = (t: string) => /^\\\[|^\\begin\{(?:equation|align\*)\}/.test(t);
 
 /** the preamble the page is drawn from: the paper's class and size, amsmath, amssymb and amsthm with the

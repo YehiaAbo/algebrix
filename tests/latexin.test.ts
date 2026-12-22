@@ -1,7 +1,7 @@
 import { readCD } from '../src/doc/diagram';
 import { describe, it, expect } from 'vitest';
 import { readLatex, collapse } from '../src/doc/latexin';
-import { docLatex, bodyLatex, MBlock, PBlock, BoxBlock } from '../src/doc/model';
+import { BREAK, docLatex, bodyLatex, MBlock, PBlock, BoxBlock } from '../src/doc/model';
 
 const BOOK = String.raw`\documentclass{book}
 \usepackage{amsmath}
@@ -420,5 +420,45 @@ describe('the LaTeX view and back keeps the book (round 6)', () => {
     const d = doc('Words.');
     (d.blocks[0] as PBlock).runs.push({ t: 'math', latex: '' });
     expect(bodyLatex(d.blocks, d.preamble)).toBe('Words.');
+  });
+});
+
+describe('lines ended by hand, room and new pages, as pdflatex reads them', () => {
+  const body = (s: string) => readLatex(`\\documentclass{article}\\begin{document}${s}\\end{document}`).blocks;
+  const again = (s: string) => bodyLatex(body(s));
+  const words = (b: { k: string } | undefined) => (b as PBlock).runs.map(r => (r.t === 'text' ? r.s : '')).join('');
+
+  it('the [ of \\\\[2pt] in words is that line\'s room, not a display', () => {
+    const b = body(String.raw`One \\[2pt] two \\ three\newline four. \[ x = 1 \] After.`);
+    expect(b.map(x => x.k)).toEqual(['p', 'math', 'p']);
+    expect(words(b[0]).trim()).toBe(`One${BREAK}two${BREAK}three${BREAK}four.`);
+    expect(again(String.raw`One \\[2pt] two \\ three`)).toBe('One\\\\[2pt]\ntwo\\\\\nthree');
+  });
+  it('a blank line after a display starts a paragraph of its own, and comes back', () => {
+    const [, , p] = body('Let\n\\[ x = 1 \\]\n\nNew.');
+    expect((p as PBlock).own).toBe(true);
+    expect((body('Let\n\\[ x = 1 \\]\nso on.')[2] as PBlock).own).toBeUndefined();
+    expect(again('Let\n\\[ x = 1 \\]\n\nNew.')).toMatch(/\\\]\n\nNew\./);
+    expect(again('Let\n\\[ x = 1 \\]\nso on.')).toMatch(/\\\]\nso on\./);
+  });
+  it('\\noindent, the skips and \\newpage are kept above their block', () => {
+    const src = 'One.\n\n\\bigskip\n\n\\noindent \\textbf{Two.}\n\n\\newpage\n\\vspace*{1in}\n\n\\section{Three}';
+    const b = body(src);
+    expect(b.map(x => x.above)).toEqual([undefined, '\\bigskip', '\\newpage\n\\vspace*{1in}']);
+    expect((b[1] as PBlock).flush).toBe(true);
+    expect(again(src)).toBe(src);
+  });
+  it('\\par, \\newpage and \\vfill end the paragraph they stand in; \\bigskip waits for its end', () => {
+    const b = body('One\\par two \\newpage three\\bigskip\n\nfour \\vfill five');
+    expect(b.map(x => words(x).trim())).toEqual(['One', 'two', 'three', 'four', 'five']);
+    expect(b.map(x => x.above)).toEqual([undefined, undefined, '\\newpage', '\\bigskip', '\\vfill']);
+    // (inside a group it is one paragraph still)
+    expect(body('\\textbf{a\\par b} c')).toHaveLength(1);
+  });
+  it('words right after a list are not indented; after a blank line they are', () => {
+    const list = '\\begin{itemize}\n\\item a\n\\end{itemize}';
+    expect((body(`${list}\nSo.`)[1] as PBlock).flush).toBe(true);
+    expect((body(`${list}\n\nSo.`)[1] as PBlock).flush).toBeUndefined();
+    expect(again(`${list}\nSo.`)).toMatch(/\\end\{itemize\}\nSo\.$/);
   });
 });
