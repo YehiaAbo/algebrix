@@ -175,7 +175,7 @@ export class PagePort implements WorkPort {
   linesOf(s: Slot, whole = false): StepLine[] {
     const a = this.app, all = answersTex(a, a.slots.indexOf(s)), end = all ? splitAt(a, s) : whole ? s.steps.length - 1 : s.at;
     // a tidying step (played by itself after a move, or a simplify) is minor: Key steps on the page leave it out
-    const path: StepLine[] = s.steps.slice(1, end + 1).map((st, i) => ({ id: st.id ?? '', latex: toLatex(st.eq), rule: st.label, ...equals(s.steps, i + 1), minor: !!st.auto || /^(simplify|tidy|arrange|reorder|standard order|collect)/i.test(st.label) }));
+    const path: StepLine[] = s.steps.slice(1, end + 1).map((st, i) => ({ id: st.id ?? '', latex: toLatex(st.eq), rule: st.label, ...equals(s.steps, i + 1), minor: !!st.auto || /^(simplify|tidy|arrange|reorder|standard order|collect)/i.test(st.label) || (st.rule === 'simplify' && st.label.includes(' = ')) }));
     if (all) path.push({ id: 'answers', latex: all, rule: this.lineOf(s.uid!)!.rule, minor: false });
     return path;
   }

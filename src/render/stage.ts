@@ -156,6 +156,9 @@ export class Stage {
     // two glyphs with one key (a call's brackets inside a power's, (g(x))²) would leave the first
     // one's element behind forever: number the repeats, the same way every time
     const seen = new Map<string, number>();
+    // two pieces that change places go round each other, far enough apart to be read on the way: rows
+    // side by side, terms and sides one over the other
+    const by = Math.max(0.5 * (lay.glyphs[0]?.s ?? 0), ...(tr?.passes ?? []).map(id => { const r = this.box(id); return r && r.w < 4 * r.h ? 0.42 * Math.min(r.h, 120) : 0; }));
     for (const g0 of lay.glyphs) {
       const n = seen.get(g0.key) ?? 0;
       seen.set(g0.key, n + 1);
@@ -198,7 +201,7 @@ export class Stage {
         const roll = oldText !== undefined && oldText !== g.text ? turned(oldText, g.text ?? '') : 0;
         if (roll) { this.roll(el, oldG!, from, target, roll, dur); continue; }
         if (oldText !== undefined && oldText !== g.text) this.crossfade(old!.el as HTMLElement, from, target, dur);
-        this.flip(el, from, target, pass < 0 ? dur : dur + 60, focusOwned(g) && !tr.quick, oldText !== undefined && oldText !== g.text, pass < 0 ? 0 : (pass ? 0.5 : -0.5) * g.s);
+        this.flip(el, from, target, pass < 0 ? dur : dur + 60, pass < 0 && focusOwned(g) && !tr.quick, oldText !== undefined && oldText !== g.text, pass < 0 ? 0 : (pass ? 1 : -1) * by);
       } else {
         const src = g.from ? visual.get(g.from) : null;
         const outOf = !src && tr.emerge ? [...g.owners].reverse().find(id => tr.emerge!.has(id)) : undefined;
@@ -315,7 +318,7 @@ export class Stage {
     // a faint piece (a matrix's 0, the bar before its last column) stays faint on the way
     const full = el.classList.contains('soft') ? 0.42 : 1;
     const frames: Keyframe[] = [{ transform: start, opacity: fadeIn ? 0 : full }];
-    if (swing) frames.push({ transform: `translate(${dx / 2 + swing}px,${dy / 2}px)`, offset: 0.42 });
+    if (swing) frames.push({ transform: Math.abs(dx) > Math.abs(dy) ? `translate(${dx / 2}px,${dy / 2 + swing}px)` : `translate(${dx / 2 + swing}px,${dy / 2}px)`, offset: 0.42 });
     else if (arc) {
       const lift = Math.min(54, 0.22 * Math.abs(dx) + 0.35 * to.h);
       frames.push({ transform: `translate(${dx / 2}px,${dy / 2 - lift}px) scale(${(sx + 1) / 2},${(sy + 1) / 2})`, offset: 0.5 });

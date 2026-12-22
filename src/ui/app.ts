@@ -610,7 +610,7 @@ export class App {
     this.settle();
     // a group that lands inside a sum (or product) of its own kind melts into it; remember its ends,
     // so the aim stays on exactly what moved instead of growing to the whole side
-    const run = runOf(r.eq, r.select ?? null);
+    const run = runOf(r.eq, r.select ?? null), x0 = this.across(this.sel);
     r = { ...r, eq: ungroup(r.eq) };
     const aimed = this.aimNow();
     this.grouped = null;
@@ -625,7 +625,7 @@ export class App {
       const g = group(this.base, run);
       if (!('error' in g) && g.eq !== this.base) { this.grouped = { base: this.base, eq: g.eq, id: g.id, anchor: run[0], head: run[1] }; this.sel = g.id; }
     }
-    sound.move(pitch);
+    this.soundOf(r, pitch, x0);
     // judged first, so a wrong answer is drawn as one
     const now = solvedFor(r.eq);
     const bad = now ? this.judge(this.cur) : null;
@@ -642,6 +642,19 @@ export class App {
     if (r.conditions?.length) this.say(`Noted on the left: ${r.conditions.join(', ')}.`);
     this.save();
     return true;
+  }
+
+  /** how far across the stage a piece is, −1 to 1 */
+  private across(id: string | null): number {
+    const r = id ? this.stage.box(id) : null, W = $('stage').clientWidth;
+    return r && W ? Math.max(-1, Math.min(1, (2 * (r.x + r.w / 2)) / W - 1)) : 0;
+  }
+  /** a step is heard as what it was: one piece going over, two becoming one, one going into several */
+  private soundOf(r: Checked, pitch: number, from: number) {
+    const { lay, ox } = this.setOut(this.eq), b = this.sel ? lay.boxes.get(this.sel) : undefined, W = $('stage').clientWidth;
+    const to = b && W ? Math.max(-1, Math.min(1, (2 * (ox + b.x + b.w / 2)) / W - 1)) : from;
+    const was = new Set(this.stage.layout?.glyphs.map(g => g.key)), copies = lay.glyphs.filter(g => g.from && !was.has(g.key) && was.has(g.from)).length;
+    sound.move(pitch, { from, to, joined: r.hints.absorbs.size > 0, spread: copies ? copies + 1 : 0 });
   }
 
   /** where the aim is, child by child from the top (a run of neighbours taken together: its ends) */
@@ -742,7 +755,7 @@ export class App {
     if (id === this.sel) return;
     if (this.grouped && id !== this.grouped.id) { this.grouped = null; this.renderMain(null); }
     this.sel = id;
-    if (!quiet) sound.tick(id ? (findPath(this.eq, id)?.length ?? 1) - 1 : 0);
+    if (!quiet) sound.tick(id ? (findPath(this.eq, id)?.length ?? 1) - 1 : 0, this.across(id));
     this.renderSelection();
     this.renderHints();
     this.tour.check();

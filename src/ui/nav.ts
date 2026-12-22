@@ -155,7 +155,8 @@ export function aimAfter(before: Eq, after: Eq, sel: string | null, select?: str
   const old = ids(before);
   const path = findPath(before, sel) ?? [];
   const anc = [...path].reverse().find(n => n.k !== 'eq' && now.has(n.id)) ?? null;
-  const fresh = [...now].filter(id => !old.has(id)).map(id => findPath(after, id)!).filter(Boolean);
+  // new pieces, and what is still there of the piece you had (6x/3 is 2x now)
+  const had = ids(path[path.length - 1] ?? before), fresh = [...now].filter(id => !old.has(id) || (path.length && had.has(id))).map(id => findPath(after, id)!).filter(Boolean);
   if (fresh.length) {
     let common = fresh[0];
     for (const p of fresh.slice(1)) { let i = 0; while (i < common.length && i < p.length && common[i].id === p[i].id) i++; common = common.slice(0, i); }

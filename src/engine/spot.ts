@@ -1,5 +1,6 @@
 // The simplify spot: the smallest piece that would simplify, offered with a dashed box (s takes it),
 // never done on its own.
+import { said } from './said';
 import { Node, Eq, find, children, allIds, findPath, symbols, walk, key, replace } from './ast';
 import { simplify, newHints } from './simplify';
 import { toText } from './print';
@@ -39,7 +40,7 @@ export function simplifySpot(e: Eq, kept: Set<string> = new Set()): Spot | null 
     }
   }
   const { n, r, h } = hit as { n: Node; r: Node; h: ReturnType<typeof newHints> };
-  const move = checked(e, { eq: replace(e, n.id, r), label: 'simplify', hints: h, factor: one, select: null });
+  const next = replace(e, n.id, r) as Eq, move = checked(e, { eq: next, label: said(e, next), rule: 'simplify', hints: h, factor: one, select: null });
   if (isErr(move)) return null;
   const left = new Set(allIds(move.eq));
   const marks: string[] = [];

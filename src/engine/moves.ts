@@ -1,5 +1,6 @@
 // Legal moves. Each one is a small, explicit rewrite; `applyMove` then checks it
 // numerically and refuses anything that isn't provably the same equation.
+import { said } from './said';
 import {
   EMPTY, isSet, Node, Eq, Mul, find, findPath, replace, cloneFresh, num, add, mul, frac, eq,
   evaluate, Env, symbols, hasSymbols, allIds, key, Rel, relOf, flipRel, holds, walk, neg,
@@ -218,7 +219,7 @@ function simplifyMove(e: Eq, sel: string | null): MoveResult {
   if (folded && key(next) === key(e)) return { eq: e, label: 'back into one Σ', hints: h, factor: one, select: target?.id ?? null };
   if (key(next) === key(e)) return { error: 'Already as simple as it gets.' };
   const keep = target && find(next, target.id) ? target.id : null;
-  return { eq: next, label: 'simplify', hints: h, factor: one, select: target ? keep : null };
+  return { eq: next, label: said(e, next), hints: h, factor: one, select: target ? keep : null };
 }
 
 /* ---------- factor: as far as it goes (common factor, quadratics, difference of squares) ---------- */
@@ -439,7 +440,7 @@ function slide(e: Eq, sel: string | null, dir: -1 | 1): MoveResult {
   const next = [...list];
   [next[i], next[j]] = [next[j], next[i]];
   const p = at.parent.k === 'add' ? { ...at.parent, terms: next } : { ...at.parent, factors: next };
-  return { eq: replace(e, at.parent.id, p), label: 'reorder', hints: newHints(), factor: one, select: at.node.id };
+  return { eq: replace(e, at.parent.id, p), label: 'reorder', hints: { ...newHints(), passes: [at.node.id, list[j].id] }, factor: one, select: at.node.id };
 }
 
 /* ---------- Shift + ↑ ↓: up and down through the notation ---------- */
@@ -519,7 +520,7 @@ function vertical(e: Eq, sel: string | null, dir: -1 | 1): MoveResult {
 export function swapSides(e: Eq, sel: string | null): MoveResult {
   const T = partsAt(e, sel);
   if (T) return trade(e, T);
-  return { eq: eq(e.rhs, e.lhs), label: 'swap sides', hints: newHints(), factor: () => -1, select: sel };
+  return { eq: eq(e.rhs, e.lhs), label: 'swap sides', hints: { ...newHints(), passes: [e.lhs.id, e.rhs.id] }, factor: () => -1, select: sel };
 }
 
 export const MOVES: Record<MoveName, (e: Eq, sel: string | null) => MoveResult> = {
