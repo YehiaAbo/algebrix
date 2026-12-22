@@ -10,6 +10,7 @@ import { ms, prefs } from './prefs';
 import * as sheet from './sheet';
 import { sound } from './sound';
 import { escapeHtml } from './shared';
+import { amount, renderAnswer } from './answers';
 import type { App } from './app';
 
 /** the equation shown and its neighbours; a piece taken aside is drawn by itself */
@@ -108,6 +109,7 @@ export function walkGraph(this: App, at?: { i: number; at: [number, number] }) {
     early = null;
     if (!on) { this.leaveGraph(false); return this.refuse('There is nothing to walk on in this picture.'); }
     this.renderHints();
+    renderAnswer(this, null);
     held.forEach(e => this.key(e));
   });
 }
@@ -119,7 +121,7 @@ export function leaveGraph(this: App, keep: boolean) {
   this.graph.leave();
   this.setMode('solve');
   if (moved && keep) return this.changeLine(this.cur, moved, true);
-  if (moved) { this.renderMain({ quick: true }); this.graph.draw(this.eq, false); }
+  if (moved) { this.renderMain({ quick: true }); this.graph.draw(this.eq, false); } else renderAnswer(this, null);
   this.renderHints();
 }
 
@@ -135,7 +137,7 @@ export function walkKey(this: App, e: KeyboardEvent): boolean {
   else if (k === 'Enter') { if (!keys.start()) this.takeFromGraph(); }
   else if (k === 't' && this.graph.here?.touch) this.touchFromGraph();
   else { this.leaveGraph(true); return false; }
-  if (this.mode === 'walk') this.renderHints();
+  if (this.mode === 'walk') { this.renderHints(); renderAnswer(this, null); }
   return true;
 }
 
@@ -170,6 +172,6 @@ export function walkHints(this: App): string {
   if (f?.k === 'pair') return on + hint(sides, 'walk') + back;
   if (f?.k === 'field') return on + hint(all, 'move') + hint(cap('Enter'), 'the solution through here') + back;
   if (f?.k !== 'curve') return on + hint(f?.k === 'end' ? sides : all, f?.k === 'end' ? 'move this end' : f?.k === 'row' ? 'move this line' : 'move this arrow') + hint(cap('Tab'), f?.k === 'end' ? 'the other end' : 'the next') + hint(cap('Enter'), 'keep it') + back;
-  const at = this.graph.here, put = `<span class="ml">${escapeHtml(at?.put.join(' = ') ?? '')}</span>`, every = !!at && at.slot !== null && !!this.slots[at.slot] && holdsForEvery(this.eqOf(at.slot), at.put[0]);
+  const at = this.graph.here, put = `<span class="ml">${escapeHtml(at ? amount(...at.put) : '')}</span>`, every = !!at && at.slot !== null && !!this.slots[at.slot] && holdsForEvery(this.eqOf(at.slot), at.put[0]);
   return on + hint(sides, 'walk') + hint(cap('Tab'), 'next point') + (at && at.slot !== null ? hint(cap('Enter'), every ? `put ${put} in` : `try ${put}`) : '') + (at?.touch ? hint(cap('t'), 'the line that touches it') : '') + back;
 }

@@ -13,6 +13,9 @@ describe('a move\'s name as a paper writes it', () => {
     ['zero product: one factor is 0', 'zero product: one factor is 0'],
     ['R₂ − 3R₁', '$R_{2}-3R_{1}$'],
     ['simplify', 'simplify'],
+    ['x ≈ 0.739085', '$x$ $\\approx 0.739085$'],
+    ['x = −0.6191', '$x$ $= -0.6191$'],
+    ['x = 0.5', '$x=\\frac{1}{2}$'],
   ];
   it.each(said)('%s', (label, tex) => { expect(labelTex(label)).toBe(tex); });
   it('goes out in \\text{} and comes back the same', () => {

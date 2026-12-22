@@ -56,8 +56,10 @@ const LEAD = /^([Σ∏∫÷×±√·])\s*/;
 // in a sentence, a lone letter or number ("press e", "equation 2") is a word; maths has an operator
 const MATHY = /[=<>≤≥≠≈↔₀-₉^_/√∫Σ∏+−*·′|()π]|\d[a-zA-Zα-ω]/;
 
-/** sym: a symbol set in front of the maths; either: its first − is a ± */
-type Piece = string | { math: string; sym?: string; either?: boolean };
+/** sym: a symbol set in front of the maths; either: its first − is a ±; digits: a decimal, set as it is written */
+type Piece = string | { math: string; sym?: string; either?: boolean; digits?: boolean };
+/** a decimal stays one: x ≈ 0.739085 and 0.6191, not 147817/200000 (after an =, a short one is a tidy fraction: 0.5) */
+const DECIMAL = /^(?:(.+?)\s*(=)\s*)?([−-]?\d*\.\d{3,})$|^(.+?)\s*(≈)\s*([−-]?\d*\.?\d+)$/;
 const CACHE = new Map<string, Piece[]>();
 
 /** a run split at commas and colons that are not inside brackets: "x ≠ 1, y > 0" is two pieces of maths */
@@ -98,14 +100,15 @@ export function pieces(text: string, prose: boolean): Piece[] {
     // x = ±π/3 + kπ: read with a − there, drawn with the ±
     const minus = /=\s*±/.test(core) ? core.replace('±', '−') : '';
     if (minus && parses(minus)) { if (lead) out.push(lead); out.push({ math: minus, either: true }, punct + tail); return; }
+    const dec = DECIMAL.exec(core), of = dec?.[1] ?? dec?.[4], num = dec?.[3] ?? dec?.[6];
+    if (num && (!of || parses(of))) { out.push(lead, ...(of ? [{ math: of }, ' '] : []), { math: pretty(num), sym: dec![2] ?? dec![5], digits: true }, punct + tail); return; }
     if (core && (!prose || MATHY.test(core))) ok = parses(core);
     if (!ok && (sym = LEAD.exec(core))) { body = core.slice(sym[0].length); ok = !!body && parses(body); if (!ok) { sym = null; body = core; } }
     if (lead) out.push(lead);
     // x ≠ 0: the engine has no ≠ equation, so each side is drawn and the sign set between them
     // (and R₁ ↔ R₂, two rows swapped, and x → π − x, the same way, as is A = B = C; in x ∈ [1, 2] the interval is written out: [1, 2] by itself is a vector)
     const ne = ok ? null : /^(.+?)\s*(≠|↔|∈|→|≈)\s*(.+)$/.exec(core) ?? /^(.+?)\s*(=)\s*(.+=.+)$/.exec(core);
-    // and a decimal stays one: x ≈ 0.739085, not 147817/200000
-    if (ne && (ne[2] === '∈' || (ne[2] === '≈' && /^[−-]?\d*\.?\d+$/.test(ne[3]))) && parses(ne[1])) out.push({ math: ne[1] }, ` ${ne[2]} ${pretty(ne[3])}`);
+    if (ne && ne[2] === '∈' && parses(ne[1])) out.push({ math: ne[1] }, ` ∈ ${pretty(ne[3])}`);
     else if (ne && parses(ne[1]) && parses(ne[3])) out.push({ math: ne[1] }, ' ', { math: ne[3], sym: ne[2] });
     else if (ok) out.push({ math: body, sym: sym?.[1] });
     else out.push(pretty(core));
@@ -142,7 +145,8 @@ function build(text: string, size: number, prose: boolean, maxH = size * 2.2): D
     span.setAttribute('aria-label', said);
     span.dataset.text = said;
     if (p.sym) span.append(Object.assign(document.createElement('span'), { className: /[≠↔→≈=]/.test(p.sym) ? 'mlabel-sym rel' : 'mlabel-sym', textContent: p.sym }));
-    try { span.append(cardMath(parseLabel(p.math), size, 360, maxH)); } catch { span.append(p.math); }
+    if (p.digits) span.append(Object.assign(document.createElement('span'), { className: 'mlabel-num', style: `font-size: ${size}px`, textContent: p.math }));
+    else try { span.append(cardMath(parseLabel(p.math), size, 360, maxH)); } catch { span.append(p.math); }
     if (p.either) span.querySelector('.g.sign')?.classList.add('either');
     f.append(span);
   }
@@ -173,6 +177,7 @@ export function labelTex(text: string): string {
   return pieces(text, false).map(p => {
     if (typeof p === 'string') return signs(p);
     if (/^\d+$/.test(p.math) && !p.sym) return p.math;
+    if (p.digits) return `$${p.sym ? `${SIGN[p.sym] ?? p.sym} ` : ''}${p.math.replace('−', '-')}$`;
     try {
       const tex = toLatex(parseLabel(p.math));
       return `$${p.sym ? `${SIGN[p.sym] ?? p.sym} ` : ''}${p.either ? tex.replace('-', '\\pm ') : tex}$`;

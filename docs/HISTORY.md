@@ -499,5 +499,7 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     to stop (whole numbers, roots, peaks, crossings; round a circle, (3, 4) and then (4, 3)); Enter puts the point into
     the equation, t writes the line that touches there (C l asks for the point instead). Ends of areas, a matrix's arrows,
     surfaces and slope fields answer to the same keys, and everything that snaps into place on the graph clicks.
+    Under the equation stands what it is worth where you are: x = 4: 16 ≠ 11, each side in its curve's colour, green
+    where the line is true. A long decimal in any label is set as a decimal, not as 61906129/100000000.
     A line that only touches a curve meets it at one exact point (Newton's method had left two, some way off).
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").

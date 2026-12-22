@@ -1,18 +1,20 @@
 // All the answers of an equation that was split into cases, once every case is solved: said under the
 // line on the stage ("both answers: x = 1 or x = 3"), and written as one line on the page.
-import { Eq, Node, evaluate, key, relOf, symbols } from '../engine/ast';
+import { Eq, Node, evaluate, isIneq, key, relOf, symbols } from '../engine/ast';
 import { substitute } from '../engine/calculus';
 import { isProved } from '../engine/goals';
 import { impossible } from '../engine/ranges';
 import { toLatex } from '../engine/latex';
 import { solvedFor } from '../engine/moves';
-import { parseEquation } from '../engine/parse';
+import { parseEquation, parseExpr } from '../engine/parse';
 import { toText } from '../engine/print';
 import { newHints, simplify } from '../engine/simplify';
 import { everySolution, ruleText } from '../engine/trig';
+import { exactly, fmt, say, short } from '../graph/numbers';
+import { hue } from '../graph/paint';
 import type { App } from './app';
 import { mathMark, mathProse, upgradeMath } from './mathlabel';
-import { $ } from './shared';
+import { $, escapeHtml } from './shared';
 import { familiesOf } from './solving';
 
 interface Answers {
@@ -88,6 +90,30 @@ function noneFits(app: App): string | null {
   return `${A.none ? 'no real answer: ' : ''}${said} ${xs.length === 1 ? 'fails' : xs.length === 2 ? 'both fail' : 'all fail'} the original equation`;
 }
 
+/** x = π/6, or x ≈ 0.6191 when it is only known to some digits */
+export function amount(v: string, x: string | number): string {
+  const n = typeof x === 'number' ? x : evaluate(parseExpr(x), {});
+  return exactly(n) !== null || short(n) ? `${v} = ${typeof x === 'number' ? say(n) : x}` : `${v} ≈ ${fmt(n)}`;
+}
+
+/** what the line is worth where you stand on its graph: x = 4: 16 ≠ 11, each number in its curve's colour, and
+ *  9 = 9 where the sides meet; x = 4 gives y = 2 on y = f(x). Null anywhere else */
+function whereYouStand(app: App): { html: string; meets: boolean } | null {
+  const at = app.mode === 'walk' ? app.graph.here : null, eq = app.shown;
+  if (!at || !eq || at.slot !== app.cur) return null;
+  const env = Object.fromEntries(at.values.map(([v, x]) => [v, evaluate(parseExpr(x), {})])), L = evaluate(eq.lhs, env), R = evaluate(eq.rhs, env), rel = relOf(eq);
+  const x = at.values.map(([v, t]) => mathMark(amount(v, t))).join(', '), num = (n: number, k?: number) => `<b${k === undefined ? '' : ` style="color:${hue(k)}"`}>${mathMark(say(n))}</b>`;
+  const gives = (what: string) => ({ html: `${x} gives <b>${mathMark(what)}</b>`, meets: false }), up = solvedFor(eq);
+  if (rel === 'expr') return Number.isFinite(L) ? gives(say(L)) : null;
+  if (rel === 'def') return Number.isFinite(R) ? gives(amount(toText(eq.lhs), R)) : null;
+  if (rel === '=' && up && !(up in env)) { const y = eq.lhs.k === 'sym' && eq.lhs.name === up ? R : L; return Number.isFinite(y) ? gives(amount(up, y)) : null; }
+  if (!Number.isFinite(L) || !Number.isFinite(R)) return null;
+  // how the two sides stand to each other here, green where that is what the line says
+  const same = Math.abs(L - R) < 1e-5 * (1 + Math.abs(L)), is = same ? '=' : !isIneq(eq) ? '≠' : L < R ? '<' : '>';
+  const meets = same ? '=≟≤≥'.includes(rel) : is === ({ '≤': '<', '≥': '>' } as Record<string, string>)[rel] || is === rel;
+  return { html: `${x}: ${meets ? num(L) : num(L, 0)} ${escapeHtml(is)} ${meets ? num(R) : num(R, 1)}`, meets };
+}
+
 /** what is said under the line, centred on it at `at`: a final answer that isn't an equation, every
  *  answer of the cases, or that this one fails. Drawn again by itself (at null) when only the cases changed. */
 let under = { top: 0, mid: 0 };
@@ -101,12 +127,17 @@ export function renderAnswer(app: App, at: typeof under | null, all = allAnswers
   const wrong = own && !!app.slot?.bad && !!solvedFor(eq);
   $('stage').classList.toggle('extraneous', wrong);
   const none = wrong ? noneFits(app) : null;
-  const text = none ?? (wrong ? `not a solution: it fails the original equation${all ? ` (the answer is ${all.replace(/<sup>([^<]*)<\/sup>/g, '^$1').replace(/<[^>]+>/g, '')})` : ''}` : own && !all?.startsWith('every') ? app.step?.answer : undefined);
+  const here = whereYouStand(app);
+  const text = here ? undefined : none ?? (wrong ? `not a solution: it fails the original equation${all ? ` (the answer is ${all.replace(/<sup>([^<]*)<\/sup>/g, '^$1').replace(/<[^>]+>/g, '')})` : ''}` : own && !all?.startsWith('every') ? app.step?.answer : undefined);
   const proved = own && relOf(eq) === '≟' && isProved(eq);
-  ans.hidden = !text && !proved && !all;
-  ans.classList.toggle('bad', wrong);
-  ans.classList.toggle('all', !text && !proved && !!all);
-  if (!text && !proved && all) {
+  ans.hidden = !here && !text && !proved && !all;
+  ans.classList.toggle('bad', wrong && !here);
+  ans.classList.toggle('all', !!here || !text && !proved && !!all);
+  ans.classList.toggle('meets', !!here?.meets);
+  if (here) {
+    ans.innerHTML = here.html;
+    upgradeMath(ans, 17);
+  } else if (!text && !proved && all) {
     ans.innerHTML = /^(the only|every)/.test(all) ? all : `${(all.match(/<b>/g) ?? []).length > 2 ? 'all the answers' : 'both answers'}: ${all}`;
     upgradeMath(ans, 16);
   } else if (text || proved) {

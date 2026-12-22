@@ -1054,6 +1054,7 @@ body[data-mode="write"] .input-keys { display: flex; }
 .mlabel { display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; color: inherit; }
 .mlabel .mini { display: inline-block; color: inherit; }
 .mlabel-sym { font: 1.25em var(--math-font); line-height: 1; }
+.mlabel-num { font-family: var(--math-font); font-style: normal; line-height: 1; }
 .mlabel-sym.rel { font-size: 1.1em; margin: 0 .3em 0 .1em; }
 .bubble .mlabel .mini { color: inherit; }
 /* crossed out: the pieces go faint, a stroke is drawn through them, left to right */

@@ -108,6 +108,7 @@ export const tests = {
     await key('Shift+V'); await poll(p, async () => (await here()) === 'x = 2' || here(), 'to stand at a root');
     for (const want of ['x = 5/2', 'x = 3', 'x = 4']) { await key('ArrowRight'); same(await here(), want, 'the next stop'); }
     await key('ArrowLeft'); same(await here(), 'x = 3', 'and back');
+    assert(/gives/.test(await p.locator('#answer').innerText()), 'the stage says what x = 3 gives');
     assert((await p.locator('#hints').innerText()).includes('On the graph'), 'the bar says where the keys are');
     await key('Escape'); same(await p.evaluate(() => window.algebrix.mode), 'solve', 'back'); same((await texts()).join(), 'y = x^2 − 5x + 6', 'nothing changed');
     // the point it stands on, put in; the line that touches there
@@ -127,8 +128,16 @@ export const tests = {
     await load('x^2 + y^2 = 25'); await wait(500); await key('Shift+V');
     const seen = []; for (let i = 0; i < 28; i++) { await key('ArrowRight'); seen.push(await here()); }
     for (const want of ['4, 3', '3, 4', '0, 5', '-3, 4', '-5, 0', '-3, -4', '5, 0']) assert(seen.includes(want), `the circle goes through ${want}: ${seen}`);
-    await load('x^2 = 2x + 3'); await wait(500); await key('Shift+V', 'Tab', 'Enter');
+    await load('x^2 = 2x + 3'); await wait(500); await key('Shift+V', 'Tab', 'ArrowRight');
+    assert(/16\s*≠\s*11/.test(await p.locator('#answer').innerText()), 'and what each side is worth there');
+    await key('ArrowLeft', 'ArrowLeft', 'Tab', 'Enter');
     await poll(p, () => p.evaluate(() => /^x = 3: 9 = 9, true/.test(window.algebrix.message?.text ?? '') || window.algebrix.message?.text), 'the crossing to be tried, as p does');
+    // an inequality says which way it goes, and a value known to some digits stays a decimal
+    const says = async () => (await p.locator('#answer').innerText()).replace(/\s+/g, ' ');
+    await load('x^2 < 4'); await wait(500); await key('Shift+V', 'ArrowRight'); assert(/1 < 4/.test(await says()), 'it holds at −1');
+    await key('Tab', 'ArrowRight'); assert(/9 > 4/.test(await says()), 'and not at 3'); await key('Escape');
+    await load('e^x = 3x'); await wait(500); await key('Shift+V'); assert(/≈ 0\.6191 ?: 1\.857 = 1\.857/.test(await says()), `about 0.6191: ${await says()}`); await key('Escape');
+    same(await p.locator('#answer').isHidden(), true, 'gone when you go back');
     await load('int_0^2 x^2 dx'); await wait(500); await key('Shift+V', 'ArrowRight', 'Tab', 'ArrowLeft', 'Enter');
     await until(s => s.eq === '∫_{−1}^{3} x^2 dx', 'both ends moved');
     await key('u'); await until(s => s.eq === '∫_{0}^{2} x^2 dx', 'u brings it back');
