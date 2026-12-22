@@ -232,7 +232,7 @@ export function calcTechniques(this: App): Tech[] {
     add('Differential equations', { lead: true, key: 'f', label: 'integrating factor', shortcut: true, ok: Array.isArray(linear), move: Array.isArray(linear) ? linear[linear.length - 1] : undefined, run: () => this.integratingFactor() });
   } else if (ode === 'second') {
     add('Differential equations', { lead: true, key: 'r', label: 'try y = e^(rx)', shortcut: true, ok: true, run: () => this.characteristicShortcut() });
-    add('Differential equations', { key: 'g', label: 'general solution (a theorem)', ok: true, run: () => this.addWork(generalSolution(asPrime(this.eq), slopeVar(this.eq)), 'general solution, checked in the equation') });
+    add('Differential equations', { key: 'g', label: 'general solution (a theorem)', ok: true, run: () => this.addWork(generalSolution(asPrime(this.eq), slopeVar(this.eq)), 'general solution, checked in the equation', true) });
   }
 
   // Vector fields
@@ -289,7 +289,7 @@ export function solveOde(this: App) {
   // already in differentials and separated: integrate both sides, then finish
   if (hasDifferentials(this.eq)) { const r = integrateDifferentials(this.eq); if (!isErr(r)) return this.play([r], () => this.finishCalculus()); }
   const k = odeKind(asPrime(this.eq), slopeVar(this.eq));
-  if (k === 'second') return this.addWork(generalSolution(asPrime(this.eq), slopeVar(this.eq)), 'general solution (with a particular solution when the right side isn’t 0), checked in the equation');
+  if (k === 'second') return this.addWork(generalSolution(asPrime(this.eq), slopeVar(this.eq)), 'general solution (with a particular solution when the right side isn’t 0), checked in the equation', true);
   if (k === 'separable') { const r = separate(asPrime(this.eq), slopeVar(this.eq)); if (isErr(r)) return this.refuse(r.error); return this.play([r], () => this.finishCalculus()); }
   const s = linearSteps(asPrime(this.eq), slopeVar(this.eq));
   if (!Array.isArray(s)) return this.refuse(s.error);
@@ -308,8 +308,8 @@ export function substitutions(this: App): Record<string, Node> {
   return this.namedLetters();
 }
 
-/** a new equation to work on, next to this one */
-export function addWork(this: App, e: Eq | { error: string }, why: string) {
+/** a new equation to work on, next to this one (done: it is an answer, so there is no next rule to point at) */
+export function addWork(this: App, e: Eq | { error: string }, why: string, done = false) {
   if ('error' in e) { this.refuse(e.error); return; }
   const problem = sheet.place(this, e, true, here(this.slot!));
   if (problem) { this.refuse(problem); return; }
@@ -319,7 +319,7 @@ export function addWork(this: App, e: Eq | { error: string }, why: string) {
   this.renderAll(null);
   this.entrance();
   this.save();
-  this.say(`Equation ${this.cur + 1}: the ${why}. Hold C for the next rule, or press e to work it all out.`);
+  this.say(`Equation ${this.cur + 1}: the ${why}.${done ? '' : ' Hold C for the next rule, or press e to work it all out.'}`);
 }
 
 /** e with calculus in it: every derivative and limit, one step after another, then the usual */

@@ -274,3 +274,45 @@ export function layoutTree(trees: Tree[], measure: (col: number, n: TNode) => Bo
   const height = Math.max(0, ...items.map(i => i.y + i.h / 2)) + pitch / 2;
   return { items, edges, arrows, heads, width: Math.max(0, x0 - o.colGap), height, itemOf };
 }
+
+/** a step where it is drawn: its middle and its size */
+export interface Spot { x: number; y: number; w: number; h: number }
+
+/** straight runs between points, with round corners */
+export function rounded(points: [number, number][], r: number): string {
+  const ps = points.filter((p, i) => !i || Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1]) > 0.01);
+  let d = `M${ps[0][0]} ${ps[0][1]}`;
+  for (let i = 1; i < ps.length; i++) {
+    const [x, y] = ps[i], [px, py] = ps[i - 1], next = ps[i + 1];
+    if (!next) { d += `L${x} ${y}`; break; }
+    const inL = Math.hypot(x - px, y - py), outL = Math.hypot(next[0] - x, next[1] - y), k = Math.min(r, inL / 2, outL / 2);
+    d += `L${x - (x - px) / inL * k} ${y - (y - py) / inL * k}Q${x} ${y} ${x + (next[0] - x) / outL * k} ${y + (next[1] - y) / outL * k}`;
+  }
+  return d;
+}
+
+/** the arrow from a step of one equation to a step of another. With nothing between them it is one curve;
+ *  otherwise it passes every step instead of running through it (lines: the arrows between steps, room: the
+ *  big view, which has room above the numbers) */
+export function arrowPath(a: Spot, b: Spot, spots: Spot[], lines: [Spot, Spot][], room: boolean): string {
+  const dir = b.x >= a.x ? 1 : -1, x1 = a.x + dir * (a.w / 2 + 6), x2 = b.x - dir * (b.w / 2 + 8);
+  const lo = Math.min(x1, x2), hi = Math.max(x1, x2), top = Math.min(a.y, b.y) - 4, bot = Math.max(a.y, b.y) + 4;
+  const all = spots.filter(q => q !== a && q !== b && q.x + q.w / 2 > lo && q.x - q.w / 2 < hi && q.y + q.h / 2 > top && q.y - q.h / 2 < bot);
+  // the steps under the one it leaves, and round the one it goes to, are only wider: it goes out past them
+  const own = all.filter(q => Math.abs(q.x - a.x) < 0.5), theirs = all.filter(q => Math.abs(q.x - b.x) < 0.5);
+  const inWay = all.filter(q => !own.includes(q) && !theirs.includes(q));
+  const edge = (qs: Spot[], d: number) => (d > 0 ? Math.max(...qs.map(q => q.x + q.w / 2)) : Math.min(...qs.map(q => q.x - q.w / 2)));
+  if (!inWay.length && !theirs.length) {
+    const xv = own.length ? edge(own, dir) : x1, bend = Math.max(own.length ? 12 : 24, Math.abs(x2 - xv) * (own.length ? 0.5 : 0.45)) * dir;
+    return `M${x1} ${a.y}${own.length ? `H${xv}` : ''}C${xv + bend} ${a.y} ${x2 - bend} ${b.y} ${x2} ${b.y}`;
+  }
+  let xa = edge([a, ...own], dir) + dir * 18, xb = edge([b, ...theirs], -dir) - dir * 18;
+  if ((xb - xa) * dir < 0) xa = xb = (xa + xb) / 2;
+  // over what is in the way when it starts higher (their names hang below), level with its start when the way
+  // is free there, else under; between first steps, over the numbers when passing under would cross their lines
+  const over = Math.min(...inWay.map(q => q.y - q.h / 2)) - 8, low = Math.max(...inWay.map(q => q.y + q.h / 2)) + 10;
+  const roof = Math.min(...spots.map(q => q.y - q.h / 2)), first = (q: Spot) => q.y - q.h / 2 < roof + 24;
+  const cuts = lines.some(([p, q]) => q.x > lo && q.x < hi && p.y < low && q.y > low);
+  const y = !inWay.length || a.y > low ? a.y : a.y < over && b.y > over ? over : room && cuts && first(a) && first(b) ? roof - 34 : low;
+  return rounded([[x1, a.y], [xa, a.y], [xa, y], [xb, y], [xb, b.y], [x2, b.y]], 10);
+}

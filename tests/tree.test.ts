@@ -6,7 +6,7 @@ import { toText } from '../src/engine/print';
 import { newHints } from '../src/engine/simplify';
 import { MoveOk, Checked } from '../src/engine/moves';
 import { Sheet, place, addStep, undo, redo, eqOf } from '../src/ui/sheet';
-import { treeOf, goto, layoutTree, here, visibleAt, Tree } from '../src/ui/tree';
+import { treeOf, goto, layoutTree, arrowPath, here, visibleAt, Tree, Spot } from '../src/ui/tree';
 
 // the sheet's bookkeeping is tested here, not the maths: these steps stand in for checked ones
 const move = (src: string, extra: Partial<MoveOk> = {}): Checked => ({ eq: parseEquation(src), label: src, hints: newHints(), factor: () => 1, ...extra }) as Checked;
@@ -123,5 +123,32 @@ describe('layout', () => {
     expect(left).toBeGreaterThan(right);
     // the first equation's other line goes to its outer side (left)
     expect(a.find(i => i.lane === 1)!.x).toBeLessThan(a.find(i => i.lane === 0)!.x);
+  });
+});
+
+describe('an arrow between equations passes every step', () => {
+  // five equations side by side, some with steps under them, some wider than their first
+  const W = [[50], [140, 110, 130, 70, 40], [68, 42], [80, 80, 110], [100, 100, 90, 100], [270]];
+  let x = 0;
+  const cols: Spot[][] = W.map(ws => { const w = Math.max(...ws); x += w / 2; const c = ws.map((w, i) => ({ x, y: i * 74, w, h: 46 })); x += w / 2 + 70; return c; });
+  const spots = cols.flat(), lines = cols.flatMap(c => c.slice(1).map((q, i) => [c[i], q] as [Spot, Spot]));
+  /** points along a path made of M, H, L, Q and C */
+  const along = (d: string): [number, number][] => {
+    const out: [number, number][] = []; let at: [number, number] = [0, 0];
+    for (const [, c, rest] of d.matchAll(/([MHLQC])([^MHLQC]*)/g)) {
+      const n = rest.trim().split(/[ ,]+/).map(Number), ps = c === 'H' ? [[n[0], at[1]]] : Array.from({ length: n.length / 2 }, (_, i) => [n[2 * i], n[2 * i + 1]]);
+      if (c === 'M') { at = ps[0] as [number, number]; out.push(at); continue; }
+      let from = [at, ...ps] as [number, number][];
+      for (let t = 0.02; t <= 1; t += 0.02) { let q = from; while (q.length > 1) q = q.slice(1).map((p, i) => [q[i][0] + (p[0] - q[i][0]) * t, q[i][1] + (p[1] - q[i][1]) * t]); out.push(q[0]); }
+      at = from[from.length - 1];
+    }
+    return out;
+  };
+  for (const room of [true, false]) it(`from any step to any first step${room ? '' : ', in the strip'}`, () => {
+    for (const [i, c] of cols.entries()) for (const a of c) for (const [j, to] of cols.entries()) {
+      if (i === j) continue;
+      const hit = along(arrowPath(a, to[0], spots, lines, room)).find(([px, py]) => spots.some(q => Math.abs(px - q.x) < q.w / 2 && Math.abs(py - q.y) < q.h / 2));
+      expect(hit, `equation ${i + 1} at ${a.y} to ${j + 1}`).toBeUndefined();
+    }
   });
 });

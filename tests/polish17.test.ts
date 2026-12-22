@@ -190,7 +190,7 @@ describe('Calc 2 walk', () => {
   it('when by parts brings the integral back, it is solved for, not looped', () => {
     const { steps } = finishCalc(P('int e^(2x) sin(x) dx'));
     expect(steps.length).toBeLessThan(8);
-    expect(steps[steps.length - 1].label).toBe('the integral came back: I = … − I/4, so solve for I');
+    expect(steps[steps.length - 1].label).toBe('the integral I came back as −I/4: solve for I');
   });
   it.each([
     ['sum_(n=1)^inf 1/n', /harmonic series\): it diverges/], ['sum_(n=1)^inf 1/sqrt(n)', /p = 1\/2 ≤ 1: it diverges/], ['sum_(n=1)^inf 1/n^3', /converges \(to about 1\.20206\)/],

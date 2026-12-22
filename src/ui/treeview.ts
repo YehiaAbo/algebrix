@@ -5,7 +5,7 @@ import type { Eq } from '../engine/ast';
 import { SMOOTH } from '../render/stage';
 import { layout as mathLayout } from '../render/layout';
 import { Stage } from '../render/stage';
-import { Arrow, Edge, Item, LABEL_GAP, Layout, LayoutOpts, layoutTree, TNode, Tree } from './tree';
+import { Arrow, arrowPath, Edge, Item, LABEL_GAP, Layout, LayoutOpts, layoutTree, TNode, Tree } from './tree';
 import { ms } from './prefs';
 import { mathLabel } from './mathlabel';
 import { ease } from '../render/stage';
@@ -346,30 +346,11 @@ export class TreeView {
       }
       path(`e:${E.from}>${E.to}`, `tedge${E.live ? ' live' : ''}${E.fold ? ' fold' : ''}`, d, b.draw, E.shown ? this.name(E).el : null, x2 + E.side * LABEL_GAP, ly, E.side);
     }
+    const lines = edges.flatMap(E => { const p = pos.get(E.from), q = pos.get(E.to); return p && q ? [[p, q] as [typeof p, typeof q]] : []; });
     for (const A of arrows) {
       const a = pos.get(A.from), b = pos.get(A.to);
       if (!a || !b) continue;
-      const dir = b.x >= a.x ? 1 : -1;
-      const x1 = a.x + dir * (a.w / 2 + 6), x2 = b.x - dir * (b.w / 2 + 8);
-      const dx = Math.max(24, Math.abs(x2 - x1) * 0.45) * dir;
-      // a step in the way (an equation between the two): pass by it instead of through it
-      const lo = Math.min(x1, x2), hi = Math.max(x1, x2), top = Math.min(a.y, b.y) - 4, bot = Math.max(a.y, b.y) + 4;
-      const all = [...pos.values()].filter(q => q !== a && q !== b && q.x + q.w / 2 > lo && q.x - q.w / 2 < hi && q.y + q.h / 2 > top && q.y - q.h / 2 < bot);
-      // the steps under the one it leaves are only wider than it: it goes out past them before it turns down
-      const own = all.filter(q => Math.abs(q.x - a.x) < 0.5), inWay = all.filter(q => !own.includes(q));
-      if (own.length && !inWay.length) {
-        const xv = dir > 0 ? Math.max(...own.map(q => q.x + q.w / 2)) : Math.min(...own.map(q => q.x - q.w / 2)), xm = Math.max(12, Math.abs(x2 - xv) * 0.5) * dir;
-        path(`a:${A.from}>${A.to}`, 'tarrow', `M${x1} ${a.y}H${xv}C${xv + xm} ${a.y} ${x2 - xm} ${b.y} ${x2} ${b.y}`, b.draw);
-        continue;
-      }
-      if (inWay.length) {
-        // over them when it starts higher (their names hang below), else under
-        const over = Math.min(...inWay.map(q => q.y - q.h / 2)) - 8, r = 10;
-        const yl = a.y < over && b.y > over ? over : Math.max(...inWay.map(q => q.y + q.h / 2)) + 10;
-        path(`a:${A.from}>${A.to}`, 'tarrow', `M${x1} ${a.y}C${x1 + dir * r} ${a.y} ${x1 + dir * r} ${yl} ${x1 + dir * 2 * r} ${yl}H${x2 - dir * 2 * r}C${x2 - dir * r} ${yl} ${x2 - dir * r} ${b.y} ${x2} ${b.y}`, b.draw);
-        continue;
-      }
-      path(`a:${A.from}>${A.to}`, 'tarrow', `M${x1} ${a.y}C${x1 + dx} ${a.y} ${x2 - dx} ${b.y} ${x2} ${b.y}`, b.draw);
+      path(`a:${A.from}>${A.to}`, 'tarrow', arrowPath(a, b, [...pos.values()], lines, !this.o.strip), b.draw);
     }
     for (const [k, e] of this.paths) if (!keep.has(k)) { e.p.remove(); e.t?.remove(); this.paths.delete(k); }
   }

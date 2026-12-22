@@ -58,7 +58,7 @@ export function cameBack(e: Eq, o: Origin, t: Node): Checked | null {
   const withC = o.ends ? whole : plus(whole, sym('C'));
   const share = tidy(frac(k, cloneFresh(o.m))), minus = symbols(share).length ? share.k === 'neg' : evaluate(share, {}) < 0, size = minus ? tidy(neg(share)) : share;
   const got = isNum(size, 1) ? 'I' : size.k === 'num' ? `${toText(size)}I` : size.k === 'frac' && isNum(size.num, 1) ? `I/${toText(size.den)}` : `(${toText(size)})I`;
-  const step = checked(e, { eq: o.side === 'lhs' ? eq(withC, e.rhs, e.rel) : eq(e.lhs, withC, e.rel), label: `the integral came back: I = … ${minus ? '−' : '+'} ${got}, so solve for I`, hints: h, factor: one, select: null, rule: 'solve for the integral' });
+  const step = checked(e, { eq: o.side === 'lhs' ? eq(withC, e.rhs, e.rel) : eq(e.lhs, withC, e.rel), label: `the integral I came back as ${minus ? '−' : ''}${got}: solve for I`, hints: h, factor: one, select: null, rule: 'solve for the integral' });
   return isErr(step) ? null : step;
 }
 

@@ -237,7 +237,7 @@ export function matrixTechniques(this: App, put: (group: string, t: Omit<Tech, '
     // an eigenvalue you have found and not used yet, else one you type
     const have = new Set(this.slots.map((_, i) => key(this.slots[i].steps[0].eq))), values = this.slots.map((_, i) => eigenvalueSaid(this.eqOf(i))).filter((l): l is Node => !!l && !('error' in MX.eigenSystem(A, l))), found = values.find(l => !have.has(key(MX.eigenSystem(A, l) as Eq)));
     const D = MX.diagonalised(A, this.slots.flatMap((s, i) => { const l = values.find(l => key(MX.eigenSystem(A, l) as Eq) === key(s.steps[0].eq)); return l ? MX.eigenvectorsSaid(this.eqOf(i)).map(v => ({ l, v })) : []; }));
-    if (D) put(G, { lead: true, key: 'p', label: 'A = P D P⁻¹', ok: true, makes: () => D, run: () => this.addWork(D, 'matrix as its eigenvectors, its eigenvalues, and back') });
+    if (D) put(G, { lead: true, key: 'p', label: 'A = P D P⁻¹', ok: true, makes: () => D, run: () => this.addWork(D, 'matrix as its eigenvectors, its eigenvalues, and back', true) });
     if (found) eigenTile(this, put, A, found);
     else put(G, { key: 'w', label: 'eigenvectors for λ =', ok: true, run: () => {}, ask: { prompt: 'λ =', hint: 'an eigenvalue', run: text => this.eigenvectors(A, text) } });
   }
