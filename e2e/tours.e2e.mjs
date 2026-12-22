@@ -71,6 +71,7 @@ const PLAYS = {
   usub: [calc('u'), calc('i'), keys('e'), keys('e')],
   parts: [calc('b'), calc('i'), keys('e')],
   partials: [calc('d'), calc('d'), keys('e')],
+  surface: [calc('d'), both(keys('1'), calc('p'), h => h.type('1, 1'), keys('Enter')), both(keys('1'), calc('a'), h => h.type('0, 1, 0, 1'), keys('Enter')), keys('e')],
   gradient: [calc('n'), keys('e'), keys('e')],
   maxmin2: [calc('m'), keys('e'), both(later(keys('e')), keys('3'), keys('e'))],
   lagrange: [async h => { await h.key('n'); await h.type('x + y = 4'); await h.key('Enter'); }, both(keys('1'), calc('k')), keys('e')],

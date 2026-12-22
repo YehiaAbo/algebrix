@@ -27,7 +27,7 @@ describe('strips', () => {
 
 /** a canvas that only counts what is drawn, and minds a point that is not a number */
 let drawn = 0, bad = 0;
-const pen = () => new Proxy({ canvas: null, globalAlpha: 1, lineWidth: 1, measureText: () => ({ width: 10 }) } as Record<string, unknown>, {
+const pen = () => new Proxy({ canvas: null, globalAlpha: 1, lineWidth: 1, measureText: () => ({ width: 10 }), createLinearGradient: () => ({ addColorStop() {} }) } as Record<string, unknown>, {
   get: (o, k: string) => (k in o ? o[k] : (...xs: unknown[]) => { if (['lineTo', 'moveTo', 'arc', 'fillText', 'rect'].includes(k)) { drawn++; if (xs.some(x => typeof x === 'number' && !Number.isFinite(x))) bad++; } }),
   set: (o, k: string, v) => { if (typeof v === 'number' && !Number.isFinite(v)) bad++; o[k] = v; return true; },
 }) as unknown as CanvasRenderingContext2D;
@@ -43,7 +43,9 @@ const SECTIONS: [string, string, string[]][] = [
   ['Derivatives', 'x^3 - 3x', ['d', 'm']], ['Derivatives', 'd/dx(x^2 sin(x))', ['d', 'h']], ['Derivatives', 'd/dx(1/x)', ['d']], ['Derivatives', 'ln(x)', ['d', 'm']], ['Derivatives', 'u = x^2 + 1', ['k']],
   ['Limits', 'lim x->0 sin(x)/x', ['p', 'l', 't']], ['Limits', 'lim x->∞ (3x^2+1)/(x^2+5x)', ['l', 'h', 't']], ['Limits', 'lim x->0 1/x', ['p']],
   ['Series', 'sum_{n=1}^∞ 1/2^n', ['k', 'x', 'm']], ['Series', 'sum_{k=1}^{9} k', ['k', 'x']], ['Series', 'sin(x)', ['t']], ['Series', 'ln(x)', ['t']],
-  ['Several variables', 'x^2 y + y^3 - 3y', ['d', 'n', 'm']],
+  ['Several variables', 'x^2 y + y^3 - 3y', ['d', 'n', 'm', 'p', 'a']],
+  ['Several variables', 'z = 4 - x^2 - y^2', ['d', 'n', 'm', 'p', 'a']],
+  ['Several variables', 'z = ln(x) + 1/y', ['d', 'n', 'm', 'p', 'a']],
   ['Differential equations', "y' = x y", ['s', 'f']],
   ['Vector fields', '(-y, x, 0)', ['v', 'w']], ['Vector fields', '(x, y)', ['v', 'w']],
   ['Matrices', '[1 2 | 5; 3 4 | 6]', ['r', 's', 'k']], ['Matrices', '[2 1; 1 2]', ['d', 'i', 'v', 't', 'r']], ['Matrices', '[1 2 1 | 8; 2 1 3 | 13; 1 1 1 | 6]', ['r', 's']], ['Matrices', '[1 2 | 5; 2 4 | 10]', ['r']],

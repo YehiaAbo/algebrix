@@ -14,7 +14,7 @@ import { niceStep, say } from './numbers';
 import { byColumn, column, matrixPicture } from './matrix';
 import { pairOf, soFar } from './pair';
 import { addRow, pointNode, putColumn, putRow, readPoint, readRow, rowEquation } from './rows';
-import { aimedCurve, fieldBehind, Line, Plan, integrand, isFree, joins, lettersOf, lone, numberPicture, planFor, plane, rootOf, shapeOf, slidersFor, unnamed } from './scene';
+import { aimedCurve, fieldBehind, Line, Plan, integrand, isFree, joins, lettersOf, lone, numberPicture, overGround, planFor, plane, rootOf, shapeOf, slidersFor, unnamed } from './scene';
 import { vennPicture } from './venn';
 
 /** what the pane needs from the app */
@@ -129,7 +129,7 @@ export class GraphPane {
     if (!pair && !field && (plan.kind === 'plane' || plan.kind === 'space')) this.axes.set(letters, plan.axes);
     const mine = this.own.filter(o => o.eq).map((o): Line => ({ id: o.id, eq: o.eq!, hue: o.hue, own: true }));
     const known = [...lettersOf(main), ...mine.flatMap(l => lettersOf(l.eq)), ...given.keys()];
-    const beside = plan.kind === 'plane' || plan.kind === 'space' ? others.filter(o => joins(o.eq, plan.axes, known) && !(plan.sides && relOf(o.eq) !== 'expr')).map((o): Line => ({ id: `slot${o.slot}`, eq: o.eq, hue: o.slot })) : [];
+    const beside = plan.kind === 'plane' || plan.kind === 'space' ? others.map(o => ({ ...o, eq: overGround(o.eq, plan) })).filter(o => joins(o.eq, plan.axes, known) && !(plan.sides && relOf(o.eq) !== 'expr')).map((o): Line => ({ id: `slot${o.slot}`, eq: o.eq, hue: o.slot })) : [];
     const curves: Line[] = pair ? [{ id: 'pair', eq: mkEq(pair.of, num(0), 'expr'), hue: this.around.slot + 1 }] : [];
     const lines = [...(this.main ? [mainLine] : []), ...curves, ...beside, ...mine];
     if (plan.kind !== 'none') for (const v of slidersFor(lines, plan.axes)) values[v] = given.get(v) ?? this.value(v, pair ? 0 : 1).v;

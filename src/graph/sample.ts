@@ -187,3 +187,19 @@ export function meets(f: Fn2, g: Fn2, F: Frame): Pt[] {
   }
   return out.sort((a, b) => a[0] - b[0]);
 }
+
+/** where f(x, y) is level (both slopes 0) in the box around the middle, by Newton from a few starts */
+export function levelPlaces(f: Fn2, [cx, cy]: Pt, [A, B]: Pt): Pt[] {
+  const out: Pt[] = [], h = 1e-4, H = 1e-3;
+  const gx: Fn2 = (a, b) => (f(a + h, b) - f(a - h, b)) / (2 * h), gy: Fn2 = (a, b) => (f(a, b + h) - f(a, b - h)) / (2 * h);
+  for (const a0 of [-0.62, -0.27, 0.04, 0.35, 0.65]) for (const b0 of [-0.6, -0.18, 0.14, 0.55]) {
+    let a = cx + A * a0, b = cy + B * b0;
+    for (let k = 0; k < 30; k++) {
+      const p = gx(a, b), q = gy(a, b), xx = (gx(a + H, b) - gx(a - H, b)) / (2 * H), xy = (gx(a, b + H) - gx(a, b - H)) / (2 * H), yy = (gy(a, b + H) - gy(a, b - H)) / (2 * H), D = xx * yy - xy * xy;
+      if (Math.abs(D) < 1e-9) break;
+      a -= (p * yy - q * xy) / D; b -= (q * xx - p * xy) / D;
+    }
+    if (Math.hypot(gx(a, b), gy(a, b)) < 1e-4 && Math.abs(a - cx) < A && Math.abs(b - cy) < B && !out.some(z => Math.hypot(z[0] - a, z[1] - b) < 0.05)) out.push([a, b]);
+  }
+  return out;
+}

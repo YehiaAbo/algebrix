@@ -80,6 +80,8 @@ export function bind(this: App) {
     this.renderHints();
   });
   $('theme').addEventListener('click', () => this.toggleTheme());
+  $('forms').addEventListener('mousemove', e => this.hubHover(e.target as Element));
+  $('forms').addEventListener('mouseleave', () => this.hubHover(null));
   $('forms').addEventListener('mousedown', e => {
     e.stopPropagation();
     const t = e.target as HTMLElement;

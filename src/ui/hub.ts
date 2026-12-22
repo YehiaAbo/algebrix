@@ -468,9 +468,25 @@ function toCalc(app: App, h: Hub): Tech[] {
   return own ? [{ key: 'c', label: `the moves of ${own}`, ok: true, run: () => app.openHub(true, true) }] : [];
 }
 
-/** the card browsed in C, as its picture needs it told */
-function toldOf(sec: Section, st: MenuState): Told | null {
-  const t = st.at === null ? undefined : TECH.get(cardsOf(sec)[st.at]);
+/** the picture of this section, and of the card browsed or pointed at (typed: with what it was given so far) */
+function pictureOf(app: App, at: number | null, typed?: { text: string; eq: Eq }) {
+  const h = app.hub!, sec = hubSpec(app, h).sections[h.menu.section], told = toldOf(sec, at);
+  return sceneFor(sec.name, app.eq, app.sel, calcVar(app.eq, null), told && typed ? { ...told, typed: typed.text, eq: typed.eq } : told);
+}
+
+/** the mouse moved over C: the card under it plays in the picture; off the cards, the one browsed is back */
+export function hubHover(this: App, el: Element | null) {
+  const h = this.hub;
+  if (!h?.calc || h.given || h.asking || !h.lens) return;
+  const at = (el && cardAt(hubSpec(this, h), h.menu, el)?.at) ?? h.menu.at;
+  if (at === (h.shown ?? null)) return;
+  h.shown = at;
+  h.lens.show(pictureOf(this, at));
+}
+
+/** a card in C, as its picture needs it told */
+function toldOf(sec: Section, at: number | null): Told | null {
+  const t = at === null ? undefined : TECH.get(cardsOf(sec)[at]);
   if (!t) return null;
   const m = t.move && !isErr(t.move) ? t.move : null;
   return { key: t.key, label: m?.label ?? t.label, rule: m?.rule, eq: m?.eq };
@@ -532,7 +548,8 @@ function renderCalcHub(this: App, host: HTMLElement) {
   body.className = `calc-body${roomy ? '' : ' many'}`;
   // the picture of what you are working on; the card you are on plays what it does to it
   h.lens ??= new Lens();
-  h.lens.show(h.given ? givensScene(this.facts().map(f => f.eq), this.eq, st.at !== null) : sceneFor(sec.name, this.eq, this.sel, calcVar(this.eq, null), toldOf(sec, st)));
+  h.shown = st.at;
+  h.lens.show(h.given ? givensScene(this.facts().map(f => f.eq), this.eq, st.at !== null) : pictureOf(this, st.at));
   body.append(h.lens.el);
   host.append(body);
   if (cardsOf(sec).length) {
@@ -548,7 +565,7 @@ function renderCalcHub(this: App, host: HTMLElement) {
   if (h.asking) {
     const ask = document.createElement('div');
     ask.className = 'pal-ask';
-    ask.innerHTML = `<span>${escapeHtml(h.asking.label)}: ${escapeHtml(h.asking.ask!.prompt)}</span><span id="calc-input"></span><span class="op-note">${escapeHtml(h.asking.ask!.hint)}, Enter applies</span>`;
+    ask.innerHTML = `<span>${escapeHtml(h.asking.ask!.prompt)}</span><span id="calc-input"></span><span class="op-note" id="calc-asked">${escapeHtml(h.asking.ask!.hint)}, Enter applies</span>`;
     host.append(ask);
   }
   if (h.asking) {
@@ -557,11 +574,23 @@ function renderCalcHub(this: App, host: HTMLElement) {
         if (ev.key === 'Escape') { h.asking = undefined; this.renderHub(); return true; }
         if (ev.key !== 'Enter') return false;
         if (!input.value.trim()) { this.refuse(h.asking!.ask!.hint[0].toUpperCase() + h.asking!.ask!.hint.slice(1) + ', then Enter.'); return true; }
-        const t = h.asking!;
+        const t = h.asking!, made = t.ask!.makes?.(input.value);
+        // what is wrong with it is said with the menu still open, so it can be put right
+        if (made && 'error' in made) { this.refuse(made.error); return true; }
         this.closeHub(false);
         t.ask!.run(input.value);
         return true;
       },
+    });
+    // what it gives, as it is typed: written out beside it, and in the picture
+    const makes = h.asking.ask!.makes, note = $('calc-asked'), hint = note.textContent;
+    if (makes) input.el.addEventListener('input', () => {
+      const made = input.value.trim() ? makes(input.value) : null, shown = made && !('error' in made) ? made : null;
+      note.classList.toggle('made', !!shown);
+      if (shown) note.replaceChildren(cardMath(relOf(shown) === 'expr' ? shown.lhs : shown, 16, 420, 44));
+      else note.textContent = hint;
+      h.lens!.show(pictureOf(this, st.at, shown ? { text: input.value, eq: shown } : undefined));
+      this.place(host);
     });
     setTimeout(() => input.focus(), 0);
   }

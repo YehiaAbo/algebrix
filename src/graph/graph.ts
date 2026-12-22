@@ -13,7 +13,7 @@ import { Before, Drawn, Spot, drawPlane } from './plane';
 import { drawLimit, drawSlopes, drawSum } from './calculus';
 import { Outline, drawArea, drawReshaped, endAt, reshape, worth } from './area';
 import { Pair, drawPair, inView, restAt } from './pair';
-import { EYE, Eye, Face, P3, drawSpace, facing, mix, rgb, surface } from './space';
+import { EYE, Eye, Face, P3, drawSpace, facing, flatWay, mix, rgb, surface, touching } from './space';
 import { Field, Line, Plan, asSurface, numberPicture, plane, shapeOf } from './scene';
 import { MatPic, blend, byColumn, column, crossLine, drawLines, inSpace, matrixFact, planeFaces, rowAt, sent, swing, times } from './matrix';
 import { arrow, blockCorners, blockFaces, drawArrows, drawMap, tipAt } from './arrows';
@@ -103,7 +103,10 @@ export class Graph {
     if (other) { this.pins = []; this.through = []; }
     if (next.mat) return this.showMatrix(next.mat, sameKind ? was!.mat : null, animate, other);
     if (next.venn) return this.showSets(next.venn, sameKind ? was!.venn : null, animate);
-    if (other && next.plan.kind === 'space') this.eye = { ...EYE };
+    // a plane among surfaces is looked at from a side that shows it, unless you turned the box yourself
+    const side = next.plan.kind === 'space' ? this.sideOf(next) : EYE.yaw;
+    if (other && next.plan.kind === 'space') this.eye = { ...EYE, yaw: side };
+    const swing = !other && !this.moved && next.plan.kind === 'space' ? { from: this.eye.yaw, to: side } : null, turns = !!swing && Math.abs(swing.to - swing.from) > 1e-6;
     this.before.clear();
     this.shape = null; this.traced = 1;
     const of = animate && was?.plan.kind === 'area' && !was.mat && !was.venn && this.area ? [numberPicture(was.main) as Int, this.area] as [Int, Int] : null, ends = of && reshape(...of);
@@ -123,8 +126,8 @@ export class Graph {
     }
     if (!sameKind) this.fade = 0;
     if (other || !this.holds(next)) this.go(this.framed(next));
-    if (sameKind && !this.before.size) return this.render();
-    this.play(MORPH, t => { for (const b of this.before.values()) b.t = ease(t); if (!sameKind) this.fade = ease(t); }, () => this.before.clear());
+    if (sameKind && !this.before.size && !turns) return this.render();
+    this.play(turns ? MORPH * 1.6 : MORPH, t => { if (turns) this.eye.yaw = swing!.from + (swing!.to - swing!.from) * ease(t); for (const b of this.before.values()) b.t = ease(t); if (!sameKind) this.fade = ease(t); }, () => this.before.clear());
   }
 
   private raf = 0;
@@ -188,7 +191,7 @@ export class Graph {
   reset() {
     this.moved = false;
     if (!is3d(this.scene)) return this.go(this.scene ? this.framed(this.scene) : HOME);
-    const from = { ...this.eye }, to = this.scene!.mat ? this.eyeFor(this.scene!.mat) : EYE;
+    const from = { ...this.eye }, to = this.scene!.mat ? this.eyeFor(this.scene!.mat) : { ...EYE, yaw: this.sideOf(this.scene!) };
     this.meshes.clear();
     this.play(380, t => { const e = ease(t); this.eye = { yaw: from.yaw + (to.yaw - from.yaw) * e, pitch: from.pitch + (to.pitch - from.pitch) * e, r: to.r }; });
   }
@@ -415,17 +418,30 @@ export class Graph {
   /* ---------------- three letters ---------------- */
 
   private meshes = new Map<string, Face[]>();
+  /** a line's surface, made once for these values and this box; its name among the meshes */
+  private mesh(l: Scene['lines'][number], s: Scene): string {
+    const e = l.main ? asSurface(l.eq, s.plan.axes) : l.eq, k = `${key(e)} ${s.plan.axes} ${JSON.stringify(s.values)} ${s.sig} ${this.eye.r}`;
+    if (!this.meshes.has(k)) this.meshes.set(k, surface(e, s.plan.axes, s.values, this.eye.r));
+    return k;
+  }
+  /** where to stand for this scene: a plane beside another surface is not seen edge on */
+  private sideOf(s: Scene): number {
+    return s.lines.length < 2 ? EYE.yaw : facing(s.lines.map(l => flatWay(this.meshes.get(this.mesh(l, s))!)).filter((n): n is number[] => !!n));
+  }
   private drawSurfaces(s: Scene): Drawn {
     const { axes } = s.plan, many = s.lines.length > 1, faces: Face[] = [], used = new Set<string>();
     for (const l of s.lines) {
-      const e = l.main ? asSurface(l.eq, axes) : l.eq, k = `${key(e)} ${axes} ${JSON.stringify(s.values)} ${s.sig} ${this.eye.r}`;
+      const k = this.mesh(l, s);
       used.add(k);
-      if (!this.meshes.has(k)) this.meshes.set(k, surface(e, axes, s.values, this.eye.r));
       const col = many ? mix(rgb(hue(l.hue)), [255, 255, 255], 0.12) : undefined;
       for (const f of this.meshes.get(k)!) faces.push(col ? { ...f, c: col } : f);
     }
     for (const k of [...this.meshes.keys()]) if (!used.has(k)) this.meshes.delete(k);
-    drawSpace(this.c, this.box.w, this.box.h, this.eye, axes, faces, this.fade);
+    // where a plane touches a surface, seen through it
+    const touch = s.lines.flatMap((l, i) => s.lines.slice(i + 1).flatMap(o => touching(asSurface(l.eq, axes), asSurface(o.eq, axes), axes, s.values, this.eye.r)));
+    drawSpace(this.c, this.box.w, this.box.h, this.eye, axes, faces, this.fade, at => {
+      for (const P of touch) { const q = at(P); this.c.beginPath(); this.c.arc(q.x, q.y, 4.5, 0, 7); this.c.fillStyle = css('--ink'); this.c.fill(); this.c.strokeStyle = css('--desk'); this.c.lineWidth = 2; this.c.stroke(); }
+    });
     return { spots: [], tracks: [], facts: new Map(faces.length ? [] : [[s.lines[0]?.id ?? '', 'none of it is in view']]) };
   }
 

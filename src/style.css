@@ -539,6 +539,7 @@ kbd.wide { padding: 0 7px; }
 .pal-ask { display: flex; align-items: center; gap: 10px; padding: 6px 4px 2px; font-size: 12.5px; color: var(--ink); }
 .pal-ask .mf { display: inline-flex; align-items: center; min-width: 90px; max-width: 360px; min-height: 32px; border: 1px solid var(--sel); border-radius: 8px; padding: 0 10px; font: 18px var(--math-font); background: var(--bg); color: var(--ink); outline: none; }
 .op-note.bad { color: var(--bad); }
+.op-note.made { max-width: none; overflow: visible; color: var(--ink); }
 
 /* a simplification on offer: dashed marks and a quiet prompt */
 .spots { position: absolute; inset: 0; pointer-events: none; }

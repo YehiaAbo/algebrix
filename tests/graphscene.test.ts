@@ -8,7 +8,7 @@ import { totals } from '../src/graph/calculus';
 import { period, stretches, together, values, where } from '../src/graph/answers';
 import { addRow, putColumn, putRow, readPoint, readRow, rowEquation } from '../src/graph/rows';
 import { Line, aimedCurve, integrand, numberPicture, planFor, rootOf, shapeOf, slidersFor } from '../src/graph/scene';
-import { clip, facing, EYE } from '../src/graph/space';
+import { clip, facing, flatWay, surface, touching, EYE } from '../src/graph/space';
 
 const eq = (s: string) => parseEquation(s, true);
 const line = (s: string): Line => ({ id: 'main', eq: eq(s), hue: 0, main: true });
@@ -118,6 +118,17 @@ describe('the box', () => {
     const n = [Math.cos(EYE.yaw), -Math.sin(EYE.yaw), 0];
     expect(facing([n])).not.toBe(EYE.yaw);
     expect(facing([[0, 0, 1]])).toBe(EYE.yaw);
+  });
+  it('a plane that touches a surface: over the same ground, known for a plane, and marked where it touches', () => {
+    const f = eq('z = 4 - x^2 - y^2'), flat = eq('z = 4'), T = eq('z = 2 - 2(x - 1) - 2(y - 1)'), axes = ['x', 'y', 'z'];
+    expect(planFor(flat, [f])).toMatchObject({ kind: 'space', axes });
+    expect(planFor(eq('z = x - 2'), [eq('f(x, y) = x y')])).toMatchObject({ kind: 'space', axes });
+    expect(planFor(eq('z = x - 2'), [eq('y = x^2')]).kind).toBe('plane');
+    expect(flatWay(surface(T, axes, {}, 5))).not.toBeNull();
+    expect(flatWay(surface(f, axes, {}, 5))).toBeNull();
+    const at = touching(f, T, axes, {}, 5);
+    expect(at.length).toBe(1); at[0].forEach((v, i) => expect(v).toBeCloseTo([1, 1, 2][i], 4));
+    expect(touching(f, eq('z = x'), axes, {}, 5)).toEqual([]);
   });
 });
 

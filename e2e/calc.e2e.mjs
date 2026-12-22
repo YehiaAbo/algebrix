@@ -12,6 +12,37 @@ export const tests = {
     await until(s => s.mode === 'solve', 'Escape closes the hub');
   },
 
+  async 'z = f(x, y): ∂ by name, the plane that touches it as you type the point, and the volume under it'({ load, p, key, type, until, assert, wait }) {
+    await load('z = 4 - x^2 - y^2');
+    await key('c'); await wait(200); await key('d');
+    await until(s => s.eq === 'z_x = ∂/∂x(4 − x^2 − y^2)', 'its slope along x, by name');
+    await key('e'); await until(s => s.eq === 'z_x = −2x', 'worked out');
+    await load('z = 4 - x^2 - y^2');
+    await key('c'); await wait(200); await key('p'); await wait(150);
+    await type('1'); await wait(80);
+    assert(await p.evaluate(() => !document.querySelector('#calc-asked').classList.contains('made')), 'half a point gives no plane yet');
+    await key('Enter');
+    await until(s => s.mode === 'hub', 'and Enter says what is missing with the menu still open');
+    await type(', 1'); await wait(80);
+    assert(await p.evaluate(() => document.querySelector('#calc-asked').classList.contains('made')), 'the plane is written out as the point is typed');
+    await key('Enter');
+    await until(s => s.eq === 'z = 2 − 2(x − 1) − 2(y − 1)', 'the plane that touches it at (1, 1)');
+    await load('z = 4 - x^2 - y^2');
+    await key('c'); await wait(200); await key('a'); await wait(150); await type('0, 1, 0, 1'); await key('Enter');
+    await until(s => s.eq.startsWith('∫_{0}^{1} ∫_{0}^{1}'), 'the volume over the box');
+    await key('e'); await until(s => s.eq === '10/3', 'worked out', 15000);
+  },
+
+  async 'the mouse resting on a card of C plays its picture'({ load, p, key, wait, assert }) {
+    await load('z = x^2 - y^2');
+    await key('c'); await wait(700);
+    const say = () => p.evaluate(() => document.querySelector('.lens-say').textContent);
+    assert(await say() === '', 'nothing plays by itself');
+    const at = async k => { const r = await p.evaluate(k => { const b = [...document.querySelectorAll('.pal-items [data-i]')].find(b => b.textContent[0] === k).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }, k); await p.mouse.move(r[0] - 6, r[1], { steps: 3 }); await p.mouse.move(...r, { steps: 3 }); await wait(400); };
+    await at('n'); assert(/gradient/.test(await say()), 'the gradient');
+    await at('m'); assert(/level/.test(await say()), 'then where it is level');
+  },
+
   async 'a limit that is 0/0 resists plugging in'({ load, hold, countRefusals, refusals, until, assert, text }) {
     await load('lim x->2 (x^2 - 4)/(x - 2)');
     await countRefusals();

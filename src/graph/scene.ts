@@ -4,6 +4,7 @@ import { Eq, Node, Int, Lim, Sum, DEFS, LETS, children, symbols, walk, findPath,
 import { substitute } from '../engine/calculus';
 import { asPrime } from '../engine/leibniz';
 import { toText } from '../engine/print';
+import { surfaceOf } from '../engine/surfaces';
 
 /** one line of the graph: an equation on the stage, or a plot of your own. hue: which colour (0…5).
  *  root: the value solved for, when eq is the problem it answers. aim: the piece aimed at on the stage */
@@ -139,6 +140,10 @@ export function planFor(e: Eq, others: Eq[] = [], kept?: string[]): Plan {
     const t = rel === 'expr' ? null : holds(e, {});
     return none(t === null ? 'No letters, so nothing to draw.' : `${toText(e)} is ${t ? 'always' : 'never'} true.`);
   }
+  // z = 4 or z = x − 2 beside z = f(x, y): a height too, over the same ground (a plane that touches it)
+  const up = rel === '=' && e.lhs.k === 'sym' && !symbols(e.rhs).includes(e.lhs.name) ? e.lhs.name : null;
+  const over = up ? others.map(surfaceOf).find(S => S && S.name === up && S.vs.length === 2 && L.every(v => v === up || S.vs.includes(v))) : null;
+  if (over) return { kind: 'space', axes: [...over.vs, over.name] };
   const axes = kept?.every(v => L.includes(v)) ? kept : axesFor(e, all);
   if (rel === 'expr' && axes.length === 2) return { kind: 'space', axes: [...axes, axes.includes('z') ? 'w' : 'z'] };
   if (axes.length === 3) return { kind: 'space', axes };
@@ -188,6 +193,12 @@ export const strict = (e: Eq) => relOf(e) === '<' || relOf(e) === '>';
 /** an expression or a definition of two letters as the height above them: z = f(x, y) */
 export function asSurface(e: Eq, axes: string[]): Eq {
   return relOf(e) === 'expr' ? mkEq(sym(axes[2]), e.lhs) : relOf(e) === 'def' ? mkEq(sym(axes[2]), e.rhs) : e;
+}
+
+/** f(x, y) = … beside z = 4: the height it gives over the same ground */
+export function overGround(e: Eq, plan: Plan): Eq {
+  const S = plan.kind === 'space' && (relOf(e) === 'def' || relOf(e) === 'expr') ? surfaceOf(e) : null;
+  return S && S.name === plan.axes[2] && S.vs.every(v => plan.axes.includes(v)) ? asSurface(e, plan.axes) : e;
 }
 
 /** the letters that need a slider: what the drawn lines use beyond the axes */

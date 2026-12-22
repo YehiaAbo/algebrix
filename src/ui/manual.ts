@@ -73,11 +73,11 @@ const PAGES: Page[] = [
     ], tries: ['d/dx x^2 sin(x)', 'lim x->0 sin(x)/x', 'int x^2 ln(x) dx', 'sum_{n=1}^inf 1/n^2'], tour: 'derivatives',
   },
   {
-    name: 'More letters, and y′', say: 'With two or more letters a derivative is partial. An equation with y′ in it shows its slope field: click the graph for the solution through a point.',
+    name: 'More letters, and y′', say: 'With two or more letters a derivative is partial, and z = f(x, y) is a surface. An equation with y′ in it shows its slope field: click the graph for the solution through a point.',
     lines: [
-      ['[C]+[n]', 'the gradient'], ['[C]+[k]', 'Lagrange, with the constraint as another equation'], ['[C]+[m]', 'every partial derivative is 0'], ['[C]+[v] [w]', 'divergence and curl of a field'], ['[C]+[o]', 'dot product'],
+      ['[C]+[d]', 'the slope along one letter (aim at it)'], ['[C]+[p]', 'the plane that touches it at a point'], ['[C]+[a]', 'the volume under it, over a box'], ['[C]+[n]', 'the gradient'], ['[C]+[k]', 'Lagrange, with the constraint as another equation'], ['[C]+[m]', 'every partial derivative is 0'], ['[C]+[v] [w]', 'divergence and curl of a field'], ['[C]+[o]', 'dot product'],
       ['[C]+[s] [f]', 'separate the letters, or an integrating factor'], ['[C]+[r] [g]', 'try y = e^(r x), and the general solution'],
-    ], tries: ['x^2 y + y^3', "y' = x y", "y'' - 3y' + 2y = 0"], tour: 'gradient',
+    ], tries: ['z = 4 - x^2 - y^2', 'x^2 y + y^3', "y' = x y", "y'' - 3y' + 2y = 0"], tour: 'gradient',
   },
   {
     name: 'Matrices', say: 'Type a matrix with spaces and ; between its rows, and | before the last column of a system. Aim at an entry or a row and work on the row.',

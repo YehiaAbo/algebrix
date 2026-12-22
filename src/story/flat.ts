@@ -1,6 +1,5 @@
 // The pictures with two or more letters: a system whose lines turn about their solution as rows are
-// added, a matrix that carries the plane's grid with it, the level curves of f(x, y) with the way up,
-// a differential equation's slopes with solutions running along them, and a field that carries dust.
+// added, a matrix that carries the plane's grid with it, a differential equation's slopes with solutions running along them, and a field that carries dust.
 import { Eq, Node } from '../engine/ast';
 import { compile } from '../engine/compile';
 import { drawMap, eigen } from '../graph/arrows';
@@ -8,10 +7,9 @@ import { drawSlopes } from '../graph/calculus';
 import { Frame, Pt, View } from '../graph/frame';
 import { MatPic, blend, crossLine, drawLines, planeFaces } from '../graph/matrix';
 import { css, hue, Pen } from '../graph/paint';
-import { contour } from '../graph/sample';
 import { EYE, Face, P3, drawSpace, facing, mix as mixAll, rgb } from '../graph/space';
 import { blockFaces } from '../graph/arrows';
-import { Scene, dot, mix, name, part, shape, stroke } from './scene';
+import { Scene, dot, name, part, shape, stroke } from './scene';
 
 const axes = (c: CanvasRenderingContext2D, F: Frame) => { stroke(c, [[0, F.Y(0)], [F.W, F.Y(0)]], css('--axis'), 1.1); stroke(c, [[F.X(0), 0], [F.X(0), F.H]], css('--axis'), 1.1); };
 
@@ -68,51 +66,6 @@ function edgeOf([a, b, k]: number[], F: Frame): Pt | null {
     if (X > 6 && X < F.W - 6 && Y > 6 && Y < F.H - 6) return lies ? [X, Y + (Y > 26 ? -12 : 12)] : [X + (X < F.W - 30 ? 13 : -13), Y];
   }
   return null;
-}
-
-/* ---------- f(x, y) ---------- */
-
-export function levelScene(body: Node, [x, y]: string[], what: 'still' | 'up' | 'flat' | 'slice', words: string): Scene | null {
-  const f = compile(body, [x, y]), span = 2.6;
-  const h = 1e-4, gx = (a: number, b: number) => (f(a + h, b) - f(a - h, b)) / (2 * h), gy = (a: number, b: number) => (f(a, b + h) - f(a, b - h)) / (2 * h);
-  const vals: number[] = []; for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++) { const z = f(i / 8 * span, j / 8 * span * 0.7); if (Number.isFinite(z)) vals.push(z); }
-  if (vals.length < 100) return null;
-  vals.sort((p, q) => p - q);
-  const levels = [...new Set([0.06, 0.18, 0.32, 0.46, 0.6, 0.74, 0.88].map(q => +vals[Math.floor(vals.length * q)].toPrecision(3)))];
-  // the flat places, by Newton from a few starts
-  const flat: Pt[] = [];
-  if (what === 'flat') for (const a0 of [-1.6, -0.7, 0.1, 0.9, 1.7]) for (const b0 of [-1.3, -0.4, 0.3, 1.2]) {
-    let a = a0, b = b0;
-    for (let k = 0; k < 30; k++) { const p = gx(a, b), q = gy(a, b), H1 = 1e-3, xx = (gx(a + H1, b) - gx(a - H1, b)) / (2 * H1), xy = (gx(a, b + H1) - gx(a, b - H1)) / (2 * H1), yy = (gy(a, b + H1) - gy(a, b - H1)) / (2 * H1), D = xx * yy - xy * xy; if (Math.abs(D) < 1e-9) break; a -= (p * yy - q * xy) / D; b -= (q * xx - p * xy) / D; }
-    if (Math.hypot(gx(a, b), gy(a, b)) < 1e-4 && Math.abs(a) < span && Math.abs(b) < span && !flat.some(z => Math.hypot(z[0] - a, z[1] - b) < 0.05)) flat.push([a, b]);
-  }
-  let size = '', lines: { line: number[]; k: number }[] = [];
-  return {
-    base: 'level', say: words, ms: 1300,
-    draw(c, W, H, t, i) {
-      const F = new Frame({ cx: 0, cy: 0, span, tall: 1 }, W, H), pen = new Pen(c, F, 1), go = part(t, 0, 1);
-      if (size !== F.key) { size = F.key; lines = levels.map((z, k) => ({ line: contour((a, b) => f(a, b) - z, F).line, k })); }
-      c.save(); c.beginPath(); c.rect(0, 0, W, H); c.clip();
-      axes(c, F);
-      const low = rgb(hue(1)), high = rgb(hue(0));
-      lines.forEach(({ line, k }) => { const e = part(i, k / 7 * 0.6, k / 7 * 0.6 + 0.4); if (e > 0) pen.segments(line, `rgb(${mixAll(low, high, k / 6).map(Math.round).join(',')})`, { width: 1.8, alpha: e * (what === 'slice' ? 1 - 0.55 * go : 1) }); });
-      if (what === 'up' && go > 0) for (let a = -2; a <= 2; a++) for (let b = -1; b <= 1; b++) {
-        const p = a * 1.05 + 0.3, q = b * 1.05 + 0.25, u = gx(p, q), v = gy(p, q), l = Math.hypot(u, v);
-        if (!(l > 1e-6)) continue;
-        const long = Math.min(26, 10 + 8 * Math.log1p(l)) * part(t, 0, 1), X = F.X(p), Y = F.Y(q), ex = X + u / l * long, ey = Y - v / l * long;
-        stroke(c, [[X, Y], [ex, ey]], css('--ink'), 1.8); const s = Math.atan2(ey - Y, ex - X); shape(c, [[ex + 3 * Math.cos(s), ey + 3 * Math.sin(s)], [ex - 6 * Math.cos(s - 0.5), ey - 6 * Math.sin(s - 0.5)], [ex - 6 * Math.cos(s + 0.5), ey - 6 * Math.sin(s + 0.5)]], css('--ink'), 1);
-      }
-      if (what === 'flat') flat.forEach(([a, b], k) => { const e = part(t, 0.1 + k * 0.08, 0.5 + k * 0.08); if (e > 0) { c.save(); c.globalAlpha = 1 - 0.6 * e; stroke(c, Array.from({ length: 25 }, (_, q): Pt => [F.X(a) + Math.cos(q / 24 * 7) * mix(30, 9, e), F.Y(b) + Math.sin(q / 24 * 7) * mix(30, 9, e)]), css('--ink'), 1.5); c.restore(); dot(c, F.X(a), F.Y(b), css('--ink'), 4.5 * e); } });
-      if (what === 'slice') {
-        // walk along x with y held still: the hill underfoot is a curve of one letter
-        const b = 0.6, xs = Array.from({ length: 80 }, (_, k) => -span + 2 * span * k / 79), zs = xs.map(a => f(a, b)), m = Math.max(...zs.filter(Number.isFinite).map(Math.abs)) || 1, e = part(t, 0.25, 1);
-        stroke(c, [[0, F.Y(b)], [W * part(t, 0, 0.4), F.Y(b)]], css('--ink'), 1.6, 1, [5, 4]);
-        stroke(c, xs.map((a, k): Pt => [F.X(a), F.Y(b) - zs[k] / m * H * 0.36 * e]).filter(p => p.every(Number.isFinite)), hue(2), 2.5, e);
-      }
-      name(c, x, W - 12, Math.min(H - 10, F.Y(0) + 11), css('--muted'), 13); name(c, y, F.X(0) + 11, 11, css('--muted'), 13);
-      c.restore();
-    },
-  };
 }
 
 /* ---------- differential equations and fields ---------- */

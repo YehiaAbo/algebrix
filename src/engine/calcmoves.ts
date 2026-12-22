@@ -25,6 +25,7 @@ import { Sub } from './substitutions';
 import { comeOut, readOff } from './under';
 import { bySeries, strips, sumAsIntegral } from './swaps';
 import { isNum, isZero } from './small';
+import { surfaceOf } from './surfaces';
 import { limit2Step, limitStep, passed, splitSummand, squeezedSum, telescopeSummand } from './limits';
 
 export const one = () => 1;
@@ -535,11 +536,13 @@ export function definitionForm(e: Eq, sel: string | null): Checked | null {
 
 /** the letters a function of several variables uses, x, y, z first (not y′, not λ) */
 export function calcVars(e: Eq): string[] {
-  const body = relOf(e) === 'def' ? e.rhs : e.lhs;
+  const body = bodyOf(e) ?? e.lhs;
+  if (relOf(e) === '=') return surfaceOf(e)?.vs ?? varOrder(symbols(body));
   return varOrder(symbols(body).filter(v => !v.endsWith('′') && v !== 'λ'));
 }
 
-const bodyOf = (e: Eq) => (relOf(e) === 'expr' ? e.lhs : relOf(e) === 'def' ? e.rhs : null);
+/** what is worked on: the expression, the function's rule, or the height of z = f(x, y) */
+const bodyOf = (e: Eq) => (relOf(e) === 'expr' ? e.lhs : relOf(e) === 'def' ? e.rhs : surfaceOf(e)?.f ?? null);
 
 /** C + d with two or more letters: ∂/∂v of it, as a new expression */
 export function partialOf(e: Eq, v: string): Eq | { error: string } {

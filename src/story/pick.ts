@@ -5,20 +5,24 @@ import { Eq, Node, Int, Lim, Sum, Deriv, beside, dOf, evaluate, find, relOf, sym
 import { compile } from '../engine/compile';
 import { parseExpr } from '../engine/parse';
 import { toText } from '../engine/print';
+import { surfaceOf } from '../engine/surfaces';
 import { matrixPicture } from '../graph/matrix';
 import type { Fn1 } from '../graph/sample';
 import { bisect } from '../graph/sample';
 import { chainScene, limitScene, productScene, slopeScene } from './slope';
 import { Turn, asFn, integralScene } from './integral';
 import { sumScene, taylorScene, telescopeScene } from './series';
-import { fieldScene, levelScene, matrixScene, slopesScene } from './flat';
+import { fieldScene, matrixScene, slopesScene } from './flat';
+import { OnHill, hillScene } from './hill';
 import type { Scene } from './scene';
 
-/** a move as its card has it: the section, its key, its name, its rule and the equation it makes */
-export interface Told { key: string; label: string; rule?: string; eq?: Eq }
+/** a move as its card has it: its key, its name, its rule and the equation it makes; typed: what its card was given so far */
+export interface Told { key: string; label: string; rule?: string; eq?: Eq; typed?: string }
 
 /** the picture of a section for this equation (`aim`: the piece aimed at), and of one of its moves */
 export function sceneFor(section: string, eq: Eq, aim: string | null, v: string | null, m: Told | null): Scene | null {
+  // bounds or a target typed so far: the picture of what they give
+  if (m?.typed && m.eq && (section === 'Integrals' || section === 'Limits')) return sceneFor(section, m.eq, null, v, section === 'Limits' ? { key: 'p', label: m.label } : null);
   try {
     switch (section) {
       case 'Integrals': return integrals(eq, aim, v, m);
@@ -165,10 +169,22 @@ function halfOf(n: Node): { node: Node; first: boolean } | null {
 /* ---------- more letters ---------- */
 
 function hills(eq: Eq, m: Told | null): Scene | null {
-  const b = bodyOf(eq), G = b?.k === 'grad' ? b.arg : b, vs = G ? symbols(G).filter(s => !(s in CONSTS)).sort() : [];
-  if (!G || vs.length !== 2 || has(G, 'vec')) return null;
-  const what = !m ? 'still' : m.key === 'n' ? 'up' : m.key === 'm' ? 'flat' : m.key === 'd' ? 'slice' : 'still';
-  return levelScene(G, vs, what, what === 'up' ? 'the gradient points straight up the hill' : what === 'flat' ? 'where the ground is level: no way up' : what === 'slice' ? 'walk along one letter, the other held still' : '');
+  const S = surfaceOf(eq), b = bodyOf(eq), G = S?.f ?? (b?.k === 'grad' ? b.arg : b), vs = S?.vs ?? (G ? symbols(G).filter(s => !(s in CONSTS)).sort() : []);
+  if (!G || vs.length !== 2 || has(G, 'vec') || symbols(G).some(s => !vs.includes(s) && !(s in CONSTS))) return null;
+  const given = numbersIn(m?.typed), still: OnHill = { k: 'still' };
+  const [on, say]: [OnHill, string] = !m ? [still, '']
+    : m.key === 'n' ? [{ k: 'up' }, 'the gradient points straight up the slope']
+    : m.key === 'm' ? [{ k: 'flat' }, 'where the ground is level: no way up']
+    : m.key === 'd' ? [{ k: 'walk', along: m.label.includes(`∂${vs[1]}`) ? 1 : 0 }, `walk along ${m.label.includes(`∂${vs[1]}`) ? vs[1] : vs[0]}, the other held still`]
+    : m.key === 'p' ? [{ k: 'touch', at: given.length === 2 ? [given[0], given[1]] : undefined }, 'as steep as the ground, both ways, where it touches']
+    : m.key === 'a' ? [{ k: 'fill', box: given.length === 4 ? given : undefined }, 'columns under it, thinner and thinner']
+    : [still, ''];
+  return hillScene(G, vs, on, say);
+}
+/** the numbers typed so far: "1, 2" */
+function numbersIn(text = ''): number[] {
+  const out = text.split(',').map(s => { try { return evaluate(parseExpr(s), {}); } catch { return NaN; } });
+  return out.every(Number.isFinite) ? out : [];
 }
 function odes(eq: Eq, m: Told | null): Scene | null {
   const p = symbols(eq).find(s => /′$/.test(s));

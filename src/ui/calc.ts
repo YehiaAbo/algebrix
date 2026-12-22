@@ -21,6 +21,7 @@ import { averaged, reflect, target } from '../engine/symmetry';
 import { underD } from '../engine/under';
 import { newD, restIn } from '../engine/halfway';
 import { cameBackFrom } from '../engine/cameback';
+import { slopeAlong, surfaceOf, tangentPlane, volumeUnder } from '../engine/surfaces';
 import { otherAxis } from '../engine/substitutions';
 import { waysFor, Way } from '../engine/ways';
 import { knownIntegral } from '../engine/knownint';
@@ -60,9 +61,11 @@ export function calcTechniques(this: App): Tech[] {
   const add = (group: string, t: Omit<Tech, 'group'>) => out.push({ ...t, group });
   const isFn = rel === 'expr' || rel === 'def';
   const isEq = rel === '=' || rel === 'def';
-  const vs = isFn ? calcVars(eq) : [];
+  // z = f(x, y): a height over a plane, with slopes, a gradient and a plane that touches it
+  const S = hasCalc(eq) ? null : surfaceOf(eq), high = S && rel === '=';
+  const vs = isFn || S ? calcVars(eq) : [];
   const field = rel === 'expr' && eq.lhs.k === 'vec' && !hasCalc(eq);
-  const multi = vs.length >= 2 && !hasCalc(eq) && !field;
+  const multi = (vs.length >= 2 || !!high) && !hasCalc(eq) && !field;
   const fresh = isFn && !hasCalc(eq) && !!v && !multi && !field;
   const diffs = hasDifferentials(eq);
   const slopes = !!letters(eq) && !diffs;
@@ -80,7 +83,11 @@ export function calcTechniques(this: App): Tech[] {
     add('Derivatives', { key: 'h', label: 'the definition (h → 0)', ok: !!def, run: () => { const d = definitionForm(this.eq, this.sel); if (d) this.apply(d, 1.15); } });
   } else if (multi) {
     const pv = aimed?.k === 'sym' && vs.includes(aimed.name) ? aimed.name : vs[0];
-    add('Several variables', { lead: true, key: 'd', label: `∂/∂${pv}${aimed?.k === 'sym' ? '' : ' (aim at a letter for another)'}`, ok: true, makes: () => partialOf(eq, pv), run: () => this.addWork(partialOf(this.eq, pv), `partial derivative in ${pv}`) });
+    const slope = (e: Eq) => (high ? slopeAlong(surfaceOf(e)!, pv) : partialOf(e, pv));
+    add('Several variables', { lead: true, key: 'd', label: `∂/∂${pv}${aimed?.k === 'sym' || vs.length < 2 ? '' : ' (aim at a letter for another)'}`, ok: true, makes: () => slope(eq), run: () => this.addWork(slope(this.eq), `partial derivative in ${pv}`) });
+    // y changing along with x after all: the slope along a path on it
+    const along = high && bv ? bothSides(eq, bv, []) : null;
+    if (along && !isErr(along)) add('Derivatives', { key: 'c', label: `d/d${bv}, everything changing with ${bv}`, ok: true, move: along, run: () => this.apply(bothSides(this.eq, bothVar(this.eq, this.sel)!, []), 1.1) });
   } else if (fresh) {
     add('Derivatives', { lead: true, key: 'd', label: `derivative d/d${v}`, ok: true, makes: () => derivativeOf(eq, v!), run: () => this.addWork(derivativeOf(this.eq, v!), 'derivative') });
   } else if (isEq && !field && !diffs) {
@@ -89,6 +96,8 @@ export function calcTechniques(this: App): Tech[] {
     // the constants of it changing too, when that is what is meant
     const held = bv ? heldStill(eq, bv) : [], every = held.length ? bothSides(eq, bv!, []) : null;
     if (every && !isErr(every)) add('Derivatives', { key: 'c', label: `d/d${bv}, ${held.join(', ')} changing too`, ok: true, move: every, run: () => this.apply(bothSides(this.eq, bothVar(this.eq, this.sel)!, []), 1.1) });
+  }
+  if (isEq && !rate && !field && !diffs && (high || !multi)) {
     const rates = hasCalc(eq) || symbols(eq).length < 2 ? null : ratesChain(eq);
     if (Array.isArray(rates)) add('Derivatives', { key: 't', label: 'rates: every letter changes with t', shortcut: true, ok: true, move: rates[1], run: () => this.ratesShortcut() });
   }
@@ -98,10 +107,10 @@ export function calcTechniques(this: App): Tech[] {
     add('Derivatives', { key: 'k', label: slopes ? 'as differentials: dy = … dx' : 'differentials of both sides', ok: !isErr(r), move: r, run: () => (slopes ? this.apply(toDifferentials(this.eq), 1.1) : this.differentialsKey()) });
   }
   // A′ = 100 − 4x: where A peaks or bottoms out, as an equation of its own
-  const L0 = isEq && !hasCalc(eq) ? levelsOff(eq) : null;
+  const L0 = isEq && !high && !hasCalc(eq) ? levelsOff(eq) : null;
   if (L0) add('Derivatives', { lead: true, key: 'm', label: `critical points (${L0.y}′ = 0)`, ok: true, makes: () => L0.eq, run: () => { const l = levelsOff(this.eq); if (l) this.addWork(l.eq, `critical points of ${l.y}`); } });
   // V = x(12 − 2x)²: the same in one go; and on x = 2, what V is there and whether it is a peak
-  const run = isEq && rel === '=' && !hasCalc(eq) && bv ? criticalOf(eq, bv) : { error: '' }, there = isEq && !hasCalc(eq) ? valueThere(eq, this.slots.flatMap(s => s.steps.map(t => t.eq))) : null;
+  const run = isEq && rel === '=' && !high && !hasCalc(eq) && bv ? criticalOf(eq, bv) : { error: '' }, there = isEq && !high && !hasCalc(eq) ? valueThere(eq, this.slots.flatMap(s => s.steps.map(t => t.eq))) : null;
   if (!('error' in run)) add('Derivatives', { key: 'm', label: `critical points (slope = 0)`, shortcut: true, ok: true, makes: () => run, run: () => this.addWork(criticalOf(this.eq, bv!), 'critical points') });
   if (there) add('Derivatives', { lead: true, key: 'v', label: there.kind ? `${there.name} at this ${there.kind}` : `${there.name} there`, ok: true, makes: () => there.eq, run: () => this.addWork(there.eq, `value of ${there.name} there${there.kind ? `, a ${there.kind}` : ''}`) });
   if (fresh) add('Derivatives', { key: 'm', label: 'critical points (f′ = 0)', shortcut: true, ok: true, makes: () => criticalOf(eq, v!), run: () => this.addWork(criticalOf(this.eq, v!), 'critical points') });
@@ -121,7 +130,7 @@ export function calcTechniques(this: App): Tech[] {
     add('Limits', { key: 'g', label: 'power down: e^(g ln f)', ok: !isErr(x), why: isErr(x) ? x.error : undefined, move: x, run: () => this.apply(expLog(this.eq, this.sel), 1.1) });
     if (L) this.addWays(L, w => add('Limits', w));
   } else if (fresh) {
-    add('Limits', { key: 'l', label: `limit as ${v} →`, ok: true, run: () => {}, ask: { prompt: `${v} →`, hint: 'a number, or inf', run: text => this.addWork(limitOf(this.eq, v!, text), 'limit') } });
+    add('Limits', { key: 'l', label: `limit as ${v} →`, ok: true, run: () => {}, ask: this.asks(`${v} →`, 'a number, or inf', text => limitOf(this.eq, v!, text), 'limit') });
   }
 
   // Integrals
@@ -166,7 +175,7 @@ export function calcTechniques(this: App): Tech[] {
   } else if (fresh || multi) {
     const iv = fresh ? v! : (aimed?.k === 'sym' && vs.includes(aimed.name) ? aimed.name : vs[0]);
     add('Integrals', { key: 'i', label: `antiderivative ∫ d${iv}`, ok: true, makes: () => eqOf(int(iv, cloneFresh(body(eq)))), run: () => this.addWork(eqOf(int(iv, cloneFresh(body(this.eq)))), 'antiderivative') });
-    if (fresh) add('Integrals', { key: 'a', label: 'definite integral (area)', ok: true, run: () => {}, ask: { prompt: 'from, to', hint: 'two numbers, like 0, 1', run: text => this.addWork(definiteOf(this.eq, v!, text), 'definite integral') } });
+    if (fresh) add('Integrals', { key: 'a', label: 'definite integral (area)', ok: true, run: () => {}, ask: this.asks('from, to', 'two numbers, like 0, 1', text => definiteOf(this.eq, v!, text), 'definite integral') });
   }
   if (has(eq, 'at')) {
     const p = plugBounds(eq, this.sel);
@@ -214,8 +223,14 @@ export function calcTechniques(this: App): Tech[] {
   if (multi) {
     add('Several variables', { key: 'n', label: 'gradient ∇', ok: true, makes: () => mkEq(grad(cloneFresh(body(eq)), vs), num(0), 'expr'), run: () => this.addWork(mkEq(grad(cloneFresh(body(this.eq)), vs), num(0), 'expr'), 'gradient') });
     add('Several variables', { key: 'm', label: 'critical points (∇ = 0)', shortcut: true, ok: true, makes: () => gradientZero(eq), run: () => this.addWork(gradientZero(this.eq), 'critical points: every partial is 0') });
+    if (S && vs.length <= 3) {
+      const like = (n: number) => Array.from({ length: n }, (_, i) => (n > vs.length ? (i % 2 ? 1 + (i >> 1) : 0) : i + 1)).join(', ');
+      if (vs.length > 1) add('Several variables', { key: 'p', label: vs.length === 2 ? 'the plane that touches it' : 'the flat one that touches it', ok: true, run: () => {}, ask: this.asks(`at ${vs.join(', ')} =`, `a point, like ${like(vs.length)}`, text => { const p = listed(text); return 'error' in p ? p : tangentPlane(surfaceOf(this.eq)!, p); }, 'tangent plane', true) });
+      if (vs.length > 1) add('Several variables', { key: 'a', label: `volume under it${vs.length === 2 ? '' : ' (a box)'}`, ok: true, run: () => {}, ask: this.asks(vs.map(v => `${v} from, to`).join(', '), `like ${like(2 * vs.length)}`, text => { const p = listed(text); return 'error' in p ? p : volumeUnder(surfaceOf(this.eq)!, p); }, 'volume under it') });
+    }
     const j = this.slots.findIndex((_, i) => i !== this.cur && !('error' in lagrange(eq, this.eqOf(i))));
-    add('Several variables', { key: 'k', label: j >= 0 ? `Lagrange condition, with (${j + 1})` : 'Lagrange (type a constraint first)', ok: j >= 0, run: () => this.addWork(lagrange(this.eq, this.eqOf(j)), `Lagrange condition with equation ${j + 1}`) });
+    // (k is the differentials of both sides for an equation: z = f gives dz = … dx + … dy)
+    if (!high || j >= 0) add('Several variables', { key: high ? 'l' : 'k', label: j >= 0 ? `Lagrange condition, with (${j + 1})` : 'Lagrange (type a constraint first)', ok: j >= 0, run: () => this.addWork(lagrange(this.eq, this.eqOf(j)), `Lagrange condition with equation ${j + 1}`) });
   }
   if (has(eq, 'grad')) add('Several variables', { lead: true, key: 'n', label: 'work out ∇', ok: true, run: () => this.apply(gradStep(this.eq, this.sel), 1.1) });
   if (hasDot(eq)) add('Several variables', { lead: true, key: 'o', label: 'dot product', ok: true, run: () => this.apply(dotStep(this.eq, this.sel), 1.1) });
@@ -265,16 +280,20 @@ function limitOf(e: Eq, v: string, text: string): Eq | { error: string } {
 
 /** ∫ from a to b of the expression, as a new one */
 function definiteOf(e: Eq, v: string, text: string): Eq | { error: string } {
-  const parts = text.split(/,|\bto\b/).map(t => t.trim()).filter(Boolean);
-  if (parts.length !== 2) return { error: 'Type the two bounds with a comma between them, like 0, 1.' };
-  let lo: Node, hi: Node;
-  try { [lo, hi] = parts.map(t => parseExpr(t.replace(/^(-?)inf(inity)?$/i, '$1∞'))); } catch (err) { return { error: (err as Error).message }; }
-  return eqOf(int(v, cloneFresh(body(e)), lo, hi));
+  const p = listed(text);
+  if ('error' in p) return p;
+  if (p.length !== 2) return { error: 'Type the two bounds with a comma between them, like 0, 1.' };
+  return eqOf(int(v, cloneFresh(body(e)), p[0], p[1]));
+}
+
+/** numbers typed with commas between them (or "0 to 1") */
+function listed(text: string): Node[] | { error: string } {
+  try { return text.split(/,|\bto\b/).map(t => t.trim()).filter(Boolean).map(t => parseExpr(t.replace(/^(-?)inf(inity)?$/i, '$1∞'))); } catch (err) { return { error: (err as Error).message }; }
 }
 
 const hasDot = (n: Node) => { let f = false; walk(n, m => { if (m.k === 'mul' && m.factors.filter(x => x.k === 'vec').length === 2) f = true; }); return f; };
 const has = (n: Node, k: string) => { let f = false; walk(n, m => { if (m.k === k) f = true; }); return f; };
-const body = (e: Eq) => (e.rel === 'def' ? e.rhs : e.lhs);
+const body = (e: Eq) => (e.rel === 'def' ? e.rhs : relOf(e) === '=' ? surfaceOf(e)?.f ?? e.lhs : e.lhs);
 const eqOf = (n: Node): Eq => mkEq(n, num(0), 'expr');
 
 /** C + f: the integrating factor method, every step played */
@@ -306,6 +325,11 @@ export function splitComponents(this: App) {
 /** letters named from a piece (u = x²), to put back once the work in u is done */
 export function substitutions(this: App): Record<string, Node> {
   return this.namedLetters();
+}
+
+/** what a card asks for, the work it gives (shown as it is typed), and that work put on the sheet */
+export function asks(this: App, prompt: string, hint: string, makes: (text: string) => Eq | { error: string }, why: string, done = false): Tech['ask'] {
+  return { prompt, hint, makes, run: text => this.addWork(makes(text), why, done) };
 }
 
 /** a new equation to work on, next to this one (done: it is an answer, so there is no next rule to point at) */

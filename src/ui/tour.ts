@@ -393,6 +393,15 @@ export const TOURS: TourDef[] = [
     ],
   },
   {
+    id: 'surface', group: 'Calculus 3', name: 'A surface and its plane', blurb: 'Its slopes by name, the plane that touches it, the volume under it.',
+    steps: [
+      { load: 'z = 4 - x^2 - y^2', say: `A hill over the plane. ${C('d')}: its slope as x moves, called z<sub>x</sub>.`, done: t => text(t.app).startsWith('z_x') },
+      { say: `Back to the hill with <kbd>1</kbd>. ${C('p')}, type <kbd>1</kbd> <kbd>,</kbd> <kbd>1</kbd> and press Enter: the plane that lies flat against it there. The graph shows both.`, done: t => t.app.slots.length === 3 && text(t.app).startsWith('z = 2') },
+      { say: `<kbd>1</kbd> again. ${C('a')} and type 0, 1, 0, 1: the volume under it, over that square.`, done: t => text(t.app).startsWith('∫') },
+      { say: 'Press <kbd>e</kbd>: the inside integral first, then the outside one.', done: t => text(t.app) === '10/3' },
+    ],
+  },
+  {
     id: 'gradient', group: 'Calculus 3', name: 'The gradient', blurb: 'Every partial at once, and the slope in any direction.',
     steps: [
       { load: 'x^2 y', say: `${C('n')}: ∇, the gradient. It points the way the function climbs fastest.`, done: t => text(t.app).startsWith('∇') },

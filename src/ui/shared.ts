@@ -53,9 +53,10 @@ export const OP_SHOW: Record<string, string> = { '+': '+', '-': '−', '*': '×'
 export const LABEL_CHARS = 'asdfghjklqwertyuiopzxcvbnm';
 export const DOMAIN_TEXT: Record<Domain, string> = { real: 'real number', positive: 'positive', nonneg: 'zero or more', integer: 'whole number' };
 
-/** group: its section in the C hub. ask: it needs something typed first (a limit's target, bounds) */
+/** group: its section in the C hub. ask: it needs something typed first (a limit's target, bounds, a point);
+ *  makes: what that gives, shown while it is typed */
 export interface Tech {
-  key: string; label: string; ok: boolean; why?: string; run: () => void; group?: string; lead?: boolean; shortcut?: boolean; ask?: { prompt: string; hint: string; run: (text: string) => void };
+  key: string; label: string; ok: boolean; why?: string; run: () => void; group?: string; lead?: boolean; shortcut?: boolean; ask?: { prompt: string; hint: string; run: (text: string) => void; makes?: (text: string) => Eq | { error: string } };
   /** what it does to this equation, already worked out: drawn on its card, and played on the stage while you browse to it */
   move?: MoveResult;
   /** a new equation it adds instead (a derivative, a gradient): drawn on its card */
@@ -65,7 +66,7 @@ export interface Tech {
 }
 /** calc: the calculus hub (C) rather than the algebra hub (Tab); there, menu is where you are in it
  *  (ui/menu/model.ts) and asking the technique waiting for typed input */
-export interface Hub { forms: Form[]; techs: Tech[]; sticky: boolean; awaitVar: boolean; pending?: string; calc?: boolean; /** ; : the same menu, over what is given (ui/givens.ts) */ given?: boolean; asking?: Tech; /** C's picture of what you are working on */ lens?: Lens; menu: MenuState; typing?: boolean; typed?: string }
+export interface Hub { forms: Form[]; techs: Tech[]; sticky: boolean; awaitVar: boolean; pending?: string; calc?: boolean; /** ; : the same menu, over what is given (ui/givens.ts) */ given?: boolean; asking?: Tech; /** the card C's picture plays, pointed at or browsed */ shown?: number | null; /** C's picture of what you are working on */ lens?: Lens; menu: MenuState; typing?: boolean; typed?: string }
 
 /** words that are on their way while you type them: their first letters shouldn't show as a·b */
 const WORDS = [...FNS, 'int', 'integral', 'iint', 'iiint', 'lim', 'sum', 'prod', 'pi', 'grad', 'div', 'curl', 'inf',

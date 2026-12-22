@@ -6,6 +6,7 @@ import { compile } from '../engine/compile';
 import { Pt, clamp } from './frame';
 import { fmt, niceStep } from './numbers';
 import { css, themeKey } from './paint';
+import { levelPlaces } from './sample';
 
 export type P3 = [number, number, number];
 /** c: its own colour (one of several surfaces, a plane); else shaded by height */
@@ -54,6 +55,21 @@ export function surface(e: Eq, axes: string[], values: Record<string, number>, R
     return sheet(compile(b, [axes[u], axes[v]], values), u, v, w, R);
   }
   return balance(e, axes, values, R);
+}
+
+/** the way a sheet faces, when it is a plane: its faces all face alike */
+export function flatWay(faces: Face[]): number[] | null {
+  if (!faces.length) return null;
+  const n = norm(faces[0].n);
+  return faces.every(f => Math.abs(dot(norm(f.n), n)) > 1 - 1e-6) ? n : null;
+}
+
+/** where one height over the plane touches another: level with it, at the same height (a tangent plane) */
+export function touching(a: Eq, b: Eq, axes: string[], values: Record<string, number>, R: number): P3[] {
+  const height = (e: Eq) => { const f = e.lhs.k === 'sym' && e.lhs.name === axes[2] ? e.rhs : e.rhs.k === 'sym' && e.rhs.name === axes[2] ? e.lhs : null; return f && !symbols(f).includes(axes[2]) ? compile(f, [axes[0], axes[1]], values) : null; };
+  const f = height(a), g = height(b);
+  if (!f || !g) return [];
+  return levelPlaces((x, y) => f(x, y) - g(x, y), [0, 0], [R, R]).filter(([x, y]) => Math.abs(f(x, y) - g(x, y)) < 1e-6 * (1 + Math.abs(f(x, y))) && Math.abs(f(x, y)) <= R).map(([x, y]): P3 => [x, y, f(x, y)]);
 }
 
 /** the height f over a grid of the two other letters */

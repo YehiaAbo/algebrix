@@ -138,6 +138,7 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `said.ts` | What a simplification did, said as the sum it was (7 − 3 = 4). |
 | `carry.ts` | A piece in hand: every place it can be put down and the move that is (across, along, into a like term, through a bracket, out of an ∫), found by trying them; and the pieces a fact can be put down on. |
 | `extremes.ts` | Peaks and dips by hand: slope = 0 as an equation, then the value there and which it is. |
+| `surfaces.ts` | z = f(x, y): what counts as one, its slopes by name (z_x, z_xy), the plane that touches it, the volume under it. |
 | `cameback.ts` | The integral that by parts brings back (∫ eˣ sin x dx): it is an unknown on both sides, solved for. |
 | `halfway.ts` | A substitution done by hand, a piece at a time: u is named, then dx = du/g′, then what is left of x written in u. |
 | `under.ts` | A factor under the d and out again (x dx = ½ d(x²)), an integral against d(g): read off in g, its two sides traded (by parts). |
@@ -181,14 +182,16 @@ change, never only where they are drawn.
 
 The pictures in C (`src/story/`): `sceneFor(section, equation, aim, letter, move)` gives a `Scene`, which draws
 itself at a moment (`i`: how far it has come in, `t`: how far the move has played). `ui/lens.ts` plays them:
-the last move back, then the next one from the same picture.
+the last move back, then the next one from the same picture. The card browsed plays, or the one the mouse rests on; what a
+card is given (a point, bounds, a target) drives its picture and its result as it is typed (`Tech.ask.makes`).
 
 | `src/story/` | Owns |
 |---|---|
 | `scene.ts`, `pick.ts` | What a scene is and its small pens; which picture a section shows and what each move does to it. |
 | `strips.ts`, `integral.ts` | An area in thin strips, and the same strips along u (each keeps what it holds); by parts, reflections, the area so far. |
 | `slope.ts` | Tangents, flat places, secants, the product and chain rules; limits close up and from far away. |
-| `series.ts`, `flat.ts` | Sums that stack or cancel, Taylor; systems turning about their solution, matrices, level curves, slope fields, fields with dust. |
+| `series.ts`, `flat.ts` | Sums that stack or cancel, Taylor; systems turning about their solution, matrices, slope fields, fields with dust. |
+| `hill.ts` | f(x, y) as ridge lines: a walk along one (∂), the way up, level places, a plane touching, columns under it. |
 | `givens.ts` | What is given as curves, where they all hold, and the line you are on as the level curve through those points. |
 
 A new move in C gets its picture in `pick.ts`: by its key or rule, one line that says what it does, and the way the scene bends.
