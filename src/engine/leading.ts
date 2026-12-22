@@ -6,13 +6,13 @@
 // their leading term.
 import { Node, Eq, Lim, num, sym, add, mul, frac, pow, fn, lim, evaluate, symbols, replace, key } from './ast';
 import { Rat, rat, radd, rmul, rdiv, negate, fresh } from './terms';
-import { simplify, newHints } from './simplify';
+import { newHints } from './simplify';
 import { toText } from './print';
 import { apart as factorsOf, rateOf, substitute } from './calculus';
 import { expandAll, polyOf } from './rewrite';
 import { CheckedResult, checked } from './moves';
+import { tidy } from './small';
 
-const tidy = (n: Node) => simplify(n, newHints());
 
 /* ---------- exact numbers ---------- */
 

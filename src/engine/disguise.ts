@@ -2,12 +2,11 @@
 // g(k) − g(k + 1), or g(k + 1)/g(k) in a product, for the telescoping rule to finish.
 import { Node, Sum, num, add, mul, neg, frac, pow, fn, sym, evaluate, symbols } from './ast';
 import { apart, derivative, dependsOn, substitute } from './calculus';
-import { simplify, newHints } from './simplify';
 import { ratNode } from './integrate';
 import { fresh } from './terms';
 import { toText } from './print';
+import { tidy } from './small';
 
-const tidy = (n: Node) => simplify(n, newHints());
 const at = (n: Node, v: string, by: Node) => tidy(substitute(fresh(n), v, add([sym(v), by])));
 const next = (n: Node, v: string) => at(n, v, num(1));
 const env = (n: Node, v: string) => Object.fromEntries(symbols(n).filter(s => s !== v).map((s, i) => [s, 0.37 + 0.23 * i]));

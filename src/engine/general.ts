@@ -19,10 +19,10 @@ import { expandAll } from './rewrite';
 import { finishCalc } from './calcmoves';
 import { fnTemplate, inverseOf, wrapNode } from './wrap';
 import { nonneg } from './simplify';
+import { tidy } from './small';
 
 const one = () => 1;
 const t = (n: Node) => toText(n);
-const tidy = (n: Node) => simplify(n, newHints());
 
 /** every place in n that reads the same as `what` (by shape, not by id) */
 function copiesOf(n: Node, what: Node): Node[] {

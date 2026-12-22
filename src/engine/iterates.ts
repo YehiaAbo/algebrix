@@ -1,15 +1,14 @@
 // An expression put into itself. Pure. √(2 + √(2 + √(2 + x))) is f(f(f(x))) for f(x) = √(2 + x), and for
 // an f that only goes up, f(f(f(x))) = x exactly where f(x) = x: if f(x) > x then f(f(x)) > f(x) > x, and
 // so on up. x^(x³) = 3 hides the same kind of thing: cubed, it is u^u = 3³ with u = x³.
-import { Node, Eq, num, pow, eq, evaluate, key, walk, symbols } from './ast';
+import { Node, Eq, num, pow, eq, evaluate, key, walk } from './ast';
 import { fresh } from './terms';
-import { simplify, newHints } from './simplify';
+import { newHints } from './simplify';
 import { substitute } from './calculus';
 import { toText } from './print';
 import { Checked, checked, isErr } from './moves';
+import { has, tidy } from './small';
 
-const has = (n: Node, v: string) => symbols(n).includes(v);
-const tidy = (n: Node) => simplify(n, newHints());
 const isLetter = (n: Node, v: string) => n.k === 'sym' && n.name === v;
 
 /** f with n = f(f(…f(v))), two deep or more: the smallest piece around v that n is made of */

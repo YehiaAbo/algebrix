@@ -5,6 +5,9 @@
 import type { Flight } from '../engine/simplify';
 import { Glyph, Layout, Rect, fontMetrics, layout } from './layout';
 
+/** how a drawing on a canvas or in the tree glides: fast, then settling */
+export const ease = (t: number) => 1 - Math.pow(1 - t, 3);
+
 export interface Transition {
   focus?: string;
   absorbs?: Map<string, string>;

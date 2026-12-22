@@ -5,18 +5,17 @@
 //   tan⁻¹ of a fraction, as tan⁻¹ u(k + d) − tan⁻¹ u(k)
 //   a rationalized bottom, partial fractions, a log taken apart
 // and a ∏ as one factored fraction. Every one is checked by value, like any form.
-import { Node, Sum, num, sym, add, neg, mul, frac, pow, fn, cloneFresh, evaluate, symbols, key, children, withChildren, walk } from './ast';
+import { Node, Sum, num, sym, add, neg, mul, frac, pow, fn, evaluate, symbols, key, children, withChildren, walk } from './ast';
 import { Rat, rat, radd, rmul, rdiv, gcd } from './terms';
 import { divide, poly, polyText, partialFractions, factorFully } from './polytools';
 import { denest, rationalize } from './surds';
 import { combineFractions } from './rewrite';
-import { simplify, newHints } from './simplify';
+import { newHints } from './simplify';
 import { parseExpr } from './parse';
 import { dependsOn, substitute } from './calculus';
 import { disguised } from './disguise';
+import { fresh, tidy } from './small';
 
-const fresh = <T extends Node>(n: T): T => cloneFresh(n);
-const tidy = (n: Node) => simplify(n, newHints());
 type P = Rat[];
 const zeroP = (p: P) => p.every(c => c.p === 0);
 const trim = (p: P): P => { const q = [...p]; while (q.length > 1 && q[q.length - 1].p === 0) q.pop(); return q; };

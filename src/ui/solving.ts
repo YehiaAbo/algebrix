@@ -188,11 +188,6 @@ export function judge(this: App, i: number): string | null {
   return slot.bad;
 }
 
-export function cycleDomain(this: App, v: string) {
-  const order: Domain[] = ['real', 'positive', 'nonneg', 'integer'];
-  this.setDomain(v, order[(order.indexOf(this.domains[v] ?? 'real') + 1) % order.length]);
-}
-
 /** what a letter can be (the rail's card, or a click on it): every answer is judged again */
 export function setDomain(this: App, v: string, next: Domain) {
   if ((this.domains[v] ?? 'real') === next) return;

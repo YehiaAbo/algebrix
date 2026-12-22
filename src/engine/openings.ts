@@ -11,7 +11,7 @@
 //     of answers
 import { Node, Eq, Env, num, add, mul, frac, pow, eq, fn, sqrt, evaluate, key, symbols, walk, relOf, children, withChildren } from './ast';
 import { negate, fresh } from './terms';
-import { simplify, newHints } from './simplify';
+import { newHints } from './simplify';
 import { expandAll } from './rewrite';
 import { toText } from './print';
 import { Checked, checked, introduced, isErr } from './moves';
@@ -22,10 +22,8 @@ import { clearLetterFractions } from './isolate';
 import { asSquares } from './squares';
 import { barRegions } from './bars';
 import { iterated, selfPower } from './iterates';
+import { has, isZero, tidy } from './small';
 
-const has = (n: Node, v: string) => symbols(n).includes(v);
-const tidy = (n: Node) => simplify(n, newHints());
-const isZero = (n: Node) => n.k === 'num' && n.v === 0;
 const step = (e: Eq, next: Eq, label: string, extra: { implies?: boolean; conditions?: string[]; factor?: () => number; check?: () => [number, number][]; rule?: string } = {}): Checked | null => {
   const r = checked(e, { eq: next, label, hints: newHints(), factor: () => 1, select: null, ...extra });
   return isErr(r) ? null : r;

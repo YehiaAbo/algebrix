@@ -6,12 +6,11 @@
 import { Node, Eq, Sum, Env, num, sym, add, neg, mul, frac, lim, sum, findPath, replace, evaluate, symbols, cloneFresh, walk, children, withChildren } from './ast';
 import { CheckedResult, Checked, MoveOk, checked } from './moves';
 import { substitute, dependsOn } from './calculus';
-import { simplify, newHints } from './simplify';
+import { newHints } from './simplify';
 import { toText } from './print';
+import { isInf, tidy } from './small';
 
 const one = () => 1;
-const isInf = (n: Node) => n.k === 'sym' && n.name === '∞';
-const tidy = (n: Node) => simplify(n, newHints());
 const plus = (n: Node, d: number) => tidy(add([cloneFresh(n), num(d)]));
 
 /** a term as you'd write it: the index put in, sums of whole numbers worked out (k + 1 → 3), 1s and

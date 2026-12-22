@@ -6,7 +6,7 @@
 import { Node, Eq, Int, Env, num, add, mul, neg, frac, pow, sym, eq, int, key, replace, walk, evaluate, symbols, children, withChildren } from './ast';
 import { CheckedResult, checked, isErr, solvedFor } from './moves';
 import { dependsOn, derivative, substitute } from './calculus';
-import { simplify, newHints } from './simplify';
+import { newHints } from './simplify';
 import { polyOf, expandAll } from './rewrite';
 import { reduced } from './multipoly';
 import { Rat, rat, radd, rmul, fresh } from './terms';
@@ -14,9 +14,9 @@ import { ratNode, endOf } from './integrate';
 import { isolate, splitCases } from './isolate';
 import { hasAnyRoot } from './surds';
 import { toText } from './print';
+import { tidy } from './small';
 
 export interface Sub { move: CheckedResult; side?: Eq; u?: string; g?: Node }
-const tidy = (n: Node) => simplify(n, newHints());
 const times = (a: Node, b: Node) => tidy(mul([a, b]));
 const letter = (e: Eq, v: string) => ['u', 'w', 's', 't'].find(n => n !== v && !symbols(e).includes(n)) ?? 'u';
 

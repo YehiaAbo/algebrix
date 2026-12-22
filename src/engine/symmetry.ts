@@ -6,7 +6,7 @@
 import { Node, Eq, Int, Sum, num, add, mul, neg, frac, int, findPath, replace, walk, evaluate, symbols, key, sym, fn, pow, children as kids, withChildren as rebuild } from './ast';
 import { CheckedResult, checked, isErr } from './moves';
 import { substitute, dependsOn } from './calculus';
-import { simplify, newHints } from './simplify';
+import { newHints } from './simplify';
 import { expandAll, combineFractions } from './rewrite';
 import { knownNumber } from './calcmoves';
 import type { Known } from './powerseries';
@@ -14,9 +14,9 @@ import { combineLogs } from './isolate';
 import { reduced } from './multipoly';
 import { fresh } from './terms';
 import { toText } from './print';
+import { tidy } from './small';
 
 const one = () => 1;
-const tidy = (n: Node) => simplify(n, newHints());
 
 /** the integral aimed at, or the first one */
 export function target(e: Eq, sel: string | null): Int | null {

@@ -5,13 +5,13 @@
 // fraction. Two of them: it solves a quadratic, which says it with one root.
 import { Node, Eq, num, add, frac, neg, sqrt, evaluate, findPath, replace, symbols, walk, key } from './ast';
 import { CheckedResult, Checked, checked, isErr } from './moves';
-import { simplify, newHints } from './simplify';
+import { newHints } from './simplify';
 import { ratNode } from './integrate';
 import { gcd } from './terms';
 import { oneWave } from './waves';
 import { toText } from './print';
+import { tidy } from './small';
 
-const tidy = (n: Node) => simplify(n, newHints());
 /** p/q when the angle is p/q of a full turn */
 function turn(n: Node): [number, number] | null {
   const x = symbols(n).some(s => s !== 'π') ? NaN : evaluate(n, {}) / (2 * Math.PI);

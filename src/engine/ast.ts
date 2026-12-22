@@ -119,8 +119,6 @@ export const DEFS = new Map<string, { param: string; body: Node }>();
 /** a definition's letters (f(x, y) = … keeps them as "x,y") and a call's inputs, in order */
 export const paramsOf = (d: { param: string }) => d.param.split(',');
 export const argsOf = (n: Node): Node[] => (n.k === 'call' && n.arg.k === 'vec' ? n.arg.items : n.k === 'call' ? [n.arg] : []);
-/** f(x) or f(x, y) as written in its definition */
-export const defCall = (F: string, d: { param: string }): Node => { const ps = paramsOf(d); return call(F, ps.length > 1 ? vec(ps.map(p => sym(p))) : sym(ps[0])); };
 /** what DEFS says, as text: anything cached by an equation's key that evaluates it must add this,
  *  since y = I(5) is worth something else (or nothing) when I changes. Set wherever DEFS is filled */
 export const defsSig = { v: '' };

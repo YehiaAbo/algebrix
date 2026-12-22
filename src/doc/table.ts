@@ -1,18 +1,8 @@
+import { group } from './braces';
+
 // A LaTeX table (tabular) as the page draws it: KaTeX has no tabular, so it becomes an array whose
 // cells are text (\text{…} keeps their words and their $maths$), with its rules (| and \hline). The
 // page keeps the tabular's source; this is only how it is drawn. Pure (tests/table.test.ts).
-
-/** the group {…} at i (s[i] === '{'): its inside and the index after it */
-function group(s: string, i: number): [string, number] {
-  let depth = 0;
-  for (let j = i; j < s.length; j++) {
-    const c = s[j];
-    if (c === '\\') { j++; continue; }
-    if (c === '{') depth++;
-    else if (c === '}' && --depth === 0) return [s.slice(i + 1, j), j + 1];
-  }
-  return [s.slice(i + 1), s.length];
-}
 
 /** a column spec KaTeX's array reads: l c r and |, with p{…} as l, *{3}{c} spelled out, @{} > < gone */
 function spec(s: string): string {

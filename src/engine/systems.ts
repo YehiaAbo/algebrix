@@ -7,10 +7,10 @@ import { expandAll } from './rewrite';
 import { toText } from './print';
 import { MoveResult, CheckedResult, isErr, checked, solvedFor, applyBothChecked } from './moves';
 import { isolate } from './isolate';
+import { has } from './small';
 
 const t = (n: Node) => toText(n);
 const one = () => 1;
-const has = (n: Node, v: string) => symbols(n).includes(v);
 
 /* ---------- substitution between equations ---------- */
 

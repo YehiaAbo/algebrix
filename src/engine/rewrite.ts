@@ -322,6 +322,8 @@ export function combineFractions(n: Node, h: Hints): Node | null {
   const dens: Node[] = [];
   for (const t of n.terms) if (t.k === 'frac' && !dens.some(d => key(d) === key(t.den))) dens.push(t.den);
   const numeric = dens.every(d => d.k === 'num');
+  // thirty different bottoms make one of degree thirty: nothing anyone could read, or a number could hold
+  if (!numeric && dens.length > 12) return null;
   let D: Node;
   const numer: Node[] = [];
   if (numeric) {

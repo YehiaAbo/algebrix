@@ -6,9 +6,9 @@ import { simplify, newHints, Hints } from './simplify';
 import { expandAll } from './rewrite';
 import { factorFully } from './polytools';
 import { Checked, checked, isErr } from './moves';
+import { tidy, written } from './small';
 
 const hints = newHints;
-const tidy = (n: Node) => simplify(n, newHints());
 /** multiplied out, with u^(1/2) as √u and √2·√3 as √6, so that like roots meet */
 const spread = (n: Node): Node => {
   const join = (m: Node): Node => {
@@ -19,7 +19,6 @@ const spread = (n: Node): Node => {
   };
   return tidy(expandAll(tidy(join(expandAll(tidy(n), newHints()))), newHints()));
 };
-const written = (r: Rat): Node => (r.q === 1 ? num(r.p) : frac(num(r.p), num(r.q)));
 
 /** is there a root anywhere in it? */
 export const hasAnyRoot = (n: Node) => { let f = false; walk(n, m => { if (m.k === 'sqrt' || (m.k === 'pow' && m.exp.k === 'num' && !Number.isInteger(m.exp.v))) f = true; }); return f; };

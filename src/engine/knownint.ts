@@ -2,16 +2,16 @@
 // but the name does them: ln(sin x), sin x/x, e^(−x²), 1/(1 + xⁿ), xᵃ(ln x)ᵏ and xᵏe^(−ax).
 import { Node, Eq, Int, Env, num, add, mul, neg, frac, pow, fn, sqrt, sym, evaluate, replace, symbols } from './ast';
 import { Checked, checked, isErr } from './moves';
-import { simplify, newHints } from './simplify';
+import { newHints } from './simplify';
 import { expandAll, polyOf } from './rewrite';
 import { knownNumber } from './calcmoves';
 import { dependsOn } from './calculus';
 import { target } from './symmetry';
 import { fresh } from './terms';
 import { toText } from './print';
+import { tidy } from './small';
 
 const one = () => 1;
-const tidy = (n: Node) => simplify(n, newHints());
 
 /** ∫₀^∞ of something that swings forever: its waves (0 to π, π to 2π, …) summed, averaging the partial
  *  sums again and again so they settle */

@@ -13,10 +13,10 @@ import { inverseOf, peel, wrapBoth } from './wrap';
 import { seeThrough, backIn } from './hidden';
 import { opening } from './openings';
 import { cubicSteps, angleCases } from './cubic';
+import { has } from './small';
 
 const t = (n: Node) => toText(n);
 const one = () => 1;
-const has = (n: Node, v: string) => symbols(n).includes(v);
 
 /* ---------- tidy: simplify both sides, as its own (auto) step ---------- */
 /** f(4) = 2·4 + 3: the side f(4) is what the equation is about (a value put into f), so working

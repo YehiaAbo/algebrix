@@ -10,13 +10,12 @@ import { newHints, simplify } from './simplify';
 import { times, plus, prettyDerivative, knownNumber } from './calcmoves';
 import { partialFractions, longDivide, slopeSplit } from './polytools';
 import { expandAll, combineFractions } from './rewrite';
+import { isNum, tidy } from './small';
 
 const one = () => 1;
 /** a letter raised, for labels: eˣ, eʸ, eᵗ */
 const SUP: Record<string, string> = { x: 'ˣ', y: 'ʸ', t: 'ᵗ', u: 'ᵘ', s: 'ˢ', w: 'ʷ', z: 'ᶻ' };
 const fresh = cloneFresh;
-const isNum = (n: Node, v?: number) => n.k === 'num' && (v === undefined || n.v === v);
-const tidy = (n: Node) => simplify(n, newHints());
 
 /** a number as an exact node when it is a simple fraction: 0.75 → 3/4 */
 export function ratNode(x: number): Node | null {

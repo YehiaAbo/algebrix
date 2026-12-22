@@ -20,7 +20,7 @@ import { suggest, now, ends, Choice } from './mathed/words';
 import { ownWords, readLatex, definitionsOf, takeDefs } from './latexin';
 import katex from 'katex';
 import { readCD, cdLatex, CD, Cell, Arrow, Kind } from './diagram';
-const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+import { escapeHtml as esc } from '../ui/shared';
 
 export interface PaperHost {
   doc(): Doc;

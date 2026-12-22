@@ -10,7 +10,7 @@ import {
 } from './ast';
 import { simplify, newHints, Hints, MATRIX } from './simplify';
 import { expandAll, standardOrder } from './rewrite';
-import { negate, isNeg, absOf } from './terms';
+import { negate, isNeg, absOf, gcd } from './terms';
 import { reduced, factorMany } from './multipoly';
 import { toText } from './print';
 import { MoveResult, CheckedResult, Checked, checked, isErr, neverZero, sampleIn } from './moves';
@@ -342,7 +342,6 @@ export function isReduced(M: Mat): boolean {
 }
 
 const intOf = (n: Node) => { const v = value(n); return Number.isInteger(v) ? v : null; };
-const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : Math.abs(a));
 
 /** the next thing a careful person would do to M on the way to its reduced form (columns before
  *  `until` only), or null when it is there */

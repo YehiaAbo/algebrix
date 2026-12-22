@@ -7,6 +7,7 @@ import { Stage } from '../render/stage';
 import { Arrow, Edge, Item, LABEL_GAP, Layout, LayoutOpts, layoutTree, TNode, Tree } from './tree';
 import { ms } from './prefs';
 import { mathLabel } from './mathlabel';
+import { ease } from '../render/stage';
 
 export interface HeadInfo { tag: { text: string; cls: string } | null; offer: string; linked: boolean; focus: boolean }
 export interface TreeViewOpts {
@@ -19,7 +20,6 @@ export interface TreeViewOpts {
 }
 
 const SVGNS = 'http://www.w3.org/2000/svg';
-const ease = (t: number) => 1 - Math.pow(1 - t, 3);
 let viewN = 0;
 
 interface Pos { x: number; y: number }

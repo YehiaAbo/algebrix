@@ -4,12 +4,12 @@
 import { Node, Eq, Sum, num, add, mul, neg, frac, pow, sqrt, fn, sym, evaluate, replace, symbols } from './ast';
 import { CheckedResult, checked } from './moves';
 import { apart, dependsOn } from './calculus';
-import { simplify, newHints } from './simplify';
+import { newHints } from './simplify';
 import { partialFractions } from './polytools';
 import { polyOf } from './rewrite';
 import { Rat, rat, radd, rmul, rdiv, fresh, safe } from './terms';
+import { tidy } from './small';
 
-const tidy = (n: Node) => simplify(n, newHints());
 /** c·(±1)ⁿ/(n + a)ʲ */
 export interface OverLine { c: Rat; alternates: boolean; a: Rat; j: number }
 

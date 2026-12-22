@@ -7,7 +7,7 @@
 import { Node, Eq, Int, Lim, Sum, Env, num, add, mul, neg, frac, pow, sym, sum, int, replace, walk, evaluate, symbols, children, withChildren } from './ast';
 import { Checked, CheckedResult, checked, isErr } from './moves';
 import { apart, dependsOn, rateOf, substitute } from './calculus';
-import { simplify, newHints } from './simplify';
+import { newHints } from './simplify';
 import { expandAll } from './rewrite';
 import { reduced } from './multipoly';
 import { oneWave } from './waves';
@@ -15,9 +15,9 @@ import { fresh, gcd, radd, rat, termInfo } from './terms';
 import { partialFractions } from './polytools';
 import { toText } from './print';
 import { OverLine, overLine } from './zeta';
+import { tidy } from './small';
 
 const one = () => 1;
-const tidy = (n: Node) => simplify(n, newHints());
 const product = (ns: Node[]) => (ns.length === 0 ? num(1) : ns.length === 1 ? ns[0] : mul(ns));
 const e_ = (x: Node) => pow(sym('e'), x);
 const free = (T: Node, wanted: string[]) => wanted.find(w => !symbols(T).includes(w)) ?? wanted[0];

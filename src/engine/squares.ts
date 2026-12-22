@@ -6,8 +6,8 @@ import { Node, num, add, mul, frac, pow, symbols, withChildren, children } from 
 import { Rat, rat, radd, rmul, rdiv, negate, fresh } from './terms';
 import { monomials } from './multipoly';
 import { primeFactors } from './polytools';
+import { written } from './small';
 
-const written = (r: Rat): Node => (r.q === 1 ? num(r.p) : frac(num(r.p), num(r.q)));
 const minus = (a: Rat, b: Rat) => radd(a, rmul(rat(-1), b));
 
 /** 6ˣ as 2ˣ·3ˣ and 4ˣ as (2ˣ)², so that exponentials are monomials too */

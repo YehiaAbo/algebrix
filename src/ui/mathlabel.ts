@@ -3,7 +3,7 @@
 // doesn't read as maths stays as it was written. Every place that shows maths inside words (the bar,
 // messages, conditions, the graph's caption) goes through here, so none of it shows as typed code.
 import { OPERATORS, parseEquation } from '../engine/parse';
-import { Node, find } from '../engine/ast';
+import { Node, find, children, withChildren, sym } from '../engine/ast';
 import { layout } from '../render/layout';
 import { Stage } from '../render/stage';
 import { pretty } from './shared';
@@ -11,11 +11,19 @@ import { pretty } from './shared';
 /** the smallest maths on a card that can still be read, px */
 const SMALLEST = 8;
 
-/** math drawn small for a card, shrunk to fit its width */
+/** a long sum as its first two terms, ⋯ and its last */
+function shortened(n: Node): Node {
+  const m = n.k === 'add' && n.terms.length > 4 ? { ...n, terms: [n.terms[0], n.terms[1], sym('⋯'), n.terms[n.terms.length - 1]] } : n;
+  const ks = children(m), short = ks.map(shortened);
+  return short.some((k, i) => k !== ks[i]) ? withChildren(m, short) : m;
+}
+
+/** math drawn small for a card, shrunk to fit its width; what is too long even then is shortened */
 export function cardMath(n: Node, size = 15, maxW = 240, maxH = Infinity): HTMLElement {
-  let lay = layout(n, size);
-  const fit = Math.min(maxW / lay.w, maxH / (lay.asc + lay.desc));
-  if (fit < 1) lay = layout(n, Math.max(SMALLEST, size * fit));
+  const fit = (of: Node) => { const l = layout(of, size); return Math.min(1, maxW / l.w, maxH / (l.asc + l.desc)) * size; };
+  let shown = n, at = fit(n);
+  if (at < SMALLEST) { shown = shortened(n); at = shown === n ? at : fit(shown); }
+  const lay = layout(shown, Math.max(SMALLEST, at));
   const mini = document.createElement('div');
   mini.className = 'mini';
   mini.style.width = lay.w + 'px';
@@ -103,7 +111,7 @@ function pieces(text: string, prose: boolean): Piece[] {
   return merged;
 }
 
-function build(text: string, size: number, prose: boolean): DocumentFragment {
+function build(text: string, size: number, prose: boolean, maxH = size * 2.2): DocumentFragment {
   const f = document.createDocumentFragment();
   for (const p of pieces(text, prose)) {
     if (typeof p === 'string') { f.append(p); continue; }
@@ -114,15 +122,15 @@ function build(text: string, size: number, prose: boolean): DocumentFragment {
     span.setAttribute('aria-label', said);
     span.dataset.text = said;
     if (p.sym) span.append(Object.assign(document.createElement('span'), { className: /[≠↔]/.test(p.sym) ? 'mlabel-sym rel' : 'mlabel-sym', textContent: p.sym }));
-    try { span.append(cardMath(parseEquation(p.math, true), size, 360)); } catch { span.append(p.math); }
+    try { span.append(cardMath(parseEquation(p.math, true), size, 360, maxH)); } catch { span.append(p.math); }
     f.append(span);
   }
   return f;
 }
 
 /** the label as nodes for a chip, card or bubble: maths at this size, inline */
-export function mathLabel(text: string, size = 13): DocumentFragment {
-  return build(text, size, false);
+export function mathLabel(text: string, size = 13, maxH?: number): DocumentFragment {
+  return build(text, size, false, maxH);
 }
 
 /** a sentence (a message, a caption) with its maths drawn as maths; lone letters and numbers stay words */

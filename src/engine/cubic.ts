@@ -7,14 +7,13 @@
 import { Node, Eq, num, sym, add, mul, frac, pow, eq, fn, sqrt, evaluate, key, Env } from './ast';
 import { Rat, rat, radd, rmul, rdiv, negate, fresh } from './terms';
 import { polyOf, expandAll } from './rewrite';
-import { simplify, newHints } from './simplify';
+import { newHints } from './simplify';
 import { toText } from './print';
 import { Checked, MoveOk, checked, isErr } from './moves';
 import { freeLetter } from './hidden';
+import { tidy, written } from './small';
 
-const tidy = (n: Node) => simplify(n, newHints());
 const value = (r: Rat) => r.p / r.q;
-const written = (r: Rat): Node => (r.q === 1 ? num(r.p) : frac(num(r.p), num(r.q)));
 const third = (n: Node) => pow(n, frac(num(1), num(3)));
 const plus = (terms: Node[]) => { const ts = terms.filter(n => !(n.k === 'num' && n.v === 0)); return ts.length > 1 ? add(ts) : ts[0] ?? num(0); };
 

@@ -3,10 +3,10 @@
 // partial sums, and turn a log of a product into a sum of logs. Then the known sums (facts): Σ 1,
 // Σ k, Σ k², Σ k³, geometric, telescoping, Σ xⁿ/n!, Σ 1/n², and ∏ k = n!. Every one is checked by
 // value, with the letters in the bounds put to whole numbers.
-import { Node, Eq, Sum, num, sym, add, neg, mul, frac, pow, fn, lim, sum, findPath, replace, walk, cloneFresh, evaluate, symbols, key, Env } from './ast';
+import { Node, Eq, Sum, num, sym, add, neg, mul, frac, pow, fn, lim, sum, findPath, replace, walk, evaluate, symbols, key, Env } from './ast';
 import { CheckedResult, checked, isErr } from './moves';
 import { dependsOn, substitute, rateOf } from './calculus';
-import { simplify, newHints } from './simplify';
+import { newHints } from './simplify';
 import { toText } from './print';
 import { geometric, pSeries } from './integrate';
 import { telescopeOf, spreadOf } from './series';
@@ -14,12 +14,9 @@ import { summandForms } from './summation';
 import { waveSeries } from './waves';
 import { Known, binomialSum, centralSum, dilogSum, exponentialSum } from './powerseries';
 import { pairedEnds } from './symmetry';
+import { fresh, isInf, isNum, tidy } from './small';
 
 const one = () => 1;
-const fresh = <T extends Node>(n: T): T => cloneFresh(n);
-const tidy = (n: Node) => simplify(n, newHints());
-const isInf = (n: Node) => n.k === 'sym' && n.name === '∞';
-const isNum = (n: Node, v?: number) => n.k === 'num' && (v === undefined || n.v === v);
 /** the term at k = at */
 const termAt = (S: Sum, at: Node) => tidy(substitute(fresh(S.arg), S.v, at));
 /** how many terms: hi − lo + 1 */

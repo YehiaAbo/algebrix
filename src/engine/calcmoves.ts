@@ -23,10 +23,10 @@ import { Sub } from './substitutions';
 import { bySeries, riemann, strips, sumAsIntegral } from './swaps';
 import { reduced } from './multipoly';
 import { biggestPower, leading, leadingStep, outgrown } from './leading';
+import { isNum } from './small';
 
 const one = () => 1;
 const fresh = cloneFresh;
-const isNum = (n: Node, v?: number) => n.k === 'num' && (v === undefined || n.v === v);
 
 /** a product without the clutter: numbers (and number fractions) multiplied together in front,
  *  1s dropped, 0 wins; a fraction coefficient goes underneath: x^4/4, 2x^3/3 */

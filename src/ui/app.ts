@@ -472,7 +472,7 @@ export class App {
     host.classList.toggle('bad', !!this.message?.bad);
     setHtml(host, this.message ? `<span class="mp">${escapeHtml(this.message.text)}</span>` : this.hintsHtml());
     host.querySelectorAll<HTMLElement>('.mp:not([data-done])').forEach(el => { el.dataset.done = '1'; el.replaceChildren(mathProse(el.textContent ?? '', 12)); });
-    host.querySelectorAll<HTMLElement>('.what:not([data-done])').forEach(el => { el.dataset.done = '1'; if (el.dataset.text) el.replaceChildren(mathLabel(el.dataset.text, 15)); });
+    host.querySelectorAll<HTMLElement>('.what:not([data-done])').forEach(el => { el.dataset.done = '1'; if (el.dataset.text) el.replaceChildren(mathLabel(el.dataset.text, 15, 24)); });
     upgradeMath(host, 12);
   }
 

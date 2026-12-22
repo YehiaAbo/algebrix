@@ -10,13 +10,12 @@ import { fit, ratio } from './hidden';
 import { Checked, checked, isErr, solvedFor } from './moves';
 import { toText } from './print';
 import { expandAll } from './rewrite';
-import { newHints, simplify } from './simplify';
-import { negate, fresh } from './terms';
+import { newHints } from './simplify';
+import { negate, fresh, gcd } from './terms';
+import { has, tidy } from './small';
 
 type Wave = 'sin' | 'cos';
 const WAVES = ['sin', 'cos', 'tan'];
-const has = (n: Node, v: string) => symbols(n).includes(v);
-const tidy = (n: Node) => simplify(n, newHints());
 
 /* ---------- numbers and angles ---------- */
 
@@ -83,7 +82,7 @@ function polyIn({ xs, ys }: Values, g: (x: number) => number, most: number): num
 function scale(c: number[]): number {
   const rs = c.filter(Boolean).map(x => ratio(x, 1)), top = c[c.length - 1] < 0 ? -1 : 1;
   if (rs.some(r => !r)) return top;
-  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a), L = rs.reduce((l, r) => l * r!.q / gcd(l, r!.q), 1);
+  const L = rs.reduce((l, r) => l * r!.q / gcd(l, r!.q), 1);
   return top * L / rs.reduce((g, r) => gcd(Math.abs(Math.round(r!.p * L / r!.q)), g), 0);
 }
 function polynomial(c: number[], g: () => Node): Node {
@@ -219,7 +218,6 @@ export function trigStep(e: Eq, v: string): Checked | null {
   for (const w of ways) { const r = take(e, w, v); if (r) return r; }
   return null;
 }
-const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
 
 function take(e: Eq, w: Way, v: string): Checked | null {
   if (key(w.to) === key(e)) return null;

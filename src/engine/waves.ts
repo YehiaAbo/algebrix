@@ -2,12 +2,12 @@
 import { Node, Sum, num, sym, add, mul, neg, frac, pow, fn, key, evaluate, symbols, walk } from './ast';
 import { knownNumber } from './calcmoves';
 import { apart, dependsOn, derivative, rateOf, substitute } from './calculus';
-import { simplify, newHints } from './simplify';
+import { newHints } from './simplify';
 import { combineFractions, expandAll } from './rewrite';
 import { ratNode } from './integrate';
 import { fresh, isNeg, negate } from './terms';
+import { isZero, tidy } from './small';
 
-const tidy = (n: Node) => simplify(n, newHints());
 /** up·sin(at) or up·cos(at) */
 type Wave = { up: number; name: 'sin' | 'cos'; at: Node };
 /** a product of two waves is a sum of two: 2 sin a sin b = cos(a − b) − cos(a + b) */
@@ -48,7 +48,6 @@ export function tidyWaves(n: Node): Node | null {
   const s = tidy(expandAll(tidy(w), newHints()));
   return s.k === 'add' ? combineFractions(s, newHints()) ?? s : s;
 }
-const isZero = (n: Node) => n.k === 'num' && n.v === 0;
 
 /** a trig expression in one letter that is a number times one sine, cosine or tangent, or a product of two
  *  such: (sin x + sin 3x + sin 5x)/(cos x + cos 3x + cos 5x) is tan 3x, and (1 + sin x − cos x)/(1 + sin x

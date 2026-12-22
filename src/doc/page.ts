@@ -19,6 +19,7 @@ import { mathField, MathField } from '../ui/mathfield';
 import { Paper } from './paper';
 import { parse, latex } from './mathed/tree';
 import katex from 'katex';
+import { escapeHtml as esc } from '../ui/shared';
 
 /** what a paper writes upright besides sin, ln, lim…: \det A, \max, \ker T (inf is ∞ when typed, so not here) */
 const OPERATORS = 'det dim ker max min gcd lcm deg arg sup hom Pr lg arcsec arccsc arccot sech csch coth';
@@ -28,7 +29,6 @@ const STORE = 'algebrix.page';
 const idle = (f: () => void, wait = 2000) => ('requestIdleCallback' in window ? requestIdleCallback(() => f(), { timeout: wait }) : setTimeout(f, 0));
 /** an Algebrix document file: the page and the work behind it, together */
 interface DocFile { algebrix: 1; doc: Doc; work?: unknown }
-const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const ICON: Record<string, string> = {
   undo: '<path d="M7 8H13a4 4 0 0 1 0 8H9"/><path d="M9.5 5.5 7 8l2.5 2.5"/>',
   redo: '<path d="M13 8H7a4 4 0 0 0 0 8h4"/><path d="M10.5 5.5 13 8l-2.5 2.5"/>',

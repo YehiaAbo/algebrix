@@ -4,21 +4,19 @@
 //   Σ C(n, k)P(k)xᵏ        the binomial theorem, with the same way of writing P
 //   Σ C(2n, n)xⁿ           1/√(1 − 4x), and (1 − √(1 − 4x))/(2x) with n + 1 below (Catalan)
 //   Σ 1/(n²2ⁿ)             the one value of Σ xⁿ/n² inside (0, 1) that has a name
-import { Node, Sum, num, sym, add, neg, mul, frac, pow, fn, sqrt, evaluate, symbols, key, cloneFresh } from './ast';
+import { Node, Sum, num, sym, add, neg, mul, frac, pow, fn, sqrt, evaluate, symbols, key } from './ast';
 import { apart, dependsOn, derivative, rateOf, substitute } from './calculus';
 import { expandAll, polyOf } from './rewrite';
-import { simplify, newHints } from './simplify';
+import { newHints } from './simplify';
 import { toText } from './print';
+import { fresh, isInf, tidy } from './small';
 
 /** what a sum comes to, and why */
 export interface Known { value: Node; label: string; conditions?: string[] }
 
-const fresh = <T extends Node>(n: T): T => cloneFresh(n);
-const tidy = (n: Node) => simplify(n, newHints());
 const product = (ns: Node[]) => (ns.length > 1 ? mul(ns) : ns[0] ?? num(1));
 const total = (ns: Node[]) => tidy(ns.length > 1 ? add(ns) : ns[0] ?? num(0));
 const plus = (n: Node, d: number) => tidy(add([fresh(n), num(d)]));
-const isInf = (n: Node) => n.k === 'sym' && n.name === '∞';
 
 /** P(k) as Σ cⱼ·k(k − 1)…(k − j + 1): the cs are the differences of P at 0, over j! */
 function falling(P: Node, v: string): { j: number; c: Node }[] | null {

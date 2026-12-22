@@ -5,21 +5,11 @@
 // LaTeX; simple \newcommand macros are expanded in the maths so the page can draw them.
 // Pure: no DOM (tests/latexin.test.ts).
 import { Doc, Block, Run, TextRun, blockId, tidyRuns, relAt } from './model';
+import { group } from './braces';
 
 /** a file's macros: how many arguments, the first one's default when it is optional ([2][x]) */
 type Macros = Map<string, { n: number; body: string; opt?: string }>;
 
-/** the group {…} that starts at i (s[i] === '{'): its inside and the index after it */
-function group(s: string, i: number): [string, number] {
-  let depth = 0;
-  for (let j = i; j < s.length; j++) {
-    const c = s[j];
-    if (c === '\\') { j++; continue; }
-    if (c === '{') depth++;
-    else if (c === '}' && --depth === 0) return [s.slice(i + 1, j), j + 1];
-  }
-  return [s.slice(i + 1), s.length];
-}
 /** an optional [..] at i (spaces before it allowed) */
 function optional(s: string, i: number): [string | undefined, number] {
   let j = i;

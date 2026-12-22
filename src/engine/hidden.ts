@@ -10,8 +10,8 @@ import { simplify, newHints } from './simplify';
 import { expandAll, polyOf } from './rewrite';
 import { toText } from './print';
 import { Checked, MoveOk, checked, isErr } from './moves';
+import { has } from './small';
 
-const has = (n: Node, v: string) => symbols(n).includes(v);
 const one = () => 1;
 
 /* ---------- numbers ---------- */

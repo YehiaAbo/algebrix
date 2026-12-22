@@ -16,6 +16,7 @@ import { MatPic, blend, byColumn, column, crossLine, drawLines, inSpace, matrixF
 import { arrow, blockCorners, blockFaces, drawArrows, drawMap, tipAt } from './arrows';
 import { VennPic, bitsOf, drawVenn } from './venn';
 import { spotsToFit } from './framing';
+import { ease } from '../render/stage';
 
 export interface Scene {
   /** the problem on the stage: another one frames the view again, a step of the same one doesn't */
@@ -36,7 +37,6 @@ export interface GraphHost {
   over(line: string | null): void;
 }
 
-const ease = (t: number) => 1 - Math.pow(1 - t, 3);
 const MORPH = 320;
 
 export class Graph {

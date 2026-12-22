@@ -180,6 +180,7 @@ body[data-mode="write"] .original { display: none; }
 .g.text.it { font-style: italic; }
 .g.text.hole { color: var(--muted, #8a8f98); opacity: .55; }
 .g.bar { background: currentColor; border-radius: 1px; }
+.mini .g.bar:not(.strike) { min-height: 1px; }
 .g.sign i, .g.eq i { position: absolute; background: currentColor; display: block; }
 .g.sign .h { left: 10%; right: 10%; top: calc(50% - var(--s) * 0.026); height: calc(var(--s) * 0.052); border-radius: 1px; }
 .g.sign .v { top: 10%; bottom: 10%; left: calc(50% - var(--s) * 0.026); width: calc(var(--s) * 0.052); border-radius: 1px; transition: transform calc(.2s * var(--pace, 1)) var(--ease); }
@@ -264,10 +265,12 @@ kbd {
 .hints {
   /* two lines of keys at most, most useful first: what doesn't fit is in Ctrl K and the manual */
   display: flex; align-items: center; align-content: safe center; flex-wrap: wrap; gap: 6px 16px;
-  height: 48px; margin: 8px 0 8px 18px; overflow: hidden;
+  height: 54px; padding: 3px 0; margin: 5px 0 5px 18px; overflow: hidden;
   color: var(--muted); font-size: 13px;
 }
-.hints .what { font: 17px var(--math-font); color: var(--ink); margin-right: 6px; max-width: 30ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hints .what { font: 17px var(--math-font); color: var(--ink); margin-right: 6px; max-width: 30ch; overflow: clip; overflow-clip-margin: 4px; text-overflow: ellipsis; white-space: nowrap; }
+/* a tall ∫ or fraction reaches into the space between the lines instead of pushing them apart */
+.hints .mini { margin: -3px 0; }
 .hints .what.words { font: 600 13px var(--ui-font); }
 .hints .hint { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .hints .hint kbd + kbd { margin-left: -3px; }
@@ -389,8 +392,6 @@ kbd.wide { padding: 0 7px; }
 }
 .form-card:hover { background: var(--bg); }
 .form-card.on { background: var(--sel-fill); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--sel); }
-.form-name { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
-.form-name kbd { min-width: 16px; height: 16px; font-size: 10px; padding: 0 3px; }
 .form-card .mini { color: var(--ink); }
 
 /* pop-up above the aimed piece */
@@ -410,7 +411,6 @@ kbd.wide { padding: 0 7px; }
 .forms.hub { flex-direction: column; align-items: stretch; gap: 4px; padding: 8px; max-width: min(760px, calc(100% - 24px)); }
 .hub-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .hub-title { font-size: 11.5px; font-weight: 600; color: var(--muted); margin: 0 6px 0 4px; }
-.hub-forms { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; border-top: 1px solid var(--line); padding-top: 6px; margin-top: 2px; }
 .chip { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px 0 5px; border: 0; border-radius: 8px; background: var(--bg); color: var(--ink); font-size: 12.5px; cursor: pointer; white-space: nowrap; transition: background .12s; }
 .chip:hover { background: var(--sel-fill); }
 .chip kbd { min-width: 19px; height: 19px; font-size: 10.5px; }
@@ -450,7 +450,6 @@ kbd.wide { padding: 0 7px; }
 .menu-cards { display: flex; flex-direction: column; gap: 5px; }
 .menu-line { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .menu-line > * { flex: none; }
-.tab-forms { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 2px; }
 /* a menu that wouldn't fit beside the equation even after it glides (App.place) draws itself tighter:
    smaller gaps and math. Scrolling is the last resort */
 .forms.tight .pal-tab { padding: 4px 8px 5px; }
@@ -466,7 +465,6 @@ kbd.wide { padding: 0 7px; }
 .forms.calc .pal-tabs { flex-wrap: wrap; }
 .forms.calc .pal-tab:not(.live) { opacity: .4; }
 .forms.calc .pal-tab.live::after { content: ''; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--sel); margin-left: 5px; vertical-align: 2px; }
-.calc-items { padding-top: 6px; flex-wrap: wrap; }
 .calc-empty { color: var(--muted); font-size: 12.5px; padding: 6px 4px; }
 .pal-items .chip { flex-direction: column; align-items: center; gap: 3px; height: auto; padding: 24px 10px 6px; min-width: 78px; position: relative; }
 .pal-items .chip kbd { position: absolute; left: 5px; top: 5px; }
@@ -860,7 +858,6 @@ body[data-mode="write"] .input-keys { display: flex; }
 .nota-tip { align-self: center; padding: 0 6px; font: 11px var(--ui-font); color: var(--faint); white-space: nowrap; }
 @keyframes nota-in { from { opacity: 0; transform: translateY(4px); } }
 
-.graph-warn { color: var(--bad); }
 .vars .dom { white-space: nowrap; }
 
 /* Shift+P replay: a quiet strip at the foot of the stage while the steps play back */
@@ -923,11 +920,7 @@ body[data-mode="write"] .input-keys { display: flex; }
 .ri-row.stack { grid-template-columns: minmax(0, 1fr); gap: 5px; }
 /* C menu: each technique a card with what it gives, drawn as math */
 .form-card.off { opacity: .38; }
-.form-sub { font-size: 10.5px; color: var(--faint); min-height: 0; }
-.form-sub:empty { display: none; }
-.forms.calc .hub-forms { flex-wrap: wrap; overflow-x: visible; border-top: 0; }
 .forms.calc .form-card { justify-items: start; max-width: 260px; }
-.form-name .short { margin-left: 2px; font-size: 9px; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); border: 1px solid var(--faint); border-radius: 4px; padding: 0 4px; line-height: 13px; }
 .pal .pal-tabs { align-items: flex-end; flex-wrap: wrap; }
 .pal .menu-line { align-items: stretch; }
 .pal:not(.tabmenu) .pal-items .menu-line > .chip { flex: 1 0 auto; max-width: 210px; }
@@ -1066,7 +1059,6 @@ body[data-mode="write"] .input-keys { display: flex; }
 .page-tools .chip.on { box-shadow: inset 0 0 0 1.5px var(--sel); background: var(--sel-fill); }
 .page-tools .chip kbd { min-width: 15px; height: 15px; font-size: 9.5px; }
 .page-tools .chip .katex .vlist-t2 { margin-right: 0; }
-.page-tools .sug-lab { font: 600 12px var(--ui-font); color: var(--muted); margin: 0 3px 0 2px; flex: none; }
 .page-tools .hint { margin-left: auto; padding: 0 8px; font: 12px var(--ui-font); color: var(--faint); flex: none; display: inline-flex; gap: 5px; align-items: center; }
 .page-tools kbd { font-size: 10px; }
 /* a narrow page keeps every tool on the bar: words give way to their icons */

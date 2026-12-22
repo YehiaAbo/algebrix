@@ -53,31 +53,11 @@ export function initPanels() {
     el.title = 'Drag to resize. Double-click to reset.';
     app.append(el);
     el.addEventListener('dblclick', () => { setPref(key, PANEL_DEFAULTS[key]); applyPanels(); });
-    el.addEventListener('pointerdown', e => {
-      e.preventDefault();
-      el.setPointerCapture(e.pointerId);
-      el.classList.add('drag');
-      document.body.classList.add('resizing');
-      document.body.style.cursor = dir === 'v' ? 'col-resize' : 'row-resize';
-      const start = dir === 'v' ? e.clientX : e.clientY, from = key === 'sideW' ? sideW() : prefs[key];
-      let now = from;
-      const move = (m: PointerEvent) => {
-        const d = (dir === 'v' ? m.clientX : m.clientY) - start;
-        const [lo, hi] = LIMITS[key];
-        now = Math.round(Math.max(lo, Math.min(hi, from + sign * d)));
-        app.style.setProperty(VAR[key], `${now}px`);
-      };
-      const up = () => {
-        el.removeEventListener('pointermove', move);
-        el.removeEventListener('pointerup', up);
-        el.classList.remove('drag');
-        document.body.classList.remove('resizing');
-        document.body.style.cursor = '';
-        setPref(key, now);
-      };
-      el.addEventListener('pointermove', move);
-      el.addEventListener('pointerup', up);
-    });
+    dragLine(el, dir, (by, from) => {
+      const [lo, hi] = LIMITS[key], now = Math.round(Math.max(lo, Math.min(hi, from + sign * by)));
+      app.style.setProperty(VAR[key], `${now}px`);
+      return now;
+    }, () => (key === 'sideW' ? sideW() : prefs[key]), now => setPref(key, now));
   };
   initTreeSplit();
   initGraphHead();
@@ -95,34 +75,41 @@ export function cycleGraph(to?: typeof prefs.graphAt) {
   return prefs.graphAt;
 }
 
+/** a line between two parts that you drag: move gets how far and where it was, says where it is now */
+function dragLine(el: HTMLElement, dir: 'v' | 'h', move: (by: number, from: number) => number, at: () => number, done: (now: number) => void) {
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    el.setPointerCapture(e.pointerId);
+    const along = (m: PointerEvent) => (dir === 'v' ? m.clientX : m.clientY), start = along(e), from = at();
+    let now = from;
+    const dragging = (on: boolean) => {
+      el.classList.toggle('drag', on);
+      document.body.classList.toggle('resizing', on);
+      document.body.style.cursor = !on ? '' : dir === 'v' ? 'col-resize' : 'row-resize';
+    };
+    const moved = (m: PointerEvent) => { now = move(along(m) - start, from); };
+    const up = () => {
+      el.removeEventListener('pointermove', moved);
+      el.removeEventListener('pointerup', up);
+      dragging(false);
+      done(now);
+    };
+    dragging(true);
+    el.addEventListener('pointermove', moved);
+    el.addEventListener('pointerup', up);
+  });
+}
+
 /** the line under the work tree: drag it to give the tree more or less of the board */
 function initTreeSplit() {
   const app = document.querySelector<HTMLElement>('.app')!, el = document.getElementById('tree-split')!, board = document.getElementById('board')!;
   el.addEventListener('dblclick', () => { setPref('treeH', PANEL_DEFAULTS.treeH); applyPanels(); });
-  el.addEventListener('pointerdown', e => {
-    e.preventDefault();
-    el.setPointerCapture(e.pointerId);
-    el.classList.add('drag');
-    document.body.classList.add('resizing');
-    document.body.style.cursor = 'row-resize';
-    const start = e.clientY, from = prefs.treeH;
-    let now = from;
-    const move = (m: PointerEvent) => {
-      // the equation keeps at least 180px
-      now = Math.round(Math.max(72, Math.min(board.clientHeight - 180, from + m.clientY - start)));
-      app.style.setProperty('--tree-h', `${now}px`);
-    };
-    const up = () => {
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('pointerup', up);
-      el.classList.remove('drag');
-      document.body.classList.remove('resizing');
-      document.body.style.cursor = '';
-      setPref('treeH', now);
-    };
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', up);
-  });
+  dragLine(el, 'h', (by, from) => {
+    // the equation keeps at least 180px
+    const now = Math.round(Math.max(72, Math.min(board.clientHeight - 180, from + by)));
+    app.style.setProperty('--tree-h', `${now}px`);
+    return now;
+  }, () => prefs.treeH, now => setPref('treeH', now));
 }
 
 /** the graph's bar: its buttons dock, float or hide it; its grip moves it (from a dock it pops out

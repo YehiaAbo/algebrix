@@ -1,3 +1,5 @@
+import { group } from './braces';
+
 // Commutative diagrams as papers write them (xy-pic's \xymatrix{…}, tikz-cd's {tikzcd}) set as maths
 // KaTeX can draw: a grid with a column and a row between the objects for the arrows. Across: a long
 // arrow with its labels over and under; down: a tall arrow with its labels at its sides; slanting: the
@@ -18,18 +20,6 @@ export interface Arrow {
 export interface Cell { obj: string; arrows: Arrow[] }
 /** a commutative diagram: its rows of cells and the {tikzcd}'s own options (column sep=large) */
 export interface CD { rows: Cell[][]; opts: string }
-
-/** the group {…} that starts at i: its inside and the index after it */
-function group(s: string, i: number): [string, number] {
-  let depth = 0;
-  for (let j = i; j < s.length; j++) {
-    const c = s[j];
-    if (c === '\\') { j++; continue; }
-    if (c === '{') depth++;
-    else if (c === '}' && --depth === 0) return [s.slice(i + 1, j), j + 1];
-  }
-  return [s.slice(i + 1), s.length];
-}
 
 /** s split at a separator standing outside every {…} and […] */
 function split(s: string, sep: string): string[] {

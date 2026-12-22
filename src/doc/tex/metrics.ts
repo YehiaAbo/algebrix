@@ -41,11 +41,6 @@ export function measure(f: Face, word: string): { w: number; h: number; d: numbe
 /** a character's italic correction (\/) in pt */
 export const italicCorrection = (f: Face, c: string) => (tfm(f).ic[c] ?? 0) * f.size;
 
-/** the kern TeX puts between the last letter of one piece and the first of the next in the same font */
-export function kernBetween(f: Face, a: string, b: string): number {
-  return (tfm(f).kern[a]?.[b] ?? 0) * f.size;
-}
-
 /** the space after a character, by TeX's space factor: wider (and stretchier) after a full stop */
 export function sfcode(c: string): number {
   if ('.?!'.includes(c)) return 3000;

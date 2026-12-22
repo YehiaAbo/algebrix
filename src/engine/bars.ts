@@ -6,8 +6,8 @@ import { negate, fresh } from './terms';
 import { simplify, newHints } from './simplify';
 import { Piece, fmtNum, showPieces } from './inequality';
 import { solveAll } from './solve';
+import { has } from './small';
 
-const has = (n: Node, v: string) => symbols(n).includes(v);
 
 /** points: the answers, when they are only points */
 export interface Regions { label: string; text: string; points?: number[] }

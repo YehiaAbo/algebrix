@@ -1,5 +1,6 @@
 // Numbers as a graph says them: a tick, a coordinate, and the exact value a coordinate has when it is
 // one (√2, 5/3, π/6, (1 + √5)/2), found from its digits. Pure.
+import { gcd } from '../engine/terms';
 
 /** 3 decimals, the real minus sign, and ×10ⁿ when it is far from 1 */
 export function fmt(x: number): string {
@@ -66,7 +67,6 @@ function logs(x: number): string | null {
   const l = ratio(Math.exp(x), 12);
   return l && l[0] > 0 && l[0] <= 200 ? `ln(${over(String(l[0]), l[1])})` : null;
 }
-const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
 
 /** a coordinate the best way there is: exact when short, else exact with a name, else rounded */
 export const say = (x: number) => exactly(x) ?? fmt(x);
