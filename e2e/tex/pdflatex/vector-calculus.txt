@@ -1,0 +1,20 @@
+1 44.79  72.27 Math  277.17 Homework  469.54 Vector  504.24 calculus
+1 83.27  72.27 Name:  431.15 Section:
+1 103.87  72.27 Problem  137.80 Let  219.92 yz,  239.65 xz,  259.89 xy  307.98 Show  336.76 that  371.81 is  382.70 conservative,  447.49 and  468.67 find  499.46 potential
+1 117.47  72.27 function.
+1 138.07  72.27 Solution.  119.67 All  137.62 of  166.40 is  177.40 simply  212.45 connected,  266.59 so  280.02 it  290.98 is  301.99 enough  339.71 that  363.45 the  382.31 curl  404.24 vanishes:
+1 175.34  149.54 curl
+1 188.92  195.82 yz  217.15 xz  238.99 xy
+1 213.21  72.27 Integrating  153.80 yz  168.46 in  190.50 gives  238.14 xyz  305.97 Then  359.18 xz  407.91 xz  426.18 so  448.24 depends  490.27 on  514.04 alone,
+1 226.81  72.27 and  118.31 xy  180.83 xy  225.19 Hence  314.72 xyz
+1 247.41  72.27 Problem  137.98 Find  163.99 the  182.86 area  206.61 of  219.08 the  237.94 part  261.71 of  274.18 the  293.04 paraboloid  425.07 above  456.10 the  474.96 plane
+1 268.01  72.27 Solution.  119.67 The  142.17 part  165.95 lies  184.86 over  208.31 the  227.17 disk  382.37 In  396.07 polar  424.39 coordinates
+1 289.47  177.20 ZZ
+1 304.37  313.70 dA  435.99 dr
+1 375.41  72.27 Problem  137.98 Decide  173.71 which  205.05 of  217.52 these  245.56 converge.
+1 412.77  134.86 converges  183.92 by  199.13 the  217.99 ratio  244.19 test,  268.57 since  298.87 lim  527.41 pts
+1 462.60  127.09 ln
+1 455.09  149.46 diverges  191.53 by  206.74 the  225.59 integral  265.48 test,  289.87 since
+1 447.68  346.33 dx
+1 462.60  347.75 ln
+1 455.09  527.42 pts

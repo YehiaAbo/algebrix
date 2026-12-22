@@ -606,6 +606,17 @@ function paraEnd(s: string): number {
   return -1;
 }
 
+/** {\small … \par}: the paragraph ends inside the group, and the words after it begin another */
+function endedGroups(s: string): string {
+  const re = /(?:^|\s)(?=\{\s*\\[a-zA-Z])/g;
+  while (re.exec(s)) {
+    const at = re.lastIndex, [inside, e] = group(s, at);
+    if (/\\par\s*$/.test(inside) && /^[ \t]*\n?[ \t]*[^\s}]/.test(s.slice(e, e + 200))) s = `${s.slice(0, e)}\n\n${s.slice(e)}`;
+    re.lastIndex = at + 1;
+  }
+  return s;
+}
+
 /** {\small …} round several paragraphs (or a list) as \begin{small} … \end{small}, which is the same */
 function sizedGroups(s: string): string {
   const re = new RegExp(`(?:^|\\n[ \\t]*\\n|\\\\end\\{[a-zA-Z]+\\*?\\})\\s*(?=\\{\\s*\\\\(${SIZES.join('|')})(?![a-zA-Z]))`, 'g');
@@ -1020,7 +1031,7 @@ export function readLatex(src: string, name = 'Untitled'): Doc {
   const paper = dc ? { cls: dc[2] as 'article' | 'amsart', pt: (size ? +size : 10) as 10 | 11 | 12 } : undefined;
   CITES = new Map([...body.matchAll(/\\bibitem\s*(?:\[([^\]]*)\])?\s*\{([^}]*)\}/g)].map((m, n) => [m[2].trim(), m[1]?.trim() || String(n + 1)]));
   const out: Block[] = [];
-  body = sizedGroups(body);
+  body = sizedGroups(endedGroups(body));
   // \appendix: the sections after it are lettered A, B, …
   const ax = /\\appendix\b/.exec(body);
   blocks(ax ? body.slice(0, ax.index) : body, {}, macros, out);

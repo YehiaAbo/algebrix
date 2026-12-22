@@ -529,6 +529,10 @@ describe('lines ended by hand, room and new pages, as pdflatex reads them', () =
     expect(again(split)).toBe(split);
     expect(again(split.replace(/split/g, 'aligned'))).toBe(split.replace(/split/g, 'aligned'));
   });
+  it('a \\par inside a group ends the paragraph there', () => {
+    const d = readLatex('\\begin{document}\nA line.\n\n{\\small A small one.\\par}\nAnother.\n\\end{document}', 'a.tex');
+    expect(d.blocks.map(b => b.k === 'p' && b.runs.map(r => (r.t === 'text' ? r.s : '')).join(''))).toEqual(['A line.', 'A small one.', 'Another.']);
+  });
   it('centred paragraphs of one environment stay in it, and two environments stay two', () => {
     for (const src of ['\\begin{center}\nOne\n\nTwo\n\\end{center}', '\\begin{center}\nOne\n\\end{center}\n\n\\begin{center}\nTwo\n\\end{center}']) expect(again(src)).toBe(src);
   });

@@ -1,0 +1,7 @@
+1 138.27  128.89 Let  217.07 yz,  238.07 xz,  259.59 xy  310.48 Show  341.16 that  378.36 is  389.84 conservative,  459.18 and  481.70 find
+1 152.77  121.29 potential  171.15 function  217.40 for  235.58 it  247.57 on  264.11 all  280.66 of  294.28 space.  330.93 We  351.38 know  401.71 and  490.83 at
+1 167.27  111.27 once,  141.29 and  212.64 if  255.68 here  281.14 too.
+1 193.77  359.33 otherwise
+1 219.37  111.27 Let  162.88 yz,  183.77 xz,  205.17 xy  258.30 Show  288.25 that  313.03 it  325.02 is  337.08 conservative,  403.26 and  425.60 find  458.72 potential
+1 232.97  111.27 function  154.17 for  170.94 it  181.90 on  197.11 all  212.32 of  224.80 space,  257.09 if  267.13 there  295.15 is  306.16 one.
+1 247.47  128.89 Done  159.41 here  184.87 with

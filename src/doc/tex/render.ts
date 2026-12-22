@@ -11,6 +11,7 @@ import '../../vendor/katex/katex.css';
 import './fonts.css';
 import { Page, Draw, Measure, MathPt, PAPER } from './layout';
 import type { MathSeg } from './para';
+import { dimen, Face, FontName } from './metrics';
 import KERN from './mathkern.json';
 import SIZED from './katexmetrics.json';
 import SIGMA from './katexsigma.json';
@@ -206,6 +207,15 @@ function drawn(src: string): string {
   return katex.renderToString(src, { throwOnError: false, output: 'html', strict: 'ignore', macros: { ...MACROS, ...DOC }, trust: TRUST });
 }
 
+/** the space between words, which `\ ` and ~ are in maths too: the text font's, and it stretches with the line's */
+const wordGlue = () => {
+  const f: Face = { name: (font === 'fut' ? 'futr' : `cmr${SIZES[paper].design}`) as FontName, size: mathPt() };
+  return { w: dimen(f, 'SPACE'), st: dimen(f, 'STRETCH'), sh: dimen(f, 'SHRINK') };
+};
+const spaced = (html: string) => html.replace(/<span class="mspace( nobreak)?">\u00a0<\/span>/g, `<span class="mspace word" style="margin-right:${(wordGlue().w / mathPt()).toFixed(5)}em;"></span>`);
+/** a \rule as a filled box, as thin as the page's own (KaTeX draws it as two borders, never under a CSS pixel) */
+const ruled = (html: string) => html.replace(/(<span class="[^"]*\brule" style=")border-right-width:([^;"]+);border-top-width:/g, '$1width:$2;height:');
+
 /** KaTeX's HTML for a formula (display: \displaystyle, set inline so nothing centres it) */
 export function mathHtml(latex: string, display: boolean): string {
   const key = keyOf(latex, display);
@@ -217,7 +227,7 @@ export function mathHtml(latex: string, display: boolean): string {
     const src = /\{tabular\*?\}/.test(dg) ? tables(dg) : dg;
     const T = (globalThis as unknown as { __alxTeX: { colsep?: number } }).__alxTeX;
     T.colsep = src === dg ? undefined : 6;
-    try { s = kern(drawn(display ? `\\displaystyle ${tidy(src)}` : tidy(src))); }
+    try { s = spaced(ruled(kern(drawn(display ? `\\displaystyle ${tidy(src)}` : tidy(src))))); }
     catch { s = `<span class="tx-bad">${latex.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!))}</span>`; }
     html.set(key, s);
   }
@@ -268,8 +278,8 @@ function segments(k: HTMLElement, em: number): MathSeg[] {
       if (!c.classList.contains('mspace')) { last = c.className; continue; }
       const at = c.getBoundingClientRect().left, wpx = parseFloat(getComputedStyle(c).marginRight) || 0;
       if (at - cur > 1e-3) mine.push({ k: 'box', w: (at - cur) / 10, h, d, base: bi });
-      const g = mathGlue(wpx / em);
-      mine.push({ k: 'glue', w: wpx / 10, st: g.st * em / 10, sh: g.sh * em / 10, sp: sp++ });
+      const g = mathGlue(wpx / em), { st, sh } = c.classList.contains('word') ? wordGlue() : { st: g.st * em / 10, sh: g.sh * em / 10 };
+      mine.push({ k: 'glue', w: wpx / 10, st, sh, sp: sp++ });
       cur = at + wpx;
     }
     if (r.right - cur > 1e-3) mine.push({ k: 'box', w: (r.right - cur) / 10, h, d, base: bi });

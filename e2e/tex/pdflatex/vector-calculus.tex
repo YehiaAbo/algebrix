@@ -1,0 +1,44 @@
+\documentclass[11pt]{article}
+\pdfpagewidth=8.5in \pdfpageheight=11in
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\textbf{Math 32B}}
+\chead{Homework 7}
+\rhead{Vector calculus}
+\cfoot{\thepage}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{7pt}
+\newcommand{\F}{\mathbf{F}}
+\DeclareMathOperator{\curl}{curl}
+\begin{document}
+Name: \hrulefill\ Section: \rule{2.4cm}{0.4pt}
+
+\textbf{Problem 1.} Let $\F(x,y,z) = \langle yz,\ xz,\ xy + 2z\rangle$. Show that $\F$ is conservative, and find a potential function.
+
+\textit{Solution.} All of $\mathbb{R}^3$ is simply connected, so it is enough that the curl vanishes:
+\begin{equation*}
+\curl\F = \begin{vmatrix} \mathbf{i} & \mathbf{j} & \mathbf{k} \\ \partial_x & \partial_y & \partial_z \\ yz & xz & xy+2z \end{vmatrix}
+= (x-x)\,\mathbf{i} - (y-y)\,\mathbf{j} + (z-z)\,\mathbf{k} = \mathbf{0}.
+\end{equation*}
+Integrating $f_x = yz$ in $x$ gives $f = xyz + g(y,z)$. Then $f_y = xz + g_y = xz$, so $g$ depends on $z$ alone, and $f_z = xy + g'(z) = xy + 2z$. Hence $f(x,y,z) = xyz + z^2 + C$.
+
+\textbf{Problem 2.} Find the area of the part of the paraboloid $z = 4 - x^2 - y^2$ above the plane $z = 0$.
+
+\textit{Solution.} The part lies over the disk $D = \{(x,y) : x^2 + y^2 \le 4\}$. In polar coordinates
+\begin{align*}
+A &= \iint_D \sqrt{1 + \left(\frac{\partial z}{\partial x}\right)^{\!2} + \left(\frac{\partial z}{\partial y}\right)^{\!2}}\,dA
+   = \int_0^{2\pi}\!\int_0^2 \sqrt{1 + 4r^2}\; r\,dr\,d\theta \\
+  &= 2\pi\left[\frac{1}{12}\left(1+4r^2\right)^{3/2}\right]_0^2 = \frac{\pi}{6}\left(17\sqrt{17} - 1\right).
+\end{align*}
+
+\textbf{Problem 3.} Decide which of these converge.
+\begin{enumerate}
+\item[(a)] $\displaystyle\sum_{n=1}^{\infty} \frac{n^2}{2^n}$ converges by the ratio test, since $\displaystyle\lim_{n\to\infty} \frac{(n+1)^2}{2n^2} = \frac12 < 1$. \dotfill 5 pts
+\item[(b)] $\displaystyle\sum_{n=2}^{\infty} \frac{1}{n\ln n}$ diverges by the integral test, since $\displaystyle\int_2^\infty \frac{dx}{x\ln x} = \infty$. \dotfill 5 pts
+\end{enumerate}
+\begin{flushright}
+$\blacksquare$
+\end{flushright}
+\end{document}

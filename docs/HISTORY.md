@@ -526,7 +526,10 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     heads and feet, `\pagestyle`, `\thispagestyle` (`tex/folio.ts`); `\rule`, `\hrule`, `\hrulefill`, `\dotfill`, `\today`,
     flushleft and flushright, a size round several paragraphs. An `align` of one row is not `\[`: its room is never the
     short one. A display right after a list or centred lines starts no line of its own.
+    In maths `\ ` and `~` are the text font's own space, and stretch with the line's. `\par` inside a group ends the paragraph.
+    On the page Ctrl with ← → ⌫ and Delete goes by words (Option on a Mac), Ctrl + Home and End to the paper's two ends,
+    Page Up and Down by a screen; the caret's line keeps 44px off the view's edge.
     A 12pt paper opened over a 10pt one was drawn with 10pt formulas (the page's element kept its old size).
-    Set by pdflatex again from what the page writes out, 34 of the 35 are the same to the tenth of a point.
-    Thirty-five documents now hold it there (`e2e/pdflatex.e2e.mjs`): each word within a tenth of a point.
+    Set by pdflatex again from what the page writes out, 34 of the first 35 are the same to the tenth of a point.
+    Thirty-seven documents now hold it there (`e2e/pdflatex.e2e.mjs`): each word within a tenth of a point.
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").
