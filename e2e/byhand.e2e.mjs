@@ -605,4 +605,26 @@ export const tests = {
     await key('Shift+ArrowRight');
     await until(s => s.eq === 'y = sqrt(x + 1) sqrt(x − 1)', 'the last factor out to the right');
   },
+
+  async 'a substitution by hand: b names the inside, C k changes the d, C x writes what is left of x'(h) {
+    const { load, key, until, type, p, assert, wait } = h;
+    await load('int x sqrt(x + 1) dx');
+    await dig(h, 'x + 1');
+    await key('b'); await type('u'); await key('Enter');
+    await until(s => s.eq === '∫ x sqrt(u) dx', 'the inside is u, x is still there');
+    await key('c'); await wait(250);
+    const cards = () => p.evaluate(() => document.querySelectorAll('#calc .menu-line, #calc [data-i], .pal-items [data-i]').length);
+    assert(await cards() > 0, 'C has something to do here (it said nothing applies)');
+    await key('k');
+    await until(s => s.eq === '∫ x sqrt(u) du', 'dx = du');
+    await key('c'); await wait(250); await key('x');
+    await until(s => s.eq === '∫ (u − 1) sqrt(u) du', 'x = u − 1');
+    // the definite one takes its ends along, in one step
+    await load('int_0^3 x sqrt(x + 1) dx');
+    await dig(h, 'x + 1');
+    await key('b'); await type('u'); await key('Enter');
+    await until(s => s.eq === '∫_{0}^{3} x sqrt(u) dx', 'named');
+    await key('c'); await wait(250); await key('k');
+    await until(s => s.eq === '∫_{1}^{4} (u − 1) sqrt(u) du', 'the ends are in u, and no x is left');
+  },
 };

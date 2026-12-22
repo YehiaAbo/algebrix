@@ -2,12 +2,13 @@
 // holds for every value, hold Tab + n subs a piece in from equation n, and C does calculus to both
 // sides. Each is one step in the tree; the shortcuts in C are chains of these.
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
-import { find, symbols, LETS, isDiff, Node, key, replace, walk, DEFS, Eq, eq, num, cloneFresh } from '../engine/ast';
+import { find, symbols, LETS, isDiff, Node, key, replace, walk, DEFS, Eq, eq, num, cloneFresh, runsIn } from '../engine/ast';
 import { parseExpr } from '../engine/parse';
 import { divideOut, polyTarget, factorGuess } from '../engine/polytools';
 import { newHints } from '../engine/simplify';
 import { toText } from '../engine/print';
 import { isErr, Checked, CheckedResult, checked } from '../engine/moves';
+import { newD, restIn } from '../engine/halfway';
 import { nameIt, subIn, putValue, tryValue, valueParts, valueVar, holdsForEvery, integrateBoth, differentialsBoth, bothVar, Named, separateChain, characteristicChain, brief, timesOne, putBack } from '../engine/general';
 import { uCandidate, uSub } from '../engine/integrate';
 import { letters, asPrime } from '../engine/leibniz';
@@ -109,12 +110,17 @@ export function addName(this: App, r: Named) {
     return this.say(`${brief(r.def.lhs)} = ${brief(r.def.rhs)} is kept on the side (left panel). Tab + u puts it back.`);
   }
   this.addDefinition(r.def, kind);
+  this.syncLets();
   const n = this.slots.length;
   const what = `${brief(r.def.lhs)} = ${brief(r.def.rhs)}`;
   this.say(kind === 'param'
     ? `Equation ${n}: ${what}, the value you want in the end. This one now holds for every ${toText(r.def.lhs)}.`
     : kind === 'fn' ? `${r.note ? r.note + '. ' : ''}Equation ${n}: ${what}. C d differentiates both sides; p puts in a value.`
-    : `Equation ${n}: ${what}. In it, C k takes the differentials (for d${kind === 'letter' ? r.letter : toText(r.def.lhs)}); hold Tab + ${n} subs it in here.`);
+    // an integral half in the new letter: its d comes next, here
+    : !isErr(newD(this.eq, null)) ? `Equation ${n}: ${what}. C k changes the d of the integral to go with it.`
+    : !isErr(restIn(this.eq, null)) ? `Equation ${n}: ${what}, and the integral runs over it now. C x writes what is left of the old letter in it.`
+    : kind === 'letter' ? `Equation ${n}: ${what}. Hold Tab + ${n} puts it back.`
+    : `Equation ${n}: ${what}. Hold Tab + ${n} subs it in here.`);
 }
 
 /** p: put a value into a statement that holds for every value, as an equation of its own */
@@ -338,25 +344,31 @@ export function stepIn(this: App, j: number, r: Checked) {
   this.save();
 }
 
-/** the u-substitution's three moves without playing them: the reason one would fail, or null */
+/** the u-substitution's moves without playing them: the reason one would fail, or null */
 function dryUSub(named: Eq, def: Eq, letter: string): string | null {
   const had = LETS.get(letter);
   LETS.set(letter, def.rhs);
   try {
     const d = differentialsBoth(def);
     if (isErr(d)) return d.error;
-    const s = subIn(named, d.eq, null, 'the name');
+    const s = newD(named, null);
     if (isErr(s)) return s.error;
-    // the shortcut promises an integral all in the new letter: x⁴ left in ∫ x⁴/(8√u) du means this
-    // inside doesn't do it alone
-    let left: string | undefined;
-    walk(s.eq, n => { if (n.k === 'int' && n.v === letter && !left) left = symbols(n.arg).find(v => symbols(def.rhs).includes(v)); });
-    return left ? `With ${letter} = ${toText(def.rhs)}, ${left} is left over inside the integral.` : null;
+    // the shortcut promises an integral all in the new letter: x⁴ left in ∫ x⁴/(8√u) du is written in
+    // u too, when it can be
+    const rest = leftOver(s.eq, def, letter) ? restIn(s.eq, null) : s;
+    return isErr(rest) ? rest.error : null;
   } finally { if (had) LETS.set(letter, had); else LETS.delete(letter); }
 }
 
-/** C + u, the shortcut: name the inside u, take the differentials of u = g, and sub them in.
- *  Three general steps, each in the tree; e then integrates in u and puts x back. */
+/** is some of the old letter still in the integral against the new one */
+function leftOver(e: Eq, def: Eq, letter: string): boolean {
+  let left = false;
+  walk(e, n => { if (n.k === 'int' && n.v === letter) left ||= symbols(n.arg).includes(runsIn(symbols(def.rhs))); });
+  return left;
+}
+
+/** C + u, the shortcut: name the inside u, take the differentials of u = g, sub them in, and write what
+ *  is left of x in u. General steps, each in the tree; e then integrates in u and puts x back. */
 export function uSubShortcut(this: App, then?: () => void): boolean {
   const g = uCandidate(this.eq, then ? null : this.sel);
   if (!g) { if (then) return false; const r = uSub(this.eq, this.sel).move; this.refuse(isErr(r) ? r.error : 'No inside function whose derivative is also there.'); return false; }
@@ -365,9 +377,9 @@ export function uSubShortcut(this: App, then?: () => void): boolean {
   const letter = ['u', 'w', 's', 'v', 'z'].find(c => !taken.has(c)) ?? 'q';
   const n = nameIt(this.eq, g.id, letter, [...taken]);
   if ('error' in n) { if (!then) this.refuse(n.error); return false; }
-  // try all three moves first: a chain that stops halfway leaves the integral in two letters
+  // try all the moves first: a chain that stops halfway leaves the integral in two letters
   const tried = dryUSub(n.step.eq, n.def, letter);
-  if (tried) { if (!then) this.refuse(tried); else this.say(tried); return false; }
+  if (tried) { if (!then) this.refuse(tried); return false; }
   this.addName(n);
   const j = this.slots.length - 1;
   this.later(ms(560), () => {
@@ -377,9 +389,16 @@ export function uSubShortcut(this: App, then?: () => void): boolean {
     this.stepIn(j, d);
     this.later(ms(560), () => {
       this.sel = null;
-      this.substituteFrom(j);
-      if (then) { this.say(`u-substitution, as three moves: name ${letter} = ${toText(n.def.rhs)}, its differentials, sub them in.`); this.later(ms(560), then); return; }
-      this.say(`u-substitution, as three moves: name ${letter} = ${toText(n.def.rhs)}, its differentials, sub them in. Now C i integrates in ${letter}, and e puts ${symbols(n.def.rhs).join(', ')} back.`);
+      this.flyFrom(j);
+      this.applyTidy(newD(this.eq, null), 1.2);
+      const old = runsIn(symbols(n.def.rhs)), rest = leftOver(this.eq, n.def, letter);
+      const done = () => {
+        const moves = `name ${letter} = ${toText(n.def.rhs)}, its differentials, sub them in${rest ? `, then what is left of ${old}` : ''}`;
+        this.say(`u-substitution, one move at a time: ${moves}.${then ? '' : ` Now C i integrates in ${letter}, and e puts ${old} back.`}`);
+        if (then) this.later(ms(560), then);
+      };
+      if (!rest) return done();
+      this.later(ms(560), () => { this.applyTidy(restIn(this.eq, null), 1.15); done(); });
     });
   });
   return true;

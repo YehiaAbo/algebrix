@@ -6,12 +6,12 @@ import { Node, Eq, Int, At, num, sym, add, mul, neg, frac, pow, fn, call, int, a
 import { readOff, trade } from './under';
 import { toText } from './print';
 import { dependsOn, derivative, substitute } from './calculus';
-import { checked, MoveOk, CheckedResult, isErr, indefiniteVars, sampleIn, domainOf } from './moves';
-import { newHints, simplify } from './simplify';
+import { checked, MoveOk, CheckedResult, isErr, indefiniteVars, sampleIn, domainOf, neverZero } from './moves';
+import { newHints, nonneg, simplify } from './simplify';
 import { knownNumber } from './limits';
 import { times, plus, prettyDerivative } from './calcmoves';
 import { negate } from './terms';
-import { partialFractions, longDivide, slopeSplit } from './polytools';
+import { partialFractions, partialLetters, longDivide, slopeSplit } from './polytools';
 import { expandAll } from './rewrite';
 import { isNum, newLetter, tidy } from './small';
 
@@ -41,11 +41,35 @@ export function slope(u: Node, v: string): number | null {
   const a = evaluate(d, {});
   return Number.isFinite(a) && a !== 0 ? a : null;
 }
+/** the same with letters held still in it, the a of e^(ax): a number, or the constant as it is written */
+function rate(u: Node, v: string): number | Node | null {
+  const a = slope(u, v);
+  if (a !== null || !dependsOn(u, v)) return a;
+  const d = derivative(u, v), c = d && tidy(d);
+  return c && symbols(c).length && !dependsOn(c, v) ? c : null;
+}
 
 /** F/a for the reverse chain rule on a linear inside */
 // F/a, written the way you would: −e^(−2x)/2, not e^(−2x)/(−2); 3^(2x)/(2 ln 3), not a fraction over 2
-const over = (F: Node, a: number): Node => (a === 1 ? F : a < 0 ? times(num(-1), over(F, -a)) : Number.isInteger(1 / a) ? times(num(1 / a), F)
+const over = (F: Node, a: number | Node): Node => (typeof a !== 'number' ? overLetters(F, a) : a === 1 ? F : a < 0 ? times(num(-1), over(F, -a)) : Number.isInteger(1 / a) ? times(num(1 / a), F)
   : F.k === 'frac' && Number.isInteger(a) ? frac(F.num, times(num(a), F.den)) : frac(F, ratNode(a) ?? num(a)));
+
+// the a is a letter: e^(ax)/a, −cos(ax)/a, and one fraction when F is one already
+function overLetters(F: Node, a: Node): Node {
+  if (a.k === 'neg') return times(num(-1), overLetters(F, a.arg));
+  if (F.k === 'neg') return times(num(-1), overLetters(F.arg, a));
+  if (a.k === 'frac') return overLetters(times(fresh(a.den), F), a.num);
+  return F.k === 'frac' ? frac(F.num, tidy(times(fresh(a), F.den))) : frac(F, fresh(a));
+}
+/** c·F for constants c, the way you would write it: 2x³/3 + 2x, not 2(x³/3 + x), and b(ln|u|/b) is ln|u| */
+function scaled(cs: Node[], F: Node, v: string): Node {
+  if (!cs.length) return F;
+  if (cs.length === 1 && F.k === 'add') return plus(...F.terms.map(t => scaled([fresh(cs[0])], t, v)));
+  if (F.k === 'neg') return times(num(-1), scaled(cs, F.arg, v));
+  if (F.k !== 'frac' || !symbols(F.den).length || dependsOn(F.den, v)) return times(...cs, F);
+  const c = tidy(frac(times(...cs), F.den));
+  return c.k === 'frac' ? frac(times(c.num, F.num), c.den) : c.k === 'neg' && c.arg.k === 'frac' ? times(num(-1), frac(times(c.arg.num, F.num), c.arg.den)) : times(c, F.num);
+}
 
 const exponent = (n: Node): number | null => {
   const x = n.k === 'num' ? n.v : n.k === 'frac' && n.num.k === 'num' && n.den.k === 'num' ? n.num.v / n.den.v : n.k === 'neg' && n.arg.k === 'num' ? -n.arg.v : null;
@@ -104,6 +128,34 @@ function lnRule(k: number, m: number, X: Node): Node {
   return tidy(frac(fn('ln', fn('abs', frac(add([rk(), mX()]), add([rk(), neg(mX())])))), times(num(2), rootOf(k * m))));
 }
 
+/** K + M·x² with letters in K or M (a² − x², 1 + b²x²): both constants as they are written, else null */
+export function quadLetters(n: Node, v: string): { K: Node; M: Node } | null {
+  if (symbols(n).length < 2) return null;
+  const d = derivative(n, v), M = d && dependsOn(d, v) ? tidy(frac(d, times(num(2), sym(v)))) : null;
+  return M && !dependsOn(M, v) ? { K: tidy(substitute(fresh(n), v, num(0))), M } : null;
+}
+export const isMinus = (n: Node) => n.k === 'neg' || (n.k === 'num' && n.v < 0);
+/** √n of a constant with letters: a for a² (|a| where its sign shows and isn't known), else √b, for b > 0 */
+export function rootLetters(n: Node, signed: boolean): { r: Node; needs?: string } {
+  if (n.k === 'num') return { r: rootOf(n.v) };
+  if (n.k === 'pow' && isNum(n.exp, 2)) return { r: signed && !nonneg(n.base) ? fn('abs', fresh(n.base)) : fresh(n.base) };
+  const r = tidy(sqrtN(fresh(n)));
+  return r.k === 'sqrt' && !nonneg(r.arg) ? { r, needs: `${toText(r.arg)} > 0` } : { r };
+}
+/** 1/(a² + x²), 1/(a² − x²), 1/(x² − a²) and 1/√(a² − x²), their constants letters */
+function letterRule(d: Node, v: string): Known | null {
+  const under = d.k === 'sqrt', q = quadLetters(under ? d.arg : d, v);
+  if (!q || (isMinus(q.K) && (under || isMinus(q.M))) || (under && !isMinus(q.M)) || isNum(q.K, 0)) return null;
+  const k = rootLetters(isMinus(q.K) ? tidy(neg(q.K)) : q.K, under), m = rootLetters(isMinus(q.M) ? tidy(neg(q.M)) : q.M, under);
+  const mx = () => times(fresh(m.r), sym(v)), kr = () => fresh(k.r), both = () => times(kr(), fresh(m.r));
+  const conditions = [k, m].flatMap(c => c.needs ?? []);
+  const F = under ? overLetters(fn('asin', frac(mx(), kr())), fresh(m.r))
+    : !isMinus(q.K) && !isMinus(q.M) ? frac(fn('atan', frac(mx(), kr())), both())
+    : frac(fn('ln', fn('abs', isMinus(q.K) ? frac(add([mx(), neg(kr())]), add([mx(), kr()])) : frac(add([kr(), mx()]), add([kr(), neg(mx())])))), times(num(2), both()));
+  const out = tidy(F);
+  return { F: out, label: `∫ 1/${under ? '' : '('}${toText(d)}${under ? '' : ')'} = ${toText(out)}`, conditions };
+}
+
 /** what a rule's name puts inside: the letter itself, or u for a line in it (∫ sin(u) = −cos(u) for sin(3x)) */
 const inside = (arg: Node) => (arg.k === 'sym' ? arg.name : 'u');
 
@@ -113,9 +165,30 @@ const overWave = (u: Node): ['tan' | 'cot' | '', Node?] => {
   return u.num.name === 'sin' && u.den.name === 'cos' ? ['tan', u.num.arg] : u.num.name === 'cos' && u.den.name === 'sin' ? ['cot', u.num.arg] : [''];
 };
 
+interface Known { F: Node; label: string; conditions?: string[] }
+
 /** the antiderivatives you'd just write down: xⁿ, 1/x, eˣ, sin, cos, sec², 1/(1+x²)…, with a
- *  linear inside (reverse chain), constant multiples and sums of them */
-export function quick(u: Node, v: string): { F: Node; label: string; conditions?: string[] } | null {
+ *  linear inside (reverse chain), constant multiples and sums of them. A letter it had to divide by
+ *  (the a of e^(ax)/a) must not be 0, and it says so */
+export function quick(u: Node, v: string): Known | null {
+  const q = rule(u, v);
+  if (!q || symbols(q.F).every(w => w === v)) return q;
+  const said = dividedBy(u, q.F, [v], q.conditions);
+  return said.length ? { ...q, conditions: said } : q;
+}
+/** the constants a step divides by that it didn't before (the a of e^(ax)/a): each must not be 0 */
+function dividedBy(was: Node, now: Node, vs: string[], said: string[] = []): string[] {
+  const below = (n: Node) => {
+    const ds: Node[] = [];
+    walk(n, m => { if (m.k === 'frac') for (const f of m.den.k === 'mul' ? m.den.factors : [m.den]) { const b = f.k === 'pow' ? f.base : f; if (b.k !== 'fn' && b.k !== 'num' && !vs.some(v => dependsOn(b, v))) ds.push(b); } });
+    return ds;
+  };
+  // b − a is a − b again, and a + b is b + a
+  const seen = below(was), out = new Set(said), again = (d: Node) => seen.some(s => key(s) === key(d) || [neg(fresh(s)), fresh(s)].some(t => isNum(tidy(add([fresh(d), t])), 0)));
+  for (const d of below(now)) if (!again(d) && seen.push(d) && !neverZero(d) && !(d.k === 'sqrt' && out.has(`${toText(d.arg)} > 0`))) out.add(`${toText(d)} ≠ 0`);
+  return [...out];
+}
+function rule(u: Node, v: string): Known | null {
   const V = () => sym(v);
   // what was differentiated comes back (the fundamental theorem): ∫ y′ dx = y, ∫ I′(t) dt = I(t), ∫ (uv)′ dx = uv
   if (u.k === 'sym' && /^[a-zA-Zα-ω]′$/.test(u.name) && u.name[0] !== v) return { F: sym(u.name.slice(0, -1)), label: 'fundamental theorem' };
@@ -123,20 +196,20 @@ export function quick(u: Node, v: string): { F: Node; label: string; conditions?
   if (u.k === 'sym' && u.name === v) return { F: frac(pow(V(), num(2)), num(2)), label: 'power rule' };
   if (u.k === 'call' && u.name.endsWith('′') && u.arg.k === 'sym' && u.arg.name === v) return { F: call(u.name.slice(0, -1), V()), label: 'fundamental theorem' };
   if (u.k === 'deriv' && u.v === v && !u.partial) return { F: fresh(u.arg), label: 'fundamental theorem' };
-  if (u.k === 'neg') { const q = quick(u.arg, v); return q && { F: times(num(-1), q.F), label: q.label }; }
+  if (u.k === 'neg') { const q = rule(u.arg, v); return q && { ...q, F: times(num(-1), q.F) }; }
   if (u.k === 'mul') {
     const consts = u.factors.filter(f => !dependsOn(f, v)), vars = u.factors.filter(f => dependsOn(f, v));
     if (vars.length !== 1) return null;
-    const q = quick(vars[0], v);
-    return q && { F: times(...consts.map(fresh), q.F), label: q.label };
+    const q = rule(vars[0], v);
+    return q && { ...q, F: scaled(consts.map(fresh), q.F, v) };
   }
   if (u.k === 'add') {
-    const qs = u.terms.map(t => quick(t, v));
-    return qs.every(Boolean) ? { F: plus(...qs.map(q => q!.F)), label: 'sum rule' } : null;
+    const qs = u.terms.map(t => rule(t, v));
+    return qs.every(Boolean) ? { F: plus(...qs.map(q => q!.F)), label: 'sum rule', conditions: qs.flatMap(q => q!.conditions ?? []) } : null;
   }
   // powers of a linear inside: Lⁿ → Lⁿ⁺¹/((n+1)a), and 1/L → ln|L|/a
   const powerOf = (base: Node, n: number) => {
-    const a = slope(base, v);
+    const a = rate(base, v);
     if (a === null) return null;
     if (n === -1) { const u = base.k === 'sym' ? base.name : 'u'; return { F: over(fn('ln', fn('abs', fresh(base))), a), label: `∫ 1/${u} = ln|${u}|` }; }
     // a negative whole power comes out as a fraction, the way you'd write it: ∫ y^(−2) = −1/y
@@ -146,19 +219,19 @@ export function quick(u: Node, v: string): { F: Node; label: string; conditions?
   };
   // sin² and cos² by the half-angle identities: sin² L = (1 − cos 2L)/2
   if (u.k === 'pow' && isNum(u.exp, 2) && u.base.k === 'fn' && (u.base.name === 'sin' || u.base.name === 'cos')) {
-    const L = u.base.arg, a = slope(L, v);
+    const L = u.base.arg, a = rate(L, v);
     if (a === null) return null;
-    const half = frac(fresh(L), num(2));
+    const line = over(frac(fresh(L), num(2)), a), half = typeof a === 'number' ? line : tidy(line);
     const wave = over(frac(fn('sin', times(num(2), fresh(L))), num(4)), a);
-    return { F: u.base.name === 'sin' ? plus(over(half, a), times(num(-1), wave)) : plus(over(half, a), wave), label: `half-angle: ${u.base.name}² = (1 ${u.base.name === 'sin' ? '−' : '+'} cos 2θ)/2` };
+    return { F: u.base.name === 'sin' ? plus(half, times(num(-1), wave)) : plus(half, wave), label: `half-angle: ${u.base.name}² = (1 ${u.base.name === 'sin' ? '−' : '+'} cos 2θ)/2` };
   }
   if (u.k === 'pow' && !dependsOn(u.exp, v)) {
     const n = exponent(u.exp);
     if (n !== null) return powerOf(u.base, n);
     // a letter for the power: ∫ xᵗ dx = xᵗ⁺¹/(t + 1), for t ≠ −1
-    const a = slope(u.base, v);
+    const a = rate(u.base, v);
     if (a === null) return null;
-    const k = tidy(add([fresh(u.exp), num(1)]));
+    const k = tidy(add(isMinus(u.exp) ? [num(1), fresh(u.exp)] : [fresh(u.exp), num(1)]));
     return { F: over(frac(pow(fresh(u.base), k), fresh(k)), a), label: 'power rule', conditions: [`${toText(k)} ≠ 0`] };
   }
   if (u.k === 'sqrt') return powerOf(u.arg, 0.5);
@@ -167,52 +240,52 @@ export function quick(u: Node, v: string): { F: Node; label: string; conditions?
     if (u.den.k === 'mul') {
       const cs = u.den.factors.filter(f => !dependsOn(f, v)), vs = u.den.factors.filter(f => dependsOn(f, v));
       if (cs.length && vs.length) {
-        const q = quick(frac(fresh(u.num), vs.length === 1 ? fresh(vs[0]) : mul(vs.map(fresh))), v);
+        const q = rule(frac(fresh(u.num), vs.length === 1 ? fresh(vs[0]) : mul(vs.map(fresh))), v);
         // a plain number below divides the way you'd write it: −ln|u|, not ln|u|/(−1)
         const c = cs.every(x => x.k === 'num') ? cs.reduce((p, x) => p * (x as Extract<Node, { k: 'num' }>).v, 1) : NaN;
-        if (q && Number.isFinite(c) && c !== 0) return { F: over(q.F, c), label: q.label };
-        return q && { F: frac(q.F, cs.length === 1 ? fresh(cs[0]) : mul(cs.map(fresh))), label: q.label };
+        if (q && Number.isFinite(c) && c !== 0) return { ...q, F: over(q.F, c) };
+        return q && { ...q, F: frac(q.F, cs.length === 1 ? fresh(cs[0]) : mul(cs.map(fresh))) };
       }
     }
     const c = isNum(u.num, 1) ? [] : [fresh(u.num)];
     const d = u.den;
-    let q: { F: Node; label: string } | null = null;
+    let q: Known | null = null;
     // ∫ sec = ln|sec + tan|, written (1 + sin)/cos; ∫ csc = ln|(1 − cos)/sin|
     if (d.k === 'fn' && (d.name === 'cos' || d.name === 'sin')) {
-      const a = slope(d.arg, v), L = () => fresh(d.arg);
+      const a = rate(d.arg, v), L = () => fresh(d.arg);
       if (a !== null) q = d.name === 'cos'
         ? { F: over(fn('ln', fn('abs', frac(add([num(1), fn('sin', L())]), fn('cos', L())))), a), label: `∫ 1/cos(${inside(d.arg)}) = ln|(1 + sin(${inside(d.arg)}))/cos(${inside(d.arg)})|` }
         : { F: over(fn('ln', fn('abs', frac(add([num(1), neg(fn('cos', L()))]), fn('sin', L())))), a), label: `∫ 1/sin(${inside(d.arg)}) = ln|(1 − cos(${inside(d.arg)}))/sin(${inside(d.arg)})|` };
     }
-    else if (d.k === 'pow' && d.base.k === 'fn' && d.base.name === 'cos' && isNum(d.exp, 2)) { const a = slope(d.base.arg, v); if (a !== null) q = { F: over(fn('tan', fresh(d.base.arg)), a), label: `∫ 1/cos(${inside(d.base.arg)})² = tan(${inside(d.base.arg)})` }; }
-    else if (d.k === 'pow' && d.base.k === 'fn' && d.base.name === 'sin' && isNum(d.exp, 2)) { const a = slope(d.base.arg, v); if (a !== null) q = { F: over(times(num(-1), frac(fn('cos', fresh(d.base.arg)), fn('sin', fresh(d.base.arg)))), a), label: `∫ 1/sin(${inside(d.base.arg)})² = −cos(${inside(d.base.arg)})/sin(${inside(d.base.arg)})` }; }
-    else if (d.k === 'pow' && !dependsOn(d.exp, v)) { const n = exponent(d.exp); if (n !== null) q = powerOf(d.base, -n); }
+    else if (d.k === 'pow' && d.base.k === 'fn' && d.base.name === 'cos' && isNum(d.exp, 2)) { const a = rate(d.base.arg, v); if (a !== null) q = { F: over(fn('tan', fresh(d.base.arg)), a), label: `∫ 1/cos(${inside(d.base.arg)})² = tan(${inside(d.base.arg)})` }; }
+    else if (d.k === 'pow' && d.base.k === 'fn' && d.base.name === 'sin' && isNum(d.exp, 2)) { const a = rate(d.base.arg, v); if (a !== null) q = { F: over(times(num(-1), frac(fn('cos', fresh(d.base.arg)), fn('sin', fresh(d.base.arg)))), a), label: `∫ 1/sin(${inside(d.base.arg)})² = −cos(${inside(d.base.arg)})/sin(${inside(d.base.arg)})` }; }
+    else if (d.k === 'pow' && !dependsOn(d.exp, v)) { const n = exponent(d.exp); q = n !== null ? powerOf(d.base, -n) : rule(pow(fresh(d.base), tidy(neg(fresh(d.exp)))), v); }
     // k − x² under a root, k + x² below, in any order: sin⁻¹ and tan⁻¹ (scaled when k isn't 1)
     else if (d.k === 'sqrt' && quadK(d.arg, v, -1)) { const { k, m } = quadK(d.arg, v, -1)!; q = arcRule('asin', k, m, V, v); }
     // −x² + 10x is 25 − (x − 5)², x² + 2x + 10 is (x + 1)² + 9: the square completed, then the same rules
     else if (d.k === 'sqrt' && quadShift(d.arg, v, -1)) { const { k, m, h } = quadShift(d.arg, v, -1)!; q = arcRule('asin', k, m, () => tidy(add([V(), h])), `(${toText(tidy(add([V(), h])))})`); q.label += ', the square completed'; }
-    else if (d.k === 'sqrt') q = powerOf(d.arg, -0.5);
+    else if (d.k === 'sqrt') q = letterRule(d, v) ?? powerOf(d.arg, -0.5);
     else if (quadK(d, v, 1)) { const { k, m } = quadK(d, v, 1)!; q = arcRule('atan', k, m, V, v); }
     else if (quadShift(d, v, 1)) { const { k, m, h } = quadShift(d, v, 1)!; q = arcRule('atan', k, m, () => tidy(add([V(), h])), `(${toText(tidy(add([V(), h])))})`); q.label += ', the square completed'; }
     else if (halvesOf(d, v)) q = halvesOf(d, v);
-    else q = powerOf(d, -1);
-    return q && { F: times(...c, q.F), label: q.label };
+    else q = letterRule(d, v) ?? powerOf(d, -1);
+    return q && { ...q, F: scaled(c, q.F, v) };
   }
   if (u.k === 'pow' && !dependsOn(u.base, v)) {
-    const a = slope(u.exp, v);
+    const a = rate(u.exp, v);
     if (a === null) return null;
     const isE = u.base.k === 'sym' && u.base.name === 'e';
     return { F: over(isE ? fresh(u) : frac(fresh(u), fn('ln', fresh(u.base))), a), label: isE ? `∫ e${SUP[v] ?? '^' + v} = e${SUP[v] ?? '^' + v}` : `∫ a${SUP[v] ?? '^' + v} = a${SUP[v] ?? '^' + v}/ln a` };
   }
   if (u.k === 'fn' && (u.name === 'sin' || u.name === 'cos')) {
-    const a = slope(u.arg, v);
+    const a = rate(u.arg, v);
     if (a === null) return null;
     return u.name === 'sin' ? { F: over(times(num(-1), fn('cos', fresh(u.arg))), a), label: `∫ sin(${inside(u.arg)}) = −cos(${inside(u.arg)})` } : { F: over(fn('sin', fresh(u.arg)), a), label: `∫ cos(${inside(u.arg)}) = sin(${inside(u.arg)})` };
   }
   // tan = sin/cos, and the top is minus the bottom's slope; cot = cos/sin
   const [tan, turn] = u.k === 'fn' && u.name === 'tan' ? ['tan', u.arg] : overWave(u);
   if (tan && turn) {
-    const a = slope(turn, v), under = tan === 'tan' ? 'cos' : 'sin', F = fn('ln', fn('abs', fn(under, fresh(turn))));
+    const a = rate(turn, v), under = tan === 'tan' ? 'cos' : 'sin', F = fn('ln', fn('abs', fn(under, fresh(turn))));
     return a === null ? null : { F: over(tan === 'tan' ? times(num(-1), F) : F, a), label: tan === 'tan' ? `∫ tan(${inside(turn)}) = −ln|cos(${inside(turn)})|` : `∫ 1/tan(${inside(turn)}) = ln|sin(${inside(turn)})|` };
   }
   return null;
@@ -252,8 +325,8 @@ function clearInner(u: Extract<Node, { k: 'frac' }>, v: string): { n: Node; by: 
 }
 
 /** a fraction of polynomials made integrable: partial fractions, or long division first */
-function rational(u: Node): { p: Node; label: string } | null {
-  const pf = partialFractions(u);
+function rational(u: Node, v: string): { p: Node; label: string } | null {
+  const pf = partialFractions(u) ?? partialLetters(u, v);
   if (pf && key(pf) !== key(u)) return { p: pf, label: 'partial fractions' };
   const ld = longDivide(u);
   return ld && key(ld) !== key(u) ? { p: ld, label: 'long division' } : null;
@@ -311,7 +384,7 @@ export function intStep(e: Eq, sel: string | null): CheckedResult {
     const consts = u.factors.filter(f => !dependsOn(f, v)), vars = u.factors.filter(f => dependsOn(f, v));
     next = times(...consts.map(fresh), piece(vars.length === 1 ? vars[0] : mul(vars)));
     label = 'constant multiple';
-  } else if (u.k === 'frac' && !dependsOn(u.den, v)) { next = frac(piece(u.num), fresh(u.den)); label = 'constant multiple'; }
+  } else if (u.k === 'frac' && !dependsOn(u.den, v)) { next = over(piece(u.num), u.den); label = 'constant multiple'; }
   // (x + 1)/(6(x² + 1)): the 6 comes out, so the next step doesn't have to carry it
   else if (u.k === 'frac' && u.den.k === 'mul' && u.den.factors.some(f => !dependsOn(f, v))) {
     const c = u.den.factors.filter(f => !dependsOn(f, v)), d = u.den.factors.filter(f => dependsOn(f, v)), all = (ns: Node[]) => (ns.length > 1 ? mul(ns.map(fresh)) : fresh(ns[0]));
@@ -323,10 +396,10 @@ export function intStep(e: Eq, sel: string | null): CheckedResult {
     // (1/cos x)²: tidied, it is a rule (1/cos² x)
     return checked(e, { eq: replace(e, T.arg.id, tidy(u)), label: 'simplify the inside', hints: newHints(), factor: one, select: null, rule: 'simplify' });
   }
-  else if (u.k === 'frac' && rational(u)) {
+  else if (u.k === 'frac' && rational(u, v)) {
     // a fraction of polynomials: divide out and split into simple fractions first, then each is a rule
-    const { p, label } = rational(u)!;
-    return checked(e, { eq: replace(e, T.id, int(v, p, T.lo && fresh(T.lo), T.hi && fresh(T.hi))), label, hints: newHints(), factor: one, select: null, rule: label });
+    const { p, label } = rational(u, v)!;
+    return checked(e, { eq: replace(e, T.id, int(v, p, T.lo && fresh(T.lo), T.hi && fresh(T.hi))), label, hints: newHints(), factor: one, select: null, rule: label, conditions: dividedBy(u, p, [v]) });
   }
   else if (u.k === 'frac' && slopeSplit(u)) {
     // (Bx + C)/(quadratic): a multiple of the bottom's slope over it (a log) plus a number over it (tan⁻¹)
@@ -406,7 +479,7 @@ export function tiedIn(e: Eq, T: Int): { error: string } | null {
   symbols(rest).forEach(w => { if (domainOf(w) !== 'real') params.add(w); });
   // tied through a chain of names too: s = 4w, w = 8√u, u = x² + 4 ties x to s
   const tiedTo = new Set<string>([v]);
-  for (let grew = true; grew;) { grew = false; for (const w of [...tiedTo]) for (const z of linkedTo(w)) if (!tiedTo.has(z)) { tiedTo.add(z); grew = true; } }
+  for (let grew = true; grew;) { grew = false; for (const w of [...tiedTo]) for (const z of linkedTo(w, true)) if (!tiedTo.has(z)) { tiedTo.add(z); grew = true; } }
   tiedTo.delete(v);
   const tied = [...tiedTo].filter(w => symbols(T.arg).includes(w) && !params.has(w));
   return tied.length ? { error: `${tied[0]} changes with ${v} (${letDef(tied[0], v)}), so it isn't a constant here. Sub in d${v} too, so the integral is all in one letter.` } : null;
@@ -473,12 +546,12 @@ export function uSub(e: Eq, sel: string | null, taken: string[] = []): { move: C
     const next = def ? int(u, Q, bound(T.lo!), bound(T.hi!)) : int(u, Q);
     const unsure = def ? endDepends((next as Int).lo, (next as Int).hi, u, g) : null;
     if (unsure) return { move: { error: unsure } };
-    const label = `u-substitution: ${u} = ${toText(g)}`;
+    const label = `u-substitution: ${u} = ${toText(g)}`, conditions = dividedBy(f, Q, [v, u]);
     const check = def ? undefined : (env: Env) => [[evaluate(Q, { ...env, [u]: evaluate(g, env) }) * evaluate(dg, env), evaluate(f, env)]] as [number, number][];
-    let move = checked(e, { eq: replace(e, T.id, next), label, hints: newHints(), factor: one, select: null, rule: 'u-substitution', check });
+    let move = checked(e, { eq: replace(e, T.id, next), label, hints: newHints(), factor: one, select: null, rule: 'u-substitution', check, conditions });
     // a slow improper one (∫ₑ^∞ dx/(x ln²x)) the numbers can't add up: the ends are g(a), g(b) by
     // construction, so the inside matching, f(x) = Q(g(x))·g′(x) across the range, is the whole check
-    if (isErr(move) && def) move = checked(e, { eq: replace(e, T.id, next), label, hints: newHints(), factor: one, select: null, rule: 'u-substitution', check: env => insideMatches(f, Q, g, dg, v, u, T, env) });
+    if (isErr(move) && def) move = checked(e, { eq: replace(e, T.id, next), label, hints: newHints(), factor: one, select: null, rule: 'u-substitution', check: env => insideMatches(f, Q, g, dg, v, u, T, env), conditions });
     if (isErr(move)) continue;
     return { move, side: def ? undefined : eq(sym(u), fresh(g)), u, g };
   }
@@ -611,25 +684,36 @@ export function uCandidate(e: Eq, sel: string | null): Node | null {
 
 export const withKids = (n: Node, f: (c: Node) => Node): Node => { const ks = children(n); return ks.length ? withChildren(n, ks.map(f)) : n; };
 
-/** back from u to x once the u-integral is done: the check puts u = g in */
-/** a trig function of an inverse one, read off the triangle: cos(sin⁻¹ x) = √(1 − x²) */
-function triangle(n: Node): Node {
-  const m = withKids(n, triangle);
-  if (m.k !== 'fn' || m.arg.k !== 'fn' || !['sin', 'cos', 'tan'].includes(m.name) || !['asin', 'acos', 'atan'].includes(m.arg.name)) return m;
-  const x = () => fresh((m.arg as Extract<Node, { k: 'fn' }>).arg);
-  const r1 = () => sqrtN(add([num(1), neg(pow(x(), num(2)))])), r2 = () => sqrtN(add([num(1), pow(x(), num(2))]));
-  const T: Record<string, () => Node> = {
-    'sin asin': x, 'cos acos': x, 'tan atan': x, 'cos asin': r1, 'sin acos': r1,
-    'tan asin': () => frac(x(), r1()), 'tan acos': () => frac(r1(), x()), 'sin atan': () => frac(x(), r2()), 'cos atan': () => frac(num(1), r2()),
-  };
-  return T[`${m.name} ${m.arg.name}`]?.() ?? m;
+/** a trig function of an inverse one, read off the right triangle its fraction draws: sin⁻¹(x/3) has x
+ *  across, 3 along the slope and √(9 − x²) beside it, so its cos is √(9 − x²)/3. Of twice the angle too
+ *  (sin 2A = 2 sin A cos A). sides: the bottoms it took as lengths, so they must be positive */
+function triangle(n: Node, sides: Node[]): Node {
+  const m = withKids(n, k => triangle(k, sides));
+  if (m.k !== 'fn' || !['sin', 'cos', 'tan'].includes(m.name)) return m;
+  const twice = m.arg.k === 'mul' && m.arg.factors.length === 2 && m.arg.factors[0].k === 'num' && m.arg.factors[0].v % 2 === 0 ? m.arg.factors[0].v / 2 : 0;
+  const A = twice ? m.arg.k === 'mul' && m.arg.factors[1] : m.arg;
+  if (!A || A.k !== 'fn' || !['asin', 'acos', 'atan'].includes(A.name)) return m;
+  if (twice) {
+    const half = (f: 'sin' | 'cos') => triangle(fn(f, times(num(twice), fresh(A))), sides);
+    if (m.name === 'tan') return m;
+    return m.name === 'sin' ? times(num(2), half('sin'), half('cos')) : add([num(1), neg(times(num(2), pow(half('sin'), num(2))))]);
+  }
+  const p = A.arg.k === 'frac' ? A.arg.num : A.arg, q = A.arg.k === 'frac' ? A.arg.den : num(1);
+  if (!isNum(q) && !sides.some(s => key(s) === key(q))) sides.push(q);
+  const P = () => fresh(p), Q = () => fresh(q), sq = (x: Node) => tidy(pow(x, num(2)));
+  const third = () => sqrtN(tidy(add(A.name === 'atan' ? [sq(Q()), sq(P())] : [sq(Q()), neg(sq(P()))])));
+  const [across, beside, along] = A.name === 'asin' ? [P, third, Q] : A.name === 'acos' ? [third, P, Q] : [P, Q, third];
+  const over = (a: Node, b: Node) => (isNum(b, 1) ? a : frac(a, b));
+  return m.name === 'sin' ? over(across(), along()) : m.name === 'cos' ? over(beside(), along()) : over(across(), beside());
 }
 
+/** back from u to x once the u-integral is done: the check puts u = g in */
 export function backSub(e: Eq, u: string, g: Node): CheckedResult {
   const inverse = g.k === 'fn' && ['asin', 'acos', 'atan'].includes(g.name);
   const raw = substitute(e, u, g) as Eq;
-  const next = inverse ? (fresh(tidy(triangle(raw))) as Eq) : raw;
-  return checked(e, { eq: next, label: `back to ${symbols(g).join(', ')}: ${u} = ${toText(g)}`, hints: newHints(), factor: one, select: null, rule: 'substitute back', check: env => [[evaluate(next, env), evaluate(e, { ...env, [u]: evaluate(g, env) })]] });
+  const sides: Node[] = [], next = inverse ? (fresh(tidy(triangle(raw, sides))) as Eq) : raw;
+  const lengths = sides.filter(s => !nonneg(s)), long = (env: Env) => lengths.every(s => evaluate(s, env) > 0);
+  return checked(e, { eq: next, label: `back to ${symbols(g).join(', ')}: ${u} = ${toText(g)}`, hints: newHints(), factor: one, select: null, rule: 'substitute back', conditions: lengths.map(s => `${toText(s)} > 0`), check: env => (long(env) ? [[evaluate(next, env), evaluate(e, { ...env, [u]: evaluate(g, env) })]] : [[NaN, NaN]]) });
 }
 
 /* ---------- by parts ---------- */
@@ -674,6 +758,16 @@ function slopeOfExp(fs: Node[], v: string): { U: Node; V: Node } | null {
   return null;
 }
 
+/** a product where one part is over a constant's letter, as one fraction: x e^(ax)/a */
+const asOne = (a: Node, b: Node): Node => {
+  const p = times(a, b), minus = p.k === 'neg', n = minus ? p.arg : p;
+  if (n.k !== 'mul') return p;
+  const under = n.factors.filter((f): f is Extract<Node, { k: 'frac' }> => f.k === 'frac' && f.den.k !== 'num' && symbols(f.den).length > 0);
+  if (under.length !== 1) return p;
+  const F = under[0], q = frac(times(...n.factors.map(f => (f === F ? F.num : f))), F.den);
+  return minus ? neg(q) : q;
+};
+
 /** C + b: ∫ u dv = uv − ∫ v du. u is the aimed factor, or the first by LIATE */
 export function byParts(e: Eq, sel: string | null): CheckedResult {
   const T = target(e, sel, 'int');
@@ -702,12 +796,14 @@ export function byParts(e: Eq, sel: string | null): CheckedResult {
     if (!V) continue;
     const du = fresh(prettyDerivative(U, v));
     const def = !!(T.lo && T.hi);
-    const uv = times(fresh(U), fresh(V));
-    const vdu = tidy(times(fresh(V), du));
+    const uv = asOne(fresh(U), fresh(V));
+    const vdu = tidy(asOne(fresh(V), du));
     // an end where uv blows up: the whole answer can't be right, so don't work it out
     if (def && blowsUp(uv, v, T.lo!, T.hi!)) continue;
-    const next = def ? plus(at(v, uv, fresh(T.lo!), fresh(T.hi!)), times(num(-1), int(v, vdu, fresh(T.lo!), fresh(T.hi!)))) : plus(uv, times(num(-1), int(v, vdu)));
-    const r = checked(e, { eq: replace(e, T.id, next), label: `by parts: ${v === 'u' ? 'f' : 'u'} = ${toText(U)}`, hints: newHints(), factor: one, select: null, rule: 'by parts' });
+    // − ∫ −cos x dx is + ∫ cos x dx
+    const plain = vdu.k === 'neg' ? vdu.arg : vdu.k === 'frac' && vdu.num.k === 'neg' ? frac(vdu.num.arg, vdu.den) : null, minus = !!plain, inner = plain ?? vdu, left = def ? int(v, inner, fresh(T.lo!), fresh(T.hi!)) : int(v, inner);
+    const next = plus(def ? at(v, uv, fresh(T.lo!), fresh(T.hi!)) : uv, minus ? left : times(num(-1), left));
+    const r = checked(e, { eq: replace(e, T.id, next), label: `by parts: ${v === 'u' ? 'f' : 'u'} = ${toText(U)}`, hints: newHints(), factor: one, select: null, rule: 'by parts', conditions: dividedBy(T.arg, next, [v]) });
     if (!isErr(r)) return r;
   }
   return { error: aimed ? "∫ of the rest has no quick answer. Aim at the other factor to make it u." : 'By parts needs a product where one factor integrates easily.' };

@@ -1,12 +1,13 @@
 // Rewrites for rational expressions and trig: polynomial long division, partial
 // fractions, rationalizing a denominator, and a pack of trig identities. Each returns
 // an equivalent expression (or null); the forms strip checks every one numerically.
-import { isMatrix, Node, Eq, num, sym, add, mul, frac, pow, fn, cloneFresh, key, find, symbols as symbolsOf, sqrt as sqrtN, evaluate as evaluateNode } from './ast';
+import { isMatrix, Node, Eq, num, sym, add, mul, neg, frac, pow, fn, cloneFresh, key, find, symbols as symbolsOf, sqrt as sqrtN, evaluate as evaluateNode } from './ast';
 import { rat, Rat, rmul, radd, rdiv, negate, coefOf, gcd, safe } from './terms';
 import { simplify, newHints, Hints } from './simplify';
 import { expandAll, polyOf, factorize } from './rewrite';
 import { factorMany } from './multipoly';
 import { parseExpr } from './parse';
+import { dependsOn, derivative, substitute } from './calculus';
 import { toText } from './print';
 
 const hints = () => newHints();
@@ -121,6 +122,32 @@ export function partialFractions(n: Node): Node | null {
   const pf = parseExpr(text);
   const parts = [...lead, ...(pf.k === 'add' ? pf.terms : [pf])];
   return parts.length === 1 ? parts[0] : add(parts);
+}
+
+/** the same with letters for the roots, the bottom already in factors: 1/((x − a)(x − b)), 1/(x(a + bx)).
+ *  Each top is what the rest is where its own factor is 0 (cover it up and put the root in) */
+export function partialLetters(n: Node, v: string): Node | null {
+  if (n.k !== 'frac' || n.den.k !== 'mul' || symbolsOf(n.den).length < 2) return null;
+  const tidy = (m: Node) => simplify(m, newHints()), at = (m: Node, r: Node) => substitute(cloneFresh(m), v, r);
+  const still = n.den.factors.filter(f => !dependsOn(f, v)), lines = n.den.factors.filter(f => dependsOn(f, v));
+  const slopes = lines.map(f => { const d = derivative(f, v); return d && !dependsOn(d, v) ? tidy(d) : null; });
+  if (lines.length < 2 || slopes.some(s => !s)) return null;
+  // the top's power below the bottom's (divide first when it isn't)
+  let top: Node | null = cloneFresh(n.num);
+  for (let i = 0; i < lines.length && top; i++) top = derivative(top, v);
+  if (!top || tidy(top).k !== 'num' || evaluateNode(top, {}) !== 0) return null;
+  const roots = lines.map((f, i) => tidy(frac(neg(at(f, num(0))), cloneFresh(slopes[i]!))));
+  if (new Set(roots.map(key)).size < roots.length) return null;
+  const parts = lines.map((f, i) => {
+    // −a − b is read as −(a + b)
+    let sign = 1;
+    const rest = [...still.map(s => cloneFresh(s)), ...lines.filter((_, j) => j !== i).map(g => tidy(at(g, roots[i])))].map(g => (g.k === 'add' && g.terms.every(t => t.k === 'neg') ? (sign = -sign, add(g.terms.map(t => (t as Extract<Node, { k: 'neg' }>).arg))) : g));
+    const top = at(n.num, roots[i]), A = tidy(frac(sign < 0 ? neg(top) : top, rest.length > 1 ? mul(rest) : rest[0]));
+    const minus = A.k === 'neg', B = minus ? A.arg : A;
+    const t = B.k === 'frac' ? frac(B.num, mul([...(B.den.k === 'mul' ? B.den.factors : [B.den]), cloneFresh(f)])) : frac(B, cloneFresh(f));
+    return minus ? neg(t) : t;
+  });
+  return add(parts);
 }
 
 /** a repeated factor: A/(x − r) + B/(x − r)² + …, one term for each power; and what is left once

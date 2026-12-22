@@ -195,13 +195,16 @@ export function oneToOne(F: string): boolean {
 /** the letters you named (b): u → x², x → sin θ. A named letter is tied to the letters it was
  *  made from, so calculus treats it as changing with them (∫ cos u dx is not cos u · x) */
 export const LETS = new Map<string, Node>();
-/** the letters that change with v through a name: u when u = x², θ when x = sin θ */
-export function linkedTo(v: string): string[] {
+/** the letter that runs in a name with several (the x of u = ax + b); the others are constants of it */
+export const runsIn = (vs: string[]) => { const r = (v: string) => { const i = 'x y z t θ φ ψ r s u v w'.split(' ').indexOf(v); return i < 0 ? 99 : i; }; return [...vs].sort((a, b) => r(a) - r(b))[0]; };
+/** the letters that change with v through a name: u when u = x², θ when x = sin θ. running: of u = ax
+ *  with u running, only x does (a is held still) */
+export function linkedTo(v: string, running = false): string[] {
   const out = new Set<string>();
   for (const [u, e] of LETS) {
     const vs = symbols(e);
     if (vs.includes(v)) out.add(u);
-    if (u === v) vs.forEach(w => out.add(w));
+    if (u === v) (running && vs.length ? [runsIn(vs)] : vs).forEach(w => out.add(w));
   }
   out.delete(v);
   return [...out];

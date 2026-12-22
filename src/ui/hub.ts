@@ -208,7 +208,7 @@ export function hubKey(this: App, e: KeyboardEvent): unknown {
   }
   const spec = hubSpec(this, h);
   // another equation's number subs it in (a technique card); any other number says why not
-  if (/^[1-9]$/.test(k) && !cardFor(spec, 0, k)) return this.refuse(Number(k) - 1 === this.cur ? 'That’s this equation. Hold Tab and press another equation’s number.' : `There is no equation ${k}.`);
+  if (/^[1-9]$/.test(k) && !cardFor(spec, 0, k)) return this.refuse(Number(k) - 1 === this.cur ? 'That’s this equation. Hold Tab and press another equation’s number.' : h.techs.find(t => t.key === k)?.why ?? (Number(k) <= this.slots.length ? `Equation ${k} shares nothing with this one.` : `There is no equation ${k}.`));
   const nav = /^Arrow/.test(k) || k === 'Enter' || k === 'Tab';
   if (nav && !cardsOf(spec.sections[0]).length) return this.refuse('No other forms here. Aim at something else.');
   const off = !nav && !cardFor(spec, 0, k) ? h.techs.find(t => t.key === k && !t.ok) : undefined;

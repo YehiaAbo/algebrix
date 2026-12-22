@@ -18,6 +18,7 @@ import { ratioTest, taylor } from '../engine/seriesmoves';
 import { intStep, uSub, uCandidate, byParts, plugBounds } from '../engine/integrate';
 import { averaged, reflect, target } from '../engine/symmetry';
 import { underD } from '../engine/under';
+import { newD, restIn } from '../engine/halfway';
 import { otherAxis } from '../engine/substitutions';
 import { waysFor, Way } from '../engine/ways';
 import { knownIntegral } from '../engine/knownint';
@@ -121,6 +122,8 @@ export function calcTechniques(this: App): Tech[] {
     const T = I as Extract<Node, { k: 'int' }> | null;
     // a factor under the d: the aimed one, or the one that is the d of something written beside it
     const D = underD(eq, this.sel);
+    // half in a letter you named: dx as du, then what is left of x, a piece at a time
+    for (const [key, go] of [['k', newD], ['x', restIn]] as const) { const m = go(eq, this.sel); if (!isErr(m)) { add('Integrals', { lead: true, key, label: m.label, ok: true, move: m, run: () => this.applyTidy(go(this.eq, this.sel), 1.15) }); break; } }
     if (D) add('Integrals', { lead: true, key: out.some(t => t.key === 'd') ? '' : 'd', label: D.label, ok: true, move: D, run: () => { const d = underD(this.eq, this.sel); if (d) this.apply(d, 1.1); } });
     if (T && !inD && T.arg.k === 'mul') for (const f of T.arg.factors.filter(f => dependsOn(f, T.v))) {
       const o = byParts(eq, f.id);

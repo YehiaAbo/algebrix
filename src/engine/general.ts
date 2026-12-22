@@ -19,8 +19,9 @@ import { expandAll } from './rewrite';
 import { finishCalc } from './calcmoves';
 import { fnTemplate, inverseOf, wrapNode } from './wrap';
 import { nonneg } from './simplify';
-import { tidy } from './small';
+import { isNum, tidy } from './small';
 import { nameEverywhere } from './occurrences';
+import { plainD } from './under';
 
 const one = () => 1;
 const t = (n: Node) => toText(n);
@@ -150,7 +151,10 @@ export function nameIt(e: Eq, sel: string | null, text: string, taken: string[] 
       ties: { [src]: fresh(P) },
     });
     if (isErr(step)) return step;
-    return { step, def, letter: constant ? null : src };
+    // ∫ √u d(u) is ∫ √u du: named where it stands under the d, u is what the integral runs over
+    const plain = constant ? null : plainD(next, src, P);
+    const inU = plain && checked(e, { ...step, eq: plain.eq, ...(plain.inside.length ? { ties: undefined, check: env => plain.inside.map(([a, b]) => [evaluate(a, env), evaluate(b, env)]) } : {}) });
+    return { step: inU && !isErr(inU) ? inU : step, def, letter: constant ? null : src };
   }
 
   // what it equals: x = sin θ, y = e^(rx)
@@ -294,7 +298,8 @@ export function subIn(e: Eq, src: Eq, sel: string | null, name: string): Checked
  *  over, or one of its sides written here (I(0), f(2), sin θ) */
 export function appearsIn(e: Eq, src: Eq): boolean {
   const here = new Set(symbols(e));
-  walk(e, n => { if (n.k === 'int') here.add(n.v); });
+  // the letter an integral runs over, and its d: du = dx is about ∫ … dx
+  walk(e, n => { if (n.k === 'int') here.add(n.v).add('d' + n.v); });
   if (symbols(src).some(v => here.has(v))) return true;
   return [src.lhs, src.rhs].some(A => A.k !== 'num' && copiesOf(e, A).length > 0);
 }
@@ -329,7 +334,7 @@ function without(n: Node, x: string): Node | null {
   return null;
 }
 
-function changeVariable(e: Eq, T: Int, src: Eq, dX: string, dW: string, name: string, named: { g?: Node; h?: Node } = {}): CheckedResult {
+export function changeVariable(e: Eq, T: Int, src: Eq, dX: string, dW: string, name: string, named: { g?: Node; h?: Node } = {}): CheckedResult {
   const X = dX.slice(1), W = dW.slice(1);
   // src is linear in the two differentials: lhs − rhs = A·dX + B·dW
   const D = add([cloneFresh(src.lhs), neg(cloneFresh(src.rhs))]);
@@ -378,7 +383,9 @@ function changeVariable(e: Eq, T: Int, src: Eq, dX: string, dW: string, name: st
     if (unsure) return { error: unsure };
   }
   const next = replace(e, T.id, int(W, integrand, lo, hi)) as Eq;
-  const label = `sub in d${X} = ${t(tidy(ratio))} d${W}`;
+  // dx = du/(2x), the way you would write it
+  const top = ratio.k === 'frac' ? ratio.num : ratio, dNew = isNum(top, 1) ? sym(dW) : mul([cloneFresh(top), sym(dW)]);
+  const label = `d${X} = ${t(ratio.k === 'frac' ? frac(dNew, cloneFresh(ratio.den)) : dNew)}`;
   const g = named.g ?? LETS.get(W), h = named.h ?? LETS.get(X);
   // definite: the values match once the name is read back in (u = x² inside ∫ … dx)
   // a typed name: the values match, or, where the integral has no value, the rule holds at each point

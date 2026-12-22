@@ -3,10 +3,10 @@ import { Node, Env, Eq, add, children, evaluate, fn, frac, int, key, mul, neg, n
 import { CheckedResult, checked, isErr } from './moves';
 import { combineFractions, expandAll } from './rewrite';
 import { dependsOn, derivative } from './calculus';
-import { endOf, fresh, one, quadK, rootOf, slope, target, withKids } from './integrate';
+import { endOf, fresh, isMinus, one, quadK, quadLetters, rootLetters, rootOf, slope, target, withKids } from './integrate';
 import { isNum, newLetter, tidy } from './small';
 import { reduced } from './multipoly';
-import { newHints, simplify } from './simplify';
+import { newHints, nonneg, simplify } from './simplify';
 import { times } from './calcmoves';
 import { toText } from './print';
 
@@ -20,6 +20,22 @@ function spread(x: Node): Node {
   return y;
 }
 
+/** k − m x² (sin), k + m x² (tan) or m x² − k (sec): √(k/m) and √k, numbers or the letters of a² − x²
+ *  (what has to be so about them comes along) */
+function shapeOf(q: Node, v: string): { kind: 'sin' | 'tan' | 'sec'; a: Node; rk: Node; needs: string[] } | null {
+  const of = (kind: 'sin' | 'tan' | 'sec', n: { k: number; m: number } | null) => n && { kind, a: rootOf(n.k / n.m), rk: rootOf(n.k), needs: [] };
+  const plain = of('sin', quadK(q, v, -1)) ?? of('tan', quadK(q, v, 1)) ?? of('sec', quadK(neg(fresh(q)), v, -1));
+  if (plain) return plain;
+  const c = quadLetters(q, v);
+  if (!c || isNum(c.K, 0) || (isMinus(c.K) && isMinus(c.M))) return null;
+  const size = (n: Node) => (isMinus(n) ? tidy(neg(fresh(n))) : n), K = rootLetters(size(c.K), false), M = rootLetters(size(c.M), false);
+  return {
+    kind: isMinus(c.K) ? 'sec' : isMinus(c.M) ? 'sin' : 'tan', a: tidy(frac(fresh(K.r), fresh(M.r))), rk: K.r,
+    // a letter whose square it is: the triangle has sides, so it is a positive one
+    needs: [K, M].flatMap(r => r.needs ?? (r.r.k === 'num' || nonneg(r.r) ? [] : [`${toText(r.r)} > 0`])),
+  };
+}
+
 /** √(k − m x²), √(k + m x²) or √(m x² − k) (or that to a half power): x = a sin θ, a tan θ or
  *  a sec θ, so the root is a cos θ, a sec θ or a tan θ, and dx comes along. One step that plays
  *  what b (x = 3 sin θ), C k and sub in do by hand. Returns θ and what it is in x, for going back. */
@@ -31,7 +47,7 @@ export function trigSub(e: Eq, sel: string | null, bottoms = false, taken: strin
   walk(f, n => {
     if (R) return;
     const q = n.k === 'sqrt' ? n.arg : n.k === 'pow' && n.exp.k === 'frac' && isNum(n.exp.den, 2) && n.exp.num.k === 'num' ? n.base : null;
-    if (q && dependsOn(q, v) && (quadK(q, v, -1) || quadK(q, v, 1) || quadK(neg(fresh(q)), v, -1))) R = n;
+    if (q && dependsOn(q, v) && shapeOf(q, v)) R = n;
   });
   // a bottom a² + x² beside a log or a root (∫₀¹ ln(1 + x)/(1 + x²) dx) opens the same way
   const flat = !R && bottoms;
@@ -44,11 +60,7 @@ export function trigSub(e: Eq, sel: string | null, bottoms = false, taken: strin
   const n = typeof half === 'number' ? 1 : half.v;
   const th = ['θ', 'φ', 'ψ'].find(c => !symbols(e).includes(c) && !taken.includes(c))!;
   const TH = () => sym(th), sin = () => fn('sin', TH()), cos = () => fn('cos', TH()), tan = () => fn('tan', TH());
-  let kind: 'sin' | 'tan' | 'sec', k: number, m: number;
-  if (quadK(q, v, -1)) { kind = 'sin'; ({ k, m } = quadK(q, v, -1)!); }
-  else if (quadK(q, v, 1)) { kind = 'tan'; ({ k, m } = quadK(q, v, 1)!); }
-  else { kind = 'sec'; ({ k, m } = quadK(neg(fresh(q)), v, -1)!); }
-  const a = rootOf(k / m), rk = rootOf(k);
+  const { kind, a, rk, needs } = shapeOf(q, v)!;
   // x, the root, and dx/dθ, each in θ
   const X = kind === 'sin' ? times(a, sin()) : kind === 'tan' ? times(a, tan()) : frac(fresh(a), cos());
   const root = kind === 'sin' ? times(rk, cos()) : kind === 'tan' ? frac(fresh(rk), cos()) : times(rk, tan());
@@ -64,11 +76,13 @@ export function trigSub(e: Eq, sel: string | null, bottoms = false, taken: strin
   const next = def ? int(th, Q, bound(T.lo!), bound(T.hi!)) : int(th, Q);
   const label = `trig substitution: ${v} = ${toText(X)}, so ${toText(r)} = ${toText(n === 1 ? root : pow(fresh(root), num(n)))}`;
   const dg = derivative(g, v);
-  // x = a sec θ covers x > a only (θ in [0, π/2)), so that is where it is checked
-  const aV = evaluate(a, {});
-  const check = def || !dg ? undefined : (env: Env) => (kind === 'sec' && !(env[v] > aV) ? [[NaN, NaN]] : [[evaluate(Q, { ...env, [th]: evaluate(g, env) }) * evaluate(dg, env), evaluate(f, env)]]) as [number, number][];
+  // x = a sec θ covers x > a only (θ in [0, π/2)), so that is where it is checked; and a is a length
+  const after = replace(e, T.id, next), lengths = (env: Env) => evaluate(a, env) > 0 && evaluate(rk, env) > 0;
+  const check = def ? (needs.length ? (env: Env): [number, number][] => (lengths(env) ? [[evaluate(after, env), evaluate(e, env)]] : [[NaN, NaN]]) : undefined)
+    : dg ? (env: Env): [number, number][] => (!lengths(env) || (kind === 'sec' && !(env[v] > evaluate(a, env))) ? [[NaN, NaN]] : [[evaluate(Q, { ...env, [th]: evaluate(g, env) }) * evaluate(dg, env), evaluate(f, env)]])
+    : undefined;
   // and says so: the answer it leads to holds there (√(x² − 1) = tan θ needs tan θ ≥ 0)
-  const move = checked(e, { eq: replace(e, T.id, next), label, hints: newHints(), factor: one, select: null, rule: 'trig substitution', check, conditions: kind === 'sec' && !def ? [`${v} > ${toText(a)}`] : [] });
+  const move = checked(e, { eq: after, label, hints: newHints(), factor: one, select: null, rule: 'trig substitution', check, conditions: [...needs, ...(kind === 'sec' && !def ? [`${v} > ${toText(a)}`] : [])] });
   return isErr(move) ? { move } : { move, u: th, g };
 }
 

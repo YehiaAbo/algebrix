@@ -7,7 +7,7 @@
 import { Eq, Int, Node, at, beside, dOf, evaluate, find, findPath, frac, key, mul, neg, num, replace, sym, symbols, under, walk } from './ast';
 import { dependsOn, derivative, substitute } from './calculus';
 import { prettyDerivative, plus } from './calcmoves';
-import { finish, fresh, powersOf, quick, ratNode, withKids } from './integrate';
+import { endOf, finish, fresh, powersOf, quick, ratNode, withKids } from './integrate';
 import { Checked, CheckedResult, MoveResult, checked, isErr, sampleIn } from './moves';
 import { toText } from './print';
 import { newHints } from './simplify';
@@ -93,6 +93,21 @@ function inFront(e: Eq, T: Int, c: Node, to: Node): Eq {
   if (host.k === 'mul' && !minus) return replace(e, host.id, { ...host, factors: host.factors.flatMap(f => (f === T ? [c, to] : [f])) });
   const out = isNum(size, 1) ? to : mul([size, to]);
   return replace(e, T.id, minus ? neg(out) : out);
+}
+
+/** u named for what stands under a d: d(u) is du, the integral runs over u, and its ends are g's there.
+ *  with: the insides, to compare at each x (∫ f(u) du against ∫ f(g) d(g)) */
+export function plainD(e: Eq, u: string, g: Node): { eq: Eq; inside: [Node, Node][] } | null {
+  const inside: [Node, Node][] = [];
+  let next = e;
+  walk(e, n => {
+    const D = n.k === 'int' ? dOf(n) : null;
+    if (n.k !== 'int' || !D || D.arg.k !== 'sym' || D.arg.name !== u) return;
+    const f = beside(n), at = (b: Node) => endOf(g, n.v, b), dg = derivative(g, n.v) ?? num(NaN);
+    next = replace(next, n.id, { ...n, v: u, arg: fresh(f), ...(n.lo && n.hi ? { lo: at(n.lo), hi: at(n.hi) } : {}) }) as Eq;
+    if (!n.lo) inside.push([mul([substitute(fresh(f), u, g), dg]), substitute(fresh(n.arg), u, g)]);
+  });
+  return next === e ? null : { eq: next, inside };
 }
 
 /** how many places a factor is from the end, where Shift → takes it under the d */

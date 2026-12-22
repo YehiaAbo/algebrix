@@ -1,5 +1,5 @@
 // Limits: the moves on lim (from the definition, L'Hôpital, conjugates, squeezing, the leading terms), each checked by numbers. Pure.
-import { Checked, CheckedResult, checked, isErr } from './moves';
+import { Checked, CheckedResult, MoveResult, checked, domainOf, isErr } from './moves';
 import { Ctx, fresh, hasDeriv, inner, ofProduct, one } from './calcmoves';
 import { Env, Eq, Lim, Node, add, children, cloneFresh, evaluate, find, findPath, fn, frac, key, lim, mul, neg, newId, num, pow, replace, sqrt, sym, symbols, walk, withChildren } from './ast';
 import { biggestPower, leading, leadingStep, outgrown } from './leading';
@@ -81,8 +81,9 @@ export function limit2Step(e: Eq, sel: string | null): CheckedResult {
 }
 
 /** n with each smallest piece that holds v and no other letter replaced by its limit (a number
- *  it is known to be: π/2 for tan⁻¹ u as u → ∞, 0 for 1/u); null if any piece has no finite one */
-function piecesAtInf(n: Node, v: string, to: Node): Node | null {
+ *  it is known to be: π/2 for tan⁻¹ u as u → ∞, 0 for 1/u); null if any piece has no finite one.
+ *  needs: what has to be so about the other letters (e^(−kt) goes to 0 for k > 0 only) */
+function piecesAtInf(n: Node, v: string, to: Node, needs: string[]): Node | null {
   if (!dependsOn(n, v)) return cloneFresh(n);
   if (!symbols(n).some(w => w !== v && w !== '∞')) {
     const x = evaluate(lim(v, cloneFresh(to), cloneFresh(n)), {});
@@ -90,13 +91,26 @@ function piecesAtInf(n: Node, v: string, to: Node): Node | null {
     // no name for the whole (2 tan⁻¹(u√3/3)/√3): its pieces may have one
     if (k || !Number.isFinite(x) || !children(n).length || (n.k === 'fn' && dependsOn(n, v))) return k;
   } else {
-    // a/u goes to 0 whatever a is
-    const L = lim(v, cloneFresh(to), cloneFresh(n)), xs = [0, 1, 2].map(i => evaluate(L, Object.fromEntries(symbols(n).filter(w => w !== v).map((w, j) => [w, 0.7 + 0.9 * i + 0.4 * j]))));
-    if (xs.every(x => Math.abs(x) < 1e-9)) return num(0);
+    // a/u goes to 0 whatever a is, e^(−kt) for k > 0, and tan⁻¹(u/a) to π/2 for a > 0
+    const L = lim(v, cloneFresh(to), cloneFresh(n)), ps = symbols(n).filter(w => w !== v && w !== '∞');
+    // (x^(1 − p) for p > 1): tried above 0, then above 1, and each letter below that to see if it matters
+    for (const above of [0, 1]) {
+      const all = (low?: string) => [0, 1, 2].map(i => evaluate(L, Object.fromEntries(ps.map((w, j) => { const by = 0.7 + 0.9 * i + 0.4 * j; return [w, w === low ? above - by / 2 : above + by]; }))));
+      const at = all(), same = (xs: number[]) => xs.every(x => Math.abs(x - at[0]) < 1e-9), k = same(at) ? knownNumber(Math.abs(at[0]) < 1e-9 ? 0 : at[0]) : null;
+      if (!k) continue;
+      for (const w of ps) if ((above || domainOf(w) === 'real') && !same(all(w)) && !needs.includes(`${w} > ${above}`)) needs.push(`${w} > ${above}`);
+      return k;
+    }
   }
   const kids: Node[] = [];
-  for (const c of children(n)) { const k = piecesAtInf(c, v, to); if (!k) return null; kids.push(k); }
+  for (const c of children(n)) { const k = piecesAtInf(c, v, to, needs); if (!k) return null; kids.push(k); }
   return withChildren(n, kids);
+}
+
+/** the limit replaced by what its pieces go to, checked where the other letters are as they need to be */
+function atInf(e: Eq, L: Lim, to: Node, label: string, needs: string[]): MoveResult {
+  const next = replace(e, L.id, simplify(to, newHints())), holds = (env: Env) => needs.every(c => { const [w, k] = c.split(' > '); return env[w] > Number(k); });
+  return { eq: next, label, hints: newHints(), factor: one, select: null, rule: 'limit at infinity', conditions: needs, check: needs.length ? env => (holds(env) ? [[evaluate(next, env), evaluate(e, env)]] : [[NaN, NaN]]) : undefined };
 }
 
 /** C + p: put the value in. Only where the function is continuous: the check makes sure. */
@@ -114,15 +128,15 @@ export function plugIn(e: Eq, sel: string | null): CheckedResult {
     if (form) return { error: `As ${L.v} → ${fmt(a)} this is ${form.what} (${form.at}), which could be anything. ${form.hint}` };
     // other letters in it (tan⁻¹(u)/a as u → ∞): each piece with only u in it goes to its number
     if (symbols(L.arg).some(w => w !== L.v && w !== '∞')) {
-      const p = piecesAtInf(L.arg, L.v, L.to);
-      if (p) return checked(e, { eq: replace(e, L.id, simplify(p, newHints())), label: `${L.v} → ${fmt(a)}`, hints: newHints(), factor: one, select: null, rule: 'limit at infinity' });
+      const needs: string[] = [], p = piecesAtInf(L.arg, L.v, L.to, needs);
+      if (p) return checked(e, atInf(e, L, p, `${L.v} → ${fmt(a)}`, needs));
     }
     const val = symbols(L).length ? NaN : evaluate(L, {});
     const n = Math.abs(val) === Infinity ? (val > 0 ? sym('∞') : neg(sym('∞'))) : knownNumber(val);
     if (!n && !symbols(L).some(w => w !== L.v && w !== '∞' && w !== 'π' && w !== 'e')) {
       // 2 tan⁻¹(u√3/3)/√3: the piece with u in it goes to π/2, the rest stays as written
-      const p = piecesAtInf(L.arg, L.v, L.to);
-      if (p) return checked(e, { eq: replace(e, L.id, simplify(p, newHints())), label: `${L.v} → ${fmt(a)}`, hints: newHints(), factor: one, select: null, rule: 'limit at infinity' });
+      const needs: string[] = [], p = piecesAtInf(L.arg, L.v, L.to, needs);
+      if (p) return checked(e, atInf(e, L, p, `${L.v} → ${fmt(a)}`, needs));
     }
     if (!n) return { error: `You can't plug in ${fmt(a)} here. Try L'Hôpital (C + l), or divide top and bottom by the highest power (C + h).` };
     if (n.k !== 'num' && Math.abs(val) === Infinity) return checked(e, { eq: replace(e, L.id, n), label: `${L.v} → ${fmt(a)}: it grows without bound`, hints: newHints(), factor: one, select: null, rule: 'limit at infinity' });

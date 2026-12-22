@@ -1,6 +1,6 @@
 // Equivalent forms of the aimed expression (or the whole equation), for the
 // forms strip. Every candidate goes through the same numeric check as a move.
-import { MATS, Node, Eq, find, replace, eq, num, neg, add, mul, frac, pow, sqrt, fn, walk, key, Env, relOf, findPath, evaluate, isLeibniz2, symbols, cloneFresh, deriv } from './ast';
+import { MATS, Node, Eq, find, replace, eq, num, neg, add, mul, frac, pow, sqrt, fn, walk, key, Env, relOf, findPath, evaluate, isLeibniz2, symbols, cloneFresh, deriv, runsIn } from './ast';
 import { dependsOn, derivative } from './calculus';
 import { quick } from './integrate';
 import { negate, gcd } from './terms';
@@ -18,7 +18,7 @@ import { isLeibniz, toLeibniz, toPrime, toDifferentials, letters } from './leibn
 import { clearLetterFractions, combineLogs } from './isolate';
 import { sumForms } from './sums';
 import { seriesForms } from './series';
-import { longDivide, partialFractions, trigForms, completeSquare, Range, factorFully, primeFactors } from './polytools';
+import { longDivide, partialFractions, partialLetters, trigForms, completeSquare, Range, factorFully, primeFactors } from './polytools';
 import { denest, rationalize, rationalizeTop } from './surds';
 
 /** part: the kind of piece the form belongs to (Σ, ∫, d/dx, lim, trig), so a menu can group it apart */
@@ -188,7 +188,7 @@ export function formsFor(e: Eq, sel: string | null): Form[] {
   // after the named rules, so a rule that also simplifies (ln 2^x → x ln 2) keeps its own name and key
   at('simplified', h => { const r = simplify(target, h); return key(r) === key(target) ? null : r; });
   at('long division', () => longDivide(target));
-  at('partial fractions', () => partialFractions(target));
+  at('partial fractions', () => partialFractions(target) ?? partialLetters(target, runsIn(symbols(target))));
   at('rationalized', () => rationalize(target));
   at('top rationalized', () => rationalizeTop(target));
   // a trig function of an inverse trig function: draw the triangle (cos(sin⁻¹ x) = √(1 − x²))

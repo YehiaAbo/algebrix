@@ -8,6 +8,7 @@ import { checked, CheckedResult, Checked, isErr, indefiniteVars } from './moves'
 import { gcd } from './terms';
 import { newHints, simplify } from './simplify';
 import { finiteTerms, geometric, pSeries, writeOut } from './seriesmoves';
+import { newD, restIn } from './halfway';
 import { tangent, trigRewrite, trigSub } from './trigint';
 import { quick as known, intStep, uSub, byParts, plugBounds, backSub, ratNode } from './integrate';
 import { toText } from './print';
@@ -338,6 +339,8 @@ function work(e: Eq, subs: Record<string, Node>, backwards: boolean): { steps: C
       }
       // an indefinite one inside a definite one: nothing else will fix that, it needs bounds
       if (isErr(r) && /has no bounds/.test(r.error)) return { steps, stuck: r.error };
+      // left half in a letter that was named by hand: dx first, then what is left of x
+      if (isErr(r) && t.k === 'int') { const half = [newD, restIn].map(go => go(cur, t.id)).find(m => !isErr(m)); if (half) r = half; }
       if (isErr(r) && t.k === 'int') { const k = knownIntegral(cur, t.id) ?? tanFirst(cur, t) ?? passed(bySeries(cur, t)); if (k) r = k; }
       if (isErr(r)) {
         const taken = Object.keys(active), s = uSub(cur, t.id, taken);
