@@ -1156,6 +1156,30 @@ The work is $W=\int_a^b\mathbf{F}(\mathbf{r}(t))\cdot\mathbf{r}'(t)\,dt$ along $
     assert(await p.evaluate(() => document.fonts.check('20px "Algebrix Letters"', '𝐫')), 'in the font that has it');
   },
 
+  async 'the paper: vectors are checked as vectors: a line that forgets the dot product is marked until it is written in; e on the stage leaves the parallelogram law'(h) {
+    const { load, p, key, assert, wait, until } = h;
+    await load('|𝐮 + 𝐯|^2 + |𝐮 - 𝐯|^2');
+    await key('e');
+    await until(s => s.eq === '2·|𝐮|^2 + 2·|𝐯|^2', 'each square opened, the dot products gone');
+    await p.setInputFiles('.page-file', { name: 'u.tex', mimeType: 'text/x-tex', buffer: Buffer.from(String.raw`\documentclass{article}
+\begin{document}
+The square of a sum opens as
+\begin{align*}
+|\mathbf{u}+\mathbf{v}|^2 &= (\mathbf{u}+\mathbf{v})\cdot(\mathbf{u}+\mathbf{v}) \\ &= |\mathbf{u}|^2+|\mathbf{v}|^2
+\end{align*}
+\end{document}`) });
+    await wait(700);
+    const b = await p.evaluate(() => { const r = [...document.querySelectorAll('.tx-pages .tx-m .katex-html')].at(-1).getBoundingClientRect(); return { x: r.right - 2, y: r.y + r.height / 2 }; });
+    await p.mouse.click(b.x, b.y); await key('End'); await wait(900);
+    const marks = () => p.evaluate(() => [...document.querySelectorAll('.tx-chk')].map(e => `${e.dataset.row}${e.classList.contains('off') ? '!' : ''}:${e.textContent}`));
+    let m = await marks();
+    // (no letter is a number here, so none is named)
+    assert(JSON.stringify(m) === JSON.stringify(['0:✓', '1!:not equal']), `the forgotten 2𝐮·𝐯: ${JSON.stringify(m)}`);
+    await write(p, '+2\\mathbf{u}\\cdot\\mathbf{v}'); await wait(900);
+    m = await marks();
+    assert(JSON.stringify(m) === JSON.stringify(['0:✓', '1:✓']), `written in: ${JSON.stringify(m)}`);
+  },
+
   async 'what the page says is in hand on the stage: ; writes the line with the givens and puts them in, each is ticked, and y writes the whole derivation'(h) {
     const { load, p, key, assert, wait, until } = h;
     await load('2x + 3 = 7');

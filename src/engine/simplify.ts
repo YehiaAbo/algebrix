@@ -1,7 +1,7 @@
 // Local simplification: arithmetic, like terms, cancellation. Each rule keeps the
 // ids of what survives and reports what got absorbed into what, so the renderer
 // can fly the absorbed pieces into their target instead of just deleting them.
-import { opened, MATS, isMatrix, Node, children, withChildren, num, sym, add, mul, neg, frac, pow, sqrt, fn, key, evaluate, hasSymbols, symbols, isDiff, DEFS, cloneFresh, oneToOne, LIMITS } from './ast';
+import { aVector, opened, MATS, isMatrix, Node, children, withChildren, num, sym, add, mul, neg, frac, pow, sqrt, fn, key, evaluate, hasSymbols, symbols, isDiff, DEFS, cloneFresh, oneToOne, LIMITS } from './ast';
 import { cancelPowers } from './powers';
 import { negate, coefOf, termInfo, buildTerm, gcd, rat, radd, rdiv, safe } from './terms';
 
@@ -172,7 +172,9 @@ function rule(n: Node, h: Hints): Node | null {
       // 2^(log₂ a) = a (log₂ a kept as ln a/ln 2)
       if (base.k === 'num' && exp.k === 'frac' && exp.num.k === 'fn' && exp.num.name === 'ln' && exp.den.k === 'fn' && exp.den.name === 'ln' && exp.den.arg.k === 'num' && exp.den.arg.v === base.v) return exp.num.arg;
       if (base.k === 'sqrt' && exp.k === 'num' && exp.v === 2) { h.absorbs.set(exp.id, base.arg.id); return base.arg; }
-      if (base.k === 'fn' && base.name === 'abs' && exp.k === 'num' && exp.v % 2 === 0) return pow(base.arg, exp, n.id);
+      // (a vector's square is its length's, |𝐮|²)
+      if (exp.k === 'num' && exp.v === 2 && aVector(base)) return pow(fn('abs', base), exp, n.id);
+      if (base.k === 'fn' && base.name === 'abs' && exp.k === 'num' && exp.v % 2 === 0 && !aVector(base.arg)) return pow(base.arg, exp, n.id);
       // (b^n)^(1/n) = b for odd n, |b| for even n
       const r1 = ratOf(exp);
       if (base.k === 'pow' && base.exp.k === 'num' && Number.isInteger(base.exp.v) && r1 && r1.p === 1 && r1.q === base.exp.v) {

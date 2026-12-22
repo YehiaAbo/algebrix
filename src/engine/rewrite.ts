@@ -1,6 +1,6 @@
 // Node-level rewrites shared by single moves and the forms strip:
 // distribute, expand, factor, combine fractions, tidy order.
-import { Node, Add, Frac, num, add, mul, frac, pow, sqrt, cloneFresh, children, replace, symbols, key, newId, evaluate } from './ast';
+import { aVector, Node, Add, Frac, num, add, mul, frac, pow, sqrt, cloneFresh, children, replace, symbols, key, newId, evaluate } from './ast';
 import { negate, isNeg, coefOf, termInfo, buildTerm, gcd, rat, rdiv, Rat, fresh } from './terms';
 import { has } from './small';
 import { simplify, newHints, Hints } from './simplify';
@@ -275,6 +275,7 @@ export function factorize(n: Node, h: Hints): Node | null {
 export function findExpandable(n: Node): Node | null {
   if (n.k === 'mul' && n.factors.some(f => f.k === 'add')) return n;
   if (n.k === 'neg' && n.arg.k === 'add') return n;
+  if (n.k === 'pow' && lengthOf(n.base)?.k === 'add' && n.exp.k === 'num' && n.exp.v === 2) return n;
   if (n.k === 'pow' && n.base.k === 'add' && n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v >= 2 && n.exp.v <= 6) return n;
   // ((x + 1)/2)²: the top multiplies out once it is a square over a square
   if (n.k === 'pow' && n.base.k === 'frac' && n.base.num.k === 'add' && n.base.den.k === 'num' && n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v >= 2 && n.exp.v <= 6) return n;
@@ -282,6 +283,8 @@ export function findExpandable(n: Node): Node | null {
   for (const c of children(n)) { const r = findExpandable(c); if (r) return r; }
   return null;
 }
+/** |𝐮 + 𝐯|: the vector whose length it is, whose square is the vector dotted with itself */
+const lengthOf = (n: Node) => (n.k === 'fn' && n.name === 'abs' && aVector(n.arg) ? n.arg : null);
 /** (2x)²: a number inside comes out as 4x² */
 const productPower = (n: Node) => n.k === 'pow' && n.base.k === 'mul' && n.base.factors.some(f => f.k === 'num') && n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v >= 2 && n.exp.v <= 6;
 
@@ -328,7 +331,7 @@ export function expandAll(n: Node, h: Hints): Node {
       if (k > 6) rep = binomial(t.base as Add, k);
       else if (t.base.k === 'mul' && productPower(t)) rep = { ...t.base, factors: t.base.factors.map((f, j) => (f.k === 'num' ? num(f.v ** k, f.id) : pow(f, j ? num(k) : t.exp))) };
       else if (t.base.k === 'frac') rep = frac(pow(t.base.num, t.exp, t.id), pow(t.base.den, num(k)), t.base.id);
-      else rep = distributeNode(mul([t.base, ...Array.from({ length: k - 1 }, () => cloneFresh(t.base))], t.id), h);
+      else { const b = lengthOf(t.base) ?? t.base; rep = distributeNode(mul([b, ...Array.from({ length: k - 1 }, () => cloneFresh(b))], t.id), h); }
     } else rep = distributeNode(t, h);
     if (!rep) break;
     cur = simplify(replace(cur, t.id, rep), h);

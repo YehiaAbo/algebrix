@@ -119,12 +119,14 @@ export const pointing = (n?: Node): boolean => {
   EVAL.vectors = true;
   try { return isVector(n) || matrixNamed(n); } finally { EVAL.vectors = was; }
 };
+/** one that is a vector, not a matrix */
+export const aVector = (n?: Node) => pointing(n) && !matrixNamed(n!);
 /** two of them side by side keep the dot between them, 𝐅·𝐫′(t), but not 𝐀𝐱: a capital is a matrix, save the
  *  fields E, F and G, and anything at a point */
-export const dotted = (a: Node | undefined, b: Node) => pointing(a) && pointing(b) && !matrixNamed(a!);
+export const dotted = (a: Node | undefined, b: Node) => aVector(a) && pointing(b);
 /** a dot product beside another vector is a number of its own, and its brackets say which: (𝐚·𝐛)𝐜, not 𝐚(𝐛·𝐜) */
-export const setApart = (f: Node, fs: Node[]) => isDot(f) && fs.some(g => g !== f && (isDot(g) || (pointing(g) && !matrixNamed(g))));
-const isDot = (n: Node) => n.k === 'mul' && n.factors.filter(f => pointing(f) && !matrixNamed(f)).length === 2;
+export const setApart = (f: Node, fs: Node[]) => isDot(f) && fs.some(g => g !== f && (isDot(g) || aVector(g)));
+const isDot = (n: Node) => n.k === 'mul' && n.factors.filter(aVector).length === 2;
 /** the factors of a product, with the products among them opened (the same list when there is nothing to open) */
 export const opened = (fs: Node[]): Node[] => (fs.some(f => f.k === 'mul' && !setApart(f, fs)) ? fs.flatMap(f => (f.k === 'mul' && !setApart(f, fs) ? f.factors : [f])) : fs);
 /** a differential: dx, dy, dt (a letter of its own, d + one letter; written with an upright d) */

@@ -9,7 +9,8 @@ import { fitting, indexedValue, keysOf, nameParts, reindexed } from '../src/engi
 import { verify } from '../src/engine/moves';
 import { parseEquation, parseExpr } from '../src/engine/parse';
 import { toText } from '../src/engine/print';
-import { newHints } from '../src/engine/simplify';
+import { expandAll } from '../src/engine/rewrite';
+import { newHints, simplify } from '../src/engine/simplify';
 
 const same = (latex: string) => { const e = fromLatex(latex); return e.rel === 'expr' ? toLatex(e.lhs) : `${toLatex(e.lhs)}=${toLatex(e.rhs)}`; };
 
@@ -46,6 +47,15 @@ describe('what a paper writes comes to the stage as itself, and goes back as it 
       expect(toText(fromLatex(toLatex(e)).lhs)).toBe(r ?? l);
     }
     expect(back('2(3𝐮·𝐯)')).not.toContain('left');
+  });
+  it('the square of a vector is its length squared, and opens as a dot product with itself', () => {
+    const open = (s: string) => toText(expandAll(parseExpr(s), newHints()));
+    expect(open('|𝐮 + 𝐯|^2')).toBe('|𝐮|^2 + 2𝐮·𝐯 + |𝐯|^2');
+    expect(open('(𝐮 + 𝐯)·(𝐮 + 𝐯)')).toBe('|𝐮|^2 + 2𝐮·𝐯 + |𝐯|^2');
+    expect(open('(𝐮 + 𝐯)·(𝐮 - 𝐯)')).toBe('|𝐮|^2 − |𝐯|^2');
+    expect(open('|𝐮 - 2𝐯|^2')).toBe('|𝐮|^2 − 4𝐮·𝐯 + 4·|𝐯|^2');
+    expect(open('|x + y|^2')).toBe('(x + y)^2');
+    expect(toText(simplify(parseExpr('|𝐮|^2'), newHints()))).toBe('|𝐮|^2');
   });
   it('two vectors are checked as vectors', () => {
     const says = (a: string, b: string, factor: (e: Env) => number = () => 1) => verify(parseEquation(a), { eq: parseEquation(b), label: '', hints: newHints(), factor, select: null });
