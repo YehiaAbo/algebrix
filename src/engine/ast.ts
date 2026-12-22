@@ -258,10 +258,12 @@ export function walk(n: Node, visit: (n: Node, parent: Node | null) => void, par
   for (const c of children(n)) walk(c, visit, n);
 }
 
-/** Deep copy with fresh ids; every copied node remembers which node it was copied from. */
+/** Deep copy with fresh ids; every copied node remembers which node it was copied from. A whole equation
+ *  is always 'eq': that is how the aim says "all of it". */
 export function cloneFresh<T extends Node>(n: T): T {
   const kids = children(n).map(cloneFresh);
   const copy = withChildren({ ...n }, kids) as T;
+  if (n.k === 'eq') return copy;
   copy.id = newId();
   copy.from = n.id;
   return copy;

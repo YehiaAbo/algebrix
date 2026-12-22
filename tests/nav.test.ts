@@ -2,7 +2,8 @@
 import { describe, it, expect } from 'vitest';
 import { parseEquation } from '../src/engine/parse';
 import { toText } from '../src/engine/print';
-import { children, find, Eq } from '../src/engine/ast';
+import { children, cloneFresh, find, Eq } from '../src/engine/ast';
+import { MOVES } from '../src/engine/moves';
 import { up, down, side, flip, NavView } from '../src/ui/nav';
 
 const view = (src: string): NavView => ({ root: parseEquation(src, true), kids: children, same: () => false, memory: new Map() });
@@ -50,4 +51,12 @@ describe('a piece that stands alone', () => {
     expect(txt(v, side(v, M, 1))).toBe('2');
   });
   it('→ past its last piece still gives nothing', () => { const v = alone('sin(x)'); expect(side(v, idOf(v, 'x'), 1)).toBeNull(); });
+});
+
+describe('the whole line as the aim', () => {
+  it("a copied line is still 'eq': Shift + arrow on it asks for a piece", () => {
+    const e = cloneFresh(parseEquation('dy = 2x dx'));
+    expect(e.id).toBe('eq');
+    for (const go of [MOVES.drop, MOVES.lift]) expect(go(e, e.id)).toMatchObject({ error: expect.stringContaining('Aim at a piece') });
+  });
 });

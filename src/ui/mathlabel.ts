@@ -40,8 +40,8 @@ export function stepShown(r: { eq: Node; select?: string | null }, maxW = 118): 
 
 /** names that are maths though they are words */
 const FN = new Set([...OPERATORS, 'sqrt', 'lim', 'dx', 'dy', 'dt', 'du', 'dv']);
-// a hyphenated word (u-substitution) is a word too
-const isWord = (t: string) => (/^[A-Za-z]{2,}[:,;.…]?$/.test(t) || /^[A-Za-z]+(-[A-Za-z]+)+[:,;.…]?$/.test(t)) && !FN.has(t.replace(/[:,;.…]$/, ''));
+// a hyphenated word (u-substitution) and a short form (doesn't) are words too
+const isWord = (t: string) => (/^[A-Za-z]{2,}([’'](t|s|re|ll|ve|d))?[:,;.…]?$/.test(t) || /^[A-Za-z]+(-[A-Za-z]+)+[:,;.…]?$/.test(t)) && !FN.has(t.replace(/[:,;.…]$/, ''));
 const LEAD = /^([Σ∏∫÷×±√·])\s*/;
 // in a sentence, a lone letter or number ("press e", "equation 2") is a word; maths has an operator
 const MATHY = /[=<>≤≥≠≈↔₀-₉^_/√∫Σ∏+−*·′|()]|\d[a-zA-Zα-ω]/;

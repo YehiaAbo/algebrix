@@ -1,7 +1,8 @@
 // All the answers of an equation that was split into cases, once every case is solved: said under the
 // line on the stage ("both answers: x = 1 or x = 3"), and written as one line on the page.
-import { Eq, Node, evaluate, key, symbols } from '../engine/ast';
+import { Eq, Node, evaluate, key, relOf, symbols } from '../engine/ast';
 import { substitute } from '../engine/calculus';
+import { isProved } from '../engine/goals';
 import { impossible } from '../engine/ranges';
 import { toLatex } from '../engine/latex';
 import { solvedFor } from '../engine/moves';
@@ -10,7 +11,8 @@ import { toText } from '../engine/print';
 import { newHints, simplify } from '../engine/simplify';
 import { everySolution, ruleText } from '../engine/trig';
 import type { App } from './app';
-import { mathMark } from './mathlabel';
+import { mathMark, mathProse, upgradeMath } from './mathlabel';
+import { $ } from './shared';
 import { familiesOf } from './solving';
 
 interface Answers {
@@ -74,11 +76,36 @@ export function allAnswers(app: App): string | null {
 }
 
 /** when every case fails the original: which ones, and that there is no answer */
-export function noneFits(app: App): string | null {
+function noneFits(app: App): string | null {
   const A = answersOf(app, app.cur);
   if (!A || A.all.length) return null;
   const xs = [...new Set(A.failed)], said = xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
   return `${A.none ? 'no real answer: ' : ''}${said} ${xs.length === 1 ? 'fails' : xs.length === 2 ? 'both fail' : 'all fail'} the original equation`;
+}
+
+/** what is said under the line, `top` px down the stage: a final answer that isn't an equation, every
+ *  answer of the cases, or that this one fails. Drawn again by itself when only the cases changed. */
+export function renderAnswer(app: App, top: number | null, all = allAnswers(app)) {
+  const eq = app.shown, ans = $('answer');
+  if (!eq) return;
+  if (top !== null) ans.style.top = `${top}px`;
+  const own = !app.preview && !app.peek;
+  // an answer that came from a one-way step (squaring) and fails the original: never shown as solved
+  const wrong = own && !!app.slot?.bad && !!solvedFor(eq);
+  $('stage').classList.toggle('extraneous', wrong);
+  const none = wrong ? noneFits(app) : null;
+  const text = none ?? (wrong ? `not a solution: it fails the original equation${all ? ` (the answer is ${all.replace(/<sup>([^<]*)<\/sup>/g, '^$1').replace(/<[^>]+>/g, '')})` : ''}` : own && !all?.startsWith('every') ? app.step?.answer : undefined);
+  const proved = own && relOf(eq) === '≟' && isProved(eq);
+  ans.hidden = !text && !proved && !all;
+  ans.classList.toggle('bad', wrong);
+  ans.classList.toggle('all', !text && !proved && !!all);
+  if (!text && !proved && all) {
+    ans.innerHTML = /^(the only|every)/.test(all) ? all : `${(all.match(/<b>/g) ?? []).length > 2 ? 'all the answers' : 'both answers'}: ${all}`;
+    upgradeMath(ans, 16);
+  } else if (text || proved) {
+    if (proved) ans.textContent = '∎ proved';
+    else ans.replaceChildren(wrong ? '✗ ' : '', mathProse(text!, wrong ? 15 : 20));
+  }
 }
 
 /** the same as one line of LaTeX for the page, x = 1 \text{ or } x = 3, whichever case you are on */

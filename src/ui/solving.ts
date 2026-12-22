@@ -20,6 +20,7 @@ import { sound } from './sound';
 import { ms } from './prefs';
 import { Slot, DOMAIN_TEXT } from './shared';
 import { here } from './tree';
+import { renderAnswer } from './answers';
 import type { App } from './app';
 
 export function solveFor(this: App, v: string) {
@@ -90,15 +91,7 @@ export function afterSolve(this: App, v: string, why?: string) {
   if (settled(this, v)) return;
   // solving means a finished answer: take what simplifies at the end
   if (solvedFor(this.eq) === v) {
-    // 2C is just C; an exponential bottom over a sum reads better shared out: e^x/3 + Ce^(−2x)
-    // and a sum reads from its plus term: C − x², not −x² + C
-    const steps: Checked[] = [];
-    let cur = this.eq;
-    const take = (r: CheckedResult | null, label?: string) => { if (r && !isErr(r) && key(r.eq) !== key(cur)) { steps.push({ ...r, auto: true, ...(label ? { label } : {}) }); cur = r.eq; } };
-    if (!ownC(this)) take(renameConstant(cur));
-    take(shareExponential(cur));
-    take(tidy(cur), 'simplify');
-    take(checked(cur, { eq: leadPositive(cur), label: 'simplify', hints: newHints(), factor: () => 1, select: null }));
+    const { steps, cur } = lastTouches(this, this.eq);
     // sin x = 1/2: π/6 is one solution; say all of them
     const turns = familiesOf(this.steps, cur, v), every = turns && everySolution(this.slot!.origin ?? this.steps[0].eq, v, turns)?.text;
     if (every) { if (steps.length) steps[steps.length - 1].answer = every; else steps.push(introduced({ eq: cur, label: 'every solution', hints: newHints(), factor: () => 1, select: null, answer: every }, 'an answer')); }
@@ -123,6 +116,51 @@ export function afterSolve(this: App, v: string, why?: string) {
   this.say(no ?? why ?? `Got as far as I could isolating ${v}. Try a form (hold Tab) or a function (hold f).`, true);
 }
 
+/** what a solved line still wants: 2C is just C; an exponential bottom over a sum reads better shared
+ *  out (e^x/3 + Ce^(−2x)); nothing left to simplify; and a sum reads from its plus term (C − x², not −x² + C) */
+function lastTouches(app: App, solved: Eq): { steps: Checked[]; cur: Eq } {
+  const steps: Checked[] = [];
+  let cur = solved;
+  const take = (r: CheckedResult | null, label?: string) => { if (r && !isErr(r) && key(r.eq) !== key(cur)) { steps.push({ ...r, auto: true, ...(label ? { label } : {}) }); cur = r.eq; } };
+  if (!ownC(app)) take(renameConstant(cur));
+  take(shareExponential(cur));
+  take(tidy(cur), 'simplify');
+  take(checked(cur, { eq: leadPositive(cur), label: 'simplify', hints: newHints(), factor: () => 1, select: null }));
+  return { steps, cur };
+}
+
+/** a case worked out without playing it: its steps go on its own line, and the cases it splits into
+ *  come back as more lines (at most `room` of them) */
+function workOut(app: App, slot: Slot, v: string, room: number): Slot[] {
+  const end = () => slot.steps[slot.at].eq;
+  const put = (st: { eq: Eq; label: string; conditions?: string[]; auto?: boolean }) => {
+    slot.steps.push({ eq: st.eq, label: st.label, conditions: [...new Set([...slot.steps[slot.at].conditions, ...(st.conditions ?? [])])], auto: st.auto });
+    slot.at++;
+  };
+  const r = isolate(end(), v);
+  if (Array.isArray(r)) r.forEach(put);
+  if (solvedFor(end()) === v) { lastTouches(app, end()).steps.forEach(put); return []; }
+  const c = splitCases(end(), v);
+  if (!c || c.rest.length > room) return [];
+  const from = here(slot), conditions = slot.steps[slot.at].conditions;
+  const others = c.rest.map((e, j): Slot => ({ steps: [{ eq: leadPositive(e), label: `case ${j + 2}`, conditions: [...conditions] }], at: 0, sel: null, origin: slot.origin, from }));
+  put({ ...c.first, eq: leadPositive(c.first.eq) });
+  let left = room - others.length;
+  return [slot, ...others].flatMap((sl, i) => { const more = workOut(app, sl, v, left); left -= more.length; return i ? [sl, ...more] : more; });
+}
+
+/** does this case lead to an answer that fits the original? Only a plain number can fail it. */
+function works(e: Eq, v: string, origin: Eq, deep = 4): boolean {
+  if (relOf(origin) !== '=' || symbols(origin).some(s => s !== v)) return true;
+  const r = isolate(e, v), end = Array.isArray(r) && r.length ? r[r.length - 1].eq : e;
+  if (solvedFor(end) !== v) {
+    const c = deep ? splitCases(end, v) : null;
+    return !c || [c.first.eq, ...c.rest].some(x => works(x, v, origin, deep - 1));
+  }
+  const val = evaluate(end.lhs.k === 'sym' && end.lhs.name === v ? end.rhs : end.lhs, {});
+  return worksIn(origin, v, val) === 'yes';
+}
+
 /** split this equation into cases; the others become new equations. With v, solve every case too. */
 export function split(this: App, v?: string, cases?: Cases) {
   const c = cases ?? splitCases(this.eq, v);
@@ -136,33 +174,23 @@ export function split(this: App, v?: string, cases?: Cases) {
   c.first.eq = leadPositive(c.first.eq);
   c.rest = c.rest.map(e => leadPositive(e));
   // land on a case that works: an extraneous root (from squaring, or outside a log) waits in the tree
-  if (v) {
-    const works = (e: Eq) => {
-      const r = isolate(e, v), end = Array.isArray(r) && r.length ? r[r.length - 1].eq : e;
-      const w = solvedFor(end);
-      if (w !== v || relOf(origin) !== '=' || symbols(origin).some(s => s !== v)) return true;
-      const val = evaluate(end.lhs.k === 'sym' && end.lhs.name === v ? end.rhs : end.lhs, {});
-      return worksIn(origin, v, val) === 'yes';
-    };
-    const good = c.rest.findIndex(works);
-    if (good >= 0 && !works(c.first.eq)) { const e0 = c.first.eq; c.first.eq = c.rest[good]; c.rest[good] = e0; }
+  if (v && !works(c.first.eq, v, origin)) {
+    const good = c.rest.findIndex(e => works(e, v, origin));
+    if (good >= 0) [c.first.eq, c.rest[good]] = [c.rest[good], c.first.eq];
   }
   this.apply(c.first, 1.1);
-  c.rest.forEach((e, j) => {
-    const slot: Slot = { steps: [{ eq: e, label: `case ${j + 2}`, conditions: [...this.step.conditions] }], at: 0, sel: null, origin, from };
-    if (v) {
-      const r = isolate(e, v);
-      if (Array.isArray(r)) for (const st of r) { slot.steps.push({ eq: st.eq, label: st.label, conditions: [...new Set([...slot.steps[slot.at].conditions, ...(st.conditions ?? [])])], auto: st.auto }); slot.at++; }
-    }
-    this.slots.splice(at + 1 + j, 0, slot);
-    this.judge(at + 1 + j);
-  });
+  const others = c.rest.map((e, j): Slot => ({ steps: [{ eq: e, label: `case ${j + 2}`, conditions: [...this.step.conditions] }], at: 0, sel: null, origin, from }));
+  let room = 9 - this.slots.length - others.length;
+  const added = others.flatMap(slot => { const more = v ? workOut(this, slot, v, room) : []; room -= more.length; return [slot, ...more]; });
+  this.slots.splice(at + 1, 0, ...added);
+  added.forEach((_, j) => this.judge(at + 1 + j));
   if (!this.slot!.origin) this.slot!.origin = origin;
-  // the other cases go straight into the tree, in view
+  // the other cases go straight into the tree, in view, and into what is said under the line
+  renderAnswer(this, null);
   this.renderTree();
   this.renderRail();
   this.save();
-  const nums = c.rest.map((_, j) => at + 2 + j).join(' and ');
+  const nums = others.map(sl => this.slots.indexOf(sl) + 1).join(' and ');
   if (!c.rest.length) this.say('One repeated root, so there is only one case.');
   else this.say(`${c.why[0].toUpperCase()}${c.why.slice(1)}: the ${c.rest.length > 1 ? 'others are' : 'other is'} equation ${nums}.`);
   if (v && solvedFor(this.eq) !== v) this.later(ms(450), () => this.solveFor(v));

@@ -28,7 +28,7 @@ import { Library } from './library';
 import { Settings } from './settings';
 import { Finder } from './find';
 import { Manual } from './manual';
-import { allAnswers, noneFits } from './answers';
+import { allAnswers, renderAnswer } from './answers';
 import { initMeter } from './fps';
 import { Step, Slot, Mode, $, MOVE_KEYS, LABEL_CHARS, DOMAIN_TEXT, Hub, livePreview, varHtml, escapeHtml, whatHtml, setHtml, onResize, aimBox } from './shared';
 import * as nav from './nav';
@@ -227,26 +227,7 @@ export class App {
     const oy = Math.round(Math.min(low, Math.max(H * 0.56 - tall / 2, Math.min(230, H * 0.4)))) + this.room;
     this.stage.show(lay, Math.round(ox), oy, tr);
     this.pagePort?.stageMoved(tr);
-    // a final answer that isn't an equation (an inequality's solution set) sits under it
-    const ans = $('answer');
-    // an answer that came from a one-way step (squaring) and fails the original: never shown as solved
-    const wrong = !this.preview && !this.peek && !!this.slot?.bad && !!solvedFor(eq);
-    host.classList.toggle('extraneous', wrong);
-    const none = wrong ? noneFits(this) : null;
-    const text = none ?? (wrong ? `not a solution: it fails the original equation${all ? ` (the answer is ${all.replace(/<sup>([^<]*)<\/sup>/g, '^$1').replace(/<[^>]+>/g, '')})` : ''}` : !this.preview && !this.peek && !all?.startsWith('every') ? this.step?.answer : undefined);
-    const proved = !this.preview && !this.peek && relOf(eq) === '≟' && isProved(eq);
-    ans.hidden = !text && !proved && !all;
-    ans.classList.toggle('bad', wrong);
-    ans.classList.toggle('all', !text && !proved && !!all);
-    if (!text && !proved && all) {
-      ans.innerHTML = /^(the only|every)/.test(all) ? all : `${(all.match(/<b>/g) ?? []).length > 2 ? 'all the answers' : 'both answers'}: ${all}`;
-      upgradeMath(ans, 16);
-      ans.style.top = `${Math.round(oy + lay.asc + lay.desc + 22)}px`;
-    } else if (text || proved) {
-      if (proved) ans.textContent = '∎ proved';
-      else ans.replaceChildren(wrong ? '✗ ' : '', mathProse(text!, wrong ? 15 : 20));
-      ans.style.top = `${Math.round(oy + lay.asc + lay.desc + 22)}px`;
-    }
+    renderAnswer(this, Math.round(oy + lay.asc + lay.desc + 22), all);
     host.classList.toggle('preview', !!this.preview || (!!this.peek && this.mode === 'op'));
     this.renderSelection();
     this.renderSpot();

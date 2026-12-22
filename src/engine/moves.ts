@@ -508,7 +508,7 @@ export function swapSides(e: Eq, sel: string | null): MoveResult {
   return { eq: eq(e.rhs, e.lhs), label: 'swap sides', hints: newHints(), factor: () => -1, select: sel };
 }
 
-const MOVES: Record<MoveName, (e: Eq, sel: string | null) => MoveResult> = {
+export const MOVES: Record<MoveName, (e: Eq, sel: string | null) => MoveResult> = {
   move: moveAcross, divide: divideBoth, multiply: multiplyBoth, distribute, simplify: simplifyMove,
   factor: factorMove, slideL: (e, s) => slide(e, s, -1), slideR: (e, s) => slide(e, s, 1), swap: swapSides,
   lift: (e, s) => vertical(e, s, -1), drop: (e, s) => vertical(e, s, 1),

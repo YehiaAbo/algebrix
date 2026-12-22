@@ -265,4 +265,21 @@ export const tests = {
     await key('e'); await wait(6000);
     assert(/x = 0 and x = π both fail the original equation/.test(await answer()), `no case fits: ${await answer()}`);
   },
+
+  async 'e works every case to its end: lands on one that fits, says them all, and crosses out the ones that fail'({ load, key, p, assert, until, wait }) {
+    const answer = () => p.evaluate(() => { const a = document.getElementById('answer'); return a.hidden ? '' : window.said(a); });
+    const crossed = () => p.locator('.eq-row.no').count();
+    // squaring gives (x² + 18x + 36)(x² + 18x + 20) = 0, and only the second one is true of the original
+    await load('x^2 + 18x + 30 = 2 sqrt(x^2 + 18x + 45)');
+    await key('e');
+    await until(s => s.eq === 'x = −9 + sqrt(61)', 'on a case that fits', 8000);
+    await wait(500);
+    assert((await answer()) === 'both answers: x = −9 − √(61) or x = −9 + √(61)', `every case is solved: ${await answer()}`);
+    assert((await crossed()) === 2, `the two that fail are crossed out: ${await crossed()}`);
+    // a case solved the moment it is split, next to one with no answer
+    await load('(x^2 - 2)(x^2 + 1) = 0');
+    await key('e'); await wait(2500);
+    assert((await answer()) === 'both answers: x = −√(2) or x = √(2)', `said at once: ${await answer()}`);
+    assert((await crossed()) === 0, 'nothing is crossed out there');
+  },
 };

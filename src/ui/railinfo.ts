@@ -41,11 +41,11 @@ export function kindOf(app: Host, v: string): string | null {
 /** the equations as the rail lists them once there are two: each one's number and where it stands, a click works on it */
 export function eqRows(app: Host): HTMLElement[] {
   if (app.slots.length < 2) return [];
-  return app.slots.map((_, j) => {
+  return app.slots.map(({ bad }, j) => {
     const li = document.createElement('li'), b = document.createElement('button');
     b.type = 'button';
-    b.className = `eq-row${j === app.cur ? ' on' : ''}`;
-    b.title = j === app.cur ? 'You are working on this one' : `Work on it (${j + 1}). Hold Tab and press ${j + 1} to substitute it into the one you are on`;
+    b.className = `eq-row${j === app.cur ? ' on' : ''}${bad ? ' no' : ''}`;
+    b.title = bad ? 'It fails the original equation: not a solution' : j === app.cur ? 'You are working on this one' : `Work on it (${j + 1}). Hold Tab and press ${j + 1} to substitute it into the one you are on`;
     b.innerHTML = `<kbd>${j + 1}</kbd>`;
     b.append(cardMath(app.eqOf(j), 14, Math.max(90, prefs.railW - 74), 34));
     b.addEventListener('click', () => app.switchTo(j));
