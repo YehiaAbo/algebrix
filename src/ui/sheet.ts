@@ -5,6 +5,7 @@ import { Eq, symbols, isIneq, key } from '../engine/ast';
 import { solveInequality } from '../engine/inequality';
 import { direction, Checked, solvedFor } from '../engine/moves';
 import { Link, Slot, Step } from './shared';
+import type { Aim } from '../engine/again';
 import { ensureIds, keepLine, linesOf, newId, switchLine } from './tree';
 
 export interface Sheet { slots: Slot[]; cur: number }
@@ -23,7 +24,8 @@ export const eqOf = (s: Sheet, i: number): Eq => { const sl = s.slots[i]; return
 
 /** what an equation was before it was typed over (or changed in the graph's list), and what it became,
  *  so undo goes back past its start. Beside the slots, not in them: it is not saved */
-const WAS = new WeakMap<Slot, Slot>(), THEN = new WeakMap<Slot, { slot: Slot; at: number }>();
+interface Other { slot: Slot; at: number }
+const WAS = new WeakMap<Slot, Other>(), THEN = new WeakMap<Slot, Other>();
 
 /** a typed equation: added as a new one, or replacing the current one. Null, or why not.
  *  from: the step it came out of, when a move made it (a derivative, a limit…) */
@@ -42,16 +44,44 @@ const start = (eq: Eq, from?: Link): Slot => ({ steps: [{ eq, label: 'start', co
 /** equation i becomes this one, from its start; undo brings the old one back with all its steps */
 export function retype(s: Sheet, i: number, eq: Eq, fresh = start(eq)): void {
   const old = s.slots[i];
-  WAS.set(fresh, old);
+  WAS.set(fresh, { slot: old, at: old.at });
   THEN.set(old, { slot: fresh, at: old.at });
   s.slots[i] = fresh;
 }
 
-/** take a move: conditions carry forward, and a one-variable inequality that is solved gets its
- *  answer written out. The steps after the current one leave the line you're on but stay in the
+/** a work and every case that came out of its splits, in their order */
+export function familyOf(s: Sheet, slot: Slot): Slot[] {
+  const own = s.slots.filter(c => c.origin && c.from?.slot === slot.uid);
+  return [slot, ...own.flatMap(c => familyOf(s, c))];
+}
+
+/** a work and its cases in the place of what they were: each where the one with its name stood, new ones
+ *  after their work, and the ones that are no more gone. The work you are on stays the one you are on */
+export function exchange(s: Sheet, out: Slot[], into: Slot[]): void {
+  const on = s.slots[s.cur], of = new Map(into.map(x => [x.uid, x])), left = new Set(out);
+  const next = s.slots.flatMap(x => { const y = left.has(x) ? of.get(x.uid) : x; if (left.has(x)) of.delete(x.uid); return y ? [y] : []; });
+  next.splice(next.indexOf(into[0]) + 1, 0, ...of.values());
+  s.slots.splice(0, s.slots.length, ...next);
+  const at = s.slots.findIndex(x => x === on || x.uid === on.uid);
+  s.cur = at >= 0 ? at : s.slots.indexOf(into[0]);
+}
+
+/** the cases that go with a work whose problem changed, before and after */
+const FAMILY = new WeakMap<Slot, Slot[]>();
+/** the problem of a work changed and it was played again: undo at its start brings it back as it was,
+ *  with its cases, and redo there takes it forward again. Changed again before anything else is done,
+ *  it is still one change */
+export function remember(old: Slot, was: Slot[], now: Slot, are: Slot[]): void {
+  WAS.set(now, { slot: old, at: old.at });
+  THEN.set(old, { slot: now, at: old.at });
+  FAMILY.set(old, was); FAMILY.set(now, are);
+}
+const take = (s: Sheet, to: Slot) => { const slot = s.slots[s.cur]; exchange(s, FAMILY.get(slot) ?? [slot], FAMILY.get(to) ?? [to]); };
+
+/** take a move. The steps after the current one leave the line you're on but stay in the
  *  tree; a move that gives the same as a step already taken from here goes back to that step
  *  (out.again) instead of copying it. link: the step in another equation the move used */
-export function addStep(s: Sheet, r: Checked, opts: { link?: Link | null; out?: { again: boolean; back?: number } } = {}): Step {
+export function addStep(s: Sheet, r: Checked, opts: { link?: Link | null; out?: { again: boolean; back?: number }; by?: By } = {}): Step {
   const slot = s.slots[s.cur];
   THEN.delete(slot);
   ensureIds(slot);
@@ -79,13 +109,7 @@ export function addStep(s: Sheet, r: Checked, opts: { link?: Link | null; out?: 
       return next;
     }
   }
-  const renamed = slot.steps[slot.at].conditions.map(c => (r.rename ?? []).reduce((t, [a, b]) => t.split(a).join(b), c));
-  const conditions = [...new Set([...renamed, ...(r.conditions ?? [])])];
-  let answer = r.answer;
-  const sv = solvedFor(r.eq);
-  if (!answer && isIneq(r.eq) && sv && symbols(r.eq).length === 1) { const a = solveInequality(r.eq, sv); if (!('error' in a)) answer = a.text; }
-  const step: Step = { eq: r.eq, label: r.label, conditions, auto: r.auto, rule: r.rule ?? r.label, dir: direction(r), answer, id: newId(), ...(opts.link ? { link: opts.link } : {}), ...(r.given?.length ? { given: r.given } : {}) };
-  if (r.hints.absorbs.size || r.hints.flights.length || r.hints.passes) step.fx = { absorbs: [...r.hints.absorbs], flights: r.hints.flights.map(f => ({ ...f })), ...(r.hints.passes ? { passes: r.hints.passes } : {}) };
+  const step = stepFrom(slot.steps[slot.at], r, opts);
   if (slot.steps.length > slot.at + 1) keepLine(slot, slot.steps);
   slot.steps = slot.steps.slice(0, slot.at + 1);
   slot.steps.push(step);
@@ -93,11 +117,31 @@ export function addStep(s: Sheet, r: Checked, opts: { link?: Link | null; out?: 
   return step;
 }
 
+/** how a step was taken, so it can be taken again when the problem changes (engine/again.ts) */
+export interface By { aim?: Aim | null; typed?: string }
+
+/** the step a move makes after this one: its conditions carry forward, and a one-variable inequality
+ *  that is solved gets its answer written out */
+export function stepFrom(prev: Step, r: Checked, opts: { link?: Link | null; by?: By } = {}): Step {
+  const renamed = prev.conditions.map(c => (r.rename ?? []).reduce((t, [a, b]) => t.split(a).join(b), c));
+  const conditions = [...new Set([...renamed, ...(r.conditions ?? [])])];
+  let answer = r.answer;
+  const sv = solvedFor(r.eq);
+  if (!answer && isIneq(r.eq) && sv && symbols(r.eq).length === 1) { const a = solveInequality(r.eq, sv); if (!('error' in a)) answer = a.text; }
+  const step: Step = { eq: r.eq, label: r.label, conditions, auto: r.auto, rule: r.rule ?? r.label, dir: direction(r), answer, id: newId(), ...(opts.link ? { link: opts.link } : {}), ...(r.given?.length ? { given: r.given } : {}), ...(opts.by?.aim ? { aim: opts.by.aim } : {}), ...(opts.by?.typed !== undefined ? { typed: opts.by.typed } : {}) };
+  if (r.hints.absorbs.size || r.hints.flights.length || r.hints.passes) step.fx = { absorbs: [...r.hints.absorbs], flights: r.hints.flights.map(f => ({ ...f })), ...(r.hints.passes ? { passes: r.hints.passes } : {}) };
+  return step;
+}
+
 /** back one step, past any automatic tidy steps; from the original, to what it was typed over. False
  *  when there is nothing before it */
 export function undo(s: Sheet): boolean {
   const slot = s.slots[s.cur];
-  if (slot.at === 0) { const old = WAS.get(slot); if (old) s.slots[s.cur] = old; return !!old; }
+  if (slot.at === 0) {
+    const old = WAS.get(slot);
+    if (old) take(s, old.slot);
+    return !!old;
+  }
   while (slot.at > 1 && slot.steps[slot.at].auto) slot.at--;
   slot.at--;
   return true;
@@ -106,7 +150,7 @@ export function undo(s: Sheet): boolean {
 /** forward one step, through any automatic tidy steps that follow it. False at the end. */
 export function redo(s: Sheet): boolean {
   const slot = s.slots[s.cur], then = THEN.get(slot);
-  if (then && then.at === slot.at) { s.slots[s.cur] = then.slot; return true; }
+  if (then && then.at === slot.at) { take(s, then.slot); return true; }
   if (slot.at >= slot.steps.length - 1) return false;
   slot.at++;
   while (slot.at < slot.steps.length - 1 && slot.steps[slot.at + 1].auto) slot.at++;

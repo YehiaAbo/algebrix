@@ -1106,6 +1106,38 @@ See Appendix~\ref{p}.
     assert(!(await given()).some(t => t.includes('used')), `nothing used: ${await given()}`);
   },
 
+  async 'a given changed on the page plays the work again: the stage, the lines kept, and the way before in the tree; Ctrl+Z puts it back'(h) {
+    const { load, p, key, assert, wait, until } = h;
+    await load('2x + 3 = 7');
+    const pg = await p.locator('.tx-pages > .tx-page').first().boundingBox();
+    await p.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.6);
+    await wait(300);
+    await write(p, 'Given `x+y=7` and `xy=10`, find `x^2+y^2` ');
+    await key('ArrowLeft', 'ArrowLeft', 'Control+Enter');
+    await until(s => s.eq === 'x^2 + y^2', 'on the stage');
+    for (const eq of ['(x + y)^2 − 2xy', '7^2 − 2xy', '7^2 − 2·10']) { await key(';', '1'); await until(s => s.eq === eq, eq); }
+    await key('s'); await until(s => s.eq === '29', 'simplified');
+    await key('y'); await wait(500);
+    const lines = async () => (await doc(p)).blocks[1].lines.map(l => l.latex.replace(/\s/g, ''));
+    const lit = () => p.evaluate(() => (window.algebrix.slot.alts ?? []).length);
+    // 10 becomes 12, typed into the sentence
+    const f = await h.steady(p.locator('.tx-pages .tx-m').nth(1));
+    await p.mouse.click(f.x + f.width * 0.9, f.y + f.height * 0.6);
+    await wait(300);
+    await key('End', 'Backspace'); await p.keyboard.type('2');
+    await until(s => s.eq === '25', 'the work follows');
+    assert((await lines()).join(' ') === '=\\left(x+y\\right)^{2}-2xy =7^{2}-2xy =7^{2}-2\\cdot12 =25', `the lines kept say what they say now: ${JSON.stringify(await lines())}`);
+    assert(await lit() === 1, 'the way with xy = 10 is a branch of the tree');
+    // it plays once: nothing goes on changing by itself
+    const ids = () => p.evaluate(() => window.algebrix.slot.steps.map(s => s.id).join());
+    const a = await ids(); await wait(700);
+    assert(a === await ids(), 'played once');
+    await wait(500);
+    await key('Escape', 'Control+z');
+    await until(s => s.eq === '29', 'and back');
+    assert((await lines())[3] === '=29' && await lit() === 0, `the page and the tree too: ${JSON.stringify(await lines())}`);
+  },
+
   async 'the paper: a derivation clicked is picked whole; the toolbar folds its steps (Final line), numbers it, and Ctrl+Enter goes to its work; Esc lets it go'(h) {
     const { load, p, key, assert, wait, until } = h;
     await load('2x + 3 = 7');

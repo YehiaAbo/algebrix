@@ -82,9 +82,10 @@ export function toLatex(n: Node): string {
         if (i === 0 && f.k === 'num' && Math.abs(f.v) === 1 && n.factors.length > 1 && n.factors[1].k !== 'num' && n.factors[1].k !== 'frac') { if (f.v < 0) out += '-'; return; }
         // ∫ … dx, Σ, lim with more after them: brackets, or what follows would join them
         const s = wrapIf(f, f.k === 'add' || (i > 0 && isNeg(f)) || (i < n.factors.length - 1 && (f.k === 'int' || f.k === 'sum' || f.k === 'lim' || f.k === 'deriv')));
-        // a number after anything takes a dot (x·3, never x3, which reads as x₃); so do two
-        // fractions side by side, and anything next to |x|
-        const dot = i > 0 && out !== '' && out !== '-' && (f.k === 'num' || /^\d/.test(s) || /\\right\|$/.test(out) || /^\\left\|/.test(s));
+        // a number after anything takes a dot (x·3, never x3, which reads as x₃); so do a number and a
+        // fraction of numbers (2·10/3, never 2 10/3, two and ten thirds), and anything next to |x|
+        const mixed = i > 0 && n.factors[i - 1].k === 'num' && f.k === 'frac' && f.num.k === 'num' && f.den.k === 'num';
+        const dot = i > 0 && out !== '' && out !== '-' && (f.k === 'num' || mixed || /^\d/.test(s) || /\\right\|$/.test(out) || /^\\left\|/.test(s));
         // letters run together fine in LaTeX, but a command needs a space before a letter
         const gap = i > 0 && !dot && /\\[a-zA-Z]+$/.test(out) && /^[a-zA-Z]/.test(s) ? ' ' : '';
         out += (dot ? '\\cdot ' : gap) + s;

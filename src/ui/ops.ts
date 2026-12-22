@@ -1,6 +1,6 @@
 // Both sides: type an operator, watch it live, Enter applies it.
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
-import { Node, find, findPath } from '../engine/ast';
+import { Eq, Node, find, findPath } from '../engine/ast';
 import { toText } from '../engine/print';
 import { applyBothChecked, isErr, CheckedResult, checked } from '../engine/moves';
 import { areCases } from './sheet';
@@ -55,17 +55,19 @@ export function openOp(this: App, op: string) {
   this.renderHints();
 }
 
-export function opResult(this: App): CheckedResult {
-  const v = field('op-input').value.trim();
+export function opResult(this: App): CheckedResult { return this.bothTyped(this.eq, field('op-input').value.trim()); }
+
+/** what was typed to both sides, done to this line */
+export function bothTyped(this: App, eq: Eq, v: string): CheckedResult {
   if (v.length <= 1) return { error: 'Type what to apply, like 7 or 3x.' };
   const w = wrapOf(v);
-  if (w) return 'error' in w ? w : checked(this.eq, wrapBoth(this.eq, w.f, w.arg));
+  if (w) return 'error' in w ? w : checked(eq, wrapBoth(eq, w.f, w.arg));
   // any function of each side, typed with _ (or □) where the side goes: = e^_, = _^2 + 1, = I(_)
   const body = v.replace(/^[=+]\s*/, '');
-  if (/[_□]/.test(body)) { const F = fnTemplate(body); return 'error' in F ? F : checked(this.eq, applyFn(this.eq, F)); }
+  if (/[_□]/.test(body)) { const F = fnTemplate(body); return 'error' in F ? F : checked(eq, applyFn(eq, F)); }
   const j = Number(/#\s*(\d)/.exec(v)?.[1] ?? 0) - 1;
   if (j >= 0 && areCases(this, this.cur, j)) return { error: `Equation ${j + 1} is another case of the same split: one or the other holds, not both.` };
-  return applyBothChecked(this.eq, v, this.slots.map((_, j) => this.eqOf(j)));
+  return applyBothChecked(eq, v, this.slots.map((_, j) => this.eqOf(j)));
 }
 
 const WORDS: Record<string, Wrap> = { sqrt: 'sqrt', '√': 'sqrt', cbrt: 'cbrt', '∛': 'cbrt', ln: 'ln', log: 'log', exp: 'exp', 'e^': 'exp', sin: 'sin', cos: 'cos', tan: 'tan', asin: 'asin', acos: 'acos', atan: 'atan', arcsin: 'asin', arccos: 'acos', arctan: 'atan', '1/': 'recip', flip: 'recip' };

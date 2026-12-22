@@ -51,6 +51,14 @@ export interface Checked { k: 'same' | 'loses' | 'gains' | 'wrong' | 'unknown'; 
 export interface PageEvents {
   /** what the page says about this work: the equalities given in its problem. Null: it isn't on the page */
   said(work: string): { at: string; latex: string }[] | null;
+  /** the line this work starts from, as the page has it now. Null: it isn't on the page */
+  first(work: string): string | null;
+  /** the work was played again, from another first line (as the page writes it, and as Algebrix does) or
+   *  with other givens. had: the lines the page kept from it, as kept() gave them; now: what a line's step
+   *  says now, null when there is no such step any more, undefined for a line that never was one */
+  rewrite(work: string, first: { latex: string; from: string }, had: string, now: (line: string) => WorkLine | null | undefined): void;
+  /** the lines the page kept from this work, as text */
+  kept(work: string): string;
   /** keep the work's lines on the page (its block, or a new one for work that has none): path is every
    *  step from the first line to the line you are on; the page adds the ones after the last it has.
    *  The number of lines added (a new block counts its first line) */

@@ -124,10 +124,10 @@ export function workable(rows: string[], k: number): string {
   return latex;
 }
 
-/** the last row of a derivation, as the stage would say it: in full, or, when an expression is being
+/** the last row of a derivation (or row k), as the stage would say it: in full, or, when an expression is being
  *  worked out (x² + y², then = 29), only what it has come to */
-export function lastLine(b: MBlock): string {
-  const rows = [b.latex, ...b.lines.map(l => l.latex)], k = rows.length - 1;
+export function lastLine(b: MBlock, k = b.lines.length): string {
+  const rows = [b.latex, ...b.lines.map(l => l.latex)];
   return relAt(b.latex) < 0 && relAt(rows[k].trim()) === 0 ? workable([rows[k].trim().replace(/^=\s*/, '')], 0) : workable(rows, k);
 }
 /** a line from the stage as the page writes it under the one before: = in front of what an expression has

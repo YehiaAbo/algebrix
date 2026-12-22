@@ -219,6 +219,13 @@ export class Page implements PageEvents {
   private liveLines = new Map<string, { latex: string; rule: string } | null>();
   private liveDraw = 0;
 
+  /** a line kept from the stage changed: whether the stage's own line still shows under it */
+  liveAgain(b: MBlock) {
+    const cur = b.work ? this.port.current(b.work) : null, last = lastLine(b);
+    this.liveLines.set(b.id, !cur || cur.latex === last || cur.latex === b.from ? null : { ...cur, latex: cur.equal ? asRow(cur, last) : cur.latex });
+    this.paper.draw();
+  }
+
   /** the toolbar follows the paper's caret, drawn again only when what it shows would change */
   private toolsKey = '';
   private paperMoved() {
@@ -542,14 +549,14 @@ export class Page implements PageEvents {
       this.stops.set(b.id, this.port.live(b.work, box, px, cur => {
         const last = lastLine(b);
         // the line you are on, unless it is the one you last kept (or the one the work started from)
-        live.classList.toggle('same', cur.latex === last || cur.latex === b.from);
+        const same = cur.latex === last || cur.latex === b.from;
+        live.classList.toggle('same', same);
         // set as the book would under the line above: = the rest
         const eqX = Number(box.dataset.eqx);
         box.style.clipPath = lhsOf(cur.latex) && lhsOf(cur.latex) === lhsOf(last) && Number.isFinite(eqX) ? bareClip(eqX, px) : '';
         rule.textContent = cur.rule;
         this.alignRows(el);
         // the paper draws the same line, set as TeX sets it
-        const same = cur.latex === last || cur.latex === b.from;
         this.liveLines.set(b.id, same ? null : { ...cur, latex: cur.equal ? asRow(cur, last) : cur.latex });
         if (this.view === 'visual' && !this.liveDraw) this.liveDraw = requestAnimationFrame(() => { this.liveDraw = 0; this.paper.draw(); });
       }));

@@ -174,6 +174,8 @@ export class Stage {
       }
       const pass = tr.passes ? tr.passes.findIndex(id => g.owners.includes(id)) : -1;
       if (from) {
+        const roll = oldText !== undefined && oldText !== g.text ? turned(oldText, g.text ?? '') : 0;
+        if (roll) { this.roll(el, oldG!, from, target, roll, dur); continue; }
         if (oldText !== undefined && oldText !== g.text) this.crossfade(old!.el as HTMLElement, from, target, dur);
         this.flip(el, from, target, pass < 0 ? dur : dur + 60, focusOwned(g) && !tr.quick, oldText !== undefined && oldText !== g.text, pass < 0 ? 0 : (pass ? 0.5 : -0.5) * g.s);
       } else {
@@ -301,6 +303,17 @@ export class Stage {
     play(el, frames, { duration: arc ? dur + 60 : dur, easing: EASE });
   }
 
+  /** a number that became another one turns over like a counter: up when it grew, down when it shrank,
+   *  while it travels to where it stands now */
+  private roll(el: Element, was: Glyph, from: Rect, to: Rect, way: 1 | -1, dur: number) {
+    const gone = createGhost(was, from), dx = to.x + to.w / 2 - from.x - from.w / 2, dy = to.y - from.y, step = 0.62 * was.s * way;
+    this.root.appendChild(gone);
+    this.ghosts.add(gone);
+    const a = gone.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px,${dy - step}px) scaleY(.6)`, opacity: 0 }], { duration: dur * 0.8, easing: EASE, fill: 'forwards' });
+    a.onfinish = () => { gone.remove(); this.ghosts.delete(gone); };
+    play(el, [{ transform: `translate(${-dx}px,${step - dy}px) scaleY(.6)`, opacity: 0, color: 'var(--copy)' }, { transform: 'none', opacity: 1, color: 'var(--copy)', offset: 0.7 }, { transform: 'none', opacity: 1, color: 'currentColor' }], { duration: dur * 1.5, easing: EASE });
+  }
+
   private crossfade(oldEl: HTMLElement, from: Rect, to: Rect, dur: number) {
     const ghost = oldEl.cloneNode(true) as HTMLElement;
     placeAt(ghost, from);
@@ -322,6 +335,12 @@ export class Stage {
     for (const g of this.ghosts) g.remove();
     this.entries.clear(); this.ghosts.clear(); this.layout = null;
   }
+}
+
+/** both are numbers: which way the counter turns (0: they aren't, or are the same) */
+function turned(a: string, b: string): 1 | -1 | 0 {
+  const n = (t: string) => (/^\d[\d ,]*(?:\.\d+)?$/.test(t) ? Number(t.replace(/[ ,]/g, '')) : NaN), d = n(b) - n(a);
+  return d > 0 ? 1 : d < 0 ? -1 : 0;
 }
 
 function sig(g: Glyph): string {

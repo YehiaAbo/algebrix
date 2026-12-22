@@ -1,6 +1,7 @@
 // Drawing the work tree: a strip across the top of the board (every equation's current step on one
 // line, the middle of long lines folded) and a big view you can pan and zoom. Steps glide to their
 // new places; a new step is born from its arrow (the arrow draws, then the step unfurls from its tip).
+import type { Eq } from '../engine/ast';
 import { SMOOTH } from '../render/stage';
 import { layout as mathLayout } from '../render/layout';
 import { Stage } from '../render/stage';
@@ -31,7 +32,7 @@ export class TreeView {
   layer: HTMLElement;
   headsEl: HTMLElement;
   /** a step's drawing never changes, so each is drawn once */
-  private minis = new Map<string, { el: HTMLElement; w: number; h: number }>();
+  private minis = new Map<string, { el: HTMLElement; w: number; h: number; eq: Eq; stage: Stage }>();
   private shown = new Map<string, Shown>();
   private paths = new Map<string, { p: SVGPathElement; t: HTMLElement | null }>();
   /** each step name drawn once, as maths, and measured */
@@ -62,20 +63,20 @@ export class TreeView {
     (o.strip ? host : this.world).append(this.headsEl);
   }
 
-  /** the drawing of one step, made once */
+  /** the drawing of one step, made once; a step played again on another number changes in place */
   private mini(uid: string, n: TNode) {
     const k = `${uid}:${n.id}`;
     let m = this.minis.get(k);
-    if (m) return m;
+    if (m?.eq === n.eq) return m;
     let lay = mathLayout(n.eq, this.o.size);
     const max = this.o.strip ? 260 : 420;
     if (lay.w > max) lay = mathLayout(n.eq, Math.max(9, this.o.size * max / lay.w));
-    const el = document.createElement('div');
-    el.className = 'mini';
+    const el = m?.el ?? document.createElement('div'), stage = m?.stage ?? new Stage(el);
+    el.classList.add('mini');
     el.style.width = `${lay.w}px`;
     el.style.height = `${lay.asc + lay.desc}px`;
-    new Stage(el).show(lay, 0, 0, null);
-    m = { el, w: lay.w, h: lay.asc + lay.desc };
+    stage.show(lay, 0, 0, m ? { quick: true } : null);
+    m = { el, w: lay.w, h: lay.asc + lay.desc, eq: n.eq, stage };
     this.minis.set(k, m);
     return m;
   }

@@ -204,8 +204,8 @@ export function key(this: App, e: KeyboardEvent) {
     case 'l': case 'ArrowRight': handled(); return e.altKey ? this.stepEquation(1) : e.shiftKey ? this.apply(applyMove('slideR', this.eq, this.sel)) : this.sideways(1);
     case 'H': handled(); return this.apply(applyMove('slideL', this.eq, this.sel));
     case 'L': handled(); return this.apply(applyMove('slideR', this.eq, this.sel));
-    case 'k': case 'ArrowUp': handled(); return e.shiftKey ? this.apply(shiftVertical(this.eq, this.sel, -1)) : this.grow();
-    case 'j': case 'ArrowDown': handled(); return e.shiftKey ? this.apply(shiftVertical(this.eq, this.sel, 1)) : this.shrink();
+    case 'k': case 'ArrowUp': handled(); if (e.altKey) return this.nudge(1); return e.shiftKey ? this.apply(shiftVertical(this.eq, this.sel, -1)) : this.grow();
+    case 'j': case 'ArrowDown': handled(); if (e.altKey) return this.nudge(-1); return e.shiftKey ? this.apply(shiftVertical(this.eq, this.sel, 1)) : this.shrink();
     case 'K': handled(); return this.apply(shiftVertical(this.eq, this.sel, -1));
     case 'J': handled(); return this.apply(shiftVertical(this.eq, this.sel, 1));
     case 'Tab': handled(); if (e.shiftKey) return this.toggleSide(); if (!e.repeat) this.openHub(false); return;
@@ -292,10 +292,10 @@ export function opKey(this: App, e: KeyboardEvent): boolean {
   if (this.opKind === 'row') { this.commitRow(); return true; }
   const r = this.opResult();
   if (isErr(r)) { this.refuse(r.error); return true; }
-  const ref = /#(\d)/.exec(field('op-input').value);
+  const typed = field('op-input').value.trim(), ref = /#(\d)/.exec(typed);
   this.closeOp();
   if (ref) this.flyFrom(Number(ref[1]) - 1);
-  this.apply(r, 1.05);
+  this.apply(r, 1.05, ref ? {} : { typed });
   if (ref) this.thenCollect();
   return true;
 }

@@ -819,7 +819,7 @@ export function quadraticFormula(e: Eq, v: string): Cases | { error: string } {
   if (!P || P.v !== v || P.c.length !== 3) return quadraticLetters(e, v);
   const [c, b, a] = P.c;
   const D = radd(rmul(b, b), rmul(rat(-4), rmul(a, c)));
-  if (D.p < 0) return { error: `b² − 4ac = ${D.q === 1 ? D.p : `${D.p}/${D.q}`} is negative, so there are no real solutions.` };
+  if (D.p < 0) return { error: `b² − 4ac = −${D.q === 1 ? -D.p : `${-D.p}/${D.q}`} is negative, so there are no real solutions.` };
   const r = (x: { p: number; q: number }) => { const s = x.q === 1 ? String(x.p) : `${x.p}/${x.q}`; return x.p < 0 || x.q !== 1 ? `(${s})` : s; };
   const root = (sign: '+' | '-') => eq(sym(v), parseExpr(`(-${r(b)} ${sign} sqrt(${r(b)}^2 - 4*${r(a)}*${r(c)}))/(2*${r(a)})`));
   const E1 = root('+'), E2 = root('-');

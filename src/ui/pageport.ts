@@ -34,6 +34,12 @@ const splitAt = (a: App, s: Slot): number => {
   return from ? s.steps.findIndex(st => st.id === from.step) : s.at;
 };
 
+/** a step as the page writes it. id: the step's (or 'answers': the line after a split, with every answer) */
+type StepLine = WorkLine & { id: string; minor?: boolean };
+/** what the page had of a work when its problem started changing: the steps, and the page's own lines.
+ *  wrote, then: what it was made to say last, and the steps that said it */
+export interface Kept { path: StepLine[]; lines: string; wrote: string | null; then: StepLine[] }
+
 export class PagePort implements WorkPort {
   page: Page;
   private views = new Map<string, Set<LiveView>>();
@@ -150,7 +156,8 @@ export class PagePort implements WorkPort {
     return [];
   }
   private reading = new Map<string, Eq | null>();
-  private readOnce(latex: string): Eq | null {
+  /** a formula of the page as an equation (or null), read once */
+  readOnce(latex: string): Eq | null {
     if (!this.reading.has(latex)) { let eq: Eq | null = null; try { eq = fromLatex(latex, true); } catch { /* maths the stage can't read stays on the page */ } this.reading.set(latex, eq); }
     return this.reading.get(latex)!;
   }
@@ -158,21 +165,45 @@ export class PagePort implements WorkPort {
   /** the page changed: what it says under the equation follows */
   written() {
     clearTimeout(this.later);
-    // once you pause: it reads the problem's formulas again
-    this.later = window.setTimeout(() => this.app.renderGivens(), 140);
+    // once you pause: it reads the problem's formulas again, and the work follows what they say now
+    this.later = window.setTimeout(() => { this.app.follow(); this.app.renderGivens(); }, 160);
   }
   private later = 0;
+
+  /** the steps of this work as the page writes them: up to the one it is on, or all of them (whole). With
+   *  every case solved it goes as you would write it: up to the split, then all the answers */
+  linesOf(s: Slot, whole = false): StepLine[] {
+    const a = this.app, all = answersTex(a, a.slots.indexOf(s)), end = all ? splitAt(a, s) : whole ? s.steps.length - 1 : s.at;
+    // a tidying step (played by itself after a move, or a simplify) is minor: Key steps on the page leave it out
+    const path: StepLine[] = s.steps.slice(1, end + 1).map((st, i) => ({ id: st.id ?? '', latex: toLatex(st.eq), rule: st.label, ...equals(s.steps, i + 1), minor: !!st.auto || /^(simplify|tidy|arrange|standard order|collect)/i.test(st.label) }));
+    if (all) path.push({ id: 'answers', latex: all, rule: this.lineOf(s.uid!)!.rule, minor: false });
+    return path;
+  }
+
+  /** what the page has of this work, before the work is played again */
+  kept(s: Slot): Kept { return { path: this.linesOf(s, true), lines: this.page.kept(s.uid!), wrote: null, then: [] }; }
+  /** the work was played again (ui/again.ts): what the page kept from it follows. was: the page before the
+   *  first change; became: which step each old one is now; first: its first line, when the stage changed it */
+  replayed(s: Slot, was: Kept, became: Map<string, string>, first: Eq | null) {
+    const uid = s.uid!, latex = first ? toLatex(first) : this.page.first(uid);
+    if (latex === null) return;
+    // written on since, or undone: what the page says now is what follows
+    const there = this.page.kept(uid), touched = was.wrote !== null && was.wrote !== there;
+    const now = this.linesOf(s, true), of = (id?: string) => now.find(l => l.id === id);
+    this.page.rewrite(uid, { latex, from: toLatex(s.steps[0].eq) }, touched ? there : was.lines, line => {
+      const old = was.path.find(l => l.latex === line), then = touched ? was.then.find(l => l.latex === line) : undefined;
+      return old || then ? (old && of(old.id === 'answers' ? old.id : became.get(old.id))) ?? of(then?.id) ?? null : undefined;
+    });
+    was.then = now;
+    was.wrote = this.page.kept(uid);
+  }
 
   /** y: the line you are on goes onto the page, with the steps that led there since the last line it has */
   keep() {
     const a = this.app, on = a.slot;
     if (!on?.uid) return;
-    // with every case solved, the work goes on the page as you would write it: up to the split, then all the answers
-    const all = answersTex(a), s = all ? homeOf(a, on) : on;
-    // a tidying step (played by itself after a move, or a simplify) is minor: Key steps on the page leave it out
-    const path = s.steps.slice(1, (all ? splitAt(a, s) : s.at) + 1).map((st, i) => ({ latex: toLatex(st.eq), rule: st.label, ...equals(s.steps, i + 1), minor: !!st.auto || /^(simplify|tidy|arrange|standard order|collect)/i.test(st.label) }));
-    if (all) path.push({ latex: all, rule: this.lineOf(s.uid!)!.rule, minor: false });
-    const n = this.page.keep(s.uid!, { latex: toLatex(s.steps[0].eq) }, path);
+    const s = answersTex(a) ? homeOf(a, on) : on;
+    const n = this.page.keep(s.uid!, { latex: toLatex(s.steps[0].eq) }, this.linesOf(s));
     if (n) { sound.tick(3); a.say(n > 1 ? `${n} lines on the page.` : 'On the page.'); }
     else a.refuse('That line is on the page already. Make a move, then y keeps the next one.');
   }

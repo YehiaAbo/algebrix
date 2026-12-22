@@ -12,6 +12,27 @@ const dig = async ({ p, until }, target, nth = 0) => {
 };
 
 export const tests = {
+  async 'Alt ↑ ↓ on a number of the problem changes it and every step after it follows; undo has the old problem, redo the new one'(h) {
+    const { load, key, until, p, assert, wait } = h, aim = t => dig(h, t);
+    await load('3x + 5 = 20');
+    await aim('5'); await key('m'); await until(s => s.eq === '3x = 20 − 5', 'moved');
+    await key('s'); await until(s => s.eq === '3x = 15', 'simplified');
+    await key('u', 'u'); await until(s => s.eq === '3x + 5 = 20', 'at the start');
+    await aim('20');
+    await key('Alt+ArrowUp', 'Alt+ArrowUp', 'Alt+ArrowUp');
+    const all = () => p.evaluate(() => window.algebrix.steps.map(s => window.toText(s.eq)).join(' | '));
+    await until(s => s.eq === '3x + 5 = 23', 'three more');
+    assert(await all() === '3x + 5 = 23 | 3x = 23 − 5 | 3x = 18', `the steps follow: ${await all()}`);
+    await key('Alt+ArrowDown'); await until(s => s.eq === '3x + 5 = 22', 'one less');
+    // one change, whatever the number of presses
+    await key('u'); await until(s => s.eq === '3x + 5 = 20', 'undone in one');
+    assert(await all() === '3x + 5 = 20 | 3x = 20 − 5 | 3x = 15', `with its steps: ${await all()}`);
+    await key('r'); await until(s => s.eq === '3x + 5 = 22', 'and forward again');
+    // a number that came out of a step is not one of the problem's
+    await key('r'); await key('r'); await until(s => s.eq === '3x = 17', 'down at the answer');
+    await aim('17'); await key('Alt+ArrowUp'); await wait(150);
+    assert(await all() === '3x + 5 = 22 | 3x = 22 − 5 | 3x = 17', 'a number of a later step stays');
+  },
   async 'u-substitution by hand: b names x², C k takes differentials, Tab + 2 subs in'(h) {
     const { load, key, hold, until, p, assert } = h;
     await load('int 2x cos(x^2) dx');

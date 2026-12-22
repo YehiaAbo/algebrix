@@ -1,6 +1,6 @@
 // Maths going to the stage and back: opening a formula there, and writing its work under it.
 // Methods of Page, kept in their own file; page.ts puts them on Page.prototype.
-import { MBlock, blockId } from './model';
+import { MBlock, MathRun, blockId } from './model';
 import type { WorkLine } from './port';
 import type { Page } from './page';
 import { Said, saidFor } from './givens';
@@ -19,6 +19,7 @@ export function workOn(this: Page, el: HTMLElement, row = 0) {
   b.work = r.work;
   b.from = this.port.current(r.work)?.latex;
   b.since = b.lines.length;
+  if (row > 0) b.row = Math.min(row, rows.length - 1);
   this.writeOn();
   this.save();
   this.replaceBlock(el, b);
@@ -34,7 +35,8 @@ export function workOnInline(this: Page, span: HTMLElement) {
   if ('error' in r) return this.refused(span, r.error);
   const pb = this.blockOf(para)!;
   // after the paragraph (and the rest of its run-in box line), inside the same box
-  this.insertAfter(para, { id: blockId(), k: 'math', latex, lines: [], work: r.work, from: this.port.current(r.work)?.latex, ...(pb.box ? { box: pb.box } : {}) }, false);
+  const n = [...para.querySelectorAll('.pm')].indexOf(span);
+  this.insertAfter(para, { id: blockId(), k: 'math', latex, lines: [], work: r.work, from: this.port.current(r.work)?.latex, of: { id: pb.id, n, was: f!.latex() }, ...(pb.box ? { box: pb.box } : {}) }, false);
   this.port.focus(r.work);
 }
 
@@ -62,7 +64,8 @@ export function workFromPaper(this: Page, id: string, run: number) {
   if (next?.k === 'math' && next.work && next.latex === latex && this.port.has(next.work)) return this.port.focus(next.work);
   const r = this.port.open(latex);
   if ('error' in r) { this.note(r.error); return; }
-  this.doc.blocks.splice(i + 1, 0, { id: blockId(), k: 'math', latex, lines: [], work: r.work, from: this.port.current(r.work)?.latex, ...(b.box ? { box: b.box } : {}) });
+  const n = b.runs.slice(0, run).filter(r => r.t === 'math').length;
+  this.doc.blocks.splice(i + 1, 0, { id: blockId(), k: 'math', latex, lines: [], work: r.work, from: this.port.current(r.work)?.latex, of: { id: b.id, n, was: r0.latex }, ...(b.box ? { box: b.box } : {}) });
   this.writeOn();
   this.save(); this.remember(); this.render();
   this.port.focus(r.work);
@@ -102,8 +105,63 @@ export function said(this: Page, work: string): Said[] | null {
   return b ? saidFor(this.doc, b.id) : null;
 }
 
+const blockOfWork = (p: Page, work: string) => p.doc.blocks.find((x): x is MBlock => x.k === 'math' && x.work === work);
+/** the formula of the sentence this work was opened from */
+const sourceOf = (p: Page, b: MBlock): MathRun | null => {
+  const s = b.of && p.doc.blocks.find(x => x.id === b.of!.id);
+  if (s?.k !== 'p') return null;
+  const all = s.runs.filter((r): r is MathRun => r.t === 'math');
+  // a formula written in front of it moves it along: it is the one that still says what it said
+  if (all[b.of!.n]?.latex !== b.of!.was) { const n = all.findIndex(r => r.latex === b.of!.was); if (n >= 0) b.of!.n = n; }
+  return all[b.of!.n] ?? null;
+};
+
+/** the line this work starts from, as it is written now: in the sentence it came from, if that was changed */
+export function first(this: Page, work: string): string | null {
+  const b = blockOfWork(this, work);
+  if (!b) return null;
+  const s = sourceOf(this, b);
+  if (s && s.latex !== b.of!.was) return workable([s.latex], 0);
+  return workable([b.latex, ...b.lines.map(l => l.latex)], b.row ?? 0);
+}
+
+/** the lines kept from this work, as text */
+export function kept(this: Page, work: string): string {
+  const b = blockOfWork(this, work);
+  return b ? JSON.stringify(b.lines.slice(b.since ?? 0)) : '[]';
+}
+
+/** the work was played again: the lines it had (as kept() gave them) say what their step says now. now:
+ *  that step's line; null when there is no such step any more, undefined for a line that never was one */
+export function rewrite(this: Page, work: string, start: { latex: string; from: string }, had: string, now: (line: string) => WorkLine | null | undefined) {
+  const b = blockOfWork(this, work);
+  if (!b) return;
+  b.lines.splice(b.since ?? 0, b.lines.length, ...JSON.parse(had) as MBlock['lines']);
+  // read before anything changes: = 18 is 3x = 18
+  const from = b.since ?? 0, says = b.lines.slice(from).map((_, k) => now(lastLine(b, from + k + 1)));
+  if (b.row) b.lines[b.row - 1].latex = start.latex; else b.latex = start.latex;
+  b.from = start.from;
+  const s = sourceOf(this, b);
+  if (s && workable([s.latex], 0) !== start.latex) { s.latex = start.latex; delete s.src; }
+  if (s) b.of!.was = s.latex;
+  b.lines.splice(from).forEach((l, k) => {
+    const line = says[k];
+    if (line) b.lines.push({ ...l, latex: asRow(line, lastLine(b)), rule: line.rule });
+    else if (line === undefined) b.lines.push(l);
+  });
+  this.save();
+  if (this.view === 'visual') { this.paper.draw(); this.liveAgain(b); return; }
+  const old = this.sheet.querySelector<HTMLElement>(`.pb[data-id="${b.id}"]`);
+  if (!old) return;
+  this.stops.get(b.id)?.();
+  old.replaceWith(this.blockEl(b));
+  this.decorate();
+}
+
 /** y on the stage: the line you are on goes onto the page under the lines before it */
 export function keep(this: Page, work: string, first: { latex: string }, path: (WorkLine & { minor?: boolean })[]) {
+  // its own step for Ctrl+Z, apart from what was typed just before and after
+  this.remember();
   let i = this.doc.blocks.findIndex(b => b.k === 'math' && b.work === work);
   const fresh = i < 0;
   if (fresh) {
@@ -135,7 +193,7 @@ export function keep(this: Page, work: string, first: { latex: string }, path: (
     added++;
   }
   if (!added && !fresh) return 0;
-  this.save();
+  this.save(); this.remember();
   let node: HTMLElement;
   // (behind the paper the blocks are drawn again whole: keys on the paper change only the document)
   if (fresh || this.view === 'visual') { this.render(); this.sheetFor(b.id); node = this.sheet.children[i] as HTMLElement; }

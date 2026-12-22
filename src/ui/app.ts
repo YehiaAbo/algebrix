@@ -58,6 +58,8 @@ import { isSetEq } from '../engine/sets';
 import * as setPart from './setkeys';
 import * as graphPart from './graphwork';
 import * as givensPart from './givens';
+import * as againPart from './again';
+import { Aim, pathOf } from '../engine/again';
 import { cardMath, mathLabel, mathProse, upgradeMath } from './mathlabel';
 import { PagePort } from './pageport';
 import { dropStruck } from '../engine/series';
@@ -580,18 +582,20 @@ export class App {
     els.forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 14, easing: SMOOTH, fill: 'backwards' }));
   }
 
-  apply(r: CheckedResult, pitch = 1, opts: { quietLabel?: boolean } = {}) {
+  apply(r: CheckedResult, pitch = 1, opts: { quietLabel?: boolean; typed?: string } = {}) {
     if (isErr(r)) { this.refuse(r.error); return false; }
+    this.settle();
     // a group that lands inside a sum (or product) of its own kind melts into it; remember its ends,
     // so the aim stays on exactly what moved instead of growing to the whole side
     const run = runOf(r.eq, r.select ?? null);
     r = { ...r, eq: ungroup(r.eq) };
+    const aimed = this.aimNow();
     this.grouped = null;
-    const before = this.eq;
+    const before = this.eq, by = { aim: r.auto ? null : aimed, typed: opts.typed };
     const wasSolved = solvedFor(before);
     const link = this.linkNext, out: { again: boolean; back?: number } = { again: false };
     this.linkNext = null;
-    const { answer } = sheet.addStep(this, r, { link, out });
+    const { answer } = sheet.addStep(this, r, { link, out, by });
     // the aim follows the work, so the arrows keep going without a fresh Space
     this.sel = nav.aimAfter(before, this.eq, this.sel, out.back ? (r.select ? nav.carryAim(r.eq, this.eq, r.select) : undefined) : r.select);
     if (run && find(this.base, run[0]) && find(this.base, run[1])) {
@@ -615,6 +619,19 @@ export class App {
     if (r.conditions?.length) this.say(`Noted on the left: ${r.conditions.join(', ')}.`);
     this.save();
     return true;
+  }
+
+  /** where the aim is, child by child from the top (a run of neighbours taken together: its ends) */
+  private aimNow(): Aim | null {
+    const G = this.grouped;
+    if (G && G.id === this.sel) {
+      const a = pathOf(G.base, G.anchor), b = pathOf(G.base, G.head);
+      if (!a || !b || a.length !== b.length) return null;
+      const [i, j] = [a[a.length - 1], b[b.length - 1]].sort((x, y) => x - y);
+      return { path: [...a.slice(0, -1), i], to: j };
+    }
+    const path = this.sel && this.sel !== 'eq' ? pathOf(this.eq, this.sel) : null;
+    return path?.length ? { path } : null;
   }
 
   /** run something after a beat; any key press runs it immediately instead */
@@ -651,13 +668,16 @@ export class App {
 
   undo() {
     const from = this.at, was = this.slot;
+    this.settle();
     if (!sheet.undo(this)) { this.refuse('Nothing to undo. This is the original.'); return; }
+    if (was) this.restored(was);
     this.afterJump(this.slot === was ? this.played(this.at + 1, from, true) : { quick: true });
   }
 
   redo() {
     const from = this.at, was = this.slot;
     if (!sheet.redo(this)) { this.refuse('Nothing to redo.'); return; }
+    if (was) this.restored(was);
     this.afterJump(this.slot === was ? this.played(from + 1, this.at, false) : { quick: true });
   }
 
@@ -1257,8 +1277,8 @@ function runOf(e: Eq, id: string | null): [string, string] | null {
 
 /** the methods that live in their own files */
 type Part<M> = { [K in keyof M]: M[K] };
-export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart>, Part<typeof setPart>, Part<typeof graphPart>, Part<typeof givensPart> {}
-for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, generalPart, replayPart, matrixPart, setPart, graphPart, givensPart]) Object.assign(App.prototype, part);
+export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart>, Part<typeof setPart>, Part<typeof graphPart>, Part<typeof givensPart>, Part<typeof againPart> {}
+for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, generalPart, replayPart, matrixPart, setPart, graphPart, givensPart, againPart]) Object.assign(App.prototype, part);
 
 /** solved for a letter, but what it equals has no finite value (∫₀¹ dx/x, a limit that doesn't exist) */
 const valueless = new Map<string, boolean>();

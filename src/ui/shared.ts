@@ -4,6 +4,7 @@ import type { MenuState } from './menu/model';
 import { Eq } from '../engine/ast';
 import { Domain, Lean, MoveResult } from '../engine/moves';
 import { FNS, parseEquation } from '../engine/parse';
+import type { Aim } from '../engine/again';
 import { MoveName } from '../engine/moves';
 import { Form } from '../engine/forms';
 import type { Flight } from '../engine/simplify';
@@ -12,9 +13,10 @@ import type { Flight } from '../engine/simplify';
 export interface Link { slot: string; step: string }
 /** one step of work: what it is, the rule it used, and whether it is reversible (⇔) or one-way (⇒).
  *  id: stable, for the work tree. link: the step in another equation this one used (a substitution).
- *  given: what the problem says that it leans on */
+ *  given: what the problem says that it leans on. aim, typed: where the aim was and what was typed to
+ *  both sides, so the step can be taken again on another line (engine/again.ts) */
 /** side: a name taken with b on this step and kept on the side (u = x² + 1), not as an equation of its own */
-export interface Step { eq: Eq; label: string; conditions: string[]; side?: Eq; auto?: boolean; rule?: string; dir?: '⇔' | '⇒'; answer?: string; id?: string; link?: Link; fx?: StepFx; back?: number; given?: Lean[] }
+export interface Step { eq: Eq; label: string; conditions: string[]; side?: Eq; auto?: boolean; rule?: string; dir?: '⇔' | '⇒'; answer?: string; id?: string; link?: Link; fx?: StepFx; back?: number; given?: Lean[]; aim?: Aim; typed?: string }
 /** how the move's pieces travelled (what merged into what, what was copied where), so undo can play it backwards */
 export interface StepFx { absorbs: [string, string][]; flights: Flight[]; passes?: [string, string] }
 /** origin: the equation a case came from, to check answers against. bad: why its answer fails.

@@ -107,6 +107,7 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `multipoly.ts` | Polynomials in several letters, exactly: division, common factors, factoring. |
 | `powers.ts`, `occurrences.ts` | Powers by base and exponent: what cancels in aᵐ/aⁿ, and Tab's ways to split and join them; everywhere a named piece shows up (inside a longer sum, as a power). |
 | `givens.ts` | What the problem says, put to use: x + y = 7 goes in wherever it is written, and a line that only hides x + y is written with it first (found by matching values, so any line that can be). |
+| `again.ts` | A step taken again on another line (the problem changed): the move is found by trying the moves on the old line until one gives the old next line, and that one is made on the new. `sameIds` keeps the pieces' names, so numbers change in place. |
 | `surds.ts`, `exact.ts`, `exacttrig.ts`, `addup.ts` | Roots inside roots and off the bottom; numbers written the long way round; exact values of sines at fractions of a turn; a long finite sum added term by term, exactly. |
 | `squares.ts`, `iterates.ts`, `hidden.ts` | Sums of squares; an expression put into itself; a repeated piece to rename, and the substitution that isn't written. |
 | `judge.ts` | Is this line what the line above says? (a line written by hand on the stage or the page) |
@@ -194,6 +195,7 @@ A new move in C gets its picture in `pick.ts`: by its key or rule, one line that
 | `ops.ts`, `general.ts` | The small box (both sides, a value, a factor, rewrite as …); b, p, sub in, rewrite, multiply by 1, chains. |
 | `hub.ts`, `calc.ts`, `calcforms.ts`, `fnpal.ts`, `fntabs.ts` | What Tab, C and f offer (6.2); `lens.ts` plays C's picture. |
 | `givens.ts` | What the page says, in hand under the equation (lit where it is written, ticked once used); `;` is C's menu over it. |
+| `again.ts` | The problem changed (a given or the first line on the page, or Alt ↑ ↓ on a number) and the work follows: its steps, its cases, the page's lines, in one undo. A step that can't be taken again stops it there and says why. |
 | `solving.ts`, `answers.ts` | e, cases, domains, inverses; all the answers of an equation that was split. |
 | `matrixkeys.ts`, `matrixfield.ts`, `setkeys.ts` | Matrices on the stage and in a typing box; the sets part. |
 | `graphwork.ts` | What the graph is told to draw, and what a change made in it does to the equations. |
