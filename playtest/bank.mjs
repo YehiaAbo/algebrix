@@ -78,7 +78,9 @@ function worked(src) {
   const r = finishCalc(e), steps = r.steps.length ? r.steps : exactSteps(e) ?? [];
   const last = steps.length ? steps[steps.length - 1].eq : { ...e, lhs: simplify(e.lhs, newHints()) };
   const idle = !steps.length && toText(last) === toText(e) && symbols(e).length === 0 && e.lhs.k !== 'num' && e.lhs.k !== 'frac';
-  return { node: last.lhs, stuck: r.stuck ?? (idle ? 'nothing to do' : undefined), text: toText(last.lhs) };
+  // a step taken where x > 0 (√(x⁴ + 1) = x√(…)) says so, and the answer is held to that
+  const above0 = v => steps.some(s => s.conditions?.includes(`${v} > 0`));
+  return { above0, node: last.lhs, stuck: r.stuck ?? (idle ? 'nothing to do' : undefined), text: toText(last.lhs) };
 }
 function sameAt(f, g, upToConst) {
   const vs = [...new Set([...symbols(f), ...symbols(g)])].filter(v => v !== 'C');
@@ -124,7 +126,7 @@ function byNumbers(k, problem, got) {
   }
   const slope = (n, v, x) => { const h = 1e-5 * (1 + Math.abs(x)); return (evaluate(n, { [v]: x + h, C: 0 }) - evaluate(n, { [v]: x - h, C: 0 })) / (2 * h); };
   const agree = (f, g, v) => { let n = 0; for (const x of pts) { const a = f(x), b = g(x); if (!Number.isFinite(a) || !Number.isFinite(b)) continue; n++; if (Math.abs(a - b) > 1e-4 * (1 + Math.abs(b))) return false; } return n >= 3; };
-  if (k === 'antideriv' && P.k === 'int') return agree(x => slope(got.node, P.v, x), x => evaluate(P.arg, { [P.v]: x }), P.v) ? null : `gave ${got.text}: its slope is not the integrand`;
+  if (k === 'antideriv' && P.k === 'int') return agree(x => (x < 0 && got.above0(P.v) ? NaN : slope(got.node, P.v, x)), x => evaluate(P.arg, { [P.v]: x }), P.v) ? null : `gave ${got.text}: its slope is not the integrand`;
   if (k === 'deriv' && P.k === 'deriv') return agree(x => evaluate(got.node, { [P.v]: x }), x => slope(P.arg, P.v, x), P.v) ? null : `gave ${got.text}: not the slope of ${toText(P.arg)}`;
   return `no plain-number check for ${k} here`;
 }

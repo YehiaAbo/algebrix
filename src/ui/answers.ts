@@ -2,7 +2,7 @@
 // line on the stage ("both answers: x = 1 or x = 3"), and written as one line on the page.
 import { Eq, Node, evaluate, key, symbols } from '../engine/ast';
 import { substitute } from '../engine/calculus';
-import { impossible } from '../engine/isolate';
+import { impossible } from '../engine/ranges';
 import { toLatex } from '../engine/latex';
 import { solvedFor } from '../engine/moves';
 import { parseEquation } from '../engine/parse';

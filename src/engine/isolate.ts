@@ -5,7 +5,7 @@ import { parseExpr } from './parse';
 import { Rat, negate, isNeg, coefOf, gcd, rat, rmul, rdiv, radd, fresh } from './terms';
 import { simplify, newHints, nonneg as isNonneg } from './simplify';
 import { oneRoot, expandAll, hasExpandable, findExpandable, factorCommon, factorize, polyOf, coeffsIn, standardOrder } from './rewrite';
-import { toText } from './print';
+import { raised, toText } from './print';
 import { MoveOk, MoveResult, Checked, isErr, moveAcross, divideBoth, multiplyBoth, swapSides, checked, solvedFor } from './moves';
 import { factorFully, factorQuartic, polyText } from './polytools';
 import { logRules } from './forms';
@@ -13,7 +13,8 @@ import { inverseOf, peel, wrapBoth } from './wrap';
 import { seeThrough, backIn } from './hidden';
 import { opening } from './openings';
 import { cubicSteps, angleCases } from './cubic';
-import { crossing } from './crossings';
+import { crossing, meeting, zeros } from './crossings';
+import { impossible, mixed, touching } from './ranges';
 import { sharedFactor } from './commonpiece';
 import { has } from './small';
 
@@ -290,142 +291,78 @@ function quadratic(e: Eq, v: string): Checked[] | null {
   return out;
 }
 
-/** powers written raised, as in a message: x², eˣ */
-const SUP: Record<string, string> = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', x: 'ˣ', y: 'ʸ', n: 'ⁿ', t: 'ᵗ', a: 'ᵃ', k: 'ᵏ', '−': '⁻' };
-export const raised = (t: string) => t.replace(/sqrt\(/g, '√(').replace(/√\(([\w.α-ω])\)/g, '√$1').replace(/\^(−?(?:\d+|[xyntak]))(?![\w(.])/g, (_, p: string) => [...p].map(ch => SUP[ch]).join(''));
-
-/**
- * x² = −4, √x = −1, eˣ = −1: a side that is never negative (or always positive) set equal to
- * a number it can't be. Says so plainly, instead of squaring into a wrong answer or giving up.
- */
-export function impossible(e: Eq, v: string): string | null {
-  if (relOf(e) !== '=') return null;
-  for (const [side, other] of [[e.lhs, e.rhs], [e.rhs, e.lhs]] as const) {
-    if (!has(side, v) || symbols(other).length) continue;
-    const c = evaluate(other, {});
-    if (!Number.isFinite(c)) continue;
-    const posBase = side.k === 'pow' && !has(side.base, v) && !symbols(side.base).filter(s => s !== 'e').length && evaluate(side.base, {}) > 0;
-    // x², x⁴, and x^(1/2), x^(3/4): an even power or an even root
-    const even = side.k === 'pow' && ((side.exp.k === 'num' && Number.isInteger(side.exp.v) && side.exp.v > 0 && side.exp.v % 2 === 0)
-      || (side.exp.k === 'frac' && side.exp.den.k === 'num' && side.exp.den.v % 2 === 0 && side.exp.num.k === 'num' && side.exp.num.v > 0));
-    const what = posBase ? 'always positive' : even || side.k === 'sqrt' || (side.k === 'fn' && side.name === 'abs') ? 'never negative' : null;
-    if (!what || (what === 'never negative' ? c >= 0 : c > 0)) continue;
-    return `${raised(toText(side))} is ${what}, so it can't be ${toText(other)}: no real ${v} works.`;
-  }
-  for (const [side, other] of [[e.lhs, e.rhs], [e.rhs, e.lhs]] as const) {
-    if (!has(side, v) || symbols(other).length) continue;
-    const c = evaluate(other, {}), [lo, hi, open] = rangeOf(side, v), tol = 1e-9 * (1 + Math.abs(c));
-    if (!Number.isFinite(c) || !(c < lo - tol || c > hi + tol || (open && Math.abs(c - lo) <= tol))) continue;
-    const show = (x: number) => toText(rationalText(x));
-    const what = c > hi ? `at most ${show(hi)}` : lo === 0 ? (open ? 'always positive' : 'never negative') : `${open ? 'more than' : 'at least'} ${show(lo)}`;
-    return `${raised(toText(side))} is ${what}, so it can't be ${toText(other)}: no real ${v} works.`;
-  }
-  return null;
-}
-const rationalText = (x: number): Node => { for (const q of [1, 2, 3, 4, 5, 6, 8, 10, 12, 16]) if (Math.abs(x * q - Math.round(x * q)) < 1e-9) return q === 1 ? num(Math.round(x)) : frac(num(Math.round(x * q)), num(q)); return num(Number(x.toFixed(4))); };
-
-/** the least and the most n can be over every real v (roots, squares, bars, exponentials, sin and cos,
- *  a quadratic's lowest point); open: the least is never reached */
-export function rangeOf(n: Node, v: string): [number, number, boolean] {
-  const all: [number, number, boolean] = [-Infinity, Infinity, false];
-  if (!has(n, v)) { if (symbols(n).length) return all; const x = evaluate(n, {}); return Number.isFinite(x) ? [x, x, false] : all; }
-  switch (n.k) {
-    case 'neg': { const [a, b] = rangeOf(n.arg, v); return [-b, -a, false]; }
-    case 'add': {
-      const P = polyOf(n);
-      if (P && P.v === v && P.c.length === 3) { const [c, b, a] = P.c.map(r => r.p / r.q), y = c - (b * b) / (4 * a); return a > 0 ? [y, Infinity, false] : [-Infinity, y, false]; }
-      const rs = n.terms.map(t => rangeOf(t, v));
-      return [rs.reduce((s, r) => s + r[0], 0), rs.reduce((s, r) => s + r[1], 0), rs.some(r => r[2])];
-    }
-    case 'mul': {
-      let k = 1; const rest: Node[] = [];
-      for (const f of n.factors) if (!symbols(f).length) k *= evaluate(f, {}); else rest.push(f);
-      if (!Number.isFinite(k) || k === 0) return all;
-      const rs = rest.map(f => rangeOf(f, v));
-      if (rs.length > 1 && !rs.every(r => r[0] >= 0)) return all;
-      const lo = rs.reduce((p, r) => p * r[0], 1), hi = rs.reduce((p, r) => (r[1] === Infinity ? Infinity : p * r[1]), 1), open = rs.every(r => r[2] || r[0] > 0);
-      if (Number.isNaN(lo) || Number.isNaN(hi)) return all;
-      return k > 0 ? [k * lo, k * hi, open] : [k * hi, k * lo, false];
-    }
-    case 'sqrt': { const [a, b, o] = rangeOf(n.arg, v); return [Math.sqrt(Math.max(0, a)), b === Infinity ? Infinity : Math.sqrt(Math.max(0, b)), o && a >= 0]; }
-    case 'fn': {
-      if (n.name === 'sin' || n.name === 'cos') return [-1, 1, false];
-      if (n.name === 'abs') { const [a, b] = rangeOf(n.arg, v); return [a > 0 ? a : b < 0 ? -b : 0, Math.max(Math.abs(a), Math.abs(b)), false]; }
-      return all;
-    }
-    case 'pow': {
-      if (!symbols(n.base).filter(s => s !== 'e').length) { const b = evaluate(n.base, {}), [p, q] = rangeOf(n.exp, v); if (!(b > 0) || b === 1) return all; const [x, y] = [b ** p, b ** q]; return [Math.min(x, y), Math.max(x, y), p === -Infinity || q === Infinity]; }
-      if (n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v > 0 && n.exp.v % 2 === 0) { const [a, b] = rangeOf(n.base, v), lo = a > 0 ? a : b < 0 ? -b : 0; return [lo ** n.exp.v, Math.max(Math.abs(a), Math.abs(b)) ** n.exp.v, false]; }
-      return all;
-    }
-    default: return all;
-  }
-}
-
-/** the real roots of a polynomial (coefficients lowest first), found where it changes sign */
-function realRoots(c: Rat[]): number[] {
-  const f = (x: number) => c.reduceRight((acc, r) => acc * x + r.p / r.q, 0);
-  const out: number[] = [];
-  for (let x = -100, step = 0.01; x < 100; x += step) {
-    const a = f(x), b = f(x + step);
-    if (a === 0) { out.push(x); continue; }
-    if (a * b < 0) {
-      let lo = x, hi = x + step;
-      for (let k = 0; k < 60; k++) { const m = (lo + hi) / 2; if (f(lo) * f(m) <= 0) hi = m; else lo = m; }
-      out.push((lo + hi) / 2);
-    }
-  }
-  return out;
-}
-
 function noNiceFactors(cur: Eq, v: string, c: Rat[]): string {
   const zero = raised(toText(eq(simplify(expandAll(add([cur.lhs, negate(fresh(cur.rhs))]), newHints()), newHints()), num(0))));
-  const rs = realRoots(c).map(r => `${v} ≈ ${Number(r.toFixed(3))}`);
-  return `${zero} has no nice factors, so there is no exact step to take. ${rs.length ? `It crosses zero at ${rs.join(' and ')} (the graph shows it).` : 'It never crosses zero.'}`;
+  const rs = zeros(x => c.reduceRight((acc, r) => acc * x + r.p / r.q, 0)).map(r => `${v} ≈ ${Number(r.toFixed(3))}`);
+  return rs.length ? `${zero} has no nice factors, so there is no exact step to take. It crosses zero at ${rs.join(' and ')} (the graph shows it).` : `${raised(toText(cur.lhs))} and ${raised(toText(cur.rhs))} are never equal: no real ${v} works.`;
 }
 
-/** the letter alone on one side, or as far as it goes. A letter that shows up many times and won't come
- *  loose may be hiding in one piece (2ˣ + 2^(3 − x) = 9 is t + 8/t = 9): name it, solve, put it back */
-export function isolate(e: Eq, v: string, depth = 0): Checked[] | { error: string } {
+type Isolated = Checked[] | { error: string };
+const failure = (r: Isolated) => (Array.isArray(r) ? (r as { stuck?: string }).stuck : r.error);
+/** these steps, and then the letter alone from where they end */
+function thenIsolate(first: Checked[], v: string, depth: number): Checked[] {
+  const last = first[first.length - 1], end = last.eq;
+  const rest = last.answer || solvedFor(end) === v || splitCases(end, v) ? [] : isolate(end, v, depth + 1);
+  return Array.isArray(rest) ? withStuck([...first, ...rest], rest) : Object.assign(first, { stuck: rest.error });
+}
+
+/** the letter alone on one side, or as far as it goes. When no move frees it: where the sides can meet at
+ *  all, both sides squared, and at the end the places they meet by value */
+export function isolate(e: Eq, v: string, depth = 0): Isolated {
+  const r = byMoves(e, v, depth), failed = failure(r);
+  if (depth || relOf(e) !== '=' || symbols(e).some(s => s !== v)) return r;
+  // x² = cos x as |x| = √(cos x): the letter is on both sides still, and there it stays
+  const end = Array.isArray(r) && r.length ? r[r.length - 1].eq : e, round = failed ? /in circles/.test(failed) : mixed(e, v) && has(end.lhs, v) && has(end.rhs, v) && end.lhs.k === 'fn' && end.lhs.name === 'abs';
+  if (!round && (!failed || /no real|cancel|Already solved|There is no/.test(failed))) return r;
+  const edge = touching(e, v), met = Array.isArray(edge) ? thenIsolate(edge, v, depth) : edge ?? crossing(e, v);
+  // a polynomial says where itself, unless squaring made it and added places that don't count
+  if (met) return !Array.isArray(met) && failed && /no nice factors/.test(failed) && !(Array.isArray(r) && r.some(s => /^square/.test(s.label))) ? r : met;
+  const sq = squared(e, v, depth);
+  if (sq) return sq;
+  const at = round || /can't isolate/.test(failed!) ? meeting(e, v) : null;
+  if (!at) return r;
+  const last = `I can't free ${v} here. ${at}`;
+  return round || !Array.isArray(r) ? { error: last } : Object.assign(r, { stuck: last });
+}
+
+/** moves alone. A letter that shows up many times and won't come loose may be hiding in one piece
+ *  (2ˣ + 2^(3 − x) = 9 is t + 8/t = 9): name it, solve, put it back */
+function byMoves(e: Eq, v: string, depth: number): Isolated {
   const first = depth < 3 ? opening(e, v) : null;
-  if (first) {
-    const last = first[first.length - 1], end = last.eq;
-    const rest = last.answer || splitCases(end, v) ? [] : isolate(end, v, depth + 1);
-    return Array.isArray(rest) ? withStuck([...first, ...rest], rest) : Object.assign(first, { stuck: rest.error });
-  }
-  const r = isolateDirect(e, v);
-  const failed = !Array.isArray(r) ? r.error : (r as { stuck?: string }).stuck;
+  if (first) return thenIsolate(first, v, depth);
+  const r = isolateDirect(e, v), failed = failure(r);
   if (!failed || depth > 1 || /no real|cancel|Already solved|There is no/.test(failed)) return r;
   const seen = bySeeing(e, v, depth);
-  if (seen) return seen;
-  if (relOf(e) !== '=' || symbols(e).some(s => s !== v)) return r;
+  if (seen || relOf(e) !== '=' || symbols(e).some(s => s !== v)) return seen ?? r;
   const over = overOne(e, v), on = over && bySeeing(over.eq, v, depth);
-  if (over && on) return withStuck([over, ...on], on);
-  // nothing frees the letter: count how often the sides can meet, and look where they do
-  const met = depth ? null : crossing(e, v);
-  // a polynomial says where itself, unless squaring made it and added places that don't count
-  if (met) return !Array.isArray(met) && /no nice factors/.test(failed) && !(Array.isArray(r) && r.some(s => /^square/.test(s.label))) ? r : met;
-  // x + x/√(x² − 1) = 35/12: squared, the cross term is the same piece again
+  return over && on ? withStuck([over, ...on], on) : r;
+}
+
+/** x + x/√(x² − 1) = 35/12: squared, the cross term is the same piece again */
+function squared(e: Eq, v: string, depth: number): Checked[] | null {
   const side = (['lhs', 'rhs'] as const).find(k => e[k].k === 'add' && has(e[k], v) && !has(e[k === 'lhs' ? 'rhs' : 'lhs'], v));
   let barred = false;
   walk(e, n => { if (n.k === 'fn' && n.name === 'abs') barred = true; });
-  if (side && !depth && !barred) {
-    const h = newHints(), sq = (n: Node) => simplify(expandAll(simplify(pow(fresh(n), num(2)), h), h), h);
-    const s = checked(e, { eq: eq(sq(e.lhs), sq(e.rhs)), label: 'square both sides', hints: h, factor: env => evaluate(e.lhs, env) + evaluate(e.rhs, env), select: null, implies: true, conditions: ['squaring can add solutions: check the answers'] });
-    const next = isErr(s) ? null : bySeeing(s.eq, v, depth);
-    if (!isErr(s) && next) return withStuck([s, ...next], next);
-  }
-  return r;
+  if (!side || barred) return null;
+  const h = newHints(), sq = (n: Node) => simplify(expandAll(simplify(pow(fresh(n), num(2)), h), h), h);
+  const s = checked(e, { eq: eq(sq(e.lhs), sq(e.rhs)), label: 'square both sides', hints: h, factor: env => evaluate(e.lhs, env) + evaluate(e.rhs, env), select: null, implies: true, conditions: ['squaring can add solutions: check the answers'] });
+  const next = isErr(s) ? null : bySeeing(s.eq, v, depth);
+  return !isErr(s) && next ? withStuck([s, ...next], next) : null;
 }
+
 /** cos⁻¹(x/2) = 2π/9: one function of the letter against a number, so undoing it comes before × 18 */
 const readyToUndo = (e: Eq, v: string) => [[e.lhs, e.rhs], [e.rhs, e.lhs]].some(([S, O]) => S.k === 'fn' && S.name !== 'abs' && has(S.arg, v) && !symbols(O).some(s => s !== 'π' && s !== 'e'));
 const withStuck = (a: Checked[], from: Checked[]) => { const s = (from as { stuck?: string }).stuck; return s ? Object.assign(a, { stuck: s }) : a; };
 
 function bySeeing(e: Eq, v: string, depth: number): Checked[] | null {
+  let never: Checked[] | null = null;
   for (const s of seeThrough(e, v).slice(0, 8)) {
     if (solvedFor(s.eq) === s.t) continue;
     const r = splitCases(s.eq, s.t) ? [] : isolate(s.eq, s.t, depth + 1);
-    if (!Array.isArray(r) || (r as { stuck?: string }).stuck) continue;
+    const why = failure(r);
+    // t⁴ + t³ + 2 = 0 for no t at all, so for no x either
+    if (why && !never && /no real/.test(why)) never = Object.assign([s.step as Checked], { stuck: why.replace(/no real \S+ works/, `no real ${v} works`) });
+    if (!Array.isArray(r) || why) continue;
     const end = r.length ? r[r.length - 1].eq : s.eq;
     if (solvedFor(end) !== s.t && !splitCases(end, s.t)) continue;
     const back = backIn(end, s.t, s.g);
@@ -436,7 +373,7 @@ function bySeeing(e: Eq, v: string, depth: number): Checked[] | null {
     if (Array.isArray(more)) return Object.assign([...steps, ...more], (more as { stuck?: string }).stuck ? { stuck: (more as { stuck?: string }).stuck } : {});
     return Object.assign(steps, { stuck: more.error });
   }
-  return null;
+  return never;
 }
 
 function isolateDirect(e: Eq, v: string): Checked[] | { error: string } {
@@ -570,7 +507,7 @@ function isolateDirect(e: Eq, v: string): Checked[] | { error: string } {
       const c = relOf(cur) === '=' ? cubicSteps(cur, v) : null;
       if (c) { c.forEach(take); continue; }
       // x³ = x + 1: a root of each side would only go round in circles, so say where it crosses
-      if (hl && hr) return stuck(noNiceFactors(cur, v, poly.c));
+      return stuck(noNiceFactors(cur, v, poly.c));
     }
     // log₂ x + log₂(x + 2) = 3 is (ln x + ln(x + 2))/ln 2 term by term: × ln 2 first
     const sameDen = (n: Node) => n.k === 'add' && n.terms.every(t => t.k === 'frac' && !has(t.den, v) && key(t.den) === key((n.terms[0] as Extract<Node, { k: 'frac' }>).den));

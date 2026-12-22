@@ -2,11 +2,13 @@
 // goes down, so it is 1 once, and x = 2 does it. The same count works wherever each side only goes one
 // way (x + ln x = 1), and for powers with polynomials in front (2ˣ = x + 1 at most twice). When every
 // place they meet has a neat form, those are the answers; when not, the message says where they are.
-import { Node, Eq, Env, num, sym, add, mul, neg, frac, pow, eq, evaluate, symbols, relOf, walk } from './ast';
+import { Node, Eq, Env, num, sym, add, mul, neg, frac, pow, fn, eq, evaluate, symbols, relOf, walk } from './ast';
 import { compile } from './compile';
 import { newHints } from './simplify';
 import { negate } from './terms';
 import { knownNumber } from './limits';
+import { spanOf } from './ranges';
+import { derivative } from './calculus';
 import { toText } from './print';
 import { Checked, checked, isErr } from './moves';
 import { fresh, has, isNum, isZero, tidy } from './small';
@@ -100,24 +102,59 @@ function mostZeros(terms: Node[], v: string): number | null {
   return signs.filter((s, i) => i && s !== signs[i - 1]).length;
 }
 
+/** D goes one way when its slope never changes sign (x − cos x), and is 0 at most twice when the slope of
+ *  that doesn't (x² − cos x), and so on. Only for a D with a value on one unbroken stretch */
+function bySlopes(D: Node, v: string): number | null {
+  let whole = true;
+  walk(D, n => {
+    if (n.k === 'frac' && has(n.den, v)) whole &&= spanOf(n.den, v).lo > 0;
+    else if (n.k === 'pow' && has(n.base, v)) whole &&= n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v > 0;
+    else if (n.k === 'fn') whole &&= ['sin', 'cos', 'atan', 'ln'].includes(n.name);
+  });
+  let slope: Node | null = whole ? D : null;
+  for (let k = 1; k <= 3 && slope; k++) {
+    slope = derivative(slope, v);
+    if (!slope) return null;
+    slope = tidy(slope);
+    const s = spanOf(slope, v);
+    if ((s.lo >= 0 || s.hi <= 0) && !(s.lo === 0 && s.hi === 0)) return k;
+  }
+  return null;
+}
+
+/** D by value, and how big its terms are there: what rounding alone leaves of them is 0, and where they
+ *  are too small to write (3ˣ far to the left) or too big there is no telling */
+function level(D: Node, v: string): { f: (x: number) => number; size: (x: number) => number } {
+  const y = compile(D, [v]), size = compile(add((D.k === 'add' ? D.terms : [D]).map(t => fn('abs', fresh(t)))), [v]);
+  return { size, f: x => { const s = size(x), h = y(x); return (s < 1e-280 && x) || s === Infinity ? NaN : Math.abs(h) <= 1e-15 * s ? 0 : h; } };
+}
+
 /** where f goes through 0, looking close by in small steps and further out in growing ones */
-function zeros(f: (x: number) => number): number[] {
+export function zeros(f: (x: number) => number): number[] {
   const far = Array.from({ length: 160 }, (_, i) => 40 * 1.12 ** i), near = Array.from({ length: 160 }, (_, i) => 1e-9 * 1.15 ** i);
-  const xs = [...far.map(x => -x).reverse(), ...Array.from({ length: 1601 }, (_, i) => -40 + i / 20 + 1.7e-4), ...near, ...far].sort((a, b) => a - b);
+  const xs = [0, ...far.map(x => -x), ...Array.from({ length: 4001 }, (_, i) => -40 + i / 50 + 1.7e-4), ...near, ...far].sort((a, b) => a - b);
   const out: number[] = [];
-  let a = NaN, fa = NaN;
+  let a = NaN, fa = NaN, flat = false;
   for (const x of xs) {
     const y = f(x);
-    if (fa * y < 0) {
+    // x − sin x is 0 to every digit all along near 0: one place, and it is 0 itself if 0 is among them
+    if (y === 0) { if (!flat) out.push(x); else if (x === 0) out[out.length - 1] = 0; }
+    else if (fa * y < 0) {
       let lo = a, hi = x, flo = fa;
       for (let i = 0; i < 200 && hi - lo > 4e-16 * Math.abs(hi); i++) { const m = (lo + hi) / 2, ym = f(m); if (ym === 0) { lo = hi = m; } else if (flo * ym < 0) hi = m; else { lo = m; flo = ym; } }
       out.push((lo + hi) / 2);
-    } else if (y === 0) out.push(x);
-    a = x; fa = y;
+    }
+    a = x; fa = y; flat = y === 0;
   }
   return out;
 }
 
+/** x with its exact form, when it has one and that is a zero too */
+function neatly(x: number, f: (x: number) => number, size: (x: number) => number): Node | null {
+  const n = knownNumber(x), y = n ? value(n) : NaN;
+  return n && Math.abs(f(y)) <= 1e-12 * size(y) ? n : null;
+}
+const placed = (v: string, x: number, n: Node | null) => (n ? `${v} = ${toText(n)}` : `${v} ≈ ${Number(x.toPrecision(5))}`);
 const listed = (xs: string[]) => (xs.length < 2 ? xs[0] : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 /** 3ˣ + 4ˣ = 5ˣ over the power whose neighbours have the other sign, so that everything left goes one way */
@@ -146,15 +183,13 @@ function overOnePower(e: Eq, terms: Node[], v: string): Checked | null {
 export function crossing(e: Eq, v: string): Checked[] | { error: string } | null {
   if (relOf(e) !== '=' || symbols(e).some(s => s !== v && s !== 'π' && s !== 'e')) return null;
   const D = tidy(isZero(e.rhs) ? fresh(e.lhs) : add([fresh(e.lhs), negate(fresh(e.rhs))])), terms = D.k === 'add' ? D.terms : [D];
-  const V: Letter = { name: v, above: floorOf(e, v) }, way = wayOf(D, V), most = way ? 1 : mostZeros(terms, v);
+  const V: Letter = { name: v, above: floorOf(e, v) }, way = wayOf(D, V), most = way ? 1 : mostZeros(terms, v) ?? bySlopes(D, v);
   if (!most) return null;
-  const f = compile(D, [v]), size = (x: number) => terms.reduce((s, t) => s + Math.abs(evaluate(t, { [v]: x })), 0);
-  // far out every power can be too small to write: that 0 isn't one
-  const found = zeros(x => { const y = f(x); return y === 0 && size(x) < 1e-280 ? NaN : y; });
+  const { f, size } = level(D, v), found = zeros(f);
   if (found.length !== most) return null;
-  const neat = found.map(x => { const n = knownNumber(x), y = n ? value(n) : NaN; return n && Math.abs(f(y)) <= 1e-12 * size(y) ? n : null; });
+  const neat = found.map(x => neatly(x, f, size));
   if (!neat.every(n => n)) {
-    const at = found.map((x, i) => (neat[i] ? `${v} = ${toText(neat[i]!)}` : `${v} ≈ ${Number(x.toPrecision(5))}`));
+    const at = found.map((x, i) => placed(v, x, neat[i]));
     return { error: found.length === 1 ? `Only ${at[0]} does it, and that has no neat form.` : `Only ${listed(at)} do it, and not all of them have a neat form.` };
   }
   const roots = neat as Node[], first = most === 1 && !way ? overOnePower(e, terms, v) : null, from = first?.eq ?? e;
@@ -170,4 +205,13 @@ export function crossing(e: Eq, v: string): Checked[] | { error: string } | null
   const sides = (E: Eq, env: Env) => Math.sign(evaluate(E.lhs, env) - evaluate(E.rhs, env)), a = Math.max(...found) + 1, s = sides(e, { [v]: a }) || 1;
   const last = checked(from, { eq: next, label: why, hints: newHints(), factor: () => 1, select: null, rule: 'counting crossings', check: env => (Number.isFinite(f(env[v])) ? [[s * sides(e, env), sides(next, env)]] : []) });
   return isErr(last) ? null : [...(first ? [first] : []), last];
+}
+
+/** the last word on an equation nothing here solves: where its sides meet, read off by value */
+export function meeting(e: Eq, v: string): string | null {
+  if (relOf(e) !== '=' || symbols(e).some(s => s !== v && s !== 'π' && s !== 'e')) return null;
+  const { f, size } = level(tidy(add([fresh(e.lhs), negate(fresh(e.rhs))])), v), near = zeros(f).filter(x => Math.abs(f(x)) < 1e-6 * size(x)).sort((a, b) => Math.abs(a) - Math.abs(b));
+  if (!near.length) return null;
+  const at = near.slice(0, 4).sort((a, b) => a - b).map(x => placed(v, x, neatly(x, f, size)));
+  return near.length > 4 ? `Its sides meet again and again: at ${listed(at)} first.` : `Its sides meet at ${listed(at)}.`;
 }

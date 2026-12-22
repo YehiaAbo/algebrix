@@ -11,7 +11,8 @@ import { isErr, solvedFor, checked, Checked, CheckedResult, introduced } from '.
 import { newHints } from '../engine/simplify';
 import { absorbConstant, shareExponential, renameConstant } from '../engine/ode';
 import { negate } from '../engine/terms';
-import { isolate, splitCases, tidy, Cases, impossible, leadPositive } from '../engine/isolate';
+import { isolate, splitCases, tidy, Cases, leadPositive } from '../engine/isolate';
+import { impossible } from '../engine/ranges';
 import { worksIn } from '../engine/solve';
 import { Family, families, everySolution } from '../engine/trig';
 import { evaluate } from '../engine/ast';

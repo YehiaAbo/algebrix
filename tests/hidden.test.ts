@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { parseEquation, parseExpr } from '../src/engine/parse';
 import { inTermsOf, seeThrough } from '../src/engine/hidden';
 import { solveAll } from '../src/engine/solve';
-import { isolate, rangeOf } from '../src/engine/isolate';
+import { isolate } from '../src/engine/isolate';
+import { spanOf } from '../src/engine/ranges';
 import { factorQuartic, factorByQuadratics } from '../src/engine/polytools';
 import { evaluate } from '../src/engine/ast';
 import { toText } from '../src/engine/print';
@@ -64,5 +65,5 @@ describe('factoring past rational roots', () => {
 describe('the least and the most a side can be', () => {
   it.each([
     ['sqrt(x) + sqrt(x + 7)', 0, Infinity], ['x^2 + 5', 5, Infinity], ['2sin(x) + 3', 1, 5], ['e^x + 2', 2, Infinity], ['5 - x^2', -Infinity, 5],
-  ])('%s', (n, lo, hi) => { const r = rangeOf(parseExpr(n), 'x'); expect(r.slice(0, 2)).toEqual([lo, hi]); });
+  ])('%s', (n, lo, hi) => { const r = spanOf(parseExpr(n), 'x'); expect([r.lo, r.hi]).toEqual([lo, hi]); });
 });

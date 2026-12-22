@@ -103,7 +103,7 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `simplify.ts`, `rewrite.ts`, `spot.ts` | Simplify (with hints), distribute, factor, combine fractions, standard order; the simplify spot (the dashed box `s` takes). |
 | `forms.ts`, `polytools.ts` | Tab's forms, each verified; long division, partial fractions, completing the square, trig forms, prime factors. |
 | `multipoly.ts` | Polynomials in several letters, exactly: division, common factors, factoring. |
-| `surds.ts`, `exact.ts`, `exacttrig.ts` | Roots inside roots and off the bottom; numbers written the long way round; exact values of sines at fractions of a turn. |
+| `surds.ts`, `exact.ts`, `exacttrig.ts`, `addup.ts` | Roots inside roots and off the bottom; numbers written the long way round; exact values of sines at fractions of a turn; a long finite sum added term by term, exactly. |
 | `squares.ts`, `iterates.ts`, `hidden.ts` | Sums of squares; an expression put into itself; a repeated piece to rename, and the substitution that isn't written. |
 | `judge.ts` | Is this line what the line above says? (a line written by hand on the stage or the page) |
 
@@ -112,6 +112,7 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | File | Owns |
 |---|---|
 | `isolate.ts`, `openings.ts` | Solving for a letter as a chain of moves; the first step, when one thing about the equation decides it. |
+| `commonpiece.ts`, `ranges.ts`, `crossings.ts` | What every term shares, taken out; the least and most a side can be (never equal, or only at the edge); how often two sides can meet, and where, when no move frees the letter. |
 | `solve.ts` | Solving completely, cases and checks included, the way `e` and `i` do in the app (the bank uses it). |
 | `cubic.ts`, `bars.ts`, `trig.ts`, `inequality.ts` | Cubics by hand; several \| \| at once; trig equations with more than one wave; sign charts. |
 | `systems.ts` | Several equations: substitution, elimination, compare coefficients, symmetric systems. |

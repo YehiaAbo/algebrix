@@ -5,7 +5,7 @@
 //     is found from the numbers the equation takes and then checked like every other move.
 //   families(…) and everySolution(…): the answers of all cases as angles that repeat, joined into the
 //     fewest rules and tested in the equation as it was given.
-import { Eq, Node, add, children, eq, evaluate, fn, frac, key, mul, num, pow, relOf, sqrt, sym, symbols, withChildren } from './ast';
+import { Eq, Node, add, children, eq, evaluate, fn, frac, key, mul, num, pow, relOf, sqrt, sym, symbols, walk, withChildren } from './ast';
 import { fit, ratio } from './hidden';
 import { Checked, checked, isErr, solvedFor } from './moves';
 import { toText } from './print';
@@ -276,21 +276,38 @@ export function everySolution(origin: Eq, v: string, fams: Family[], alone: Node
   return { text: spoken(rules, v), rules };
 }
 
-/** the families as the fewest rules that hold in the equation as given */
+/** how long each wave in it takes to come round, as parts of π: sin(x/5) has 10 */
+function periods(e: Eq, v: string): { p: number; q: number }[] {
+  const out: { p: number; q: number }[] = [];
+  walk(e, n => {
+    if (n.k !== 'fn' || !WAVES.includes(n.name) || !has(n.arg, v)) return;
+    const f = (x: number) => evaluate(n.arg, { [v]: x }), m = f(1) - f(0), r = Math.abs(f(2.3) - f(0) - 2.3 * m) < 1e-9 ? ratio((n.name === 'tan' ? 1 : 2) / Math.abs(m), 1) : null;
+    if (r) out.push(r);
+  });
+  return out;
+}
+
+/** the families as the fewest rules that hold in the equation as given; null when it doesn't repeat
+ *  itself (x² + 1 = cos x holds at 0 and at no other 2kπ) */
 function joined(origin: Eq, v: string, fams: Family[]): Rule[] | null {
   const holds = (x: number) => { const L = evaluate(origin.lhs, { [v]: x }), R = evaluate(origin.rhs, { [v]: x }), size = 1 + Math.abs(L) + Math.abs(R); return size < 1e9 && Math.abs(L - R) <= 1e-7 * size; };
+  const none = (x: number) => !Number.isFinite(evaluate(origin.lhs, { [v]: x }) - evaluate(origin.rhs, { [v]: x }));
+  const again = (x: number, turn: number) => [1, 2, -1].every(k => holds(x + k * turn * Math.PI) || none(x + k * turn * Math.PI));
   const parts = fams.map(f => ratio(evaluate(f.at, {}) / Math.PI, 1)), turns = fams.map(f => ratio(f.turn, 1)!);
   if (parts.some(p => !p)) {
     // angles with no part of π for a name (sin⁻¹(1/3)) stay the families they are
-    const seen: Family[] = fams.filter((f, i) => holds(evaluate(f.at, {})) && fams.findIndex(g => g.turn === f.turn && Math.abs(remainder((evaluate(g.at, {}) - evaluate(f.at, {})) / Math.PI, f.turn)) < 1e-9) === i);
+    const seen: Family[] = fams.filter((f, i) => holds(evaluate(f.at, {})) && again(evaluate(f.at, {}), f.turn) && fams.findIndex(g => g.turn === f.turn && Math.abs(remainder((evaluate(g.at, {}) - evaluate(f.at, {})) / Math.PI, f.turn)) < 1e-9) === i);
     return seen.length ? seen.map(f => ({ at: toText(f.at), turn: f.turn })) : null;
   }
   // all of them in steps of π/D round one full turn of N steps
-  const lcm = (a: number, b: number) => a * b / gcd(a, b), D = [...parts, ...turns].reduce((l, r) => lcm(l, r!.q), 1), N = turns.reduce((l, r) => lcm(l, r.p * D / r.q), 2 * D);
+  const lcm = (a: number, b: number) => a * b / gcd(a, b);
+  const round = (all: { p: number; q: number }[]) => { const D = [...parts, ...all].reduce((l, r) => lcm(l, r!.q), 1); return { D, N: all.reduce((l, r) => lcm(l, r.p * D / r.q), 2 * D) }; };
+  // sin x + sin(x/5) = 2 holds at 5π/2 and not at π/2: far enough for every wave in it to come round
+  const wide = round([...turns, ...periods(origin, v)]), { D, N } = wide.N > 5000 ? round(turns) : wide;
   if (N > 5000) return null;
   const on = new Set<number>();
   fams.forEach((_, i) => { const d = turns[i].p * D / turns[i].q; for (let a = parts[i]!.p * D / parts[i]!.q, k = 0; k < N / d; k++, a += d) { const n = ((Math.round(a) % N) + N) % N; if (holds(n * Math.PI / D)) on.add(n); } });
-  if (!on.size) return null;
+  if (!on.size || ![...on].some(n => again(n * Math.PI / D, N / D))) return null;
   const rules: { a: number; d: number }[] = [], covered = new Set<number>();
   for (let d = 1; d <= N; d++) if (N % d === 0) for (let a = 0; a < d; a++) {
     const all = Array.from({ length: N / d }, (_, k) => a + k * d);

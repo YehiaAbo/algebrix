@@ -4,7 +4,8 @@
 import { Eq, Node, evaluate, symbols, relOf, isIneq, add, neg, walk } from './ast';
 import { solvedFor, Checked } from './moves';
 import { simplify, newHints } from './simplify';
-import { isolate, splitCases, tidy, impossible } from './isolate';
+import { isolate, splitCases, tidy } from './isolate';
+import { impossible } from './ranges';
 import { solveInequality } from './inequality';
 import { Family, Rule, families, everySolution } from './trig';
 
@@ -41,6 +42,7 @@ export function solveAll(e: Eq, v: string): Solved | { error: string } {
     if (!Array.isArray(r)) return depth && /no real/.test(r.error) ? null : depth && /cancel/.test(r.error) && never(cur) ? null : r.error;
     steps += r.length;
     if ((r as { stuck?: string }).stuck && depth && (/no real/.test((r as { stuck?: string }).stuck!) || never((r as Checked[]).at(-1)?.eq ?? cur))) return null;
+    if (!depth && /no real/.test((r as { stuck?: string }).stuck ?? '')) return (r as { stuck?: string }).stuck!;
     // the answer is a set (every x from 1 to 2)
     const last = (r as Checked[]).at(-1);
     text = last?.answer;
