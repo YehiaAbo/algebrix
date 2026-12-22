@@ -371,7 +371,7 @@ export class App {
     const W = orig.clientWidth, k = this.steps[0] ? `${fresh || key(this.steps[0].eq)}|${document.documentElement.dataset.look}|${W}` : '';
     if (k === this.origKey && orig.childElementCount) return;
     this.origKey = k;
-    orig.innerHTML = `<span class="og-name">${fresh ? 'Type an equation, or paste one' : 'Original'}</span><span class="og-key"><kbd>i</kbd>${fresh ? '' : 'type over it'}</span>`;
+    orig.innerHTML = `<span class="og-name">${fresh ? 'Press <kbd>i</kbd> to type an equation, or paste one' : 'Original'}</span>${fresh ? '' : '<span class="og-key"><kbd>i</kbd>type over it</span>'}`;
     orig.parentElement!.style.removeProperty('--orig-h');
     if (!fresh) {
       // a matrix, a tall fraction or a long line is drawn smaller, so it keeps to its strip and off the key
@@ -764,8 +764,7 @@ export class App {
   /* ---------------- the system of equations ---------------- */
 
   switchTo(i: number) {
-    if (i < 0 || i >= this.slots.length) { this.refuse(`There is no equation ${i + 1}. Press n to add one.`); return; }
-    if (i === this.cur) return;
+    if (i === this.cur || !this.slots[i]) return;
     if (this.mode === 'write') this.cancelEdit();
     const host = $('stage').getBoundingClientRect();
     const from = this.tree.elOf(i, visibleAt(this.slots[i]))?.querySelector<HTMLElement>('.mini')?.getBoundingClientRect();
@@ -1065,12 +1064,21 @@ export class App {
     this.writing = blank ? 'new' : 'edit';
     this.setMode('write');
     this.sel = null;
+    this.message = null;
     input.setLatex(blank ? '' : toLatex(this.eq));
     input.placeholder = blank && this.slots.length ? `Equation ${this.slots.length + 1}, like x - y = 1` : 'Type an equation, like x^2 + 5x + 6 = 0';
     input.focus();
     input.select();
     $('input-error').textContent = '';
     this.renderAll(null);
+  }
+
+  /** a digit pressed on the stage: an equation typed without opening the box first. It is a new one,
+   *  except over the sample you start with, which nobody wrote */
+  typeFrom(digit: string) {
+    this.edit(!(this.slots.length === 1 && this.steps.length === 1 && toText(this.eq) === SAMPLE));
+    field('input').typeText(digit);
+    this.onType();
   }
 
   cancelEdit() {
@@ -1122,17 +1130,19 @@ export class App {
     const whole = this.stage.box('eq') ?? piece;
     const W = $('stage').clientWidth, H = $('stage').clientHeight;
     const hw = host.offsetWidth, hh = host.offsetHeight;
+    // what is said under the line (both answers: …) is part of the maths a menu keeps clear of
+    const ans = $('answer'), low = whole ? Math.max(whole.y + whole.h, ans.hidden ? 0 : ans.offsetTop + ans.offsetHeight) : 0;
     const cx = (piece ?? whole) ? (piece ?? whole)!.x + (piece ?? whole)!.w / 2 : W / 2;
     const x = Math.max(12, Math.min(W - hw - 12, cx - hw / 2));
     let y = 40;
     if (whole) {
       const gap = 18, edge = 8;
-      const top = whole.y - gap - edge, bottom = H - (whole.y + whole.h) - gap - edge;
+      const top = whole.y - gap - edge, bottom = H - low - gap - edge;
       // a tall line (a matrix) in a short stage: the menu may reach up over the tree of past steps
       const over = $('tree').hidden ? 0 : $('tree').offsetHeight;
       const glide = !this.room && Math.min(top, bottom) > 0;
       if (hh <= top) y = whole.y - gap - hh;
-      else if (hh <= bottom) y = whole.y + whole.h + gap;
+      else if (hh <= bottom) y = low + gap;
       else if (glide && (hh <= top + bottom || hh > top + over)) {
         // no room either side: the equation glides toward the far edge to make some, then try again
         this.room = top >= bottom || hh > top + bottom ? bottom : -top;
@@ -1151,7 +1161,7 @@ export class App {
         host.style.maxHeight = `${room}px`;
         host.style.overflowY = 'auto';
         $('stage').classList.toggle('over', up >= bottom && room > top);
-        y = up >= bottom ? whole.y - gap - Math.min(hh, room) : whole.y + whole.h + gap;
+        y = up >= bottom ? whole.y - gap - Math.min(hh, room) : low + gap;
       }
     }
     host.style.left = `${x}px`;

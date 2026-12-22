@@ -40,7 +40,7 @@ Every line holds on messy input too (divergent integrals, pieces with no value, 
 - [ ] **e:** solve, playing real general moves into the tree.
 - [ ] **b** name it (a letter, `I(t)`, or an expression); **p** put in a value; **sub in** (Tab + number).
 - [ ] **u undo / r redo:** plays the mechanics back; the same move after undo returns to the existing step; a round trip shows ↺n instead of a new node.
-- [ ] **n** new equation; **1-9** switch; **Alt + ← →** step between equations.
+- [ ] **n** new equation; **1-9** switch (a digit with nowhere to go starts typing one); **Alt + ← →** step between equations.
 - [ ] **Tree:** strip across the top, resizable; click a step to go there; **v** big view (drag, scroll zoom, 0 fits, Esc).
 - [ ] **Shift+P** replay at the slider's speed.
 - [ ] **Ctrl+K:** find any move, key, setting, tour or page action by what it is called; moves play on the stage as you go through them.

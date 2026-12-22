@@ -106,7 +106,7 @@ const PAGES: Page[] = [
   {
     name: 'Typing maths', say: 'Type it the way you would say it, or paste LaTeX. Cards above the box show what a word can become; Tab takes one.',
     lines: [
-      ['x^2, x_1, sqrt x', 'x^2, x_1, √x'], ['int, sum, prod, lim', 'integrals, sums, products, limits, with a grey box where something is missing'], ['d/dx, y′', 'derivatives: y\' and y\'\''], ['alpha, theta, pi', 'Greek letters'],
+      ['[i], or a digit', 'opens the box'], ['x^2, x_1, sqrt x', 'x^2, x_1, √x'], ['int, sum, prod, lim', 'integrals, sums, products, limits, with a grey box where something is missing'], ['d/dx, y′', 'derivatives: y\' and y\'\''], ['alpha, theta, pi', 'Greek letters'],
       ['<, <=, |x|', 'inequalities and absolute values'], ['f(x) = …', 'defines f, for every other equation'],
     ], tries: ['x^2 - 4 < 0', '|2x - 1| = 5', '(a + b)^2 = a^2 + 2ab + b^2'],
   },

@@ -30,6 +30,14 @@ export function restoreSlots(this: App, slots: Slot[], cur: number) {
   this.save();
 }
 
+/** back to the work as it was, each piece gliding to where it stood, with this one aimed if it is there */
+export function goBackTo(this: App, slots: Slot[], cur: number, sel: string | null) {
+  this.drop();
+  this.slots = slots; this.cur = cur; this.sel = sel;
+  this.setMode('solve');
+  this.afterJump();
+}
+
 export function save(this: App) {
   if (this.noSave) return;
   if (!this.workId || !works.get(this.workId)) { this.workId = works.create<Slot>().id; this.pagePort?.workChanged(); }

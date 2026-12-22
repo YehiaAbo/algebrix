@@ -4,7 +4,7 @@ import { Card, Section, MenuSpec, MenuState, Effect, cardsOf, cardFor, menuKey, 
 import { tabsEl, cardsEl, rectsOf, cardAt } from './menu/view';
 import { find, symbols, relOf, DEFS, Eq, Node, key } from '../engine/ast';
 import { unfold, fold } from '../engine/goals';
-import { applyMove, isErr } from '../engine/moves';
+import { applyMove, isErr, solvedFor } from '../engine/moves';
 import { formsFor } from '../engine/forms';
 import { polyTarget } from '../engine/polytools';
 import { splitCases, quadraticFormula } from '../engine/isolate';
@@ -31,7 +31,7 @@ export function techniques(this: App): Tech[] {
   const vars = symbols(eq);
   const aimVar = aimed?.k === 'sym' && vars.includes(aimed.name) ? aimed.name : vars.length === 1 ? vars[0] : null;
   const out: Tech[] = relOf(eq) === 'expr' ? [] : [{
-    key: 'i', label: aimVar ? `solve for ${aimVar}` : 'solve for a letter', ok: vars.length > 0, asks: !aimVar,
+    key: 'i', label: aimVar ? `solve for ${aimVar}` : 'solve for a letter', ok: vars.length > 0 && !(aimVar && solvedFor(eq) === aimVar), asks: !aimVar,
     run: () => (aimVar ? this.solveFor(aimVar) : this.askVar()),
   }];
   out.push({ key: 'a', label: 'split into cases', ok: !!splitCases(eq), run: () => this.split() });

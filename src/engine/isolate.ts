@@ -571,7 +571,8 @@ function isolateDirect(e: Eq, v: string): Checked[] | { error: string } {
           // ln(4·2^(x + 2)) is ln 4 + (x + 2) ln 2, so the letter comes down out of every log
           const logsOut = (n: Node) => { for (let i = 0; i < 4; i++) { const r = logRules(n); if (!r) break; n = simplify(r, newHints()); } return n; };
           const h = newHints(), tidyLn = (n: Node) => simplify(expandAll(logsOut(simplify(n, h)), h), h);
-          push({ eq: eq(tidyLn(cur.lhs), tidyLn(cur.rhs)), label: 'expand', hints: h, factor: one, select: null });
+          const down = eq(tidyLn(cur.lhs), tidyLn(cur.rhs));
+          if (key(down) !== key(cur)) push({ eq: down, label: 'expand', hints: h, factor: one, select: null });
           continue;
         }
       }

@@ -3,7 +3,7 @@
 // equations are put aside and come back at the end.
 import { SMOOTH } from '../render/stage';
 import type { App, Slot } from './app';
-import { find, relOf } from '../engine/ast';
+import { find, key, relOf } from '../engine/ast';
 import { isProved } from '../engine/goals';
 import { solvedFor } from '../engine/moves';
 import { prefs } from './prefs';
@@ -15,6 +15,8 @@ interface TourStep {
   load?: string;
   setup?: (t: Tour) => void;
   done: (t: Tour) => boolean;
+  /** it only asks to look or aim: a move made on the way is taken back when it is done */
+  look?: true;
 }
 
 const lhs = (a: App) => toText(a.eq.lhs);
@@ -26,6 +28,8 @@ interface TourDef { id: string; name: string; blurb: string; group?: string; ste
 const text = (a: App) => toText(a.eq);
 const solved = (a: App) => !!solvedFor(a.eq);
 const allSolved = (a: App) => a.slots.every(s => !!solvedFor(s.steps[s.at].eq));
+/** the step is to aim at this piece */
+const aimAt = (piece: string) => ({ look: true as const, done: (t: Tour) => aimed(t.app) === piece });
 const kb = (...keys: string[]) => keys.map(k => `<kbd>${k}</kbd>`).join(' + ');
 const tab = (key: string) => `hold ${kb('Tab')} and press ${kb(key)}`;
 const Tab = (key: string) => `Hold ${kb('Tab')} and press ${kb(key)}`;
@@ -37,8 +41,8 @@ export const TOURS: TourDef[] = [
   {
     id: 'basics', group: 'Getting started', name: 'The basics', blurb: 'Aim, move, simplify, undo. Start here.',
     steps: [
-      { load: '3x + 7 = 22', say: 'Here’s an equation to solve. Press <kbd>→</kbd> to aim at a piece of it.', done: t => !!t.app.sel },
-      { say: 'Walk with <kbd>←</kbd> <kbd>→</kbd> until the <b>7</b> is aimed. <kbd>↑</kbd> grows the aim, <kbd>↓</kbd> shrinks it.', done: t => aimed(t.app) === '7' },
+      { load: '3x + 7 = 22', say: 'Here’s an equation to solve. Press <kbd>→</kbd> to aim at a piece of it.', look: true, done: t => !!t.app.sel },
+      { say: 'Walk with <kbd>←</kbd> <kbd>→</kbd> until the <b>7</b> is aimed. <kbd>↑</kbd> grows the aim, <kbd>↓</kbd> shrinks it.', ...aimAt('7') },
       { say: 'Press <kbd>m</kbd> to move the 7 across the equals sign. It changes sign on its own.', done: t => lhs(t.app) === '3x' },
       { say: 'The dashed box is a simplification on offer. Nothing simplifies until you say so: press <kbd>s</kbd>.', done: t => rhs(t.app) === '15' },
       { say: 'Aim at the <b>3</b> (aim <b>3x</b>, then <kbd>↓</kbd> to get inside it) and press <kbd>m</kbd>. It leaves by dividing.', done: t => lhs(t.app) === 'x' },
@@ -52,11 +56,11 @@ export const TOURS: TourDef[] = [
   {
     id: 'pick', name: 'Picking pieces', blurb: 'Grow a highlight, reorder terms, drag a box.',
     steps: [
-      { load: '2x + 3 + 5 + y = 10', say: 'Aim at the <b>3</b> with the arrows.', done: t => aimed(t.app) === '3' },
-      { say: 'Hold <kbd>Ctrl</kbd> and tap <kbd>→</kbd>: the highlight grows to the right. (<kbd>Ctrl</kbd> + <kbd>←</kbd> grows it left.)', done: t => aimed(t.app) === '3 + 5' },
+      { load: '2x + 3 + 5 + y = 10', say: 'Aim at the <b>3</b> with the arrows.', ...aimAt('3') },
+      { say: 'Hold <kbd>Ctrl</kbd> and tap <kbd>→</kbd>: the highlight grows to the right. (<kbd>Ctrl</kbd> + <kbd>←</kbd> grows it left.)', ...aimAt('3 + 5') },
       { say: '<b>3 + 5</b> acts like one piece now. Press <kbd>s</kbd>.', done: t => lhs(t.app) === '2x + 8 + y' },
       { say: 'Aim at <b>2x</b> and press <kbd>Shift</kbd> + <kbd>→</kbd> to slide it one place right.', done: t => lhs(t.app).startsWith('8') },
-      { say: 'Now the mouse: drag a box around <b>8 + 2x</b> (not the y). Whatever the box covers is picked.', done: t => aimed(t.app) === '8 + 2x' },
+      { say: 'Now the mouse: drag a box around <b>8 + 2x</b> (not the y). Whatever the box covers is picked.', ...aimAt('8 + 2x') },
       { say: 'Press <kbd>m</kbd> to move the whole run across at once.', done: t => lhs(t.app) === 'y' },
     ],
   },
@@ -386,7 +390,7 @@ export const TOURS: TourDef[] = [
   {
     id: 'matrices', group: 'Matrices, sets, the graph', name: 'Matrices', blurb: 'Clear an entry, reduce, eigenvalues.',
     steps: [
-      { load: '[2 1 | 5; 4 3 | 11]', say: 'A system as a matrix: each row is an equation, and a line on the graph. Press <kbd>→</kbd> twice to go into it, then <kbd>↓</kbd> to the <b>4</b>.', done: t => aimed(t.app) === '4' },
+      { load: '[2 1 | 5; 4 3 | 11]', say: 'A system as a matrix: each row is an equation, and a line on the graph. Press <kbd>→</kbd> twice to go into it, then <kbd>↓</kbd> to the <b>4</b>.', ...aimAt('4') },
       { say: 'Press <kbd>0</kbd>. The first row clears it, and the line turns about the solution, which never moves.', done: t => /0, 1/.test(text(t.app)) },
       { say: 'Press <kbd>Esc</kbd> so nothing is aimed, then <kbd>e</kbd>: it reduces the rest, one row operation at a time, and reads the answer.', done: t => relOf(t.app.eq) === '=' },
       { load: '[2 1; 1 2]', say: `A matrix by itself is what it does to the plane. ${C('d')} for its determinant, the area of the green square.`, done: t => /det/.test(text(t.app)) },
@@ -397,7 +401,7 @@ export const TOURS: TourDef[] = [
   {
     id: 'sets', group: 'Matrices, sets, the graph', name: 'Sets', blurb: 'Diagrams, and proofs by named laws.',
     steps: [
-      { load: 'A cap (B cup C) = (A cap B) cup (A cap C)', say: 'Sets are typed as words: <b>cap</b> is ∩, <b>cup</b> is ∪. Press <kbd>→</kbd> and watch the diagram shade the aimed side.', done: t => !!t.app.sel && t.app.sel !== 'eq' },
+      { load: 'A cap (B cup C) = (A cap B) cup (A cap C)', say: 'Sets are typed as words: <b>cap</b> is ∩, <b>cup</b> is ∪. Press <kbd>→</kbd> and watch the diagram shade the aimed side.', look: true, done: t => !!t.app.sel && t.app.sel !== 'eq' },
       { say: 'Tap <kbd>Tab</kbd> for the laws that fit it.', done: t => t.app.mode === 'hub' },
       { say: 'Press <kbd>Esc</kbd> to close, then <kbd>e</kbd>: it is proved, one named law at a time.', done: t => isProved(t.app.eq) },
       { load: 'A setminus B = B setminus A', say: 'Not every line is true. Press <kbd>e</kbd> to find out when this one is.', done: t => t.app.at > 0 },
@@ -426,18 +430,28 @@ export class Tour {
   refused = false;
   finished = false;
   private stash: { slots: Slot[]; cur: number } | null = null;
+  /** the work as this step found it, to go back to after a wrong turn */
+  private found: { slots: Slot[]; cur: number } = { slots: [], cur: 0 };
   private advancing = false;
   private poll = 0;
   private card: HTMLElement;
+  private again: HTMLButtonElement;
+  private quit: HTMLButtonElement;
 
   constructor(public app: App) {
     this.card = document.getElementById('tour')!;
-    this.card.querySelector('.tour-quit')!.addEventListener('click', () => this.end(false));
+    this.quit = this.card.querySelector('.tour-quit')!;
+    this.quit.addEventListener('click', () => this.end(false));
+    this.again = this.card.querySelector('.tour-again')!;
+    this.again.addEventListener('click', () => this.startOver());
     document.getElementById('tours')!.addEventListener('mousedown', e => { if (e.target === document.getElementById('tours')) this.closeMenu(); });
     window.addEventListener('keydown', e => {
       if (this.i < 0) return;
       const typing = ['write', 'op', 'fnask'].includes(this.app.mode);
       if (e.key === 'q' && !typing && this.app.mode === 'solve') { e.preventDefault(); e.stopImmediatePropagation(); this.end(false); }
+      if (e.key === 'Backspace' && !this.again.hidden && !typing) { e.preventDefault(); e.stopImmediatePropagation(); this.startOver(); }
+      // Esc with nothing left to close: point at the way out
+      if (e.key === 'Escape' && this.app.mode === 'solve' && !this.app.sel) this.quit.animate([{ transform: 'none' }, { transform: 'scale(1.16)', color: 'var(--sel)' }, { transform: 'none' }], { duration: 420, easing: SMOOTH });
       if (e.key === 'Enter' && this.i === this.tour.steps.length - 1 && !typing) { e.preventDefault(); e.stopImmediatePropagation(); this.finished = true; this.check(); }
     }, true);
   }
@@ -524,6 +538,8 @@ export class Tour {
     if (this.app.mode === 'op') this.app.closeOp();
     if (s.load) this.app.loadFresh(s.load);
     s.setup?.(this);
+    this.found = { slots: copy(this.app.slots), cur: this.app.cur };
+    this.again.hidden = true;
     this.card.classList.remove('done');
     this.card.querySelector('.tour-text')!.innerHTML = s.say;
     this.card.querySelector('.tour-count')!.textContent = `${this.tour.name} · ${i + 1} / ${this.tour.steps.length}`;
@@ -535,7 +551,34 @@ export class Tour {
   check(kind: 'change' | 'refuse' = 'change') {
     if (!this.active || this.advancing) return;
     if (kind === 'refuse') this.refused = true;
-    if (!this.tour.steps[this.i].done(this)) return;
+    const done = this.tour.steps[this.i].done(this);
+    const strayed = this.strayed();
+    this.again.hidden = done || !strayed;
+    if (!done) return;
+    if (strayed && this.tour.steps[this.i].look) this.putBack(this.app.sel);
+    this.next(kind === 'refuse' ? 1400 : 750);
+  }
+
+  /** the work has changed since this step began, and that wasn't what it asked for */
+  private strayed(): boolean {
+    const was = this.found, now = this.app;
+    return now.mode === 'solve' && (now.slots.length !== was.slots.length || now.slots.some((s, i) => key(s.steps[s.at].eq) !== key(was.slots[i].steps[was.slots[i].at].eq)));
+  }
+
+  /** the work as this step found it, with this piece still aimed if it is there */
+  private putBack(sel: string | null) {
+    this.advancing = true;
+    this.app.goBackTo(copy(this.found.slots), this.found.cur, sel);
+    this.advancing = false;
+  }
+
+  private startOver() {
+    this.putBack(null);
+    this.again.hidden = true;
+  }
+
+  /** the step is done: say so, and go to the next one after a moment */
+  private next(wait: number) {
     this.advancing = true;
     this.card.classList.add('done');
     (this.card.querySelector('.tour-bar i') as HTMLElement).style.width = `${((this.i + 1) / this.tour.steps.length) * 100}%`;
@@ -544,7 +587,7 @@ export class Tour {
       if (!this.active) return;
       if (this.i + 1 >= this.tour.steps.length) return this.end(true);
       this.go(this.i + 1);
-    }, kind === 'refuse' ? 1400 : 750);
+    }, wait);
   }
 
   end(complete: boolean) {
@@ -566,6 +609,8 @@ export class Tour {
     this.app.say(complete ? `${this.tour.name}: done. Your equations are back.${next ? ` Press g for the next tour: ${next.name}.` : ' That was every tour.'}` : 'Tour closed. Your equations are back. g lists every tour.');
   }
 }
+
+const copy = (slots: Slot[]): Slot[] => slots.map(s => ({ ...s, steps: [...s.steps] }));
 
 export const toured = () => { try { return localStorage.getItem('algebrix.toured') === '1'; } catch { return true; } };
 

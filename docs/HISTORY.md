@@ -459,5 +459,11 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
   - *One product:* Ctrl+K finds anything; the manual, the finder, the rail and the menus share one look and
     never show raw typed maths; the bar at the bottom is one height; the stage and the page hand work
     to each other. Menus open in under 100 ms on an equation of 900 characters (2.7 s before).
+  - *The first minutes* (draft 5 gone through as someone who has never seen it): typing `3x + 5 = 20` straight
+    onto the stage played it as keys, so a digit with nowhere to go starts an equation; a stray move left a
+    tour stuck for good, so a step can start over (⌫) and one made while only aiming is taken back; menus
+    keep clear of the answers said under the line; nothing is cut in half in a small window.
+  - *Worked lines:* an end that came to nothing goes at the next tidy, a minus out of an integral meets the one in
+    front (2 ∫ x cos x, not −−2 ∫), and tidying after a step is one step, not two.
   - *Code:* `App`, `Page`, `Paper` and the calculus files split by concern; copies of small helpers merged;
     the map (`docs/ARCHITECTURE.md`) rewritten as the code is, and a test keeps every file on it.

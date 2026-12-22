@@ -187,7 +187,9 @@ export function key(this: App, e: KeyboardEvent) {
   const handled = () => e.preventDefault();
   if (this.matrixKey(e)) return handled();
   if (OP_KEYS[k]) { handled(); return this.openOp(OP_KEYS[k]); }
-  if (/^[1-9]$/.test(k)) { handled(); return this.switchTo(Number(k) - 1); }
+  // a number goes to that equation; with nowhere to go it is the start of one (3x + 5 = 20)
+  if (/^[1-9]$/.test(k) && this.slots.length > 1 && Number(k) <= this.slots.length) { handled(); return this.switchTo(Number(k) - 1); }
+  if (/^[0-9]$/.test(k)) { handled(); return this.typeFrom(k); }
   const move = MOVE_KEYS.find(m => m.key === k);
   if (move) {
     handled();

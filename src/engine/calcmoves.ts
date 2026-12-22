@@ -2,7 +2,7 @@
 // limits (plug in, L'Hôpital), differentiating both sides, and the definition of the
 // derivative. Every step goes through the same numeric check as an algebra move: the kernel
 // in calculus.ts says what a derivative or limit is worth.
-import { Node, Eq, Int, Deriv, Lim, num, sym, add, mul, neg, frac, pow, sqrt, fn, call, deriv, lim, eq, int, sum, find, findPath, replace, walk, cloneFresh, evaluate, symbols, relOf, primed, Env, children, withChildren, partial, vec, grad, varOrder, isVector, vectorValue, Grad, key } from './ast';
+import { Node, Eq, Int, Deriv, Lim, num, sym, add, mul, neg, frac, pow, sqrt, fn, call, deriv, lim, eq, int, sum, findPath, replace, walk, cloneFresh, evaluate, symbols, relOf, primed, Env, children, withChildren, partial, vec, grad, varOrder, isVector, vectorValue, Grad, key } from './ast';
 import { dependsOn, derivative, substitute } from './calculus';
 import { checked, CheckedResult, Checked, isErr, indefiniteVars } from './moves';
 import { gcd } from './terms';
@@ -21,7 +21,7 @@ import { zetaSum } from './zeta';
 import { trick } from './definite';
 import { Sub } from './substitutions';
 import { bySeries, strips, sumAsIntegral } from './swaps';
-import { isNum } from './small';
+import { isNum, isZero } from './small';
 import { limit2Step, limitStep, passed, splitSummand, squeezedSum, telescopeSummand } from './limits';
 
 export const one = () => 1;
@@ -371,11 +371,12 @@ function work(e: Eq, subs: Record<string, Node>, backwards: boolean): { steps: C
     if (isErr(r)) return { steps, stuck: r.error };
     steps.push(r);
     cur = r.eq;
-    // F(b) − F(a) just written: tidy it (1^(t+1)/(t+1) − 0/(t+1) is 1/(t+1))
-    if (t?.k === 'at' && r.select) { const s = tidyAt(cur, r.select); if (s) { steps.push(s); cur = s.eq; } }
-    // an inner integral just worked out: tidy what the outer one now holds
-    // and a derivative just taken inside a limit (L'Hôpital): tidy the quotient before plugging in
-    if (t?.k === 'at' || t?.k === 'int' || (t?.k === 'deriv' && (inLim(cur) || inInt(cur)))) { const s = tidyIntegrands(cur); if (s) { steps.push(s); cur = s.eq; } }
+    // F(b) − F(a) just written; an inner integral just worked out, for the outer one to go on with; a
+    // derivative just taken inside a limit (L'Hôpital), before plugging in
+    const tidies = t?.k === 'at' || t?.k === 'int' || t?.k === 'lim' || (t?.k === 'deriv' && (inLim(cur) || inInt(cur)));
+    // (a limit just rewritten, x ln x as ln x/(1/x), keeps the shape it was given)
+    const s = tidies ? tidyUp(cur, t.k === 'at' ? r.select ?? null : null, t.k !== 'lim') : null;
+    if (s) { steps.push(s); cur = s.eq; }
   }
   // out of turns with work left: that is going round, not done
   if (nextCalc(cur)) return { steps, stuck: ROUND };
@@ -464,36 +465,27 @@ function expandInside(e: Eq, t: Node, all = false): Checked | null {
   return isErr(r) ? null : r;
 }
 
-/** simplify one piece, when that changes it (no calculus left in it) */
-function tidyAt(e: Eq, id: string): Checked | null {
-  const n = find(e, id);
-  if (!n || hasCalc(n)) return null;
-  const h = newHints(), a = simplify(n, h);
-  if (toText(a) === toText(n)) return null;
-  const r = checked(e, { eq: replace(e, id, a), label: 'tidy', hints: h, factor: one, select: null, auto: true });
-  return isErr(r) ? null : r;
-}
-
-/** simplify the inside of each integral that has no calculus left in it (a double integral's
- *  outer one, once the inner is done), and plain numbers left by plugged-in bounds */
-function tidyIntegrands(e: Eq): Checked | null {
-  const h = newHints();
+/** what a step leaves to tidy before the next one, as one step. The ends just plugged in (the piece
+ *  `ends`): 1^(t+1)/(t+1) − 0/(t+1) is 1/(t+1). With calculus still to do: plain numbers, where an end that
+ *  came to nothing goes, and the inside of an integral or a limit that has none left in it */
+function tidyUp(e: Eq, ends: string | null, insides: boolean): Checked | null {
+  const h = newHints(), busy = hasCalc(e);
   let changed = false;
-  const busy = hasCalc(e);
+  const tidied = (n: Node): Node => {
+    const a = simplify(n, h);
+    if (toText(a) === toText(n)) return n;
+    changed = true;
+    return a;
+  };
   const go = (n: Node): Node => {
-    // bounds just plugged in, with work still to do: 1^3 sin(1) − 0^3 sin(0) is sin(1) from here on
-    if (busy && n.k !== 'num' && n.k !== 'sym' && !symbols(n).length && !hasCalc(n)) {
-      const a = simplify(n, h);
-      if (toText(a) !== toText(n)) { changed = true; return a; }
-      return n;
-    }
-    if ((n.k === 'int' || n.k === 'lim') && !hasCalc(n.arg)) {
-      const a = simplify(n.arg, h);
-      if (toText(a) !== toText(n.arg)) { changed = true; return withChildren(n, children(n).map(c => (c === n.arg ? a : c))); }
-      return n;
-    }
-    const ks = children(n);
-    return ks.length ? withChildren(n, ks.map(go)) : n;
+    if (n.id === ends && !hasCalc(n)) return tidied(n);
+    if (busy && n.k !== 'num' && n.k !== 'sym' && !symbols(n).length && !hasCalc(n)) return tidied(n);
+    if (insides && (n.k === 'int' || n.k === 'lim') && !hasCalc(n.arg)) return withChildren(n, children(n).map(c => (c === n.arg ? tidied(c) : c)));
+    const ks = children(n).map(go);
+    // 0 − lim …, tan⁻¹(u) + 0
+    const some = n.k === 'add' && (busy || ends) ? ks.filter(t => !isZero(t.k === 'neg' ? t.arg : t)) : ks;
+    if (some.length < ks.length) { changed = true; return some.length > 1 ? add(some, n.id) : some[0] ?? num(0, n.id); }
+    return ks.length ? withChildren(n, ks) : n;
   };
   const next = go(e) as Eq;
   if (!changed) return null;

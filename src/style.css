@@ -166,6 +166,7 @@ body[data-mode="write"] #input { border-color: var(--sel); background: var(--des
   padding: 0 14px; border: 0; border-radius: 10px; background: var(--bg); cursor: text; text-align: left;
 }
 .original .og-name { color: var(--muted); font: 12.5px var(--ui-font); }
+.original .og-name kbd { margin: 0 3px; }
 .original .og-key { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--faint); font: 12px var(--ui-font); }
 body[data-mode="write"] .original { display: none; }
 .input-error { min-height: 18px; margin: 4px 4px 0; color: var(--bad); font-size: 12.5px; }
@@ -507,8 +508,8 @@ body:not([data-mode="solve"]) .spots { display: none; }
 .tour-head { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); }
 .tour-tag { font-weight: 600; color: var(--sel); letter-spacing: .02em; text-transform: uppercase; font-size: 10.5px; }
 .tour-count { flex: 1; }
-.tour-quit { border: 0; background: none; color: var(--faint); font: inherit; font-size: 11.5px; cursor: pointer; display: inline-flex; gap: 5px; align-items: center; }
-.tour-quit kbd { font-size: 10px; min-width: 16px; height: 16px; }
+.tour-quit, .tour-again { border: 0; background: none; color: var(--faint); font: inherit; font-size: 11.5px; cursor: pointer; display: inline-flex; gap: 5px; align-items: center; }
+.tour-quit kbd, .tour-again kbd { font-size: 10px; min-width: 16px; height: 16px; }
 .tour-text { margin: 6px 0 12px; font-size: 14px; line-height: 1.55; color: var(--ink); }
 .tour-text kbd { font-size: 11px; }
 .tour-text b { font-family: var(--math-font); font-size: 16px; font-weight: 500; }
@@ -658,7 +659,9 @@ body > .overlay { position: fixed; inset: 0; display: grid; place-items: center;
 .stage { cursor: crosshair; }
 
 /* tour menu */
-.tours-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; max-height: min(68vh, 640px); overflow-y: auto; }
+.tours-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; max-height: min(68vh, 640px); overflow-y: auto;
+  /* to the card's own edge, where a row on its way in fades: the list plainly goes on */
+  margin-bottom: -20px; padding-bottom: 30px; mask-image: linear-gradient(#000 calc(100% - 44px), transparent); }
 .tour-group { grid-column: 1 / -1; font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); padding: 10px 12px 2px; }
 .tour-group:first-child { padding-top: 0; }
 @media (max-width: 720px) { .tours-list { grid-template-columns: minmax(0, 1fr); } }
@@ -992,7 +995,8 @@ body[data-mode="write"] .input-keys { display: flex; }
 .tabmenu.tight .pal-items .chip:not(.tech) { min-height: 62px; padding: 8px 6px 4px; }
 .tabmenu.tight .pal-items .chip:not(.tech) .mini { margin-left: 16px; }
 .tabmenu.tight .pal-items .tab-chips .chip.tech { height: 23px; }
-.tabmenu .hub-eg { font: 14px var(--math-font); color: var(--faint); }
+/* the examples that don't fit beside the words wrap out of sight, whole */
+.tabmenu .hub-eg { font: 14px var(--math-font); color: var(--faint); flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; height: 32px; }
 
 /* ---------- the page: a document beside the stage, in the graph's old place (doc/page.ts) ---------- */
 .app { grid-template-rows: minmax(0, 1fr) auto; }
@@ -1084,6 +1088,14 @@ body[data-mode="write"] .input-keys { display: flex; }
   .page-tools.open { height: 70px; }
   .page-more { display: block; }
   .page-tools.open + .page-more { bottom: 46px; }
+  /* the menus get the bar's whole width, under the title and the view toggle */
+  .page-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 10px; }
+  .page-icon { grid-row: 1 / span 2; }
+  .page-tt { display: contents; }
+  .page-menus { grid-column: 2 / -1; grid-row: 2; }
+}
+@container (max-width: 340px) {
+  .page-menus button { padding: 2px 5px; }
 }
 /* a menu from the bar or a toolbar dropdown */
 .page-pop { position: absolute; z-index: 30; min-width: 220px; padding: 6px 0; background: var(--desk); border-radius: 8px; box-shadow: 0 0 0 1px var(--line), 0 8px 28px var(--shadow); }

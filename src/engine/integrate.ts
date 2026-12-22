@@ -9,6 +9,7 @@ import { checked, MoveOk, CheckedResult, isErr, indefiniteVars, sampleIn, domain
 import { newHints, simplify } from './simplify';
 import { knownNumber } from './limits';
 import { times, plus, prettyDerivative } from './calcmoves';
+import { negate } from './terms';
 import { partialFractions, longDivide, slopeSplit } from './polytools';
 import { expandAll } from './rewrite';
 import { isNum, newLetter, tidy } from './small';
@@ -344,6 +345,9 @@ export function intStep(e: Eq, sel: string | null): CheckedResult {
     if (known) return { error: `∫ ${toText(u)} d${v} has no formula in ordinary functions (it is ${known}), so no rule can finish it.${def ? '' : ' With bounds, it is still a number.'}` };
     return { error: 'No rule fits as it stands. Name a piece (b) and sub it in, try by parts (C + b), or rewrite the inside first (Tab: expand, partial fractions).' };
   }
+  // a minus that comes out meets the one in front of the integral: −∫ −2x dx is 2 ∫ x dx
+  const above = findPath(e, T.id)?.at(-2), minus = next.k === 'neg' || (next.k === 'mul' && next.factors[0].k === 'num' && next.factors[0].v < 0);
+  if (label === 'constant multiple' && minus && above?.k === 'neg') return finish(e, { ...T, id: above.id }, negate(next), label);
   return finish(e, T, next, label);
 }
 
@@ -381,7 +385,7 @@ function absPieces(T: Int): { next: Node; label: string } | null {
   const sgn = Math.sign(at((lo + hi) / 2));
   if (!sgn) return null;
   const swap = (n: Node): Node => (n === g ? (sgn > 0 ? fresh(g.arg) : neg(fresh(g.arg))) : withKids(n, swap));
-  return { next: int(v, swap(T.arg), fresh(T.lo!), fresh(T.hi!)), label: `${name} = ${sgn > 0 ? '' : '−'}(${toText(g.arg)}) from ${toText(T.lo!)} to ${toText(T.hi!)}` };
+  return { next: int(v, swap(T.arg), fresh(T.lo!), fresh(T.hi!)), label: `${name} = ${toText(sgn > 0 ? g.arg : neg(g.arg))} from ${toText(T.lo!)} to ${toText(T.hi!)}` };
 }
 const sqrtCut = (x: number): Node | null => { const s = ratNode(Math.round(x * x * 1e9) / 1e9); return s && s.k === 'num' ? (x > 0 ? sqrtN(s) : neg(sqrtN(s))) : null; };
 
