@@ -44,7 +44,7 @@ export function bind(this: App) {
   // the tree: a click on a step goes there (handled by the tree); anywhere else opens it big
   $('tree').addEventListener('mousedown', e => e.stopPropagation());
   $('tree').addEventListener('click', () => this.openTree());
-  $('stage').addEventListener('mousedown', e => this.pointerDown(e));
+  $('stage').addEventListener('mousedown', e => { this.lookAt(null); this.pointerDown(e); });
   $('stage').addEventListener('mousemove', e => this.hover(e));
   $('stage').addEventListener('mouseleave', () => $('hover').classList.remove('on'));
   // a button pressed with the mouse doesn't take the keys: Space after it still aims
@@ -147,6 +147,7 @@ export function toggleSound(this: App) {
 
 export function key(this: App, e: KeyboardEvent) {
   if (this.mode === 'carry') { e.preventDefault(); if (e.key === 'Escape') this.putDown(true); return; }
+  if (this.looking) this.lookAt(null);
   if (this.mode === 'write' || this.mode === 'op' || this.mode === 'in' || this.mode === 'fnask') {
     // the box has the keys while it has focus; one that lost it (a click on the tree, a resize)
     // must never leave the app stuck: Esc closes it, anything else brings the focus back

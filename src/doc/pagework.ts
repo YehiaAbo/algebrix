@@ -261,6 +261,18 @@ export function landed(this: Page, work: string): Landing[] {
   return b ? this.paper.landings(b.id) : [];
 }
 
+/** maths in hand over the paper: it opens where that would go */
+export function over(this: Page, x: number, y: number, latex: string): number {
+  return this.view === 'visual' ? this.paper.holdOver(x, y, latex) : 0;
+}
+/** let go there: written, and what y keeps next goes after it */
+export function drop(this: Page): boolean {
+  this.remember();
+  const block = this.paper.letGo();
+  if (block) this.lastAt = block;
+  return !!block;
+}
+
 /** play a derivation: this work's, or the one the caret is in; else the last one worked on, or the first there is */
 export function playDerivation(this: Page, work?: string) {
   if (this.view !== 'visual') this.setView('visual');

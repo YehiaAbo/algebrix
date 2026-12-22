@@ -41,7 +41,7 @@ import { odeKind } from '../engine/ode';
 import { letterCard, fnCard, mathEl, kindOf, eqRows } from './railinfo';
 import { asPrime, hasDifferentials, slopeVar } from '../engine/leibniz';
 import { TreeView, TreeBig, HeadInfo } from './treeview';
-import { treeOf, goto, here, visibleAt } from './tree';
+import { treeOf, goto, here, visibleAt, between } from './tree';
 import { cameFrom } from '../engine/trace';
 import type { Link } from './shared';
 import type { NavView } from './nav';
@@ -88,6 +88,8 @@ export class App {
   messageTimer = 0;
   preview: Eq | null = null;
   peek: Eq | null = null;
+  /** the step of the tree under the pointer, which the stage shows meanwhile (ui/replay.ts) */
+  looking: string | null = null;
   hub: Hub | null = null;
   /** the notation cards under the typing box, and the one picked */
   nota: (NonNullable<ReturnType<typeof notationAt>> & { i: number }) | null = null;
@@ -140,7 +142,7 @@ export class App {
   pal = { menu: { section: 0, at: null, sticky: false, chordUsed: false } as MenuState, ask: null as WrapItem | null, started: '', startedTex: '', primes: 0 };
   constructor() {
     this.stage = new Stage($('stage'));
-    this.tree = new TreeView($('tree'), { size: 16, strip: true, pick: (c, id) => this.goStep(c, id), open: (c, id) => this.openTree(c, id), take: (c, eq, el, e) => this.grab(e, () => this.pickLine(c, eq, el, e), () => {}), ink: (c, id) => this.pagePort.pressMark(c, id) });
+    this.tree = new TreeView($('tree'), { size: 16, strip: true, pick: (c, id) => this.goStep(c, id), look: (c, id) => this.lookAt(c === this.cur ? id : null), open: (c, id) => this.openTree(c, id), take: (c, eq, el, e) => this.grab(e, () => this.pickLine(c, eq, el, e), () => {}), ink: (c, id) => this.pagePort.pressMark(c, id) });
     this.treeBig = new TreeBig((c, id) => this.goStep(c, id), (c, id) => this.pagePort.pressMark(c, id));
     onResize($('tree'), () => { if (!$('tree').hidden) this.renderTree(false); });
     this.graph = new GraphPane(document.querySelector<HTMLElement>('.side')!, this.graphHost());
@@ -350,14 +352,17 @@ export class App {
     if (col !== this.cur) this.switchTo(col);
     if (!id) return;
     const sl = this.slots[col];
-    if (!sl || visibleAt(sl) === id) return;
+    if (!sl || visibleAt(sl) === id) return this.lookAt(null);
+    const { back, on } = between(sl, this.looking ?? here(sl).step, id);
     if (!goto(sl, id)) return;
-    this.afterJump();
+    this.looking = this.peek = null;
+    this.afterJump(this.travel(back, on));
   }
 
   /** v, or a click on the tree: all of it, big */
   openTree(col?: number, id?: string) {
     if (!this.slots.length) return;
+    this.lookAt(null);
     this.closeModes();
     sound.tick(2);
     this.treeBig.open(this.slots.map(treeOf), this.treeHeads(), this.cur, col !== undefined && id ? { col, id } : undefined);
@@ -381,6 +386,8 @@ export class App {
   }
 
   renderAll(tr: Transition | null, graphAnim = false, sameSet = false) {
+    // the work moved on: what was only being looked at is over
+    if (this.looking) this.looking = this.peek = null;
     this.syncMatrices();
     this.syncSets();
     this.syncDefs();
@@ -532,7 +539,7 @@ export class App {
     if (this.mode === 'hub' || this.mode === 'fnpal') return this.menuHints();
     if (this.mode === 'fnask') return `<span class="aside">Type the number. The preview is live. <kbd>Enter</kbd> applies, <kbd>Esc</kbd> goes back.</span>`;
     if (this.mode === 'in') return this.writeInHints();
-    if (this.mode === 'carry') return '<span class="aside">Put it down where it goes: the line shows what it makes there.</span><span class="hint"><kbd>Esc</kbd> back</span>';
+    if (this.mode === 'carry') return '<span class="aside">Put it down where it goes: on the line, or on the page.</span><span class="hint"><kbd>Esc</kbd> back</span>';
     if (this.mode === 'op') return `<span class="aside">${({ both: 'Type what to apply to both sides.', name: 'Type a name: a letter (u), a function (I(t), or I(5) to make the 5 its letter), or what it equals.', value: 'Type a value: 0, t = 0, or a = 1, b = 2.', divide: 'Type the factor to take out.', one: 'Type what to multiply by over itself.', row: 'A row operation: + or − a multiple of another row (3R1), or × ÷ by a number.' })[this.opKind]} The preview is live. <kbd>Enter</kbd> applies, <kbd>Esc</kbd> cancels.</span>`;
     const inMatrix = this.matrixHints() ?? this.setHints();
     if (inMatrix) return inMatrix;
@@ -736,9 +743,13 @@ export class App {
   /** the moves of steps a..b played again (redo), or backwards (undo): what merged comes back
    *  out of what swallowed it, and what was copied in goes back where it came from */
   played(a: number, b: number, back: boolean): Transition {
+    const steps = this.steps.slice(a, b + 1);
+    return back ? this.travel(steps, []) : this.travel([], steps);
+  }
+  /** the way from one step to another: some moves taken back, then others made */
+  travel(undone: Step[], made: Step[]): Transition {
     const tr: Transition = { quick: true, absorbs: new Map(), flights: [], emerge: new Map() };
-    for (let i = a; i <= b; i++) {
-      const fx = this.steps[i]?.fx;
+    for (const { fx, back } of [...undone.map(s => ({ fx: s.fx, back: true })), ...made.map(s => ({ fx: s.fx, back: false }))]) {
       if (!fx) continue;
       for (const [x, y] of fx.absorbs) { if (back) tr.emerge!.set(x, y); else tr.absorbs!.set(x, y); }
       for (const f of fx.flights) {

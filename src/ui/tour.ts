@@ -23,7 +23,8 @@ const lhs = (a: App) => toText(a.eq.lhs);
 const rhs = (a: App) => toText(a.eq.rhs);
 const aimed = (a: App) => { const n = a.sel && a.sel !== 'eq' ? find(a.eq, a.sel) : null; return n ? toText(n) : ''; };
 
-interface TourDef { id: string; name: string; blurb: string; group?: string; steps: TourStep[] }
+/** page: it writes on the page, on one of its own with this sentence on it */
+interface TourDef { id: string; name: string; blurb: string; group?: string; steps: TourStep[]; page?: string }
 
 const text = (a: App) => toText(a.eq);
 const solved = (a: App) => !!solvedFor(a.eq);
@@ -119,6 +120,18 @@ export const TOURS: TourDef[] = [
       { say: 'Now the <b>3</b>, the same way. Where a piece lands decides what happens to it: a factor goes under the other side.', done: t => lhs(t.app) === 'x' },
       { load: 'y = x^2 + 6x', say: 'When you know what a piece becomes, write it. Aim at <b>x² + 6x</b> with <kbd>→</kbd> <kbd>→</kbd>.', ...aimAt('x^2 + 6x') },
       { say: `Press ${kb('Shift', 'I')} and type <b>(x+?)^2-?</b>. Each ? is what you don’t know yet: it is worked out while you type. <kbd>Enter</kbd> puts it in.`, done: t => rhs(t.app) === '(x + 3)^2 − 9' },
+    ],
+  },
+  {
+    id: 'onpage', group: BY_HAND, name: 'Onto the page', blurb: 'Carry maths into a sentence, and play your steps.',
+    page: 'The curve crosses the axis twice, and we want to know where.',
+    steps: [
+      { load: 'y = x^2 - 5x + 6', say: 'Aim at <b>x² − 5x + 6</b> with <kbd>→</kbd> <kbd>→</kbd>.', ...aimAt('x^2 − 5x + 6') },
+      { say: 'Carry it with the mouse onto the page, over the words. The sentence opens for it. Let go, and it is written there. (In the margin it gets a line of its own.)', done: t => t.app.pagePort.page.doc.blocks.some(b => b.k === 'math' || (b.k === 'p' && b.runs.some(r => r.t === 'math'))) },
+      { load: 'x^2 - 5x + 6 = 0', say: `Now some work. ${Tab('f')} to factor.`, done: t => text(t.app) === '(x − 2)(x − 3) = 0' },
+      { say: 'Rest the mouse on the first line in the tree, up here. The stage goes back there, and returns when you leave.', done: t => !!t.app.looking },
+      { say: 'Press <kbd>y</kbd>: your steps go onto the page, under what you wrote.', done: t => t.app.pagePort.page.doc.blocks.some(b => b.k === 'math' && b.lines.length > 0) },
+      { say: `Press ${kb('Alt', 'P')}: the page plays them, each line out of the one above.`, done: () => !!document.querySelector('.tx-paper.playing') },
     ],
   },
   {
@@ -584,6 +597,7 @@ export class Tour {
     this.app.closeOverlays();
     this.stash = { slots: this.app.slots, cur: this.app.cur };
     this.app.noSave = true;
+    if (this.tour.page) this.app.pagePort.lend(this.tour.page);
     this.finished = false;
     this.card.hidden = false;
     // some changes land on timers (cases, solving); a light poll catches those too
@@ -662,6 +676,7 @@ export class Tour {
     this.app.closeOverlays();
     if (this.app.mode === 'op') this.app.closeOp();
     this.app.noSave = false;
+    if (this.tour.page) this.app.pagePort.lend(null);
     if (this.stash && this.stash.slots.length) this.app.restoreSlots(this.stash.slots, this.stash.cur);
     this.stash = null;
     if (complete) sound.solved();

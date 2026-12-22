@@ -16,6 +16,8 @@ export interface TreeViewOpts {
   strip: boolean;
   /** a step was clicked: go there */
   pick: (col: number, id: string | null) => void;
+  /** the pointer rests on a step (null: it left): the stage shows it meanwhile */
+  look?: (col: number, id: string | null) => void;
   /** the background (or a fold) was clicked */
   open?: (col?: number, id?: string) => void;
   /** a step is pressed: dragged from here it is a line in hand (ui/carry.ts) */
@@ -67,6 +69,29 @@ export class TreeView {
     host.append(this.world);
     // the strip keeps the numbers in a row along its top; the big view puts each over its equation
     (o.strip ? host : this.world).append(this.headsEl);
+    if (o.look) this.watch(o.look);
+  }
+
+  /** the step under a moving pointer: it has to rest on the first for a moment (on its way across the tree
+   *  it looks at nothing), then each one it passes follows at once. The tree moving under a still pointer
+   *  is not a look, and neither is what comes under it right after a click */
+  private watch(look: (col: number, id: string | null) => void) {
+    let at: string | null = null, seen = false, timer = 0, x = 0, y = 0, still = { x: -99, y: -99 };
+    const go = (el: HTMLElement | null, wait: number) => {
+      const key = el?.dataset.key ?? null;
+      if (key === at) return;
+      at = key;
+      clearTimeout(timer);
+      timer = window.setTimeout(() => { seen = !!el; look(Number(el?.dataset.col ?? 0), el?.dataset.id ?? null); }, wait);
+    };
+    this.host.addEventListener('mousemove', e => {
+      if (e.buttons || (e.clientX === x && e.clientY === y) || Math.hypot(e.clientX - still.x, e.clientY - still.y) < 6) return;
+      x = e.clientX; y = e.clientY;
+      const el = (e.target as HTMLElement).closest<HTMLElement>('.titem');
+      go(el?.dataset.id ? el : null, el?.dataset.id ? (seen ? 0 : ms(140)) : ms(180));
+    });
+    this.host.addEventListener('mousedown', e => { still = { x: e.clientX, y: e.clientY }; clearTimeout(timer); at = null; seen = false; });
+    this.host.addEventListener('mouseleave', () => { still = { x: -99, y: -99 }; go(null, ms(60)); });
   }
 
   /** the drawing of one step, made once; a step played again on another number changes in place */

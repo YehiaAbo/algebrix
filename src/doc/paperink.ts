@@ -172,7 +172,7 @@ function leave(row: Row, went: Set<number>, into: Piece[], page: [number, number
 }
 
 /** the stage's colour dries to ink, in the order it is read */
-function dry(row: Row, wait: number) {
+export function dry(row: Row, wait: number) {
   const x0 = Math.min(...row.pieces.map(p => p.x)), w = Math.max(1, ...row.pieces.map(p => p.x - x0));
   const wet = (el: HTMLElement, late: number) => el.animate([{ color: 'var(--sel)' }, { color: 'var(--ink)' }], { duration: ms(420), delay: wait + late, easing: 'ease-out', fill: 'backwards' });
   for (const p of row.pieces) wet(p.el, ms(260) * (p.x - x0) / w);

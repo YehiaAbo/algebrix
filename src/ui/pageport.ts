@@ -285,6 +285,22 @@ export class PagePort implements WorkPort {
     });
   }
 
+  /** a piece in hand over the page (ui/carry.ts), which leans in for it; and let go there */
+  over(x: number, y: number, latex: string) {
+    const wide = this.page.over(x, y, latex);
+    pageFocus(!!wide);
+    return wide;
+  }
+  drop(): boolean {
+    const put = this.page.drop();
+    if (put) sound.tick(3);
+    window.setTimeout(() => { if (!this.app.carry && !$('page').contains(document.activeElement)) pageFocus(false); }, ms(900));
+    return put;
+  }
+
+  /** a tour writes on a page of its own */
+  lend(words: string | null) { this.page.lend(words); }
+
   suggest(before: string, latex: string) {
     const got = notationAt(before, latex);
     if (!got) return null;

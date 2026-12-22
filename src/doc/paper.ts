@@ -16,6 +16,7 @@ import { Choice } from './mathed/words';
 import { definitionsOf } from './latexin';
 import * as keysPart from './paperkeys';
 import * as mathPart from './papermath';
+import * as dropPart from './paperdrop';
 import { flow, landings, rowsOf } from './paperink';
 import { PaperPlay } from './paperplay';
 import { PaperHost, sigOf, spots, Writing, said, handRows, SIGS, slide, claimKey, RANK, motion } from './papertools';
@@ -39,6 +40,10 @@ export class Paper {
   /** a derivation clicked: picked whole (outlined), the toolbar shows its steps and its work */
   picked: string | null = null;
   private pickEl: HTMLElement;
+  /** maths brought over from the stage, in hand over the paper (paperdrop.ts) */
+  held: dropPart.Held | null = null;
+  stopsOf() { return this.drawn.map(d => d.stops); }
+  topsOf() { return this.pages.map(p => p.blocks); }
   /** the menu right above a formula being written: what the word before the caret can become */
   sugEl: HTMLElement;
   sugKey = '';
@@ -125,7 +130,7 @@ export class Paper {
     // a scroll draws the pages that come into view (once a frame)
     let rq = 0;
     document.addEventListener('scroll', e => { if (!rq && e.target instanceof Node && e.target.contains(this.el)) rq = requestAnimationFrame(() => { rq = 0; this.realize(); }); }, { capture: true, passive: true });
-    new ResizeObserver(() => { const nw = this.el.clientWidth; if (nw && Math.abs(nw - w) > 0.5) { w = nw; this.draw(); } }).observe(this.el);
+    new ResizeObserver(() => { const nw = this.el.clientWidth; if (nw && Math.abs(nw - w) > 0.5) { w = nw; this.draw(); const h = this.held; if (h) this.holdOver(h.x, h.y, h.latex); } }).observe(this.el);
   }
 
   /* ---------- setting the pages ---------- */
@@ -314,7 +319,7 @@ export class Paper {
     setPaperPt(...mathSize(cls));
     // (the preamble's own macros, for KaTeX to expand: what was set with others is set again)
     if (setDocMacros(definitionsOf(doc.preamble))) forgetPages();
-    const set = this.withLive(this.withWriting(doc));
+    const set = this.withLive(this.withHeld(this.withWriting(doc)));
     // (a \eqref written inside maths says the number its label has now)
     if (set.blocks.length < 3000 || !this.fastId) setMathRefs(numbering(set.blocks, set.preamble));
     const fast = this.fastId;
@@ -384,6 +389,7 @@ export class Paper {
     for (const [id, rows] of works) flow(this.pagesEl, id, rows);
     this.playing.redrawn();
     this.lightHere(set);
+    this.lightHeld();
     this.placeholders(doc);
     if (!quick) this.checks(doc);
     if (this.pos && !isHead(this.pos.id) && !/^[ph]$/.test(blockOf(doc, this.pos.id)?.k ?? '')) this.pos = null;
@@ -864,5 +870,5 @@ export class Paper {
 
 /* the paper's methods kept in other files */
 type Part<M> = { [K in keyof M]: M[K] };
-export interface Paper extends Part<typeof keysPart>, Part<typeof mathPart> {}
-for (const part of [keysPart, mathPart]) Object.assign(Paper.prototype, part);
+export interface Paper extends Part<typeof keysPart>, Part<typeof mathPart>, Part<typeof dropPart> {}
+for (const part of [keysPart, mathPart, dropPart]) Object.assign(Paper.prototype, part);

@@ -55,6 +55,17 @@ export function goto(sl: Slot, id: string): boolean {
   return false;
 }
 
+/** the moves between two steps of an equation: those to take back (from where the lines part), those to make */
+export function between(sl: Slot, a: string, b: string): { back: Step[]; on: Step[] } {
+  const L = linesOf(sl), at = (id: string) => (l: Step[]) => l.some(s => s.id === id);
+  const la = L.find(at(a)), lb = la && at(b)(la) ? la : L.find(at(b));
+  if (!la || !lb) return { back: [], on: [] };
+  const ia = la.findIndex(s => s.id === a), ib = lb.findIndex(s => s.id === b);
+  let k = 0;
+  while (k <= Math.min(ia, ib) && la[k].id === lb[k].id) k++;
+  return { back: la.slice(k, ia + 1), on: lb.slice(k, ib + 1) };
+}
+
 /** the step a visible node stands for: the end of its run of automatic tidy steps */
 export function visibleAt(sl: Slot): string {
   ensureIds(sl);

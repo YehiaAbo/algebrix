@@ -8,6 +8,7 @@ import { Landing, factLandings, landings } from '../engine/carry';
 import { matAt } from '../engine/matrix';
 import { isErr } from '../engine/moves';
 import { eliminate } from '../engine/systems';
+import { toLatex } from '../engine/latex';
 import { toText } from '../engine/print';
 import type { Layout, Rect } from '../render/layout';
 import { SMOOTH } from '../render/stage';
@@ -44,6 +45,11 @@ export interface Carry {
   /** the smallest pieces it is made of; none for a given, which stays where it is written */
   leaves: string[];
   fact?: Fact;
+  /** as the page would write it, and whether it is over the page now */
+  latex: string;
+  paged: boolean;
+  /** the stage's corner on screen */
+  corner: { x: number; y: number };
 }
 
 const leavesOf = (e: Eq, id: string) => { const out: string[] = [], n = find(e, id); const go = (m: NonNullable<typeof n>) => { const k = children(m); if (k.length) k.forEach(go); else out.push(m.id); }; if (n) go(n); return out; };
@@ -85,7 +91,7 @@ export function pickUp(this: App, x: number, y: number) {
     const { lay, ox, oy } = this.setOut(land.step.eq), r = placeOf(lay, land.onto ? [land.at] : leavesOf(land.step.eq, land.at));
     if (r) places.push({ land, ...mid({ ...r, x: r.x + ox, y: r.y + oy }), reach: this.reachOf(land) });
   }
-  this.hold({ places, now: 0, at: id, from, grab: { x, y }, gone: { x: 0, y: 0 }, leaves: leavesOf(this.eq, id) }, this.stage.elements(id));
+  this.hold({ places, now: 0, at: id, from, grab: { x, y }, gone: { x: 0, y: 0 }, leaves: leavesOf(this.eq, id), latex: toLatex(find(this.eq, id)!) }, this.stage.elements(id));
 }
 
 /** where the hand has to be for a landing that is not just the nearest place */
@@ -102,9 +108,8 @@ export function reachOf(this: App, land: Landing): Rect | undefined {
 }
 const grown = (r: Rect, dx: number, dy: number, y = r.y, h = r.h): Rect => ({ x: r.x - dx, y: y - dy, w: r.w + 2 * dx, h: h + 2 * dy });
 
-/** the line of another equation, taken from the tree */
+/** a line taken from the tree: onto the piece it is about (another equation's), or onto the page */
 export function pickLine(this: App, col: number, eq: Eq, drawn: HTMLElement, e: MouseEvent) {
-  if (col === this.cur) return;
   const f = this.facts().find(x => x.slot === col);
   this.pickFact({ eq, at: f?.at ?? '', slot: col }, drawn, e);
 }
@@ -115,16 +120,18 @@ export function pickFact(this: App, f: Fact, drawn: HTMLElement, e: MouseEvent) 
   if (this.mode !== 'solve' || !this.eq) return;
   const S = $('stage').getBoundingClientRect(), r = drawn.getBoundingClientRect(), from = { x: r.left - S.left, y: r.top - S.top, w: r.width, h: r.height };
   const places: Place[] = [{ land: null, ...mid(from) }];
-  for (const land of factLandings(this.eq, f.eq)) { const onto = this.stage.box(land.onto!); if (onto) places.push({ land, ...mid(onto), reach: grown(onto, onto.w * 0.2, 12) }); }
+  // (a line of the equation you are on has nothing to say about it: it goes onto the page)
+  const other = f.slot !== this.cur;
+  if (other) for (const land of factLandings(this.eq, f.eq)) { const onto = this.stage.box(land.onto!); if (onto) places.push({ land, ...mid(onto), reach: grown(onto, onto.w * 0.2, 12) }); }
   // on the = : the two lines together, so that a letter they share is gone
   const both = eliminate(this.eq, f.eq, 1), sign = this.stage.layout!.glyphs.find(g => g.key === 'eq');
-  if (!isErr(both) && sign && (f.slot === undefined || !areCases(this, this.cur, f.slot))) {
+  if (other && !isErr(both) && sign && (f.slot === undefined || !areCases(this, this.cur, f.slot))) {
     const reach = { x: sign.x + this.stage.ox - 8, y: sign.y + this.stage.oy - 14, w: sign.w + 16, h: sign.h + 28 };
     places.push({ land: { step: { ...both, label: both.label.replace(/equation 1$/, f.slot === undefined ? toText(f.eq) : `equation ${f.slot + 1}`) }, at: 'eq', onto: 'eq' }, ...mid(reach), reach });
   }
   const copy = drawn.cloneNode(true) as HTMLElement;
   Object.assign(copy.style, { position: 'absolute', left: `${from.x}px`, top: `${from.y}px`, margin: '0' });
-  this.hold({ places, now: 0, at: this.sel, from, grab: { x: e.clientX - S.left, y: e.clientY - S.top }, gone: { x: 0, y: 0 }, leaves: [], fact: f }, [copy]);
+  this.hold({ places, now: 0, at: this.sel, from, grab: { x: e.clientX - S.left, y: e.clientY - S.top }, gone: { x: 0, y: 0 }, leaves: [], fact: f, latex: toLatex(f.eq) }, [copy]);
   this.touch(f);
 }
 
@@ -137,7 +144,7 @@ function placeOf(lay: Layout, ids: string[]): Rect | null {
 
 const copies = (els: Element[]) => els.map(g => { const k = g.cloneNode(true) as Element; k.classList.remove('carried', 'landing'); return k; });
 
-export function hold(this: App, c: Omit<Carry, 'el' | 'drawn'>, els: Element[]) {
+export function hold(this: App, c: Omit<Carry, 'el' | 'drawn' | 'paged' | 'corner'>, els: Element[]) {
   const S = $('stage').getBoundingClientRect(), el = document.createElement('div');
   el.className = 'hand';
   el.innerHTML = `<div class="hand-lift" style="transform-origin:${c.grab.x}px ${c.grab.y}px"></div><div class="hand-name"></div>`;
@@ -145,7 +152,7 @@ export function hold(this: App, c: Omit<Carry, 'el' | 'drawn'>, els: Element[]) 
   const drawn = copies(els);
   el.firstElementChild!.append(...copies(drawn));
   document.body.append(el);
-  this.carry = { ...c, el, drawn };
+  this.carry = { ...c, el, drawn, paged: false, corner: { x: S.left, y: S.top } };
   this.setMode('carry');
   $('hover').classList.remove('on');
   $('stage').querySelectorAll('.bubble').forEach(b => b.remove());
@@ -172,7 +179,11 @@ export function carryTo(this: App, dx: number, dy: number) {
     const d = Math.hypot(P.x - m.x, (P.y - m.y) * 1.2);
     return !i && !c.fact && d > Math.max(56, c.from.w * 0.6) ? 1e6 : d * (i === c.now ? 0.85 : 1);
   };
-  const far = c.places.map(away), now = far.indexOf(Math.min(...far));
+  // over the page it is on its way there: the line on the stage is as it was, and the page opens for it
+  const wide = this.pagePort.over(c.corner.x + p.x, c.corner.y + p.y, c.latex), paged = !!wide, was = c.paged;
+  c.paged = paged;
+  if (paged !== was) { this.overPage(wide); sound.tick(paged ? 2 : 1); }
+  const far = c.places.map(away), now = paged ? 0 : far.indexOf(Math.min(...far));
   if (now === c.now) return this.nameHand();
   c.now = now;
   const land = c.places[now].land;
@@ -195,6 +206,13 @@ export function carryTo(this: App, dx: number, dy: number) {
   name.replaceChildren(...(land ? [mathLabel(land.step.label, 13)] : []));
   this.nameHand();
   sound.tick(land ? 3 : 1);
+}
+
+/** onto the page, or back off it: it goes down to the size it stands at there, and into the line */
+export function overPage(this: App, wide: number) {
+  const c = this.carry!;
+  c.el.classList.toggle('paged', !!wide);
+  (c.el.firstElementChild as HTMLElement).style.scale = wide ? String(Math.min(1, wide / c.from.w)) : '';
 }
 
 /** what it does there, over the hand; for a row it is said beside the row, and stays put */
@@ -220,6 +238,8 @@ export function putDown(this: App, back = false) {
   const c = this.carry!, P = back ? c.places[0] : c.places[c.now], land = P.land;
   this.peek = null;
   this.setMode('solve');
+  if (c.paged && !back) return this.toPage();
+  if (c.paged) { this.pagePort.over(-1, -1, ''); this.overPage(0); }
   if (land) {
     const f = c.fact;
     this.apply(f ? { ...land.step, ...(f.at ? { given: [{ at: f.at, eq: f.eq }] } : {}) } : land.step, 1.1, { held: true });
@@ -240,4 +260,14 @@ export function putDown(this: App, back = false) {
   lift.animate([{ scale: 1.08 }, { scale: k, ...(into ? { opacity: 1, offset: 0.7 } : {}) }, ...(into ? [{ scale: k * 0.8, opacity: 0 }] : [])], { duration: ms(230), easing: SMOOTH, fill: 'forwards' });
   const a = c.el.animate([{ transform: `translate(${c.gone.x}px, ${c.gone.y}px)` }, { transform: `translate(${T.x - F.x}px, ${T.y - F.y}px)` }], { duration: ms(230), easing: SMOOTH, fill: 'forwards' });
   a.onfinish = () => { c.el.remove(); hidden.forEach(el => el.classList.remove('landing')); };
+}
+
+/** let go over the page: it is written there, and the line on the stage stays */
+export function toPage(this: App) {
+  this.carry!.el.remove();
+  this.carry = null;
+  this.touch(null);
+  this.renderMain({ quick: true });
+  this.renderHints();
+  if (this.pagePort.drop()) this.say('On the page. The line here stays.');
 }

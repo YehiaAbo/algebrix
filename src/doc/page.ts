@@ -24,6 +24,9 @@ import { keepSame, nameHtml, caretAtEdge, marked, STORE, idle, caretTo, Where, r
 import { motion } from './papertools';
 import { ms } from '../ui/prefs';
 
+/** where a tour's page is kept while it lasts */
+const LENT = STORE + '.lent';
+
 export class Page implements PageEvents {
   doc: Doc;
   readonly el: HTMLElement;
@@ -194,6 +197,23 @@ export class Page implements PageEvents {
     this.el.querySelector<HTMLElement>('.page-scroll')!.scrollTop = 0;
     this.drawTools();
   }
+  /** a page lent to a tour, with this sentence on it (null: yours again, as you left it) */
+  lend(words: string | null) {
+    const at = this.lent;
+    if (words !== null) {
+      this.lent ??= this.key;
+      this.use(LENT);
+      this.doc = { v: 1, title: 'Untitled', blocks: [{ id: blockId(), k: 'p', runs: [{ t: 'text', s: words }] }] };
+      this.history = []; this.hi = -1; this.lastAt = '';
+      this.remember();
+      this.render();
+    } else if (at !== null) {
+      this.lent = null;
+      this.use(at);
+      try { localStorage.removeItem(LENT); } catch { /* fine */ }
+    }
+  }
+  private lent: string | null = null;
   /** a step for Ctrl+Z: the page as it is now, if it changed */
   remember(s = pack(this.doc)) {
     // (pictures as keys; the steps kept to about 60 MB of text: a long book keeps fewer of them)

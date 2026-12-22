@@ -80,6 +80,14 @@ const PLAYS = {
   second: [calc('r'), keys('e'), both(keys('1'), calc('g')), keys('e')],
   fields: [calc('w'), keys('e'), calc('v'), keys('e')],
   write: [carry('6', 170), carry('3', 170), aimThen('x^2 + 6x'), async h => { await h.key('I'); await h.type('(x+?)^2-?'); await h.wait(300); await h.key('Enter'); }],
+  onpage: [aimThen('x^2 − 5x + 6'),
+    async h => {
+      await pick('x^2 − 5x + 6')(h);
+      const s = await h.p.evaluate(() => { const a = window.algebrix, S = document.querySelector('#stage').getBoundingClientRect(), r = a.stage.box(a.sel); return { x: S.left + r.x + r.w / 2, y: S.top + r.y + r.h / 2 }; });
+      const t = await h.p.locator('.tx-pages > .tx-page').first().boundingBox();
+      await h.p.mouse.move(s.x, s.y); await h.p.mouse.down(); await h.p.mouse.move(t.x + t.width / 2, t.y + 220, { steps: 6 }); await h.wait(80); await h.p.mouse.up();
+    }, tab('f'),
+    async h => { const r = await h.p.locator('#tree .titem[data-id]').first().boundingBox(); await h.p.mouse.move(r.x + r.width / 2 + 60, r.y + 40); await h.p.mouse.move(r.x + r.width / 2, r.y + r.height / 2, { steps: 4 }); }, keys('y'), keys('Alt+p')],
   under: [pick('x'), keys('Shift+ArrowRight', 'Shift+ArrowRight'), calc('i')],
   swap: [pick('x + 1'), async h => { await h.key('b'); await h.type('u'); await h.key('Enter'); }, calc('k'), calc('x'), keys('Escape', 'e')],
   back: [calc('b'), calc('b'), calc('o')],

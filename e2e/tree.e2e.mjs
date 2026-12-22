@@ -128,4 +128,32 @@ export const tests = {
     await h.wait(100);
     h.assert(Math.abs((await height()) - h0) < 2, 'double-click puts it back');
   },
+
+  async 'the pointer rests on a step: the stage goes there and comes back; a click stays, and a key works on your line'(h) {
+    const { p, load, key, until, wait, assert } = h;
+    const shown = () => p.evaluate(() => window.toText(window.algebrix.shown));
+    const step = async n => { const r = await p.locator('#tree .titem[data-id]').nth(n).boundingBox(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+    await load('2x + 3 = 7');
+    await key('ArrowLeft', 'ArrowRight'); await p.evaluate(() => { const a = window.algebrix; a.select(a.eq.lhs.terms[1].id); });
+    await key('m');
+    await until(s => s.eq === '2x = 7 − 3' || s.eq === '2x = 4', 'one step');
+    await wait(700);
+    const now = await shown(), a = await step(0);
+    await p.mouse.move(a.x + 160, a.y + 4); await p.mouse.move(a.x, a.y, { steps: 4 });
+    assert(await shown() === now, 'on its way across it looks at nothing');
+    await wait(500);
+    assert(await shown() === '2x + 3 = 7', `resting there: ${await shown()}`);
+    await until(s => s.eq !== '2x + 3 = 7', 'your line is where it was');
+    await p.mouse.move(a.x + 160, a.y + 60, { steps: 4 }); await wait(500);
+    assert(await shown() === now, 'back when it leaves');
+    await p.mouse.move(a.x, a.y, { steps: 4 }); await wait(500);
+    await key('ArrowRight');
+    assert(await shown() === now, 'a key works on your line');
+    await p.mouse.move(a.x + 160, a.y + 60, { steps: 4 }); await wait(300);
+    await p.mouse.move(a.x, a.y, { steps: 4 }); await wait(500);
+    await p.mouse.click(a.x, a.y);
+    await until(s => s.eq === '2x + 3 = 7', 'a click goes there');
+    await wait(700);
+    assert(await shown() === '2x + 3 = 7', 'and stays, whatever the tree moved under the pointer');
+  },
 };

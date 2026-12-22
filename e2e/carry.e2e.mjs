@@ -105,4 +105,61 @@ export const tests = {
     await line('=');
     await until(s => s.eq === '3x = 12', 'the two together');
   },
+
+  async 'a piece, or a line of the tree, goes onto the page: it opens for it where you point, and shows it there until you let go'(h) {
+    const { load, key, until, p, assert, wait } = h;
+    const page = () => p.evaluate(() => window.algebrix.pagePort.page.doc.blocks.map(b => (b.k === 'p' ? b.runs.map(r => (r.t === 'math' ? `[${r.latex}]` : r.s)).join('') : `<${b.latex}>`)));
+    const held = () => p.evaluate(() => document.querySelectorAll('.tx-held').length);
+    /** where a word of the page is */
+    const word = w => p.evaluate(w => { for (const e of document.querySelectorAll('.tx-page *')) for (const n of e.childNodes) if (n.nodeType === 3 && n.data.includes(w)) { const g = document.createRange(), i = n.data.indexOf(w); g.setStart(n, i); g.setEnd(n, i + w.length); const r = g.getBoundingClientRect(); return { l: r.left, r: r.right, y: r.top + r.height / 2 }; } }, w);
+    const sheet = await p.locator('.tx-pages > .tx-page').first().boundingBox();
+    await p.mouse.click(sheet.x + sheet.width / 2, sheet.y + sheet.height * 0.6);
+    await wait(100);
+    await p.keyboard.type('The area under the curve is what we want.');
+    await key('Enter');
+    await p.keyboard.type('It is not hard.');
+    await key('Escape');
+    const was = await page();
+    await load('x^2 + 1 = y');
+    await take(h, 'x^2 + 1', [30, -30]);
+    // over the page: it leans in, and the words open for it
+    let w = await word('curve');
+    await p.mouse.move(w.r, w.y, { steps: 8 });
+    await wait(700);
+    w = await word('curve');
+    await p.mouse.move(w.r + 1, w.y, { steps: 3 });
+    await wait(80);
+    assert(await held() === 1, 'the page shows it in the words');
+    assert(JSON.stringify(await page()) === JSON.stringify(was), 'but nothing is written yet');
+    await until(s => s.eq === 'x^2 + 1 = y' && s.mode === 'carry', 'and the line is as it was');
+    await key('Escape');
+    await until(s => s.mode === 'solve' && s.eq === 'x^2 + 1 = y', 'Esc: back to its place');
+    assert(await held() === 0 && JSON.stringify(await page()) === JSON.stringify(was), 'and the page closes again');
+    await p.mouse.up();
+    await wait(900);
+    await take(h, 'x^2 + 1', [30, -30]);
+    w = await word('curve');
+    await p.mouse.move(w.r, w.y, { steps: 8 });
+    await wait(700);
+    w = await word('curve');
+    await p.mouse.move(w.r + 1, w.y, { steps: 3 });
+    await p.mouse.up();
+    let now = await page();
+    assert(now[0] === 'The area under the curve [x^{2}+1] is what we want.', `in the sentence: ${now[0]}`);
+    await until(s => s.eq === 'x^2 + 1 = y' && s.mode === 'solve', 'the stage keeps its line');
+    await wait(1400);
+    // the line you are on, from the tree, past the end of a paragraph: a line of its own
+    const r = await p.locator('#tree .titem.here').boundingBox();
+    await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    await p.mouse.down();
+    w = await word('want.');
+    await p.mouse.move(w.r + 40, w.y, { steps: 8 });
+    await wait(700);
+    w = await word('want.');
+    await p.mouse.move(w.r + 40, w.y, { steps: 3 });
+    await p.mouse.up();
+    now = await page();
+    assert(now[1] === '<x^{2}+1=y>' && now[2] === 'It is not hard.', `between the two: ${JSON.stringify(now)}`);
+    assert(await held() === 0, 'and it is ink');
+  },
 };

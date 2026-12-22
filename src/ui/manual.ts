@@ -17,6 +17,7 @@ const PAGES: Page[] = [
       ['[←] [→]', 'the piece before, or after'], ['[↑] [↓]', 'aim at more, or at a part inside'], ['[Space] then a letter', 'jump to any piece'], ['[a]', 'aim at the whole equation'], ['[Shift]+[Tab]', 'the other side'],
       ['[Ctrl]+[←] [→]', 'grow the aim over the next piece; or drag a box with the mouse'],
       ['drag the aimed piece', 'pick it up and put it down where it goes: across the =, onto a like term, into a bracket, under the d. The line shows what that makes; far off the line it goes back'],
+      ['drag it onto the page', 'it is written there: over words, in the sentence; in the margin or past the end of a paragraph, on a line of its own. A line of the tree goes the same way'],
       ['[m]', 'move it across the equals sign, the right way for what it is'], ['[s]', 'simplify; a dashed box marks what can be'], ['[d]', 'multiply brackets out'], ['[q]', 'keep this form, and take the marks away'], ['[x]', 'swap the two sides'],
       ['[u] [r]', 'undo, and redo'],
     ], tries: ['3x + 7 = 22', '2(x + 1) = x + 5'], tour: 'basics',
@@ -61,7 +62,7 @@ const PAGES: Page[] = [
     name: 'Several equations', say: 'The one you work on has the stage. The tree on top has every equation as a column of its steps, with an arrow where one came from another.',
     lines: [
       ['[n]', 'a new equation'], ['[i]', 'type over this one'], ['[Shift]+[I]', 'write the aimed piece another way, right where it stands; ? for what you don’t know yet'], ['[1] to [9]', 'go to that equation'], ['[Alt]+[←] [→]', 'the one before, or after'], ['[Tab]+[k]', 'take a letter out with another equation'],
-      ['[Delete] twice', 'remove this one'], ['[v]', 'the whole tree, big; click a step to go back to it'], ['[Shift]+[P]', 'play the steps from the start'], ['[Shift]+[R] twice', 'every equation back at its start'],
+      ['[Delete] twice', 'remove this one'], ['[v]', 'the whole tree, big; click a step to go back to it'], ['rest on a step in the tree', 'the stage and the graph go there, and come back when you leave; a click stays'], ['[Shift]+[P]', 'play the steps from the start'], ['[Shift]+[R] twice', 'every equation back at its start'],
     ], tries: ['x + y = 10'], tour: 'systems',
   },
   {

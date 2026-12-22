@@ -202,7 +202,7 @@ A new move in C gets its picture in `pick.ts`: by its key or rule, one line that
 | File | Owns |
 |---|---|
 | `keys.ts` | All mouse and key routing, the hint bar at the bottom, pasting onto the stage. |
-| `carry.ts` | The mouse's way to every move: the aimed piece (or a given, or a line of the tree) is picked up, the line opens where it is held and shows what it makes, and letting go takes the step. |
+| `carry.ts` | The mouse's way to every move: the aimed piece (or a given, or a line of the tree) is picked up, the line opens where it is held and shows what it makes, and letting go takes the step. Over the page it goes there instead (`WorkPort` side: `over`, `drop`). |
 | `writein.ts` | Shift + I: the aimed piece (or the whole line) written another way where it stands. The layout leaves a `Hole` for it, the maths field sits in it on the line, `rewriteAs`/`nextLine` judge it, and `Transition.wrote` lands the letters from where they were typed. |
 | `ops.ts`, `general.ts` | The small box (both sides, a value, a factor …); b, p, sub in, multiply by 1, chains. |
 | `hub.ts`, `calc.ts`, `calcforms.ts`, `fnpal.ts`, `fntabs.ts` | What Tab, C and f offer (6.2); `lens.ts` plays C's picture. |
@@ -211,7 +211,7 @@ A new move in C gets its picture in `pick.ts`: by its key or rule, one line that
 | `solving.ts`, `answers.ts` | e, cases, domains, inverses; all the answers of an equation that was split. |
 | `matrixkeys.ts`, `matrixfield.ts`, `setkeys.ts` | Matrices on the stage and in a typing box; the sets part. |
 | `graphwork.ts` | What the graph is told to draw, and what a change made in it does to the equations. |
-| `persist.ts`, `replay.ts` | Saving and loading; playing the steps back. |
+| `persist.ts`, `replay.ts` | Saving and loading; playing the steps back, and looking at one from the tree without going there (`lookAt`). |
 
 Classes and modules of their own:
 
@@ -283,7 +283,8 @@ in place on each key; the full layout runs 450 ms after typing stops; only pages
 `pagebar.ts` (the toolbar and its menus), `pagerefs.ts` (references, links, pictures), `givens.ts` (what the page says in the problem a piece of work belongs to: told, not asked; `Page.said`), `pagework.ts` (a
 formula to the stage and its work back, which of its lines show), `paperink.ts` (the paper moving with the work: a
 step goes there symbol by symbol, a kept line dries to ink), `paperplay.ts` (a derivation played on the
-paper, each row out of the one above: ▶ beside it, Alt+P), `pagetools.ts` (what they share).
+paper, each row out of the one above: ▶ beside it, Alt+P), `drop.ts` (pure: where maths let go over the page
+goes, and the document with it there) and `paperdrop.ts` (the paper opening for it while it is held), `pagetools.ts` (what they share).
 
 **The engine on the page.** `doc/steps.ts` (pure) reads what the rows of a display claim (a chain of
 =, or steps with the same solutions); `paper.ts` asks `port.check` in idle time, on drawn pages only.

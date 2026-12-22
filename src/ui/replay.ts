@@ -1,9 +1,10 @@
 // Replay (P): the current equation's steps played again from its start, at the speed you set.
 // ← → change the speed while it plays (the same speed as the setting); Esc or any other key stops
-// it where you were. Methods of App, kept in their own file; app.ts puts them on App.prototype.
+// it where you were. And one step looked at from the tree, without going there. Methods of App, kept in their own file; app.ts puts them on App.prototype.
 import { prefs, setPref, ms } from './prefs';
 import { sound } from './sound';
 import * as sheet from './sheet';
+import { between, linesOf, treeOf, visibleAt } from './tree';
 import { $ } from './shared';
 import type { App } from './app';
 
@@ -61,6 +62,23 @@ export function replayKey(this: App, e: KeyboardEvent): boolean {
   stopReplay.call(this);
   if (e.key === 'Escape') { e.preventDefault(); return true; }
   return false;
+}
+
+/** the pointer rests on a step of the tree: the stage goes there, every piece the way it went when the move
+ *  was made, and the graph with it; it comes back when the pointer leaves (null), a key or a press comes */
+export function lookAt(this: App, id: string | null) {
+  const slot = this.slot;
+  if (!slot || (id && (this.mode !== 'solve' || this.replaying))) return;
+  const at = visibleAt(slot), to = id ?? at, from = this.looking ?? at;
+  if (to === from) return;
+  const { back, on } = between(slot, from, to), step = linesOf(slot).flat().find(s => s.id === to);
+  this.looking = to === at ? null : to;
+  this.peek = this.looking && step ? step.eq : null;
+  this.renderMain(this.travel(back, on));
+  this.graph.draw(this.shown, true);
+  if (this.looking) this.bubble(treeOf(slot).nodes.get(to)?.label || 'where it started', false, 'eq');
+  else $('stage').querySelectorAll('.bubble').forEach(b => b.remove());
+  sound.tick(this.looking ? 2 : 1, 0.6);
 }
 
 function replayBar(app: App) {

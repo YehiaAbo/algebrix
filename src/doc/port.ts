@@ -72,6 +72,11 @@ export interface PageEvents {
   /** a line of the work left out of the paper, or put (back) where it belongs in the path. Whether it shows
    *  now, or null when it has to: the last line is where the work got to */
   choose(work: string, latex: string, path: (WorkLine & { minor?: boolean })[]): boolean | null;
+  /** maths in hand at a point of the screen: the page opens where it would go. How wide it stands there, or 0
+   *  when it isn't over the page */
+  over(x: number, y: number, latex: string): number;
+  /** let go over the page: it is written there. False when it wasn't over the page */
+  drop(): boolean;
   /** the lines the page has from this work, for a copy of each to fly to: the copy, where it goes, and what
    *  to do when it is there (a line is out of sight until then). None when the paper isn't seen */
   landed(work: string): { copy: HTMLElement; place: () => DOMRect | null; land: () => void }[];
