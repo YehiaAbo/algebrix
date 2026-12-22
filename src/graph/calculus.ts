@@ -1,37 +1,16 @@
-// Pictures for calculus: a definite integral as the area under its curve, a limit as the point its
-// curve heads for, a sum as its terms and their running total, and a first-order differential equation as its field of slopes.
-import { Eq, Int, Lim, Sum, evaluate } from '../engine/ast';
+// Pictures for calculus: a limit as the point its curve heads for, a sum as its terms and their running
+// total, and a first-order differential equation as its field of slopes. (An integral: area.ts. A
+// derivative, and an integral without bounds: pair.ts.)
+import { Eq, Lim, Sum, evaluate } from '../engine/ast';
 import { compile } from '../engine/compile';
 import { Pt } from './frame';
-import { fmt, say } from './numbers';
+import { worth } from './area';
+import { say } from './numbers';
 import { Pen, css, hue } from './paint';
 import { curve } from './sample';
 import type { Drawn } from './plane';
 
 const got = (): Drawn => ({ spots: [], tracks: [], facts: new Map() });
-/** a value the best way: exact when it has a name, with its size beside it */
-export const worth = (x: number) => { const t = say(x); return /[√πe/(]/.test(t) ? `${t} ≈ ${fmt(x)}` : t; };
-
-export function drawArea(pen: Pen, n: Int, id: string): Drawn {
-  const { F } = pen, f = compile(n.arg, [n.v]), A = hue(0), out = got(), a = evaluate(n.lo!, {}), b = evaluate(n.hi!, {}), value = evaluate(n, {});
-  const lo = Math.max(Math.min(a, b), F.x0), hi = Math.min(Math.max(a, b), F.x1);
-  if (hi > lo) {
-    // up counts for it, down against: the two parts in two colours
-    const k = Math.max(2, Math.ceil((F.X(hi) - F.X(lo)) / 2)), xs = Array.from({ length: k + 1 }, (_, i) => lo + (hi - lo) * i / k);
-    for (const s of [1, -1]) {
-      const top: Pt[] = xs.map(x => { const y = f(x); return [F.X(x), F.Y(Number.isFinite(y) ? s * Math.max(0, s * Math.max(-1e6, Math.min(1e6, y))) : 0)]; });
-      pen.fill([[[F.X(lo), F.Y(0)], ...top, [F.X(hi), F.Y(0)]]], s > 0 ? A : hue(1), 0.22);
-    }
-    // its value inside it when it is wide enough, else beside it: where the mass is, not where the middle is
-    const ys = xs.map(x => { const y = f(x); return Number.isFinite(y) ? y : 0; }), all = ys.reduce((s, y) => s + Math.abs(y), 0) || 1, x = xs.reduce((s, x, i) => s + x * Math.abs(ys[i]), 0) / all;
-    if (Number.isFinite(value)) pen.name([[F.X(x), F.Y(f(x) / 2)], [F.X(hi) + 22, F.Y(f(x) / 2)], [F.X(lo) - 22, F.Y(f(x) / 2)]], say(value));
-  }
-  pen.pieces(curve(f, F), A);
-  out.tracks.push({ line: id, color: A, at: px => { const x = F.ux(px), y = f(x); return Number.isFinite(y) ? [x, y] : null; } });
-  if (Number.isFinite(value)) out.facts.set(id, `area ${worth(value)}`);
-  return out;
-}
-
 export function drawLimit(pen: Pen, n: Lim, id: string): Drawn {
   const { F } = pen, f = compile(n.arg, [n.v]), A = hue(0), out = got(), to = evaluate(n.to, {}), value = evaluate(n, {});
   pen.pieces(curve(f, F), A);
@@ -63,7 +42,7 @@ export function totals(n: Sum, to: number): { k: number; term: number; total: nu
 }
 
 /** y′ = f(x, y): a dash of that slope at each point of a grid, and the solutions through `through` */
-export function drawSlopes(pen: Pen, e: Eq, [x, y, p]: string[], values: Record<string, number>, through: Pt[]) {
+export function drawSlopes(pen: Pen, e: Eq, [x, y, p]: string[], values: Record<string, number>, through: Pt[], faint = false) {
   const { F, c } = pen, { W, H } = F, L = compile(e.lhs, [x, y, p], values), R = compile(e.rhs, [x, y, p], values);
   // y′ from the equation as typed: it is linear in y′, so two looks give it
   const at = (a: number, b: number, s: number) => L(a, b, s) - R(a, b, s);
@@ -73,7 +52,7 @@ export function drawSlopes(pen: Pen, e: Eq, [x, y, p]: string[], values: Record<
   };
   const gap = 26, len = 8;
   c.save();
-  c.strokeStyle = css('--muted'); c.lineWidth = 1.4; c.globalAlpha = 0.55 * pen.fade;
+  c.strokeStyle = css('--muted'); c.lineWidth = 1.4; c.globalAlpha = (faint ? 0.35 : 0.55) * pen.fade;
   c.beginPath();
   for (let py = gap / 2; py < H; py += gap) for (let px = gap / 2; px < W; px += gap) {
     const m = slope(F.ux(px), F.uy(py)) * F.view.tall;

@@ -123,9 +123,13 @@ function arcRule(kind: 'atan' | 'asin', k: number, m: number, V: () => Node, v: 
 function lnRule(k: number, m: number, X: Node): Node {
   // 2 − 2x² is 2(1 − x²): nothing under a root that needn't be
   const whole = ratNode(Math.sqrt(k / m));
-  if (whole && !Number.isInteger(Math.sqrt(k))) return tidy(times(ratNode(1 / m) ?? num(1 / m), lnRule(k / m, 1, X)));
-  const rk = () => rootOf(k), mX = () => (m === 1 ? cloneFresh(X) : times(rootOf(m), cloneFresh(X)));
-  return tidy(frac(fn('ln', fn('abs', frac(add([rk(), mX()]), add([rk(), neg(mX())])))), times(num(2), rootOf(k * m))));
+  if (whole && m !== 1 && !Number.isInteger(Math.sqrt(k))) return tidy(times(ratNode(1 / m) ?? num(1 / m), lnRule(k / m, 1, X)));
+  // (1/2 + x)/(1/2 − x) reads better as (1 + 2x)/(1 − 2x); with a sum for X its number joins the root:
+  // 1/2 − (y − 1/2) is 1 − y
+  const r = ratNode(Math.sqrt(k)), q = X.k === 'sym' && r?.k === 'frac' && r.den.k === 'num' ? r.den.v : 1;
+  const rk = () => rootOf(q * q * k), mX = () => (m * q === 1 ? cloneFresh(X) : times(rootOf(q * q * m), cloneFresh(X)));
+  const side = (s: 1 | -1) => tidy(add([rk(), ...(X.k === 'add' && m === 1 ? X.terms : [mX()]).map(t => (s < 0 ? neg(cloneFresh(t)) : cloneFresh(t)))]));
+  return tidy(frac(fn('ln', fn('abs', frac(side(1), side(-1)))), times(num(2), rootOf(k * m))));
 }
 
 /** K + M·x² with letters in K or M (a² − x², 1 + b²x²): both constants as they are written, else null */

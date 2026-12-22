@@ -2,18 +2,19 @@
 // it. The line on the stage is always there, with the equations it shares letters with; a system shows
 // its rows, a square matrix its columns, a sum of vectors each of them. You add curves of your own, and a letter with no value gets a
 // slider. A change to a row goes back to the stage through PaneHost.
-import { Eq, Node, defsSig, evaluate, key, num, relOf, symbols, walk } from '../engine/ast';
+import { Eq, Node, children, defsSig, eq as mkEq, evaluate, key, neg, num, relOf, symbols, walk, withChildren } from '../engine/ast';
 import { substitute } from '../engine/calculus';
 import { asPrime } from '../engine/leibniz';
 import { toLatex } from '../engine/latex';
-import { parseEquation } from '../engine/parse';
+import { parseEquation, parseExpr } from '../engine/parse';
 import { Pt } from './frame';
-import { Graph, Scene } from './graph';
+import { Graph, Pull, Scene } from './graph';
 import { GraphList, RowView, Slider } from './list';
-import { niceStep } from './numbers';
+import { niceStep, say } from './numbers';
 import { byColumn, column, matrixPicture } from './matrix';
+import { pairOf, soFar } from './pair';
 import { addRow, pointNode, putColumn, putRow, readPoint, readRow, rowEquation } from './rows';
-import { aimedCurve, Line, Plan, integrand, isFree, joins, lettersOf, lone, planFor, plane, rootOf, shapeOf, slidersFor } from './scene';
+import { aimedCurve, fieldBehind, Line, Plan, integrand, isFree, joins, lettersOf, lone, numberPicture, planFor, plane, rootOf, shapeOf, slidersFor, unnamed } from './scene';
 import { vennPicture } from './venn';
 
 /** what the pane needs from the app */
@@ -111,26 +112,29 @@ export class GraphPane {
     this.graph.show(s, animate, sameSet);
   }
 
-  private scene(shown: Eq): Scene {
-    // dy/dx and dy = … dx draw like y′: the same slope field
-    const main = integrand(shown) ?? asPrime(shown), { others, id } = this.around, given = this.given();
-    const root = rootOf(main, this.around.from);
-    const mainLine: Line = { id: 'main', eq: root === null ? main : this.around.from!, hue: this.around.slot, main: true, ...(root === null ? {} : { root }) };
+  private scene(line: Eq): Scene {
+    const shown = unnamed(line), { others, id, from } = this.around, given = this.given(), pair = pairOf(shown, from), field = pair ? null : fieldBehind(shown, from);
+    // dy/dx and dy = … dx draw like y′: the same slope field. While an equation in y′ is being solved the
+    // field stays, and what solves it is drawn along it
+    const main = pair ? soFar(pair, shown) : field ? (field.over ? shown : field.eq) : integrand(shown) ?? asPrime(shown);
+    const root = rootOf(main, from);
+    const mainLine: Line = { id: 'main', eq: root === null ? main : from!, hue: this.around.slot, main: true, ...(root === null ? {} : { root }) };
     // letters inside a matrix are chosen with sliders, the unknowns beside it are not
     const inside = matrixLetters(main), values: Record<string, number> = {};
     for (const v of inside) values[v] = given.get(v) ?? this.value(v).v;
     const at = inside.length ? inside.reduce<Eq>((e, v) => substitute(e, v, num(values[v])) as Eq, main) : main;
     const mat = matrixPicture(at), venn = mat ? null : vennPicture(main, this.aim);
     if (mat || venn) return { id, main, mat, venn, values, lines: [], plan: { kind: 'plane', axes: mat?.names ?? [] }, sig: defsSig.v };
-    const letters = [...lettersOf(main)].sort().join(), plan = planFor(main, others.map(o => o.eq), this.axes.get(letters));
-    if (plan.kind === 'plane' || plan.kind === 'space') this.axes.set(letters, plan.axes);
+    const letters = [...lettersOf(main)].sort().join(), plan: Plan = pair ? { kind: 'plane', axes: [pair.v], sides: true } : field?.over ? { kind: 'plane', axes: field.axes.slice(0, 2) } : planFor(main, others.map(o => o.eq), this.axes.get(letters));
+    if (!pair && !field && (plan.kind === 'plane' || plan.kind === 'space')) this.axes.set(letters, plan.axes);
     const mine = this.own.filter(o => o.eq).map((o): Line => ({ id: o.id, eq: o.eq!, hue: o.hue, own: true }));
     const known = [...lettersOf(main), ...mine.flatMap(l => lettersOf(l.eq)), ...given.keys()];
     const beside = plan.kind === 'plane' || plan.kind === 'space' ? others.filter(o => joins(o.eq, plan.axes, known) && !(plan.sides && relOf(o.eq) !== 'expr')).map((o): Line => ({ id: `slot${o.slot}`, eq: o.eq, hue: o.slot })) : [];
-    const lines = [...(this.main ? [mainLine] : []), ...beside, ...mine];
-    if (plan.kind !== 'none') for (const v of slidersFor(lines, plan.axes)) values[v] = given.get(v) ?? this.value(v).v;
+    const curves: Line[] = pair ? [{ id: 'pair', eq: mkEq(pair.of, num(0), 'expr'), hue: this.around.slot + 1 }] : [];
+    const lines = [...(this.main ? [mainLine] : []), ...curves, ...beside, ...mine];
+    if (plan.kind !== 'none') for (const v of slidersFor(lines, plan.axes)) values[v] = given.get(v) ?? this.value(v, pair ? 0 : 1).v;
     const aimed = main === shown ? aimedCurve(main, this.aim, plan, values) : null;
-    return { id, main, mat, venn, values, plan, lines: [...lines.filter(l => this.shown(l.id)), ...(aimed && this.shown('main') ? [aimed] : [])], sig: defsSig.v };
+    return { id, main, mat, venn, values, plan, pair, field: field?.over ? field : null, lines: [...lines.filter(l => this.shown(l.id)), ...(aimed && this.shown('main') ? [aimed] : [])], sig: defsSig.v };
   }
   private shown(id: string) { const o = this.own.find(p => p.id === id); return o ? o.on : !this.off.has(id); }
 
@@ -163,7 +167,8 @@ export class GraphPane {
         const loose = !lettered && !!putRow(main, 0, M.rows[0]);
         out.push(...M.rows.map((r, i): RowView => ({ k: 'maths', id: `row${i}`, hue: i, on: null, eq: rowEquation(r, M.names), fixed: !loose, acts: [] })), ...(this.adding ? [{ k: 'maths', id: 'newrow', hue: M.rows.length, on: null, eq: null, acts: [] } as RowView] : []), { k: 'maths', id: 'matrix', hue: 0, on: null, eq: null, fixed: true, acts: [] });
       }
-    } else if (main) out.push({ k: 'maths', id: 'main', main: true, hue: slot, two: s.plan.sides && relOf(main) === '=', on: s.venn || s.plan.kind === 'none' ? null : this.shown('main'), eq: integrand(main) ?? main, acts: [], ...(integrand(main) ? { fixed: true, lead: 'inside ∫' } : {}) });
+    } else if (main) out.push({ k: 'maths', id: 'main', main: true, hue: slot, two: s.plan.sides && relOf(main) === '=', on: s.venn || s.plan.kind === 'none' ? null : this.shown('main'), eq: s.pair ? main : integrand(main) ?? main, acts: [], ...(!s.pair && integrand(main) ? { fixed: true, lead: 'inside ∫' } : {}) });
+    if (s.pair) out.push({ k: 'maths', id: 'pair', hue: slot + 1, on: this.shown('pair'), eq: mkEq(s.pair.of, num(0), 'expr'), fixed: true, acts: [], lead: s.pair.ask === 'slope' ? 'the curve' : 'inside ∫' });
     if (s.venn) out.push({ k: 'maths', id: 'sets', hue: 0, on: null, eq: null, fixed: true, acts: [] });
     if (!s.mat && !s.venn) {
       const known = Object.keys(s.values);
@@ -258,7 +263,8 @@ export class GraphPane {
   }
 
   /** a line of a system or an arrow of a matrix, dragged to where it goes through `to` */
-  private pull(what: 'row' | 'column', i: number, [x, y]: Pt, done: boolean) {
+  private pull(what: Pull, i: number, [x, y]: Pt, done: boolean) {
+    if (what === 'bound') return this.pullBound(i, x, done);
     const M = this.graph.scene?.mat;
     if (!M || !this.main || Object.keys(this.graph.scene!.values).length) return;
     const snap = (v: number) => { const s = this.graph.grain; return +(Math.round(v / s) * s).toFixed(6); };
@@ -267,11 +273,21 @@ export class GraphPane {
     if (e) this.host.change(this.around.slot, e, done);
   }
 
+  /** an end of an integral's area, dragged: the bound on the stage */
+  private pullBound(i: number, x: number, done: boolean) {
+    const pic = this.main && numberPicture(this.main), old = pic?.k === 'int' && (i ? pic.hi : pic.lo);
+    if (!old || pic?.k !== 'int') return;
+    const at = this.graph.snapped(x), now = { ...(at < 0 ? neg(parseExpr(plainly(-at))) : parseExpr(plainly(at))), id: old.id } as Node;
+    if (key(now) === key(old) && !done) return;
+    const put = (n: Node): Node => (n === old ? now : children(n).length ? withChildren(n, children(n).map(put)) : n);
+    this.host.change(this.around.slot, put(this.main!) as Eq, done);
+  }
+
   /* ---------------- sliders ---------------- */
 
-  private value(v: string): Slider {
+  private value(v: string, start = 1): Slider {
     let s = this.sliders.get(v);
-    if (!s) { s = /^[mnN]$/.test(v) ? { v: 2, lo: 0, hi: 10, step: 1 } : { v: 1, lo: -5, hi: 5, step: 0.1 }; this.sliders.set(v, s); }
+    if (!s) { s = /^[mnN]$/.test(v) ? { v: 2, lo: 0, hi: 10, step: 1 } : { v: start, lo: -5, hi: 5, step: 0.1 }; this.sliders.set(v, s); }
     return s;
   }
   private slide(name: string, p: Partial<Slider>) {
@@ -330,5 +346,7 @@ function matrixLetters(e: Eq): string[] {
   walk(e, n => { if (n.k === 'mat' && n.rows.some(r => r.items.length > 1)) symbols(n).forEach(v => out.add(v)); });
   return [...out];
 }
+/** a value said the way it is typed */
+const plainly = (x: number) => say(x).replace(/√(\d+)/g, 'sqrt($1)');
 /** what a side with no letters is worth */
 const number = (n: Node) => { const f = symbols(n).length ? NaN : evaluate(n, {}); return Number.isFinite(f) ? f : null; };

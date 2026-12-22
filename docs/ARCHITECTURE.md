@@ -173,8 +173,10 @@ change, never only where they are drawn.
 | `graph.ts`, `frame.ts`, `framing.ts`, `paint.ts` | The canvas: view, pan, zoom, pointer; units to pixels; what a view should hold for a new problem; pens and labels. |
 | `scene.ts`, `answers.ts`, `numbers.ts` | What a line of work is a picture of (axes, sliders, kind); what it answers in words; ticks and exact coordinates. |
 | `plane.ts`, `sample.ts`, `patient.ts` | Curves, regions and where they meet; sampling with jumps and poles; slow functions without holding up a key. |
-| `space.ts`, `calculus.ts` | Surfaces in a box you turn; areas, limits and sums. |
-| `matrix.ts`, `arrows.ts`, `rows.ts`, `venn.ts` | A system as lines or planes, a matrix as arrows you drag, its rows as equations; sets as a Venn diagram. |
+| `space.ts`, `calculus.ts` | Surfaces in a box you turn; limits, sums and slope fields. |
+| `pair.ts` | A curve beside its slope (d/dx f) or its area so far (∫ f dx): one picture from the question to the last line. |
+| `area.ts` | ∫ₐᵇ as an area whose ends you drag; a substitution reshapes it strip by strip, each keeping its size. |
+| `matrix.ts`, `arrows.ts`, `rows.ts`, `venn.ts` | A system as lines or planes, a matrix as arrows you drag, a product as its factors one after the other, its rows as equations; sets as a Venn diagram. |
 
 The pictures in C (`src/story/`): `sceneFor(section, equation, aim, letter, move)` gives a `Scene`, which draws
 itself at a moment (`i`: how far it has come in, `t`: how far the move has played). `ui/lens.ts` plays them:

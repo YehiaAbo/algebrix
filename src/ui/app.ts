@@ -621,7 +621,7 @@ export class App {
 
   apply(r: CheckedResult, pitch = 1, opts: { quietLabel?: boolean; typed?: string; wrote?: Transition['wrote']; /** the line shows it already (a piece put down): nothing flies in again */ held?: boolean } = {}) {
     if (isErr(r)) { this.refuse(r.error); return false; }
-    this.settle();
+    this.fromHere();
     // a group that lands inside a sum (or product) of its own kind melts into it; remember its ends,
     // so the aim stays on exactly what moved instead of growing to the whole side
     const run = runOf(r.eq, r.select ?? null), x0 = this.across(this.sel);
@@ -718,7 +718,7 @@ export class App {
 
   undo() {
     const from = this.at, was = this.slot;
-    this.settle();
+    this.fromHere();
     if (!sheet.undo(this)) { this.refuse('Nothing to undo. This is the original.'); return; }
     if (was) this.restored(was);
     this.afterJump(this.slot === was ? this.played(this.at + 1, from, true) : { quick: true });

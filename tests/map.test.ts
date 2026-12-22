@@ -19,3 +19,13 @@ describe('the map of the code', () => {
     expect(named.filter(f => !have.has(f) && !f.endsWith('.test.ts') && !['index.ts', 'types.ts'].includes(f))).toEqual([]);
   });
 });
+
+describe('App, in parts', () => {
+  it('no two parts give it a method of the same name: the later one would quietly win', () => {
+    const app = readFileSync('src/ui/app.ts', 'utf8'), at = new Map<string, string[]>();
+    for (const [, file] of app.matchAll(/import \* as \w+Part from '\.\/(\w+)'/g))
+      for (const [, name] of readFileSync(`src/ui/${file}.ts`, 'utf8').matchAll(/^export (?:async )?(?:function|const) (\w+)/gm)) at.set(name, [...(at.get(name) ?? []), file]);
+    expect(at.size).toBeGreaterThan(50);
+    expect([...at].filter(([, files]) => files.length > 1)).toEqual([]);
+  });
+});

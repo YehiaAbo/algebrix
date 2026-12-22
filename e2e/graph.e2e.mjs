@@ -16,6 +16,44 @@ export const tests = {
     for (const [s, want] of [['x^2 = 2x + 3', 'x = −1, 3'], ['x^2 = 2', 'x = −√2, √2'], ['sin(x) = 1/2', 'x = π/6 + 2πn, 5π/6 + 2πn'], ['x^2 - 2x < 3', '−1 < x < 3'], ['int_0^2 x^2 dx', 'area 8/3 ≈ 2.667'], ['lim_(x->0) sin(x)/x', 'heads for 1']]) { await load(s); await fact(p, 'main', want); }
   },
 
+  async 'd/dx f shows the slope of f at the pointer, ∫ f dx the area so far, and the answer keeps the picture'({ p, load, key, wait, until }) {
+    await load('d/dx (x^3 - 3x)'); await wait(1400);
+    await p.mouse.move(...await at(p, 3, 1));
+    await fact(p, 'main', 'slope 24 at x = 3');
+    await p.mouse.move(...await at(p, -1.03, 1));
+    await fact(p, 'main', 'slope 0 at x = −1');
+    await key('e');
+    await until(s => s.eq === '3x^2 − 3', 'worked out');
+    await fact(p, 'main', 'slope 0 at x = −1');
+    await load('int x^2 dx'); await wait(1400);
+    await p.mouse.move(...await at(p, 1, 1));
+    await fact(p, 'main', 'area 1/3 at x = 1');
+    await key('e');
+    await until(s => s.eq === 'x^3/3 + C', 'worked out');
+    await fact(p, 'main', 'area 1/3 at x = 1');
+  },
+
+  async 'an end of an area is dragged: the bound on the stage goes with it, and u brings it back'({ p, load, key, wait, until }) {
+    await load('int_0^2 x^2 dx'); await wait(500);
+    await drag(p, await at(p, 2, 0), await at(p, 3.1, 0));
+    await until(s => s.eq === '∫_{0}^{3} x^2 dx', 'the bound is 3');
+    await fact(p, 'main', 'area 9');
+    await key('u');
+    await until(s => s.eq === '∫_{0}^{2} x^2 dx', 'undone');
+    await load('int_0^(pi/2) sin(x) dx'); await wait(500);
+    await drag(p, await at(p, Math.PI / 2, 0), await at(p, 1.02, 0));
+    await until(s => s.eq === '∫_{0}^{π/3} sin(x) dx', 'along an angle it stops at parts of π');
+  },
+
+  async 'a slope field stays while its equation is solved, and what solves it is drawn over it'({ p, load, key, until }) {
+    const kind = () => p.evaluate(() => { const s = window.algebrix.graph.graph.scene; return `${s.plan.kind}${s.field ? ' over the field' : ''}`; });
+    await load("y' = 2x y");
+    await poll(p, async () => (await kind()) === 'slopes', 'the field');
+    await key('e');
+    await until(s => s.eq === 'y = Ce^(x^2)', 'solved', 12000);
+    await poll(p, async () => { const k = await kind(); return k === 'plane over the field' || k; }, 'the answer over it');
+  },
+
   async 'a row typed over changes the stage; Esc leaves it; u brings back what it was, with its steps'({ p, load, key, wait, until }) {
     await wide(p, wait);
     await load('x^2 = 2x + 3');
@@ -125,7 +163,7 @@ export const tests = {
     await load('sum_{k=1}^6 k^2');
     await fact(p, 'main', 'total 91');
     await load('int x^2 ln x dx');
-    await poll(p, async () => { const t = await p.locator('#graph-list .gl-row[data-id="main"] .gl-math').getAttribute('data-lead'); return t === 'inside ∫' || t; }, 'the curve is named as what is under the ∫');
+    await poll(p, async () => { const t = await p.locator('#graph-list .gl-row[data-id="pair"] .gl-math').getAttribute('data-lead'); return t === 'inside ∫' || t; }, 'the curve is named as what is under the ∫');
     await load('<1,2>+<3,1>');
     await fact(p, 'matrix', '45° apart');
     await wait(600);

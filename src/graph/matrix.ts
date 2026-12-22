@@ -3,7 +3,7 @@
 // they lie along the axes and the answer can be read off. A square matrix by itself is where it sends
 // the unit arrows, and vectors are arrows too (arrows.ts draws those). Pure geometry (matrixPicture,
 // blend, planeFaces) and the lines; graph.ts owns the canvas and the view, space.ts the box.
-import { Eq, Node, Vec, evaluate, key, symbols, relOf, walk } from '../engine/ast';
+import { Eq, Node, Vec, evaluate, isMatrix, key, symbols, relOf, walk } from '../engine/ast';
 import { system } from '../engine/matrix';
 import { det3, eigen } from './arrows';
 import type { Frame, Pt } from './frame';
@@ -13,10 +13,14 @@ import { P3, clip } from './space';
 
 /** lines, planes: the rows of a system. map, solid: the columns of a square matrix, in the plane and in
  *  space. arrows: vectors, side by side as columns */
-export interface MatPic { kind: 'lines' | 'planes' | 'map' | 'solid' | 'arrows'; rows: number[][]; names: string[]; /** the one point on all of them */ at: number[] | null; none: boolean }
+export interface MatPic { kind: 'lines' | 'planes' | 'map' | 'solid' | 'arrows'; rows: number[][]; names: string[]; /** the one point on all of them */ at: number[] | null; none: boolean;
+  /** a product: its factors in the order they act, the one on the right first */ acts?: number[][][];
+  /** the vector it is put to */ on?: number[] }
 export const byColumn = (P: MatPic) => P.kind === 'map' || P.kind === 'solid' || P.kind === 'arrows';
 export const inSpace = (P: MatPic) => P.kind === 'planes' || P.kind === 'solid' || (P.kind === 'arrows' && P.rows.length === 3);
 export const column = (rows: number[][], j: number) => rows.map(r => r[j]);
+/** where a matrix sends a vector */
+export const sent = (rows: number[][], v: number[]) => rows.map(r => r.reduce((s, x, i) => s + x * v[i], 0));
 
 const nums = (ns: Node[]) => { const vs = ns.map(n => (symbols(n).length ? NaN : evaluate(n, {}))); return vs.every(Number.isFinite) ? vs : null; };
 const EPS = 1e-9;
@@ -53,7 +57,7 @@ export function matrixPicture(e: Eq): MatPic | null {
   const XYZ = ['x', 'y', 'z'];
   if (rel === 'expr') {
     const M = e.lhs.k === 'fn' && e.lhs.name === 'det' ? e.lhs.arg : e.lhs;
-    if (M.k !== 'mat') return arrowsPicture(e);
+    if (M.k !== 'mat') return workedOut(M) ?? arrowsPicture(e);
     const cols = M.rows[0].items.length;
     if (M.bar && cols - M.bar === 1) return make(M.rows.map(r => nums(r.items)), M.vars ?? XYZ.slice(0, M.bar));
     if (M.bar || cols > 3 || cols < 2 || M.rows.length !== cols) return null;
@@ -87,6 +91,54 @@ export function matrixPicture(e: Eq): MatPic | null {
     return make(normals.map(v => [...v, v.reduce((s, x, i) => s + x * p[i], 0)]), names);
   }
   return null;
+}
+
+/** an expression of square matrices of numbers, worked out: a sum, a product, a whole power, an inverse */
+export function valueOf(n: Node): number[][] | null {
+  if (n.k === 'mat') { const rows = n.bar ? [] : n.rows.map(r => nums(r.items)); return rows.length && rows.every((r): r is number[] => r?.length === rows.length) ? rows : null; }
+  if (n.k === 'neg') { const a = valueOf(n.arg); return a && scaled(a, -1); }
+  if (n.k === 'add') { const ts = n.terms.map(valueOf); return ts.every((t): t is number[][] => t?.length === ts[0]?.length) ? ts.reduce((a, b) => a.map((r, i) => r.map((x, j) => x + b[i][j]))) : null; }
+  if (n.k === 'mul') { const by = acting(n.factors); return by && by.reduce((m, f) => times(f, m)); }
+  if (n.k === 'pow' && n.exp.k !== 'sym') {
+    const a = valueOf(n.base), k = nums([n.exp])?.[0] ?? NaN, b = a && k < 0 ? inverse(a) : a;
+    return b && Number.isInteger(k) && k && Math.abs(k) <= 12 ? Array.from({ length: Math.abs(k) - 1 }).reduce<number[][]>(m => times(m, b), b) : null;
+  }
+  return null;
+}
+export const unit = (n: number) => Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)));
+/** part of the way (0 to 1) through what m does to P. In the plane it turns while it stretches, so a
+ *  quarter turn goes round and never through the middle */
+export function swing(m: number[][], t: number, P: number[][]): number[][] {
+  const flat = m.length === 2 ? m[0][0] * m[1][1] - m[0][1] * m[1][0] : -1, a = flat > 0 ? Math.atan2(m[1][0] - m[0][1], m[0][0] + m[1][1]) : 0;
+  const turn = (w: number) => [[Math.cos(w), -Math.sin(w)], [Math.sin(w), Math.cos(w)]], S = a ? times(turn(-a), m) : m, part = S.map((r, i) => r.map((x, j) => (i === j ? 1 - t : 0) + x * t));
+  return times(a ? times(turn(a * t), part) : part, P);
+}
+const scaled = (a: number[][], k: number) => a.map(r => r.map(x => k * x));
+export const times = (a: number[][], b: number[][]) => a.map(r => b[0].map((_, j) => r.reduce((s, x, i) => s + x * b[i][j], 0)));
+function inverse(a: number[][]): number[][] | null {
+  const n = a.length, cols = a.map((_, j) => meet(a.map((r, i) => [...r, i === j ? 1 : 0]), n).at);
+  return cols.every((c): c is number[] => !!c) ? a.map((_, i) => cols.map(c => c[i])) : null;
+}
+/** the factors in the order they act on a vector, the last one first. A number among them scales the end of it */
+function acting(factors: Node[]): number[][][] | null {
+  const out: number[][][] = [];
+  let k = 1;
+  for (const f of [...factors].reverse()) {
+    const m = isMatrix(f) ? valueOf(f) : null, c = m || isMatrix(f) || f.k === 'vec' ? undefined : nums([f])?.[0];
+    if (c !== undefined) { k *= c; continue; }
+    if (!m || (out.length && out[0].length !== m.length)) return null;
+    out.push(m);
+  }
+  if (out.length && k !== 1) out.push(scaled(unit(out[0].length), k));
+  return out.length ? out : null;
+}
+/** AB, A², A⁻¹: where it sends the plane, one factor after the other; Av: the same, with v carried along */
+function workedOut(n: Node): MatPic | null {
+  const f = n.k === 'mul' ? n.factors : [n], v = f[f.length - 1], one = v.k === 'vec' ? v.items : v.k === 'mat' && v.rows.length > 1 && v.rows.every(r => r.items.length === 1) ? v.rows.map(r => r.items[0]) : null, on = one && nums(one);
+  if (one && !on || one && f.length < 2) return null;
+  const many = (one ? f.slice(0, -1) : f).flatMap(m => (m.k === 'pow' && m.exp.k === 'num' && m.exp.v > 1 && m.exp.v <= 5 ? Array<Node>(m.exp.v).fill(m.base) : [m])), acts = acting(many), rows = acts?.reduce((m, f) => times(f, m)), d = rows?.length;
+  if (!acts || !rows || (d !== 2 && d !== 3) || (on && on.length !== d)) return null;
+  return { kind: d === 2 ? 'map' : 'solid', rows, names: ['x', 'y', 'z'].slice(0, d), at: null, none: false, ...(acts.length > 1 ? { acts } : {}), ...(on ? { on } : {}) };
 }
 
 /** the vectors of numbers written in an expression, each once: ⟨1, 2⟩ + ⟨3, 1⟩ has two */

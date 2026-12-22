@@ -1,6 +1,8 @@
 // What a graph is of: which letters are its axes, which become sliders, and what each line looks like
 // there (a curve, the two sides of an equation, a region, a surface). Pure.
-import { Eq, Node, Int, Lim, Sum, DEFS, symbols, walk, findPath, relOf, isIneq, isMatrix, evaluate, holds, paramsOf, num, sym, eq as mkEq } from '../engine/ast';
+import { Eq, Node, Int, Lim, Sum, DEFS, LETS, children, symbols, walk, findPath, withChildren, relOf, isIneq, isMatrix, evaluate, holds, paramsOf, num, sym, eq as mkEq } from '../engine/ast';
+import { substitute } from '../engine/calculus';
+import { asPrime } from '../engine/leibniz';
 import { toText } from '../engine/print';
 
 /** one line of the graph: an equation on the stage, or a plot of your own. hue: which colour (0…5).
@@ -72,6 +74,26 @@ export function slopeLetters(L: string[]): string[] | null {
   if (!p || !y || L.some(v => v.endsWith('″') || (v.endsWith('′') && v !== p))) return null;
   const rest = L.filter(v => v !== p && v !== y);
   return [rest.find(v => RUNS.includes(v)) ?? rest.find(v => !chosen(v)) ?? (y === 'x' ? 't' : 'x'), y, p];
+}
+
+/** ∫ 2x cos u dx with u = x² named: what stands under a ∫, a d/dx, a Σ or a lim in its own letter alone,
+ *  so naming a piece leaves the picture as it was */
+export function unnamed(e: Eq): Eq {
+  const back = (n: Node, v: string): Node => symbols(n).reduce((m, u) => { const is = u !== v && LETS.get(u); return is && symbols(is).includes(v) ? substitute(m, u, is) : m; }, n);
+  const go = (n: Node): Node => ((n.k === 'int' || n.k === 'deriv' || n.k === 'sum' || n.k === 'lim') && symbols(n.arg).some(u => LETS.has(u)) ? withChildren(n, children(n).map(c => (c === n.arg ? back(c, n.v) : c))) : children(n).length ? withChildren(n, children(n).map(go)) : n);
+  return LETS.size ? go(e) as Eq : e;
+}
+
+/** solving y′ = f(x, y): the field of the question, and whether this line can be drawn over it (y = Ceˣ,
+ *  ln|y| = x² + C) or the field alone stands for it (∫ dy/y = ∫ 2x dx). Null when from isn't one, or
+ *  this line is one itself */
+export interface Field { eq: Eq; axes: string[]; over: boolean }
+export function fieldBehind(e: Eq, from?: Eq): Field | null {
+  const q = from && asPrime(from), axes = q && slopeLetters(lettersOf(q).filter(v => !isFree(v)));
+  if (!q || !axes || relOf(e) !== '=' || slopeLetters(lettersOf(asPrime(e)).filter(v => !isFree(v)))) return null;
+  const L = lettersOf(e), known = lettersOf(q), [x, y, p] = axes;
+  const over = L.includes(y) && !L.includes(p) && L.every(v => isFree(v) || v === x || known.includes(v)) && !some(e, n => n.k === 'int' || n.k === 'deriv');
+  return { eq: q, axes, over };
 }
 
 /** an integral still to be worked out has a curve all the same: what is under its ∫. Null when e has none */

@@ -25,6 +25,8 @@ export interface Plane {
   /** the line drawn bolder, because the list points at it */
   hot: string | null;
   before: (id: string) => Before | null;
+  /** the lines are answers to one question, each by itself: where they cross means nothing */
+  apart?: boolean;
 }
 export interface Drawn { spots: Spot[]; tracks: Track[]; facts: Map<string, string> }
 
@@ -62,7 +64,7 @@ export function drawPlane(P: Plane): Drawn {
     if (s.k === 'curve') { drawCurve(P, l, s, out); continue; }
     drawLevel(P, l, h, v, out);
   }
-  if (!plan.sides) meetings(P, h, v, out);
+  if (!plan.sides && !P.apart) meetings(P, h, v, out);
   return out;
 }
 

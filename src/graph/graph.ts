@@ -3,16 +3,19 @@
 // what the scene is of, its list and its sliders belong to pane.ts.
 // Drag pans (or turns, in 3D), scroll zooms at the pointer, Shift + drag stretches one axis, a double
 // click frames it again. Hover reads a curve or a point, a click keeps the point's label.
-import { Eq, key, walk } from '../engine/ast';
+import { Eq, Int, evaluate, key, walk } from '../engine/ast';
+import { compile } from '../engine/compile';
 import { Frame, HOME, Pt, View, between, clamp, fit, zoomAt } from './frame';
-import { point, say } from './numbers';
+import { niceStep, point, say } from './numbers';
 import { Pen, css, drawGrid, hue, nameAxes, themeKey } from './paint';
 import { Patient } from './patient';
 import { Before, Drawn, Spot, drawPlane } from './plane';
-import { drawArea, drawLimit, drawSlopes, drawSum, worth } from './calculus';
+import { drawLimit, drawSlopes, drawSum } from './calculus';
+import { Outline, drawArea, drawReshaped, endAt, reshape, worth } from './area';
+import { Pair, drawPair, inView, restAt } from './pair';
 import { EYE, Eye, Face, P3, drawSpace, facing, mix, rgb, surface } from './space';
-import { Line, Plan, asSurface, numberPicture, plane, shapeOf } from './scene';
-import { MatPic, blend, byColumn, column, crossLine, drawLines, inSpace, matrixFact, planeFaces, rowAt } from './matrix';
+import { Field, Line, Plan, asSurface, numberPicture, plane, shapeOf } from './scene';
+import { MatPic, blend, byColumn, column, crossLine, drawLines, inSpace, matrixFact, planeFaces, rowAt, sent, swing, times } from './matrix';
 import { arrow, blockCorners, blockFaces, drawArrows, drawMap, tipAt } from './arrows';
 import { VennPic, bitsOf, drawVenn } from './venn';
 import { spotsToFit } from './framing';
@@ -23,21 +26,28 @@ export interface Scene {
   id: string;
   main: Eq; lines: Line[]; plan: Plan; values: Record<string, number>;
   mat: MatPic | null; venn: VennPic | null;
+  /** a curve and its slope, or the area under it so far */
+  pair?: Pair | null;
+  /** the slope field this line solves, drawn behind it */
+  field?: Field | null;
   /** functions the lines use, as text: a curve remembered under the old ones is worked out again */
   sig: string;
 }
+
+/** what can be taken hold of: a line of a system, the tip of a matrix's arrow, an end of an area */
+export type Pull = 'row' | 'column' | 'bound';
 
 /** what the graph tells its pane */
 export interface GraphHost {
   /** what each line says now (where it meets, an area), and why there is no picture */
   said(facts: Map<string, string>, why: string): void;
-  /** the pointer took hold of a line of a system or the tip of a matrix's arrow, and moved it here */
-  pull(what: 'row' | 'column', i: number, to: Pt, done: boolean): void;
+  /** the pointer took hold of one of these, and moved it here */
+  pull(what: Pull, i: number, to: Pt, done: boolean): void;
   /** the pointer is on this line (or none) */
   over(line: string | null): void;
 }
 
-const MORPH = 320;
+const MORPH = 320, RESHAPE = 950, TRACE = 1150;
 
 export class Graph {
   scene: Scene | null = null;
@@ -87,12 +97,26 @@ export class Graph {
     const was = this.scene, sameKind = !!was && kindOf(was) === kindOf(next) && was.plan.axes.join() === next.plan.axes.join();
     const other = !was || was.id !== next.id || !sameKind;
     this.scene = next;
+    // the same line again (the aim moved) while its picture is still on its way: it goes on
+    if (was && !other && (this.shape || this.traced < 1) && key(was.main) === key(next.main)) return;
     if (!was || was.sig !== next.sig || other) this.work.stop();
     if (other) { this.pins = []; this.through = []; }
     if (next.mat) return this.showMatrix(next.mat, sameKind ? was!.mat : null, animate, other);
     if (next.venn) return this.showSets(next.venn, sameKind ? was!.venn : null, animate);
     if (other && next.plan.kind === 'space') this.eye = { ...EYE };
     this.before.clear();
+    this.shape = null; this.traced = 1;
+    const of = animate && was?.plan.kind === 'area' && !was.mat && !was.venn && this.area ? [numberPicture(was.main) as Int, this.area] as [Int, Int] : null, ends = of && reshape(...of);
+    if (of && ends) {
+      this.shape = { of, ends, t: 0 };
+      this.go(this.framed(next), RESHAPE);
+      return this.play(RESHAPE, t => { this.shape!.t = t * t * (3 - 2 * t); }, () => { this.shape = null; });
+    }
+    if (next.pair && (other || !was?.pair || key(was.pair.of) !== key(next.pair.of))) {
+      this.fade = 1; this.at = null;
+      if (other) this.view = this.framed(next) ?? HOME;
+      return this.play(TRACE, t => { this.traced = t; });
+    }
     if (animate && sameKind) for (const l of next.lines) {
       const old = was!.lines.find(o => o.id === l.id), shape = old && shapeOf(old, was!.plan);
       if (old && shape && key(old.eq) !== key(l.eq) && !(still && shape.k !== 'sides')) this.before.set(l.id, { shape, eq: old.eq, values: was!.values, t: 0 });
@@ -121,14 +145,14 @@ export class Graph {
   /* ---------------- the view ---------------- */
 
   private viewRaf = 0;
-  private go(to: View | null) {
+  private go(to: View | null, len = 340) {
     if (!to || !this.box.w) return;
     cancelAnimationFrame(this.viewRaf);
     const from = this.view, t0 = performance.now();
     if (from === to) return;
     const tick = () => {
-      const t = Math.min(1, (performance.now() - t0) / 340);
-      this.view = t < 1 ? between(from, to, ease(t)) : to;
+      const t = Math.min(1, (performance.now() - t0) / len);
+      this.view = t < 1 ? between(from, to, len > 340 ? t * t * (3 - 2 * t) : ease(t)) : to;
       this.render();
       if (t < 1) this.viewRaf = requestAnimationFrame(tick);
     };
@@ -195,7 +219,7 @@ export class Graph {
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (!drag.moved && Math.abs(dx) + Math.abs(dy) <= 3) return;
       drag.moved = true; drag.x = e.clientX; drag.y = e.clientY;
-      canvas.style.cursor = 'grabbing';
+      canvas.style.cursor = drag.pull?.what === 'bound' ? 'ew-resize' : 'grabbing';
       const F = this.F;
       if (drag.pull) return this.host.pull(drag.pull.what, drag.pull.i, [F.ux(px), F.uy(py)], false);
       cancelAnimationFrame(this.viewRaf);
@@ -230,9 +254,18 @@ export class Graph {
     canvas.addEventListener('dblclick', () => this.reset());
   }
 
-  /** the row or arrow under the pointer, which a drag would move */
-  private grabbed(px: number, py: number): { what: 'row' | 'column'; i: number } | null {
-    const M = this.scene?.mat;
+  /** the integral whose area is drawn */
+  private get area(): Int | null { const s = this.scene, n = s && s.plan.kind === 'area' && !s.mat && !s.venn ? numberPicture(s.main) : null; return n?.k === 'int' ? n : null; }
+  /** where a dragged end goes: whole numbers, closer in when zoomed in; parts of π along an angle */
+  snapped(x: number): number {
+    const s = this.scene, step = s && anAngle(s, s.plan.axes[0]) ? Math.PI / 12 : this.grain;
+    return +(Math.round(x / step) * step).toFixed(12);
+  }
+
+  /** the row, the arrow or the end of an area under the pointer, which a drag would move */
+  private grabbed(px: number, py: number): { what: Pull; i: number } | null {
+    const M = this.scene?.mat, area = this.area;
+    if (area && !this.shape) { const i = endAt(area, this.F, px, py); return i < 0 ? null : { what: 'bound', i }; }
     if (!M || inSpace(M)) return null;
     const i = byColumn(M) ? tipAt(M.rows, this.F, px, py) : rowAt(M.rows, this.F, px, py);
     return i < 0 ? null : { what: byColumn(M) ? 'column' : 'row', i };
@@ -241,7 +274,7 @@ export class Graph {
   private look(px: number, py: number) {
     const g = this.grabbed(px, py);
     this.hold = g?.i ?? -1;
-    this.canvas.style.cursor = g ? 'move' : this.scene?.venn ? 'default' : '';
+    this.canvas.style.cursor = g ? (g.what === 'bound' ? 'ew-resize' : 'move') : this.scene?.venn ? 'default' : '';
     if (this.scene?.mat) this.host.over(g ? `${g.what}${g.i}` : null);
   }
   private near(px: number, py: number): Spot | null {
@@ -306,7 +339,7 @@ export class Graph {
     this.grid(pen, [h, named ? v : ''], [anAngle(s, h), named && anAngle(s, v)]);
     if (plan.kind === 'none') return out;
     const pic = numberPicture(s.main);
-    if (plan.kind === 'area' && pic?.k === 'int') return drawArea(pen, pic, s.lines[0]?.id ?? '');
+    if (plan.kind === 'area' && pic?.k === 'int') return this.shape ? this.drawShape(pen, pic, s.lines[0]?.id ?? '') : drawArea(pen, pic, s.lines[0]?.id ?? '', this.hold);
     if (plan.kind === 'limit' && pic?.k === 'lim') return drawLimit(pen, pic, s.lines[0]?.id ?? '');
     if (plan.kind === 'sum' && pic?.k === 'sum') return drawSum(pen, pic, s.lines[0]?.id ?? '');
     if (slopes) {
@@ -315,7 +348,47 @@ export class Graph {
       out.facts.set(s.lines[0]?.id ?? '', this.through.length ? `through ${this.through.map(point).join(', ')}` : 'click a point for the solution through it');
       return out;
     }
-    return drawPlane({ pen, plan, lines: s.lines, values: s.values, work: this.work, sig: s.sig, hot: this.hot, before: id => this.before.get(id) ?? null });
+    if (s.field) drawSlopes(pen, s.field.eq, s.field.axes, s.values, [], true);
+    const all = (lines: Line[]) => drawPlane({ pen, plan, lines, values: s.values, work: this.work, sig: s.sig, hot: this.hot, apart: !!s.field, before: id => this.before.get(id) ?? null });
+    return s.pair ? this.drawTwo(s, s.pair, pen, all) : all(s.lines);
+  }
+
+  /* ---------------- a curve and its slope, an area and its shape ---------------- */
+
+  /** where the point stands between visits of the pointer, and how much of the answer has been traced */
+  private at: number | null = null;
+  private traced = 1;
+  private drawTwo(s: Scene, p: Pair, pen: Pen, draw: (lines: Line[]) => Drawn): Drawn {
+    const { F, c } = pen, main = s.lines.find(l => l.main), rest = s.lines.filter(l => l !== main), out = draw(rest);
+    // coming up, the point runs along the curve and its slope (or the area) draws the answer behind it
+    const f = compile(p.of, [p.v], s.values), g = main ? compile(main.eq.lhs, [p.v], s.values) : f;
+    if (this.at === null || this.traced < 1) this.at = this.work.keep(`rest ${key(p.of)} ${s.sig} ${F.key}`, () => restAt(p, F, f, g));
+    const run = clamp(this.traced / 0.8, 0, 1), [lo, hi] = this.traced < 1 ? this.work.keep(`run ${key(p.of)} ${s.sig} ${F.key}`, () => inView(F, f, g)) : [0, 0];
+    const sweep = lo + (hi - lo) * (run * run * (3 - 2 * run)), home = clamp((this.traced - 0.8) / 0.2, 0, 1);
+    if (this.mouse && this.traced >= 1) this.at = this.nearSpot(out, F.ux(this.mouse[0]));
+    const x = this.traced < 0.8 ? sweep : sweep + (this.at - sweep) * ease(home);
+    if (main) {
+      c.save(); c.beginPath(); c.rect(0, 0, this.traced < 0.8 ? F.X(sweep) : F.W, F.H); c.clip();
+      const found = draw([main]);
+      c.restore();
+      out.spots.push(...found.spots); out.tracks.push(...found.tracks);
+      const says = drawPair(pen, p, x, f, g, [hue(main.hue + 1), hue(main.hue)]);
+      if (says) out.facts.set(main.id, says);
+    }
+    return out;
+  }
+  /** by a peak or a zero the point goes to it; elsewhere to a round number a few pixels away */
+  private nearSpot(d: Drawn, x: number): number {
+    const { F } = this, s = d.spots.map(q => q.x).sort((a, b) => Math.abs(a - x) - Math.abs(b - x))[0], step = niceStep(4 / F.sx);
+    return s !== undefined && Math.abs(s - x) * F.sx < 8 ? s : +(Math.round(x / step) * step).toFixed(9);
+  }
+
+  /** an area on its way to the shape a substitution gives it */
+  private shape: { of: [Int, Int]; ends: [Outline, Outline]; t: number } | null = null;
+  private drawShape(pen: Pen, n: Int, line: string): Drawn {
+    const { of, ends, t } = this.shape!;
+    drawReshaped(pen, of, ends, t);
+    return { spots: [], tracks: [], facts: new Map([[line, `area ${worth(evaluate(n, {}))}`]]) };
   }
 
   private drawPointer(pen: Pen, s: Scene) {
@@ -328,7 +401,7 @@ export class Graph {
       pen.dot(F.X(now.x), F.Y(now.y), css('--ink'));
       pen.tag(F.X(now.x), F.Y(now.y), now.text, css('--ink'), true);
     }
-    if (!this.mouse || s.plan.kind === 'slopes' || this.canvas.style.cursor === 'grabbing') return;
+    if (!this.mouse || s.plan.kind === 'slopes' || s.pair || this.shape || this.canvas.style.cursor === 'grabbing') return;
     const [px, py] = this.mouse, spot = this.near(px, py);
     const run = this.drawn.tracks.map(t => ({ t, p: t.at(px, py) })).filter((o): o is { t: typeof o.t; p: Pt } => !!o.p).map(o => ({ ...o, d: Math.hypot(F.X(o.p[0]) - px, F.Y(o.p[1]) - py) })).sort((a, b) => a.d - b.d)[0];
     const on = spot || (run && run.d < 24);
@@ -358,12 +431,13 @@ export class Graph {
 
   /* ---------------- a matrix ---------------- */
 
-  private turning: { rows: number[][]; t: number } | null = null;
-  private get rows() { const m = this.scene!.mat!; return this.turning ? blend(this.turning.rows, m.rows, this.turning.t, byColumn(m)) : m.rows; }
+  private turning: { rows: number[][]; by?: number[][]; t: number } | null = null;
+  private get rows() { const m = this.scene!.mat!, { turning: T } = this; return !T ? m.rows : T.by ? swing(T.by, T.t, T.rows) : blend(T.rows, m.rows, T.t, byColumn(m)); }
 
   /** a step of a matrix: from the picture there was, turning about the solution */
   private showMatrix(m: MatPic, was: MatPic | null, animate: boolean, other: boolean) {
-    const kin = !!was && was.kind === m.kind && was.rows.length === m.rows.length && was.rows[0].length === m.rows[0].length, plain = byColumn(m) && !kin;
+    // another problem's matrix isn't this one on its way (one let go of a drag is the same picture)
+    const kin = !!was && !(other && String(was.rows) !== String(m.rows)) && was.kind === m.kind && was.rows.length === m.rows.length && was.rows[0].length === m.rows[0].length, plain = byColumn(m) && !kin;
     // typed fresh: the unit arrows (and the grid or the cube they make) go where the matrix sends them,
     // and vectors grow from the middle
     const from = kin && animate ? was!.rows : plain ? m.rows.map((r, i) => r.map((_, j) => (m.kind !== 'arrows' && i === j ? 1 : 0))) : null;
@@ -371,6 +445,11 @@ export class Graph {
     this.turning = from ? { rows: from, t: 0 } : null;
     if (!kin) this.fade = 0;
     if (!from && kin) return this.render();
+    if (plain && m.kind !== 'arrows') {
+      // what it does to the unit arrows, a product one factor after the other
+      const acts = m.acts ?? [m.rows], n = acts.length, at = acts.reduce<number[][][]>((ps, f) => [...ps, times(f, ps[ps.length - 1])], [from!]);
+      return this.play(n > 1 ? 720 * n : 700, t => { const i = Math.min(n - 1, Math.floor(t * n)), u = Math.min(1, (t * n - i) * (n > 1 ? 1.15 : 1)); this.turning = { rows: at[i], by: acts[i], t: u * u * (3 - 2 * u) }; this.fade = Math.max(this.fade, Math.min(1, t * 2 * n)); }, () => { this.turning = null; });
+    }
     this.play(plain ? 700 : 520, t => { if (this.turning) this.turning.t = t * t * (3 - 2 * t); this.fade = Math.max(this.fade, Math.min(1, t * 2)); }, () => { this.turning = null; });
   }
   /** where to stand for a picture in space: far enough for the solution or the arrows, and no plane edge on */
@@ -386,6 +465,7 @@ export class Graph {
       drawSpace(this.c, this.box.w, this.box.h, this.eye, m.names, m.kind === 'solid' ? blockFaces(rows).map((f): Face => ({ ...f, c: col })) : [], this.fade, at => {
         const spot = (p: number[]): Pt => { const q = at(p as P3); return [q.x, q.y]; };
         rows[0].forEach((_, j) => arrow(pen, spot([0, 0, 0]), spot(column(rows, j)), hue(j), hot === j));
+        if (m.on) arrow(pen, spot([0, 0, 0]), spot(sent(rows, m.on)), css('--ink'));
       });
       return { spots: [], tracks: [], facts };
     }
@@ -403,7 +483,7 @@ export class Graph {
     }
     const hot = this.hold >= 0 ? this.hold : this.hot ? +this.hot.replace(/\D/g, '') : -1;
     this.grid(pen, [m.names[0], m.names[1]], [false, false]);
-    if (m.kind === 'map') drawMap(rows, pen, hot); else if (m.kind === 'arrows') drawArrows(rows, pen, hot); else drawLines(m, rows, pen, hot);
+    if (m.kind === 'map') { drawMap(rows, pen, hot); if (m.on) { const [x, y] = sent(rows, m.on), { F } = pen; arrow(pen, [F.X(0), F.Y(0)], [F.X(x), F.Y(y)], css('--ink')); if (!this.turning) pen.tag(F.X(x), F.Y(y), point([x, y])); } } else if (m.kind === 'arrows') drawArrows(rows, pen, hot); else drawLines(m, rows, pen, hot);
     return { spots: [], tracks: [], facts };
   }
 

@@ -27,6 +27,9 @@ describe('one rule, the constant a letter', () => {
     ['int 1/(b^2 x^2 + 1) dx', 'tan⁻¹(bx)/b + C'],
     ['int 5/(x^2 + b) dx', '5 tan⁻¹(x/sqrt(b))/sqrt(b) + C'],
     ['int 1/(a^2 - x^2) dx', 'ln|(a + x)/(a − x)|/(2a) + C'],
+    ['int 1/(y(1 - y)) dy', 'ln|y/(1 − y)| + C'],
+    ['int 1/(1/4 - x^2) dx', 'ln|(1 + 2x)/(1 − 2x)| + C'],
+    ['int 1/(3x - x^2) dx', 'ln|x/(3 − x)|/3 + C'],
     ['int 1/(x^2 - a^2) dx', 'ln|(x − a)/(x + a)|/(2a) + C'],
     ['int 1/sqrt(a^2 - x^2) dx', 'sin⁻¹(x/|a|) + C'],
   ])('%s', (s, want) => expect(say(intStep(E(s), null))).toBe(want));

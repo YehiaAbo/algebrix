@@ -34,7 +34,7 @@ export function restored(this: App, was: Slot) {
   if (other) other.wrote = page.wrote;
 }
 /** your own move: the problem as it stands now is what the next change is measured from */
-export function settle(this: App) { before(this).clear(); }
+export function fromHere(this: App) { before(this).clear(); }
 
 /** Tab's and C's moves for a line that isn't on the stage, for the replay to look through */
 function menus(a: App): More {

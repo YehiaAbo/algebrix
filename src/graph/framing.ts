@@ -6,17 +6,18 @@ import { totals } from './calculus';
 import { Frame, HOME, Pt } from './frame';
 import { contour, meets, specials, zeros, Fn2 } from './sample';
 import { Line, Plan, numberPicture, plane, shapeOf } from './scene';
-import { MatPic, byColumn } from './matrix';
+import type { Pair } from './pair';
+import { MatPic, byColumn, sent } from './matrix';
 
-interface ToFrame { main: Eq; lines: Line[]; plan: Plan; values: Record<string, number>; mat: MatPic | null }
+interface ToFrame { main: Eq; lines: Line[]; plan: Plan; values: Record<string, number>; mat: MatPic | null; pair?: Pair | null; field?: unknown }
 const REACH = [10, 100, 1000];
 const grid = (r: number, n = 400) => Array.from({ length: n + 1 }, (_, i) => -r + (2 * r * i) / n);
 
 export function spotsToFit(s: ToFrame, W: number, H: number): Pt[] {
   if (s.mat && byColumn(s.mat)) {
     // the arrows, and as much again on the other side of the middle
-    const k = s.mat.kind === 'map' ? 1.7 : 1.1, far = k * Math.max(1, ...s.mat.rows.flat().map(Math.abs));
-    return s.mat.rows[1].flatMap(y => [1, -1].map((s): Pt => [s * far, s * k * y]));
+    const k = s.mat.kind === 'map' ? 1.7 : 1.1, on = s.mat.on ? sent(s.mat.rows, s.mat.on).map(x => x / 1.4) : [], far = k * Math.max(1, ...[...s.mat.rows.flat(), ...on].map(Math.abs));
+    return [...s.mat.rows[1], ...on.slice(1)].flatMap(y => [1, -1].map((s): Pt => [s * far, s * k * y]));
   }
   if (s.mat) return s.mat.at ? [[s.mat.at[0], s.mat.at[1]]] : [];
   const { plan, values } = s, line = s.lines.find(l => l.main) ?? s.lines[0];
@@ -30,7 +31,14 @@ export function spotsToFit(s: ToFrame, W: number, H: number): Pt[] {
   }
   if (plan.kind === 'sum' && pic?.k === 'sum') return totals(pic, evaluate(pic.lo, {}) + 14).flatMap(({ k, term, total }): Pt[] => [[k, total], [k, pic.prod ? 1 : term]]);
   if (plan.kind === 'limit' && pic?.k === 'lim') { const x = evaluate(pic.to, {}), y = evaluate(pic, {}); return [[x, y]]; }
-  if (plan.kind !== 'plane') return [];
+  // over a slope field the usual view says most: where two answers cross means nothing
+  if (plan.kind !== 'plane' || s.field) return [];
+  if (s.pair) {
+    // where the curve crosses and turns, on it and on its answer
+    const f = compile(s.pair.of, [s.pair.v], values), g = compile(line.eq.lhs, [s.pair.v], values);
+    const xs = specials(f, -10, 10).sort((a, b) => Math.abs(a.x) - Math.abs(b.x)).slice(0, 5).map(p => p.x);
+    return [...xs, 1].flatMap((x): Pt[] => [[x, f(x)], [x, g(x)]]).filter(p => Math.abs(p[1]) < 1e3);
+  }
   const [h, v] = plane(plan.axes), shape = shapeOf(line, plan);
   if (!shape || shape.k === 'point') return [];
   if (shape.k === 'sides') {
