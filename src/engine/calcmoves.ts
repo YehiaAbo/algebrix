@@ -12,14 +12,15 @@ import { toText } from './print';
 import { timesOne } from './general';
 import { combineLogs } from './isolate';
 import { distributeNode, expandAll, combineFractions, hasExpandable, polyOf } from './rewrite';
-import { rationalizeTop, partialFractions } from './polytools';
+import { partialFractions } from './polytools';
+import { rationalizeTop } from './surds';
 import { telescoping, knownSum } from './sums';
 import { averaged } from './symmetry';
 import { knownIntegral } from './knownint';
 import { zetaSum } from './zeta';
 import { trick } from './definite';
 import { Sub } from './substitutions';
-import { bySeries, riemann, strips } from './swaps';
+import { bySeries, riemann, strips, sumAsIntegral } from './swaps';
 import { reduced } from './multipoly';
 import { biggestPower, leading, leadingStep, outgrown } from './leading';
 
@@ -717,7 +718,7 @@ export function finishCalc(e: Eq, subs: Record<string, Node> = {}): { steps: Che
       r = typeof finiteTerms(t) === 'string' ? geometric(cur, t.id) : writeOut(cur, t.id);
       if (isErr(r) && /^Not geometric/.test(r.error)) { const q = pSeries(cur, t.id); if (!isErr(q) || q.error !== 'Not a p-series.') r = q; }
       // a known sum (telescoping), else a fraction of polynomials split first: Σ 1/(n(n + 1)) = Σ (1/n − 1/(n + 1))
-      if (isErr(r)) { const k = knownSum(cur, t.id); if (!isErr(k)) r = k; else { if (!/no simple closed form/.test(r.error)) r = telescopeSummand(cur, t) ?? (t.prod ? null : splitSummand(cur, t) ?? zetaSum(cur, t)) ?? r; } }
+      if (isErr(r)) { const k = knownSum(cur, t.id); if (!isErr(k)) r = k; else { if (!/no simple closed form/.test(r.error)) r = telescopeSummand(cur, t) ?? (t.prod ? null : splitSummand(cur, t) ?? zetaSum(cur, t) ?? passed(sumAsIntegral(cur, t))) ?? r; } }
     }
     else if (t.k === 'grad') r = gradStep(cur, t.id);
     else if (t.k === 'mul') r = dotStep(cur, t.id);

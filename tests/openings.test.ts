@@ -9,7 +9,7 @@ import { solveAll } from '../src/engine/solve';
 import { isolate } from '../src/engine/isolate';
 import { asSquares } from '../src/engine/squares';
 import { oneRoot } from '../src/engine/rewrite';
-import { denest } from '../src/engine/polytools';
+import { denest } from '../src/engine/surds';
 import { newHints } from '../src/engine/simplify';
 import { Checked } from '../src/engine/moves';
 

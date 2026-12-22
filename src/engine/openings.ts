@@ -2,20 +2,26 @@
 // here before it starts gathering and undoing, because gathering first would hide each of these:
 //   several waves                    one wave, or a product (trig.ts)
 //   √(x + 2√(x − 1))                 the root of a square: √(x − 1) + 1
+//   √A + √B = C                      with √A − √B = (A − B)/C added, one root is left
+//   log(ln x/3) = 2 log(ln x/5)      the numbers inside the logs come out, so both are ln(ln x)
+//   f(f(x)) = x, x^(x³) = 3          the function put into itself (iterates.ts)
 //   a sum of tan⁻¹ or sin⁻¹          tan (or cos) of both sides, by the sum formulas
 //   a² + b² + c² = ab + bc + ca      a sum of squares that is 0
 //   three or more | |, or a stretch  the cases between the places where the bars change sign
 //     of answers
-import { Node, Eq, num, add, mul, frac, pow, eq, fn, sqrt, evaluate, symbols, walk, relOf, children, withChildren } from './ast';
+import { Node, Eq, Env, num, add, mul, frac, pow, eq, fn, sqrt, evaluate, key, symbols, walk, relOf, children, withChildren } from './ast';
 import { negate, fresh } from './terms';
 import { simplify, newHints } from './simplify';
 import { expandAll } from './rewrite';
+import { toText } from './print';
 import { Checked, checked, introduced, isErr } from './moves';
-import { denest, factorFully, hasAnyRoot } from './polytools';
+import { factorFully } from './polytools';
+import { denest, hasAnyRoot } from './surds';
 import { trigStep, tansApart } from './trig';
 import { clearLetterFractions } from './isolate';
 import { asSquares } from './squares';
 import { barRegions } from './bars';
+import { iterated, selfPower } from './iterates';
 
 const has = (n: Node, v: string) => symbols(n).includes(v);
 const tidy = (n: Node) => simplify(n, newHints());
@@ -28,7 +34,9 @@ const step = (e: Eq, next: Eq, label: string, extra: { implies?: boolean; condit
 /** the step (or steps) to start with, or null when nothing here fits */
 export function opening(e: Eq, v: string): Checked[] | null {
   if (relOf(e) !== '=') return null;
-  return waves(e, v) ?? rootsOfSquares(e, v) ?? arcs(e, v) ?? squaresAreZero(e, v) ?? bars(e, v);
+  const one = iterated(e, v) ?? selfPower(e, v);
+  if (one) return [one];
+  return waves(e, v) ?? rootsOfSquares(e, v) ?? conjugatePair(e, v) ?? logsApart(e, v) ?? arcs(e, v) ?? squaresAreZero(e, v) ?? bars(e, v);
 }
 
 /** several waves: written as one, or as a product, with its tangents and bottoms cleared if need be */
@@ -55,6 +63,42 @@ function rootsOfSquares(e: Eq, v: string): Checked[] | null {
   const next = open(e) as Eq;
   if (!first) return null;
   const one = step(e, eq(tidy(next.lhs), tidy(next.rhs)), 'each root is the root of a square');
+  return one && [one];
+}
+
+/* ---------- two roots, and logs of the same thing ---------- */
+
+/** √A + √B = C where the bottoms inside would make squaring long: √A − √B is (A − B)/C, so 2√A = C + (A − B)/C */
+function conjugatePair(e: Eq, v: string): Checked[] | null {
+  const S = e.lhs.k === 'add' ? e.lhs : e.rhs, C = S === e.lhs ? e.rhs : e.lhs;
+  if (S.k !== 'add' || S.terms.length !== 2 || !S.terms.every(t => t.k === 'sqrt' && has(t.arg, v)) || !S.terms.some(t => { let f = false; walk(t, m => { if (m.k === 'frac' && has(m.den, v)) f = true; }); return f; })) return null;
+  const [a, b] = S.terms as Extract<Node, { k: 'sqrt' }>[], D = tidy(expandAll(add([fresh(a.arg), negate(fresh(b.arg))]), newHints())), q = tidy(expandAll(tidy(frac(D, fresh(C))), newHints()));
+  const next = eq(tidy(mul([num(2), fresh(a)])), tidy(add([fresh(C), q])));
+  const val = (n: Node, env: Env) => evaluate(n, env);
+  const r = checked(e, {
+    eq: next, label: `+ the conjugate: ${toText(a)} − ${toText(b)} = ${toText(q)}`, hints: newHints(), factor: env => (S === e.lhs ? 1 : -1) * (1 - (val(a, env) - val(b, env)) / val(C, env)), select: null, implies: true, conditions: [`${toText(C)} ≠ 0`, 'this can add solutions: check the answers'],
+  });
+  return isErr(r) ? null : [r];
+}
+
+/** ln(u/3) and ln(u/5): the numbers come out of the logs, and what is left in both is ln u */
+function logsApart(e: Eq, v: string): Checked[] | null {
+  const split = (n: Node): { c: Node; u: Node } => {
+    const fs = (m: Node) => (m.k === 'mul' ? m.factors : [m]), top = n.k === 'frac' ? fs(n.num) : fs(n), under = n.k === 'frac' ? fs(n.den) : [];
+    const of = (keep: boolean) => { const t = top.filter(x => has(x, v) === keep).map(fresh), b = under.filter(x => has(x, v) === keep).map(fresh), N = t.length > 1 ? mul(t) : t[0] ?? num(1); return tidy(b.length ? frac(N, b.length > 1 ? mul(b) : b[0]) : N); };
+    return { c: of(false), u: of(true) };
+  };
+  const args: Node[] = [];
+  walk(e, n => { if (n.k === 'fn' && n.name === 'ln' && has(n.arg, v)) args.push(n.arg); });
+  const outer = args.map(split), same = (s: { c: Node; u: Node }) => outer.filter(o => key(o.u) === key(s.u) && key(o.c) !== key(s.c)).length > 0;
+  if (!outer.some(o => same(o) && o.u.k !== 'sym')) return null;
+  const open = (n: Node): Node => {
+    const s = n.k === 'fn' && n.name === 'ln' && has(n.arg, v) ? split(n.arg) : null;
+    if (s && same(s) && !(s.c.k === 'num' && s.c.v === 1)) return add([fn('ln', s.u), fn('ln', s.c)]);
+    const ks = children(n);
+    return ks.length ? withChildren(n, ks.map(open)) : n;
+  };
+  const next = open(e) as Eq, one = step(e, eq(tidy(next.lhs), tidy(next.rhs)), 'log of a product: the numbers come out');
   return one && [one];
 }
 

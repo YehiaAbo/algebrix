@@ -200,6 +200,8 @@ function rule(n: Node, h: Hints): Node | null {
       if (a.k === 'frac' && a.den.k === 'num' && a.den.v > 1 && Number.isInteger(Math.sqrt(a.den.v))) return frac(sqrt(a.num, n.id), num(Math.sqrt(a.den.v), a.den.id));
       // √(a/b) with numbers = √(ab)/b, no root left on the bottom: √(1/2) = √2/2
       if (a.k === 'frac' && a.den.k === 'num' && a.den.v > 1 && Number.isInteger(a.den.v) && a.num.k === 'num' && a.num.v > 0 && Number.isInteger(a.num.v)) return frac(sqrt(num(a.num.v * a.den.v, a.num.id), n.id), num(a.den.v, a.den.id));
+      // √(b²/m) = |b|√m/m, so √(ln(5)²/2) is ln(5)√2/2
+      if (a.k === 'frac' && a.den.k === 'num' && Number.isInteger(a.den.v) && a.den.v > 1 && a.num.k === 'pow' && a.num.exp.k === 'num' && a.num.exp.v === 2) return frac(mul([fn('abs', a.num.base, n.id), sqrt(num(a.den.v))]), num(a.den.v, a.den.id));
       // √(b²) = |b|
       if (a.k === 'pow' && a.exp.k === 'num' && a.exp.v === 2) { h.absorbs.set(a.exp.id, a.base.id); return fn('abs', a.base, n.id); }
       // √(x⁴) = x², √(x⁶) = |x³|
@@ -250,6 +252,8 @@ function fnRule(name: string, a: Node, id: string, h: Hints): Node | null {
   switch (name) {
     case 'abs':
       if (a.k === 'num') return num(Math.abs(a.v), a.id);
+      // |1 − √2| is √2 − 1: a number whose sign is known
+      if (!symbols(a).some(s => s !== 'π' && s !== 'e')) { const x = evaluate(a, {}); if (Math.abs(x) > 1e-9 && Number.isFinite(x)) return x > 0 ? a : negate(a); }
       if (a.k === 'neg') return fn('abs', a.arg, id);
       if (a.k === 'fn' && a.name === 'abs') return a;
       if (a.k === 'sqrt') return a;

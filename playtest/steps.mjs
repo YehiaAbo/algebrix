@@ -13,6 +13,8 @@ const { parseEquation } = await load('/src/engine/parse.ts');
 const { solveAll } = await load('/src/engine/solve.ts');
 const { isolate } = await load('/src/engine/isolate.ts');
 const { finishCalc } = await load('/src/engine/calcmoves.ts');
+const { exactSteps } = await load('/src/engine/exact.ts');
+const { formsFor } = await load('/src/engine/forms.ts');
 const { evaluate, symbols, relOf } = await load('/src/engine/ast.ts');
 const { toText } = await load('/src/engine/print.ts');
 if (!process.env.V) console.error = () => {};
@@ -23,8 +25,9 @@ for (const arg of process.argv.slice(2)) {
   const [src, v = 'x'] = arg.split('::'), e = parseEquation(src, true), t0 = performance.now();
   console.log(`\n${toText(relOf(e) === 'expr' ? e.lhs : e)}`);
   if (relOf(e) === 'expr') {
-    const r = finishCalc(e), end = r.steps.at(-1)?.eq.lhs ?? e.lhs;
-    show(r.steps);
+    const r = finishCalc(e), steps = r.steps.length ? r.steps : exactSteps(e) ?? [], end = steps.at(-1)?.eq.lhs ?? e.lhs;
+    show(steps);
+    if (process.env.F) for (const f of formsFor(e, e.lhs.id)) console.log(`    Tab ${f.name.padEnd(38)} ${toText(f.eq.lhs).slice(0, 120)}`);
     if (r.stuck) console.log(`  stuck: ${r.stuck}`);
     if (!symbols(end).length) console.log(`  = ${evaluate(end, {})}`);
   } else {

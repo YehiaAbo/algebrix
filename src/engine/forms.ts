@@ -7,6 +7,7 @@ import { negate, gcd } from './terms';
 import { simplify, newHints, Hints } from './simplify';
 import { distributeNode, expandAll, combineFractions, standardOrder, hasExpandable, oneRoot } from './rewrite';
 import { exactTrig } from './exacttrig';
+import { oneWaveFunction, tidyWaves } from './waves';
 import { asSquares } from './squares';
 import { strictly, Checked, CheckedResult, MoveOk, relAfter, isErr, neverZero } from './moves';
 import { matrixForms } from './matrix';
@@ -16,7 +17,8 @@ import { isLeibniz, toLeibniz, toPrime, toDifferentials, letters } from './leibn
 import { combineLogs } from './isolate';
 import { sumForms } from './sums';
 import { seriesForms } from './series';
-import { longDivide, partialFractions, rationalize, rationalizeTop, trigForms, completeSquare, Range, factorFully, primeFactors, denest } from './polytools';
+import { longDivide, partialFractions, trigForms, completeSquare, Range, factorFully, primeFactors } from './polytools';
+import { denest, rationalize, rationalizeTop } from './surds';
 
 /** part: the kind of piece the form belongs to (Σ, ∫, d/dx, lim, trig), so a menu can group it apart */
 export interface Form extends Checked { name: string; chord: string; part?: string }
@@ -198,6 +200,9 @@ export function formsFor(e: Eq, sel: string | null): Form[] {
     at('without | |, where ≤ 0', () => negate(cloneFresh(u)), { u, lo: -Infinity, hi: 0, text: `${txt} ≤ 0` });
   }
   for (const f of trigForms(target)) at(`trig: ${f.name}`, () => f.node, f.range);
+  // after the identities with a name, so that they keep it
+  at('trig: one function', () => oneWaveFunction(target));
+  at('trig: each wave alone', () => tidyWaves(target));
   // f·g′ + f′·g is the product rule read backwards: d/dx(f·g) (the step in an integrating factor)
   const back = productBackwards(target, e);
   if (back) at('product rule backwards', () => back);

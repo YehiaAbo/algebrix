@@ -10,11 +10,11 @@ import { polyOf } from './rewrite';
 import { Rat, rat, radd, rmul, rdiv, fresh, safe } from './terms';
 
 const tidy = (n: Node) => simplify(n, newHints());
-/** c·(±1)ⁿ/(n + a)ʲ, with 2a whole */
-interface Term { c: Rat; alternates: boolean; a: Rat; j: number }
+/** c·(±1)ⁿ/(n + a)ʲ */
+export interface OverLine { c: Rat; alternates: boolean; a: Rat; j: number }
 
 /** one term read off, or null */
-function read(n: Node, v: string): Term | null {
+export function overLine(n: Node, v: string): OverLine | null {
   let c = rat(1), alternates = false, line: { a: Rat; j: number } | null = null;
   const go = (m: Node, up: boolean): boolean => {
     if (m.k === 'neg') { c = rmul(c, rat(-1)); return go(m.arg, up); }
@@ -37,7 +37,7 @@ function read(n: Node, v: string): Term | null {
   };
   if (!go(n, true) || !line) return null;
   const { a, j } = line as { a: Rat; j: number };
-  return a.q <= 2 ? { c, alternates, a, j } : null;
+  return { c, alternates, a, j };
 }
 
 const ZETA: Record<number, Rat> = { 2: rat(1, 6), 4: rat(1, 90), 6: rat(1, 945), 8: rat(1, 9450) }, BETA: Record<number, Rat> = { 1: rat(1, 4), 3: rat(1, 32), 5: rat(5, 1536) };
@@ -45,7 +45,7 @@ const ZETA: Record<number, Rat> = { 2: rat(1, 6), 4: rat(1, 90), 6: rat(1, 945),
 interface Value { whole: Rat; pi: Map<number, Rat>; ln2: Rat; facts: Set<string> }
 
 /** adds c·Σ (±1)ⁿ/(n + a)ʲ from n = lo to the value; or why it can't */
-function put(V: Value, { c, alternates, a, j }: Term, lo: number): string | null {
+function put(V: Value, { c, alternates, a, j }: OverLine, lo: number): string | null {
   const nameless = `It comes down to ${alternates ? '1 − 1/' : '1 + 1/'}${a.q === 2 ? 3 : 2}^${j} + 1/${a.q === 2 ? 5 : 3}^${j} ${alternates ? '−' : '+'} …, which has no simple closed form.`;
   const half = a.q === 2, start = half ? 2 * lo + a.p : lo + a.p, step = half ? 2 : 1;
   // with N = n + a, or 2(n + a) for a half: c·2ʲ over Nʲ, N from start in steps
@@ -93,13 +93,15 @@ export function zetaSum(e: Eq, S: Sum): CheckedResult | null {
   // the sign that alternates stays out of the partial fractions
   const A = tidy(S.arg), top = A.k === 'frac' ? (A.num.k === 'mul' ? A.num.factors : [A.num]) : A.k === 'mul' ? A.factors : [], sign = top.find(x => x.k === 'pow' && !dependsOn(x.base, v));
   const even = sign ? tidy(frac(fresh(A), fresh(sign))) : A, split = partialFractions(even) ?? even;
-  const ts = (split.k === 'add' ? split.terms : [split]).map(t => read(sign ? mul([fresh(sign), t]) : t, v));
+  const ts = (split.k === 'add' ? split.terms : [split]).map(t => overLine(sign ? mul([fresh(sign), t]) : t, v));
   const V: Value = { whole: rat(0), pi: new Map(), ln2: rat(0), facts: new Set() };
   if (!ts.length || !ts.every(t => t)) return overSquares(e, S, lo);
-  const why = (ts as Term[]).map(t => put(V, t, lo)).find(w => w);
+  // thirds and quarters: a sum taken as an integral (swaps.ts) does those
+  if (ts.some(t => t!.a.q > 2)) return null;
+  const why = (ts as OverLine[]).map(t => put(V, t, lo)).find(w => w);
   if (why) return { error: why };
   // Σ c/(n + a) settles only when the cs add to 0
-  const loose = (ts as Term[]).filter(t => t.j === 1 && !t.alternates).reduce((r, t) => radd(r, t.c), rat(0));
+  const loose = (ts as OverLine[]).filter(t => t.j === 1 && !t.alternates).reduce((r, t) => radd(r, t.c), rat(0));
   if (loose.p) return null;
   const r = (x: Rat) => (x.q === 1 ? num(Math.abs(x.p)) : frac(num(Math.abs(x.p)), num(x.q))), signed = (x: Rat, n: Node) => (x.p < 0 ? neg(n) : n);
   const over = (x: Rat, n: Node) => signed(x, x.q === 1 ? (Math.abs(x.p) === 1 ? n : mul([num(Math.abs(x.p)), n])) : frac(Math.abs(x.p) === 1 ? n : mul([num(Math.abs(x.p)), n]), num(x.q)));

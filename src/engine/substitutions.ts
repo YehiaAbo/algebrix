@@ -12,7 +12,7 @@ import { reduced } from './multipoly';
 import { Rat, rat, radd, rmul, fresh } from './terms';
 import { ratNode, endOf } from './integrate';
 import { isolate, splitCases } from './isolate';
-import { hasAnyRoot } from './polytools';
+import { hasAnyRoot } from './surds';
 import { toText } from './print';
 
 export interface Sub { move: CheckedResult; side?: Eq; u?: string; g?: Node }

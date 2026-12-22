@@ -1,8 +1,8 @@
 // Rewrites for rational expressions and trig: polynomial long division, partial
 // fractions, rationalizing a denominator, and a pack of trig identities. Each returns
 // an equivalent expression (or null); the forms strip checks every one numerically.
-import { isMatrix, Node, Frac, Eq, num, sym, add, mul, frac, pow, fn, cloneFresh, key, find, walk, symbols as symbolsOf, sqrt as sqrtN, evaluate as evaluateNode } from './ast';
-import { rat, Rat, rmul, radd, rdiv, negate, coefOf, gcd, safe, isNeg } from './terms';
+import { isMatrix, Node, Eq, num, sym, add, mul, frac, pow, fn, cloneFresh, key, find, symbols as symbolsOf, sqrt as sqrtN, evaluate as evaluateNode } from './ast';
+import { rat, Rat, rmul, radd, rdiv, negate, coefOf, gcd, safe } from './terms';
 import { simplify, newHints, Hints } from './simplify';
 import { expandAll, polyOf, factorize } from './rewrite';
 import { factorMany } from './multipoly';
@@ -232,55 +232,6 @@ export function slopeSplit(n: Node): Node | null {
   const first = coef(k, frac(slope, cloneFresh(n.den)));
   const second = frac(parseExpr(m.q === 1 ? String(Math.abs(m.p)) : `${Math.abs(m.p)}/${m.q}`), cloneFresh(n.den));
   return add([first, m.p < 0 ? negate(second) : second]);
-}
-
-const hasSqrt = (n: Node): boolean => n.k === 'sqrt' || (n.k === 'mul' && n.factors.some(hasSqrt)) || (n.k === 'neg' && hasSqrt(n.arg));
-
-/** a/√b → a√b/b, a/(c + √d) → a(c − √d)/(c² − d) */
-export function rationalize(n: Node): Node | null {
-  if (n.k !== 'frac') return null;
-  const F = n as Frac, d = F.den, h = hints();
-  if (d.k === 'sqrt' || (d.k === 'mul' && d.factors.some(f => f.k === 'sqrt'))) {
-    const r = d.k === 'sqrt' ? d : (d.factors.find(f => f.k === 'sqrt')!);
-    if (r.k !== 'sqrt') return null;
-    const rest = d.k === 'mul' ? d.factors.filter(f => f !== r) : [];
-    const top = simplify(mul([F.num, sqrtN(cloneFresh(r.arg))]), h);
-    const bottom = rest.length ? mul([...rest, r.arg]) : r.arg;
-    return frac(top, bottom, F.id);
-  }
-  if (d.k === 'add' && d.terms.length === 2 && d.terms.some(hasSqrt)) {
-    const i = d.terms.findIndex(hasSqrt);
-    const conj = add(d.terms.map((t, j) => (j === i ? negate(cloneFresh(t)) : cloneFresh(t))));
-    const top = F.num.k === 'num' && F.num.v === 1 ? conj : mul([F.num, conj]);
-    const bottom = simplify(expandAll(mul([cloneFresh(d), cloneFresh(conj)]), h), h);
-    return frac(top, bottom, F.id);
-  }
-  return null;
-}
-
-/** the top's root moved to the bottom: (√(x + 1) − 1)/x → x/(x(√(x + 1) + 1)), and on its own
- *  √(x² + x) − x → (x² + x − x²)/(√(x² + x) + x): times the conjugate over itself */
-export function rationalizeTop(n: Node): Node | null {
-  const top = n.k === 'frac' ? n.num : n, bot = n.k === 'frac' ? n.den : null;
-  // ∛A − B → (A − B³)/(∛A² + B∛A + B²): a³ − b³ = (a − b)(a² + ab + b²)
-  if (top.k === 'add' && top.terms.length === 2) {
-    const third = (m: Node) => m.k === 'pow' && m.exp.k === 'frac' && m.exp.num.k === 'num' && m.exp.num.v === 1 && m.exp.den.k === 'num' && m.exp.den.v === 3;
-    const [p, q] = top.terms, minus = isNeg(q), q0 = minus ? negate(cloneFresh(q)) : cloneFresh(q);
-    if ((third(p) || third(q0)) && !isNeg(p)) {
-      const h = hints(), cube = (m: Node) => (third(m) ? cloneFresh((m as Extract<Node, { k: 'pow' }>).base) : simplify(pow(cloneFresh(m), num(3)), h));
-      const sq = (m: Node) => (third(m) ? pow(cloneFresh((m as Extract<Node, { k: 'pow' }>).base), frac(num(2), num(3))) : simplify(pow(cloneFresh(m), num(2)), h));
-      const ab = mul(third(q0) && !third(p) ? [cloneFresh(p), cloneFresh(q0)] : [cloneFresh(q0), cloneFresh(p)]);
-      const conj = add([sq(p), minus ? ab : negate(ab), sq(q0)]);
-      const t = simplify(expandAll(add([cube(p), minus ? negate(cube(q0)) : cube(q0)]), h), h);
-      return frac(t, bot ? mul([cloneFresh(bot), conj]) : conj, n.k === 'frac' ? n.id : undefined);
-    }
-  }
-  if (top.k !== 'add' || top.terms.length !== 2 || !top.terms.some(hasSqrt)) return null;
-  const h = hints();
-  const i = top.terms.findIndex(hasSqrt);
-  const conj = add(top.terms.map((t, j) => (j === i ? cloneFresh(t) : negate(cloneFresh(t)))));
-  const newTop = simplify(expandAll(mul([cloneFresh(top), cloneFresh(conj)]), h), h);
-  return frac(newTop, bot ? mul([cloneFresh(bot), conj]) : conj, n.k === 'frac' ? n.id : undefined);
 }
 
 /* ---------- trig identities ---------- */
@@ -617,44 +568,3 @@ export function polyTarget(e: Eq, sel: string | null): string | null {
   if (aimed) return ok(aimed) ? aimed.id : null;
   return ok(e.lhs) ? e.lhs.id : ok(e.rhs) ? e.rhs.id : null;
 }
-
-/** √(a ± √b) = √x ± √y with x + y = a, 4xy = b: when a² − b is a perfect square (√(n + √(n² − 1))
- *  = √((n + 1)/2) + √((n − 1)/2), √(3 + 2√2) = √2 + 1) */
-export function denest(n: Node, h: Hints): Node | null {
-  if (n.k !== 'sqrt' || n.arg.k !== 'add') return null;
-  const rootOf = (t: Node): { c: Node; b: Node; sign: 1 | -1 } | null => {
-    const neg_ = t.k === 'neg' ? t.arg : null;
-    const u = neg_ ?? t;
-    const sign: 1 | -1 = neg_ ? -1 : 1;
-    if (u.k === 'sqrt') return { c: num(1), b: u.arg, sign };
-    if (u.k === 'mul') {
-      const r = u.factors.filter(f => f.k === 'sqrt');
-      if (r.length !== 1) return null;
-      const rest = u.factors.filter(f => f !== r[0]);
-      const c = rest.length === 1 ? rest[0] : mul(rest.map(cloneFresh));
-      if (c.k === 'num' && c.v < 0) return { c: num(-c.v), b: (r[0] as Extract<Node, { k: 'sqrt' }>).arg, sign: (-sign) as 1 | -1 };
-      return { c, b: (r[0] as Extract<Node, { k: 'sqrt' }>).arg, sign };
-    }
-    return null;
-  };
-  // the last root in it is √b; everything else is a
-  const at = n.arg.terms.map(rootOf).reduce((j, x, i) => (x ? i : j), -1);
-  if (at < 0) return null;
-  const r = rootOf(n.arg.terms[at])!, others = n.arg.terms.filter((_, i) => i !== at);
-  const A = others.length === 1 ? others[0] : add(others.map(cloneFresh));
-  if (hasAnyRoot(A)) return null;
-  const B = mul([pow(cloneFresh(r.c), num(2)), cloneFresh(r.b)]);
-  const D = simplify(expandAll(add([pow(cloneFresh(A), num(2)), negate(B)]), h), h);
-  const plain = simplify(sqrtN(D), h), f = hasAnyRoot(plain) ? factorFully(D, newHints()) : null;
-  const s = f ? simplify(sqrtN(f), h) : plain;
-  if (hasAnyRoot(s)) return null;
-  // √(x² − 4x + 4) is |x − 2|: either sign gives the same two roots, only their order is open
-  const open = s.k === 'fn' && s.name === 'abs', S = open ? s.arg : s;
-  const x = simplify(frac(add([cloneFresh(A), cloneFresh(S)]), num(2)), h), y = simplify(frac(add([cloneFresh(A), negate(cloneFresh(S))]), num(2)), h);
-  const sx = simplify(sqrtN(x), h), sy = simplify(sqrtN(y), h);
-  // the root of the letter leads: √(x − 1) + 1
-  const [p, q] = symbolsOf(sx).length || !symbolsOf(sy).length ? [sx, sy] : [sy, sx];
-  if (r.sign > 0) return add([p, q]);
-  return open ? fn('abs', add([p, negate(q)])) : add([sx, negate(sy)]);
-}
-export const hasAnyRoot = (n: Node) => { let f = false; walk(n, m => { if (m.k === 'sqrt' || (m.k === 'pow' && m.exp.k === 'num' && !Number.isInteger(m.exp.v))) f = true; }); return f; };

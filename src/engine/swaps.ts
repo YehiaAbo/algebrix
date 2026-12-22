@@ -2,15 +2,19 @@
 //   1/xᵐ is itself an integral of e^(−sx), so ∫₀^∞ f(x)/xᵐ dx is an integral in s of the Laplace
 //   transform of f: ∫₀^∞ sin(x)/x dx = ∫₀^∞ 1/(1 + s²) ds
 //   ln(1 ± x), 1/(1 ± x) and 1/(eˣ ∓ 1) are power series, taken term by term: ∫₀¹ ln(1 + x)/x dx
+//   1/(3n + 1) is ∫₀¹ x³ⁿ dx, so Σ (−1)ⁿ/(3n + 1) is a geometric series inside: ∫₀¹ 1/(1 + x³) dx
 //   a limit of Σ f(k, n) with k/n running over an interval is the integral over it (a Riemann sum)
 import { Node, Eq, Int, Lim, Sum, Env, num, add, mul, neg, frac, pow, sym, sum, int, replace, walk, evaluate, symbols, children, withChildren } from './ast';
 import { Checked, CheckedResult, checked, isErr } from './moves';
-import { apart, dependsOn, substitute } from './calculus';
+import { apart, dependsOn, rateOf, substitute } from './calculus';
 import { simplify, newHints } from './simplify';
 import { expandAll } from './rewrite';
 import { reduced } from './multipoly';
 import { oneWave } from './waves';
-import { fresh } from './terms';
+import { fresh, gcd, radd, rat, termInfo } from './terms';
+import { partialFractions } from './polytools';
+import { toText } from './print';
+import { OverLine, overLine } from './zeta';
 
 const one = () => 1;
 const tidy = (n: Node) => simplify(n, newHints());
@@ -147,4 +151,30 @@ export function riemann(e: Eq, L: Lim): Checked | null {
   const total = evaluate(R.int, {});
   const r = checked(e, { eq: replace(e, L.id, R.int), label: `a Riemann sum: ${R.k} = ${L.v}${R.int.v}, in strips 1/${L.v} wide`, hints: newHints(), factor: one, select: null, rule: 'Riemann sum', check: () => [[total, total], R.at(9, 0.3), R.at(700, 0.8)] });
   return isErr(r) ? null : r;
+}
+
+/* ---------- 1/(qn + p) as an integral ---------- */
+
+/** Σ rⁿ·Σⱼ cⱼ/(qn + pⱼ) from lo to ∞ = ∫₀¹ Σⱼ cⱼx^(pⱼ − 1)/(1 − r·x^q) dx, for |r| < 1, r = −1, or r = 1 when
+ *  the cs add to 0, which leaves no 1 − x on the bottom */
+export function sumAsIntegral(e: Eq, S: Sum): CheckedResult {
+  const no = { error: 'Needs fractions like 1/(3n + 1), with a power beside them or not, to ∞.' }, v = S.v, lo = evaluate(S.lo, {});
+  if (S.prod || evaluate(S.hi, {}) !== Infinity || !Number.isInteger(lo) || symbols(S.arg).some(s => s !== v && s !== 'e' && s !== 'π')) return no;
+  const powers: Node[] = [], others: Node[] = [];
+  const f = apart(S.arg, v);
+  for (const { n, up } of f.rest) (n.k === 'pow' && !dependsOn(n.base, v) ? powers : others).push(up ? fresh(n) : frac(num(1), fresh(n)));
+  const P = product(powers), rate = powers.length ? rateOf(P, v) : num(1), r = rate && tidy(rate), R = r && termInfo(r);
+  const plain = tidy(product([...f.c, ...(f.p ? [f.p > 0 ? pow(sym(v), num(f.p)) : frac(num(1), pow(sym(v), num(-f.p)))] : []), ...others]));
+  if (!r || !R || R.mono.length || !(Math.abs(evaluate(r, {})) <= 1)) return no;
+  const split = partialFractions(plain) ?? plain, lines = (split.k === 'add' ? split.terms : [split]).map(t => overLine(t, v));
+  if (!lines.every(l => l && l.j === 1 && !l.alternates && l.a.q <= 12)) return no;
+  const ls = lines as OverLine[], q = ls.reduce((m, l) => (m * l.a.q) / gcd(m, l.a.q), 1), at = (l: OverLine) => (q * (l.a.p + lo * l.a.q)) / l.a.q;
+  if (ls.some(l => at(l) < 1) || (evaluate(r, {}) === 1 && ls.reduce((t, l) => radd(t, l.c), rat(0)).p)) return no;
+  const x = free(e, ['x', 't', 'u', 'w']), { p: rp, q: rq } = R.coef, X = (k: number) => (k === 0 ? num(1) : k === 1 ? sym(x) : pow(sym(x), num(k)));
+  const c = tidy(substitute(fresh(P), v, num(lo))), under = tidy(add([num(rq), neg(mul([num(rp), X(q)]))]));
+  const top = tidy(product([num(rq * q), c, add([...ls.map(l => mul([frac(num(l.c.p), num(l.c.q)), X(at(l) - 1)])), num(0)])])), whole = frac(top, under);
+  const line = ls[0], shown = `1/${toText(tidy(add([mul([num(line.a.q), sym(v)]), num(line.a.p)]))).replace(/^(.*[ ].*)$/, '($1)')}`;
+  return checked(e, {
+    eq: replace(e, S.id, int(x, tidy(reduced(whole) ?? whole), num(0), num(1), S.id)), label: `${shown} = ∫₀¹ of a power, so the sum inside is geometric`, hints: newHints(), factor: one, select: null, rule: 'a sum as an integral',
+  });
 }

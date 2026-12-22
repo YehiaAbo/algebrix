@@ -32,7 +32,7 @@ const { solveAll } = await load('/src/engine/solve.ts');
 const { finishCalc } = await load('/src/engine/calcmoves.ts');
 const { formsFor } = await load('/src/engine/forms.ts');
 const { simplify, newHints } = await load('/src/engine/simplify.ts');
-const { exactTrigSteps } = await load('/src/engine/exacttrig.ts');
+const { exactSteps } = await load('/src/engine/exact.ts');
 const { evaluate, symbols } = await load('/src/engine/ast.ts');
 const { toText } = await load('/src/engine/print.ts');
 
@@ -73,7 +73,7 @@ const pts = [0.37, 0.83, 1.29, 1.71, 2.13, 2.9, -0.61, -1.37, 3.3, 4.1, 7.5, 0.1
  *  not an answer, however right its number is */
 function worked(src) {
   const e = parseEquation(tidy(src), true);
-  const r = finishCalc(e), steps = r.steps.length ? r.steps : exactTrigSteps(e) ?? [];
+  const r = finishCalc(e), steps = r.steps.length ? r.steps : exactSteps(e) ?? [];
   const last = steps.length ? steps[steps.length - 1].eq : { ...e, lhs: simplify(e.lhs, newHints()) };
   const idle = !steps.length && toText(last) === toText(e) && symbols(e).length === 0 && e.lhs.k !== 'num' && e.lhs.k !== 'frac';
   return { node: last.lhs, stuck: r.stuck ?? (idle ? 'nothing to do' : undefined), text: toText(last.lhs) };

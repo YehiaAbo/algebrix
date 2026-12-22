@@ -302,6 +302,11 @@ export function intStep(e: Eq, sel: string | null): CheckedResult {
     next = times(...consts.map(fresh), piece(vars.length === 1 ? vars[0] : mul(vars)));
     label = 'constant multiple';
   } else if (u.k === 'frac' && !dependsOn(u.den, v)) { next = frac(piece(u.num), fresh(u.den)); label = 'constant multiple'; }
+  // (x + 1)/(6(x² + 1)): the 6 comes out, so the next step doesn't have to carry it
+  else if (u.k === 'frac' && u.den.k === 'mul' && u.den.factors.some(f => !dependsOn(f, v))) {
+    const c = u.den.factors.filter(f => !dependsOn(f, v)), d = u.den.factors.filter(f => dependsOn(f, v)), all = (ns: Node[]) => (ns.length > 1 ? mul(ns.map(fresh)) : fresh(ns[0]));
+    next = frac(piece(frac(fresh(u.num), all(d))), all(c)); label = 'constant multiple';
+  }
   // π/(1 + sin x): a number with a letter in it (π) on top comes out like any constant
   else if (u.k === 'frac' && !dependsOn(u.num, v) && u.num.k !== 'num' && u.num.k !== 'neg') { next = times(fresh(u.num), piece(frac(num(1), fresh(u.den)))); label = 'constant multiple'; }
   else if (key(tidy(u)) !== key(u) && quick(tidy(u), v)) {

@@ -2,7 +2,7 @@
 // formula, split into cases (|X| = B, A·B = 0), tidy, and every solution of a trig equation.
 import { Node, Eq, logBase, children, withChildren, findPath, num, sym, add, mul, frac, pow, fn, eq, evaluate, Env, symbols, hasSymbols, walk, key, replace, relOf } from './ast';
 import { parseExpr } from './parse';
-import { Rat, negate, isNeg, coefOf, gcd, rat, rmul, rdiv, radd, termInfo, buildTerm, fresh } from './terms';
+import { Rat, negate, isNeg, coefOf, gcd, rat, rmul, rdiv, radd, fresh } from './terms';
 import { simplify, newHints, nonneg as isNonneg } from './simplify';
 import { oneRoot, expandAll, hasExpandable, findExpandable, factorCommon, factorize, polyOf, standardOrder } from './rewrite';
 import { toText } from './print';
@@ -182,7 +182,7 @@ function factorAll(e: Eq, v: string): Checked[] | null {
 function surdQuadratic(e: Eq, v: string): Checked | { none: true } | null {
   if (symbols(e).some(s => s !== v)) return null;
   const C = coeffsIn(add([fresh(e.lhs), negate(fresh(e.rhs))]), v);
-  if (!C || C.some(c => has(c, v))) return null;
+  if (C?.length !== 3) return null;
   const [c, b, a] = C.map(n => evaluate(n, {}));
   if (![a, b, c].every(Number.isFinite) || Math.abs(a) < 1e-12) return null;
   const D = b * b - 4 * a * c;
@@ -508,6 +508,8 @@ function isolateDirect(e: Eq, v: string): Checked[] | { error: string } {
       const ms = (['lhs', 'rhs'] as const).find(k => cur[k].k === 'mul' && findPath(cur[k], roots[0].id));
       const c = ms ? (cur[ms] as Extract<Node, { k: 'mul' }>).factors.find(f => !has(f, v)) : null;
       if (c && push(divideBoth(cur, c.id))) continue;
+      // −|2x + 1| = 3 − x: the sign first, for the same reason
+      if ((['lhs', 'rhs'] as const).some(k => cur[k].k === 'neg' && findPath(cur[k], roots[0].id)) && push({ eq: eq(negAll(cur.lhs), negAll(cur.rhs)), label: '× −1 both sides', hints: newHints(), factor: () => -1, select: null })) continue;
     }
     // √(4x − 3) + √(2x − 1) = x + 1: both roots on one side and the rest on the other, then square
     if (roots.length === 2 && outer.length === 2 && !barred.length) {
@@ -544,10 +546,14 @@ function isolateDirect(e: Eq, v: string): Checked[] | { error: string } {
     const shared = !poly && hl && hr ? sharedFactor(cur, v) : null;
     if (shared) { shared.forEach(take); continue; }
     // xˡⁿˣ = e⁴: the letter below and above, so ln of both sides brings the power down
-    const both = (['lhs', 'rhs'] as const).find(k => { const S = cur[k]; return S.k === 'pow' && has(S.base, v) && has(S.exp, v); });
+    const upDown = (n: Node) => n.k === 'pow' && has(n.base, v) && has(n.exp, v);
+    const both = (['lhs', 'rhs'] as const).find(k => { const S = cur[k]; return upDown(S) || (S.k === 'mul' && S.factors.some(upDown)); });
     if (both && push(wrapBoth(cur, 'ln'))) {
       const lnOut = (n: Node) => { for (let j = 0; j < 4; j++) { const r = logRules(n); if (!r) break; n = simplify(r, newHints()); } return n; };
       push({ eq: eq(lnOut(cur.lhs), lnOut(cur.rhs)), label: 'ln of a power', hints: newHints(), factor: one, select: null });
+      // ln(x)²/ln 5 + 1 = 2 ln x is an equation in ln x
+      const on = bySeeing(cur, v, 1);
+      if (on) return withStuck([...steps, ...on], on);
       continue;
     }
     // x³ = 4x: never take a cube root of one side; factor, and it splits into cases
@@ -661,6 +667,12 @@ function isolateDirect(e: Eq, v: string): Checked[] | { error: string } {
       ok = push(peel(cur, side.id));
     }
     if (!ok) { const q = powerQuadratic(cur, v); if (q && push(q)) continue; }
+    // x/ln 2 + (x + 1)/ln 3 = 1: the letter once, times whatever is in front of it
+    const L = ok ? null : coeffsIn(add([fresh(cur.lhs), negate(fresh(cur.rhs))]), v);
+    if (L?.length === 2 && push({ eq: eq(simplify(mul([L[1], sym(v)]), newHints()), simplify(negate(L[0]), newHints())), label: `collect ${v}`, hints: newHints(), factor: one, select: null })) continue;
+    // x − 1/x = 1, once a root around it is gone
+    const flat = ok ? null : clearLetterFractions(cur, v);
+    if (flat) { take(flat); tidyUp(); continue; }
     if (!ok) return stuck(`I can't isolate ${v} here yet. Try factoring or another form.`);
   }
   return stuck(`Gave up isolating ${v}.`);
@@ -847,32 +859,32 @@ export function quadraticFormula(e: Eq, v: string): Cases | { error: string } {
   return { first: ok, rest: one_ ? [] : [E2], why: 'two cases' };
 }
 
-/** a, b, c as expressions in the other letters: x² + xy − 2y² = 0 has a = 1, b = y, c = −2y². */
+/** a polynomial in v of degree up to 2, its coefficients whatever the rest is: x² + xy − 2y² has −2y², y and
+ *  1, and (x + 1)/ln 2 has 1/ln 2 twice. Null when v sits anywhere else */
 function coeffsIn(n: Node, v: string): Node[] | null {
-  const s = simplify(expandAll(n, newHints()), newHints());
-  const by: Node[][] = [[], [], []];
-  for (const t of s.k === 'add' ? s.terms : [s]) {
-    const i = termInfo(t);
-    let deg = 0;
-    const rest: Node[] = [];
-    for (const m of i.mono) {
-      if (m.k === 'sym' && m.name === v) deg += 1;
-      else if (m.k === 'pow' && m.base.k === 'sym' && m.base.name === v && m.exp.k === 'num' && Number.isInteger(m.exp.v) && m.exp.v > 0) deg += m.exp.v;
-      else if (has(m, v)) return null;
-      else rest.push(m);
-    }
-    if (deg > 2) return null;
-    by[deg].push(buildTerm(i.coef, rest, t));
-  }
-  if (!by[2].length) return null;
-  return by.map(ts => (ts.length ? simplify(ts.length === 1 ? ts[0] : add(ts), newHints()) : num(0)));
+  const at = (cs: Node[][], k: number) => cs[k] ?? [], size = (...ps: Node[][][]) => Array.from({ length: Math.max(...ps.map(p => p.length)) });
+  const times = (a: Node[][], b: Node[][]) => { const out: Node[][] = Array.from({ length: a.length + b.length - 1 }, () => []); a.forEach((p, i) => b.forEach((q, j) => p.forEach(x => q.forEach(y => out[i + j].push(mul([fresh(x), fresh(y)])))))); return out; };
+  const read = (m: Node): Node[][] | null => {
+    if (!has(m, v)) return [[m]];
+    if (m.k === 'sym') return [[], [num(1)]];
+    if (m.k === 'neg') return read(m.arg)?.map(c => c.map(x => negate(fresh(x)))) ?? null;
+    if (m.k === 'frac') return has(m.den, v) ? null : read(m.num)?.map(c => c.map(x => frac(fresh(x), fresh(m.den)))) ?? null;
+    if (m.k === 'pow' && m.exp.k === 'num' && Number.isInteger(m.exp.v) && m.exp.v > 0 && m.exp.v < 4) { const b = read(m.base); return b && Array.from({ length: m.exp.v - 1 }).reduce<Node[][]>(p => times(p, b), b); }
+    if (m.k !== 'add' && m.k !== 'mul') return null;
+    const parts = (m.k === 'add' ? m.terms : m.factors).map(read);
+    if (parts.some(p => !p)) return null;
+    return (parts as Node[][][]).reduce(m.k === 'mul' ? times : (a, b) => size(a, b).map((_, k) => [...at(a, k), ...at(b, k)]));
+  };
+  const h = newHints(), C = read(n)?.map(ts => (ts.length ? simplify(expandAll(simplify(ts.length === 1 ? ts[0] : add(ts), h), h), h) : num(0)));
+  while (C && C.length > 1 && C[C.length - 1].k === 'num' && (C[C.length - 1] as { v: number }).v === 0) C.pop();
+  return C && C.length <= 3 ? C : null;
 }
 
 /** The formula with letters in a, b, c: the same two cases, each checked like any move. */
 function quadraticLetters(e: Eq, v: string): Cases | { error: string } {
   const need = { error: `The quadratic formula needs a${v}² + b${v} + c = 0.` };
   const C = coeffsIn(add([fresh(e.lhs), negate(fresh(e.rhs))]), v);
-  if (!C) return need;
+  if (C?.length !== 3) return need;
   const [c, b, a] = C.map(n => `(${toText(n)})`);
   const D = simplify(parseExpr(`${b}^2 - 4*${a}*${c}`), newHints());
   const others = symbols(D);

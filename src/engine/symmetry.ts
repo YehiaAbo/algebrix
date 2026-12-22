@@ -3,12 +3,13 @@
 // simpler: a number (√(tan x) families), or x sin x/(1 + cos² x) with its x gone. From 0 to ∞ the
 // other end is x → 1/x. One that is the same from both ends is twice its half, and one round a full
 // turn may start anywhere.
-import { Node, Eq, Int, num, add, mul, neg, frac, int, findPath, replace, walk, evaluate, symbols, key, sym, fn, pow, children as kids, withChildren as rebuild } from './ast';
+import { Node, Eq, Int, Sum, num, add, mul, neg, frac, int, findPath, replace, walk, evaluate, symbols, key, sym, fn, pow, children as kids, withChildren as rebuild } from './ast';
 import { CheckedResult, checked, isErr } from './moves';
 import { substitute, dependsOn } from './calculus';
 import { simplify, newHints } from './simplify';
 import { expandAll, combineFractions } from './rewrite';
 import { knownNumber } from './calcmoves';
+import type { Known } from './powerseries';
 import { combineLogs } from './isolate';
 import { reduced } from './multipoly';
 import { fresh } from './terms';
@@ -159,4 +160,23 @@ export function fullTurn(e: Eq, sel: string | null): CheckedResult {
   if (Math.abs(evaluate(T.hi, {}) - a - turn) > 1e-12 || Math.abs(a + Math.PI) < 1e-12) return { error: 'Only for a full turn, 2π from end to end.' };
   if (![0.3, 1.1, 2.3, 4.7].every(x => Math.abs(f(x + turn) - f(x)) < 1e-9 * (1 + Math.abs(f(x))))) return { error: `It doesn't repeat every 2π.` };
   return checked(e, { eq: replace(e, T.id, int(T.v, fresh(T.arg), neg(sym('π')), sym('π'))), label: 'a full turn may start anywhere: from −π to π', hints: newHints(), factor: one, select: T.id, rule: 'symmetry' });
+}
+
+/** the same idea for a finite Σ or ∏: the first term with the last, the second with the one before it, …
+ *  when every pair comes to the same number. Σ sin²(k°) from 1 to 89 pairs to 1s, ∏(1 + tan k°) to 2s */
+export function pairedEnds(S: Sum): Known | null {
+  const letters = symbols(S).filter(s => s !== S.v && s !== 'π' && s !== 'e');
+  if (symbols(S.hi).includes('∞') || letters.some(s => !symbols(S.hi).includes(s))) return null;
+  const pairs: number[] = [];
+  for (const [i, n] of [5, 8, 11].entries()) {
+    const env = Object.fromEntries(letters.map(s => [s, n])), lo = evaluate(S.lo, env), hi = evaluate(S.hi, env);
+    if ((i && !letters.length) || !Number.isInteger(lo) || !Number.isInteger(hi) || hi - lo < 1) continue;
+    const at = (k: number) => evaluate(S.arg, { ...env, [S.v]: k }), step = Math.max(1, Math.floor((hi - lo) / 60));
+    for (let k = lo; k <= (lo + hi) / 2; k += step) pairs.push(S.prod ? at(k) * at(lo + hi - k) : at(k) + at(lo + hi - k));
+  }
+  const c = pairs[0];
+  if (pairs.length < 2 || !pairs.every(p => Math.abs(p - c) < 1e-9 * (1 + Math.abs(c)))) return null;
+  const C = Math.abs(c) < 1e-12 ? num(0) : knownNumber(c), half = tidy(frac(add([fresh(S.hi), neg(fresh(S.lo)), num(1)]), num(2)));
+  if (!C || (S.prod && !(c > 0))) return null;
+  return { value: tidy(S.prod ? pow(C, half) : mul([C, half])), label: `the ends in pairs: each pair ${S.prod ? 'multiplies' : 'adds'} to ${toText(C)}` };
 }

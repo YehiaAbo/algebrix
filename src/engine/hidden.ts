@@ -5,9 +5,9 @@
 //   seeThrough(e, v): the piece worth naming, when e asks for a letter that shows up many times. The
 //     steps it returns are the ones a person writes: let t = g, solve in t, put g back.
 import { Node, Eq, num, sym, add, mul, frac, pow, eq, fn, evaluate, symbols, walk, key, relOf, children, withChildren } from './ast';
-import { negate, fresh } from './terms';
+import { Rat, rat, rdiv, rmul, negate, fresh } from './terms';
 import { simplify, newHints } from './simplify';
-import { polyOf } from './rewrite';
+import { expandAll, polyOf } from './rewrite';
 import { toText } from './print';
 import { Checked, MoveOk, checked, isErr } from './moves';
 
@@ -125,6 +125,13 @@ export function inTermsOf(n: Node, g: Node, t: string, v: string): Node | null {
 const occurrences = (n: Node, v: string) => { let c = 0; walk(n, m => { if (m.k === 'sym' && m.name === v) c++; }); return c; };
 const linearIn = (n: Node, v: string) => { const P = polyOf(n); return !!P && P.v === v && P.c.length <= 2; };
 
+/** the middle of a polynomial that is the same on both sides of it (of degree 4 or more, and not at 0) */
+function centreOf(P: { v: string; c: Rat[] } | null, v: string): Node | null {
+  if (!P || P.v !== v || P.c.length < 5 || P.c.length % 2 === 0) return null;
+  const n = P.c.length - 1, at = (x: number) => P.c.reduceRight((s, r) => s * x + r.p / r.q, 0), s = rdiv(rmul(rat(-1, n), P.c[n - 1]), P.c[n]), m = s.p / s.q;
+  return s.p && [0.7, 1.3, 2.9].every(d => Math.abs(at(m + d) - at(m - d)) < 1e-9 * (1 + Math.abs(at(m + d)))) ? (s.q === 1 ? num(s.p) : frac(num(s.p), num(s.q))) : null;
+}
+
 /** pieces that might be hiding all over the equation: the ones written in it, polynomials without
  *  their constant, pairs of terms (x + 1/x, √x + √(x + 7)), and one power of a common base */
 function pieces(e: Eq, v: string): Node[] {
@@ -155,6 +162,9 @@ function pieces(e: Eq, v: string): Node[] {
   // both sides together: x² + 1/x² = x + 1/x + 2 has its x + 1/x on the right only
   const all = [e.lhs, negate(e.rhs)].flatMap(s => (s.k === 'add' ? s.terms : [s])).filter(x => has(x, v));
   if (all.length > 1 && all.length <= 6) for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) put(add([fresh(all[i]), fresh(all[j])]));
+  // the same on both sides of x = 11: everything is in powers of (x − 11)²
+  const c = centreOf(polyOf(expandAll(add([fresh(e.lhs), negate(fresh(e.rhs))]), newHints())), v);
+  if (c) put(pow(add([sym(v), negate(c)]), num(2)));
   // x² and x²/(x + 1)² are squares: their roots' product, sum and difference (a² + b² = (a − b)² + 2ab)
   const roots: Node[] = [];
   const addRoot = (n: Node) => { const r = rootOf(n); if (r && has(r, v) && !roots.some(o => key(o) === key(r))) roots.push(r); };

@@ -66,7 +66,8 @@ describe('step records', () => {
   });
 });
 
-import { longDivide, partialFractions, rationalize, trigForms } from '../src/engine/polytools';
+import { longDivide, partialFractions, trigForms } from '../src/engine/polytools';
+import { rationalize } from '../src/engine/surds';
 import { parseExpr } from '../src/engine/parse';
 import { evaluate } from '../src/engine/ast';
 const same = (a: Node, b: Node) => {

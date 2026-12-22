@@ -7,7 +7,8 @@
 // and a ∏ as one factored fraction. Every one is checked by value, like any form.
 import { Node, Sum, num, sym, add, neg, mul, frac, pow, fn, cloneFresh, evaluate, symbols, key, children, withChildren, walk } from './ast';
 import { Rat, rat, radd, rmul, rdiv, gcd } from './terms';
-import { divide, poly, polyText, partialFractions, rationalize, factorFully, denest } from './polytools';
+import { divide, poly, polyText, partialFractions, factorFully } from './polytools';
+import { denest, rationalize } from './surds';
 import { combineFractions } from './rewrite';
 import { simplify, newHints } from './simplify';
 import { parseExpr } from './parse';

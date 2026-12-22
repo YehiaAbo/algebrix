@@ -1,7 +1,9 @@
 // Sines and cosines: a product of them as a sum of single ones, and the series Σ rᵏcos(ak + b). Pure.
-import { Node, Sum, num, sym, add, mul, neg, frac, pow, fn, key, evaluate } from './ast';
+import { Node, Sum, num, sym, add, mul, neg, frac, pow, fn, key, evaluate, symbols, walk } from './ast';
+import { knownNumber } from './calcmoves';
 import { apart, dependsOn, derivative, rateOf, substitute } from './calculus';
 import { simplify, newHints } from './simplify';
+import { combineFractions, expandAll } from './rewrite';
 import { ratNode } from './integrate';
 import { fresh, isNeg, negate } from './terms';
 
@@ -37,7 +39,45 @@ export function oneWave(n: Node): Node {
   const total = ts.length > 1 ? add(ts) : ts[0] ?? num(0);
   return rest.length ? mul([...rest.map(fresh), total]) : total;
 }
+/** cos⁴ x = (3 + 4 cos 2x + cos 4x)/8, over one bottom; null when nothing in it is a product of waves */
+export function tidyWaves(n: Node): Node | null {
+  let waves = 0;
+  walk(n, m => { if (m.k === 'fn' && (m.name === 'sin' || m.name === 'cos')) waves++; });
+  const w = waves ? oneWave(expandAll(n, newHints())) : n;
+  if (key(w) === key(n) || !symbols(n).length) return null;
+  const s = tidy(expandAll(tidy(w), newHints()));
+  return s.k === 'add' ? combineFractions(s, newHints()) ?? s : s;
+}
 const isZero = (n: Node) => n.k === 'num' && n.v === 0;
+
+/** a trig expression in one letter that is a number times one sine, cosine or tangent, or a product of two
+ *  such: (sin x + sin 3x + sin 5x)/(cos x + cos 3x + cos 5x) is tan 3x, and (1 + sin x − cos x)/(1 + sin x
+ *  + cos x) is tan(x/2). Found by values, so any mix of angles will do; the caller checks it like any move */
+export function oneWaveFunction(n: Node): Node | null {
+  const vs = symbols(n).filter(s => s !== 'π'), waves = new Set<string>();
+  walk(n, m => { if (m.k === 'fn' && (m.name === 'sin' || m.name === 'cos' || m.name === 'tan') && symbols(m.arg).some(s => s !== 'π')) waves.add(key(m)); });
+  if (vs.length !== 1 || waves.size < 2) return null;
+  const v = vs[0], xs = [0.237, 0.611, 1.013, 1.37, 1.92, 2.71, -0.53, -1.18], ys = xs.map(x => evaluate(n, { [v]: x })), at = xs.map((_, i) => i).filter(i => Number.isFinite(ys[i]));
+  if (at.length < 6) return null;
+  const same = (g: (x: number) => number): Node | null => {
+    const r = at.map(i => ys[i] / g(xs[i]));
+    return Number.isFinite(r[0]) && Math.abs(r[0]) > 1e-9 && r.every(c => Math.abs(c - r[0]) < 1e-9 * (1 + Math.abs(r[0]))) ? knownNumber(r[0]) : null;
+  };
+  if (at.every(i => Math.abs(ys[i]) < 1e-12)) return num(0);
+  const flat = same(() => 1);
+  if (flat) return flat;
+  const { sin, cos } = Math, ks: [number, number][] = [[1, 1], [2, 1], [1, 2], [3, 1], [4, 1], [3, 2], [5, 1], [6, 1], [5, 2], [8, 1]];
+  // sinᵃ·cosᵇ of the same angle, the plainest first; tan where they are over each other
+  const powers: [number, number][] = [[1, 0], [0, 1], [1, -1], [-1, 1], [2, 0], [0, 2], [2, -2], [-1, 0], [0, -1], [-2, 0], [0, -2], [-2, 2], [3, 0], [0, 3], [4, 0], [0, 4]];
+  for (const [a, b] of powers) for (const [p, q] of ks) {
+    const c = same(x => sin((p * x) / q) ** a * cos((p * x) / q) ** b);
+    if (!c) continue;
+    const angle = q === 1 ? (p === 1 ? sym(v) : mul([num(p), sym(v)])) : frac(p === 1 ? sym(v) : mul([num(p), sym(v)]), num(q));
+    const name = a && b ? 'tan' : a ? 'sin' : 'cos', up = a || b, f = fn(name, angle), f_ = Math.abs(up) === 1 ? f : pow(f, num(Math.abs(up)));
+    return tidy(up > 0 ? mul([c, f_]) : frac(c, f_));
+  }
+  return null;
+}
 
 /** Σ c·rᵏ·cos(ak + b) (or sin), to n or to ∞, with u(k) its terms: u(k + 1) = 2r cos a·u(k) − r²·u(k − 1),
  *  so only the terms at the ends are left of (1 − 2r cos a + r²)·Σ. Over k! it is the real part of a

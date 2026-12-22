@@ -5,14 +5,15 @@
 // value, with the letters in the bounds put to whole numbers.
 import { Node, Eq, Sum, num, sym, add, neg, mul, frac, pow, fn, lim, sum, findPath, replace, walk, cloneFresh, evaluate, symbols, key, Env } from './ast';
 import { CheckedResult, checked, isErr } from './moves';
-import { apart, dependsOn, substitute, derivative, rateOf } from './calculus';
-import { expandAll, polyOf } from './rewrite';
+import { dependsOn, substitute, rateOf } from './calculus';
 import { simplify, newHints } from './simplify';
 import { toText } from './print';
 import { geometric, pSeries } from './integrate';
 import { telescopeOf, spreadOf } from './series';
 import { summandForms } from './summation';
 import { waveSeries } from './waves';
+import { Known, binomialSum, centralSum, dilogSum, exponentialSum } from './powerseries';
+import { pairedEnds } from './symmetry';
 
 const one = () => 1;
 const fresh = <T extends Node>(n: T): T => cloneFresh(n);
@@ -181,6 +182,8 @@ export function knownSum(e: Eq, sel: string | null): CheckedResult {
   if (S.prod) {
     if (!dependsOn(a, v) && !isInf(S.hi)) return done(tidy(pow(fresh(a), count(S))), `∏ c = c^(number of factors)`);
     if (a.k === 'sym' && a.name === v && isNum(S.lo, 1) && !isInf(S.hi)) return done(fn('fact', fresh(S.hi)), `∏ ${v} = n!`);
+    const paired = pairedEnds(S);
+    if (paired) return done(paired.value, paired.label);
     return { error: 'No known product fits. Split it, take a factor out, or write it out (x).' };
   }
   if (!dependsOn(a, v) && !isInf(S.hi)) return done(tidy(mul([fresh(a), count(S)])), `Σ c = c·(number of terms)`);
@@ -192,16 +195,8 @@ export function knownSum(e: Eq, sel: string | null): CheckedResult {
       : frac(mul([pow(n(), num(2)), pow(n1(), num(2))]), num(4));
     return done(formula, p === 1 ? `Σ ${v} = n(n + 1)/2` : p === 2 ? `Σ ${v}² = n(n + 1)(2n + 1)/6` : `Σ ${v}³ = n²(n + 1)²/4`);
   }
-  // xⁿ/n! from 0 to ∞ is eˣ
-  if (isInf(S.hi) && isNum(S.lo, 0) && a.k === 'frac' && a.den.k === 'fn' && a.den.name === 'fact' && a.den.arg.k === 'sym' && a.den.arg.name === v) {
-    const top = a.num;
-    if (top.k === 'pow' && top.exp.k === 'sym' && top.exp.name === v && !dependsOn(top.base, v)) return done(pow(sym('e'), fresh(top.base)), `Σ xⁿ/n! = eˣ`);
-    if (isNum(top, 1)) return done(sym('e'), `Σ 1/n! = e`);
-  }
-  const B = binomialSum(S);
-  if (B) return done(B.value, B.label, B.conditions);
-  const W = waveSeries(S);
-  if (W) return done(W.value, W.label);
+  const known: ((S: Sum) => Known | null)[] = [binomialSum, exponentialSum, centralSum, dilogSum, waveSeries, pairedEnds];
+  for (const f of known) { const k = f(S); if (k) return done(k.value, k.label, k.conditions); }
   // geometric: a ratio that doesn't change, finite or to ∞
   const r = ratioOf(S);
   if (r) {
@@ -212,36 +207,6 @@ export function knownSum(e: Eq, sel: string | null): CheckedResult {
   const q = isInf(S.hi) ? pSeries(e, S.id) : null;
   if (q && !isErr(q)) return q;
   return { error: 'No known sum fits. Split it (Tab), take terms out, shift it, or see if it telescopes after partial fractions.' };
-}
-
-/** Σ C(n, k)·p(k)·xᵏ from 0 to n is the binomial theorem, with k(k − 1)…·C(n, k) = n(n − 1)…·C(n − j, k − j)
- *  taking the powers of k; and Σ C(n, k)² = C(2n, n) */
-function binomialSum(S: Sum): { value: Node; label: string; conditions: string[] } | null {
-  const v = S.v, n = S.hi, f = apart(S.arg, v), facts = f.rest.filter(r => !r.up).flatMap(r => (r.n.k === 'pow' && r.n.exp.k === 'num' ? Array<Node>(r.n.exp.v).fill(r.n.base) : [r.n])), others = f.rest.filter(r => r.up);
-  const isFact = (m: Node, of: Node) => m.k === 'fn' && m.name === 'fact' && key(tidy(m.arg)) === key(tidy(of)), below = tidy(add([fresh(n), neg(sym(v))]));
-  const twice = facts.filter(m => isFact(m, sym(v))).length, rest = facts.filter(m => isFact(m, below)).length, lo = evaluate(S.lo, {});
-  if (isInf(n) || !twice || twice !== rest || facts.length !== twice + rest || (lo !== 0 && lo !== 1) || f.p < 0) return null;
-  const F = (m: Node) => fn('fact', m), outside = tidy(mul([...f.c.map(fresh), frac(num(1), pow(F(fresh(n)), num(twice)))]));
-  if (twice === 2 && !others.length && !f.p && lo === 0) return { value: tidy(mul([outside, frac(F(tidy(mul([num(2), fresh(n)]))), pow(F(fresh(n)), num(2)))])), label: 'Σ C(n, k)² = C(2n, n)', conditions: [] };
-  if (twice !== 1) return null;
-  // what is left: a polynomial in k, and x to the k
-  let x: Node = num(1), c: Node = outside, P: Node = f.p ? pow(sym(v), num(f.p)) : num(1);
-  for (const { n: o } of others) {
-    const d = o.k === 'pow' && !dependsOn(o.base, v) ? derivative(o.exp, v) : null;
-    if (o.k === 'pow' && d && !dependsOn(d, v)) { x = tidy(mul([x, pow(fresh(o.base), d)])); c = tidy(mul([c, pow(fresh(o.base), tidy(substitute(fresh(o.exp), v, num(0))))])); }
-    else P = mul([P, fresh(o)]);
-  }
-  const p = polyOf(expandAll(P, newHints())), at = (k: number) => evaluate(P, { [v]: k });
-  if ((dependsOn(P, v) && p?.v !== v) || (p && p.c.length > 5) || (lo === 1 && at(0) !== 0)) return null;
-  // p(k) in k, k(k − 1), …: the differences of p at 0
-  const deg = p ? p.c.length - 1 : 0, vals = Array.from({ length: deg + 1 }, (_, k) => at(k)), out: Node[] = [], X1 = tidy(add([num(1), fresh(x)])), gone = X1.k === 'num' && X1.v === 0;
-  for (let j = 0, row = vals, fact = 1; j <= deg; j++, fact *= j, row = row.slice(1).map((y, i) => y - row[i])) {
-    if (!row[0]) continue;
-    const falls = Array.from({ length: j }, (_, i) => plus1(n, -i)), s = tidy(frac(num(row[0]), num(fact)));
-    out.push(tidy(mul([s, ...falls, ...(j ? [pow(fresh(x), num(j))] : []), pow(fresh(X1), tidy(plus1(n, -j)))])));
-  }
-  const value = gone ? num(0) : tidy(mul([c, out.length > 1 ? add(out) : out[0] ?? num(0)]));
-  return { value, label: deg ? `k·C(n, k) = n·C(n − 1, k − 1), then the binomial theorem` : 'the binomial theorem: Σ C(n, k)xᵏ = (1 + x)ⁿ', conditions: gone ? [`${toText(n)} > ${deg}`] : [] };
 }
 
 /** the ratio between terms when it is the same every time */
