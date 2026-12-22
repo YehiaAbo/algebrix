@@ -421,6 +421,14 @@ export function evaluate(n: Node, env: Env): number {
 
 /** the free variables: a limit's variable is bound inside it, and d/dx y brings in y′ */
 export function symbols(n: Node): string[] {
+  // a matrix letter changes what counts as one (the T of Aᵀ), so nothing is kept while there are any
+  if (MATS.on) return lettersOf(n);
+  let all = LETTERS.get(n);
+  if (!all) LETTERS.set(n, (all = lettersOf(n)));
+  return [...all];
+}
+const LETTERS = new WeakMap<Node, string[]>();
+function lettersOf(n: Node): string[] {
   const s = new Set<string>();
   const visit = (m: Node, bound: Set<string>) => {
     if (m.k === 'sym') { if (!(m.name in CONSTS) && !bound.has(m.name)) s.add(m.name); return; }
