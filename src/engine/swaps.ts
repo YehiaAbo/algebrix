@@ -136,7 +136,9 @@ export function strips(L: Lim): { int: Int; k: string; at: (N: number, t: number
   // alone, or times something: c(n)·Σ f(k, n) is Σ c(n)f(k, n)
   if (!apart(L.arg, n).rest.some(r => r.n === S && r.up)) return null;
   const x = ['x', 't', 'u'].find(w => w !== n && w !== S.v)!, term = (m: Node): Node => (m === S ? fresh(S.arg) : children(m).length ? withChildren(m, children(m).map(term)) : m), f = term(L.arg);
-  const strip = tidy(expandAll(tidy(substitute(mul([sym(n), f]), S.v, mul([sym(n), sym(x)]))), newHints())), g = reduced(strip) ?? strip;
+  // inside a function too: ln(1 + (nx)²/n²) has no n in it
+  const inside = (m: Node): Node => { const ks = children(m).map(inside); return !ks.length ? m : withChildren(m, m.k === 'fn' || m.k === 'sqrt' ? ks.map(k => reduced(k) ?? k) : ks); };
+  const strip = tidy(expandAll(tidy(inside(tidy(substitute(mul([sym(n), f]), S.v, mul([sym(n), sym(x)]))))), newHints())), g = reduced(strip) ?? strip;
   if (dependsOn(g, n)) return null;
   const end = (b: Node) => { const q = [1e5, 1e7].map(N => evaluate(b, { [n]: N }) / N), r = Math.round(q[1] * 1e3) / 1e3; return q.every(y => Math.abs(y - r) < 1e-4) ? r : null; };
   const lo = end(S.lo), hi = end(S.hi);

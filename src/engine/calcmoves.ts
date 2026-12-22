@@ -609,6 +609,44 @@ export function asQuotient(e: Eq, sel: string | null): CheckedResult {
   return checked(e, { eq: replace(e, L.id, next), label: '0·∞: write it as a fraction', hints: newHints(), factor: one, select: null, rule: 'limit of a product' });
 }
 
+/** ln of a product, a quotient, a power or a ∏, all the way down */
+function lnOf(n: Node): Node {
+  if (n.k === 'mul') return add(n.factors.map(lnOf));
+  if (n.k === 'frac') return n.num.k === 'num' && n.num.v === 1 ? neg(lnOf(n.den)) : add([lnOf(n.num), neg(lnOf(n.den))]);
+  if (n.k === 'pow') return n.base.k === 'sym' && n.base.name === 'e' ? fresh(n.exp) : mul([fresh(n.exp), lnOf(n.base)]);
+  if (n.k === 'sum' && n.prod) return { ...n, prod: undefined, id: newId(), arg: lnOf(n.arg) };
+  return fn('ln', fresh(n));
+}
+/** a power that is only part of it, (1 + 1/n)^(n²)/eⁿ, or a power of a ∏: the ln of everything is a sum,
+ *  so the limit is e to the limit of that */
+function logOfAll(e: Eq, L: Lim): CheckedResult {
+  const no = { error: 'No power of a changing thing here.' };
+  let moving = false;
+  walk(L.arg, n => { if (n.k === 'pow' && dependsOn(n.base, L.v) && dependsOn(n.exp, L.v)) moving = true; });
+  if (!moving || !(L.arg.k === 'frac' || L.arg.k === 'mul' || ofProduct(L.arg))) return no;
+  const inside = lnOf(L.arg), next = pow(sym('e'), lim(L.v, fresh(L.to), simplify(inside, newHints()), L.side));
+  return checked(e, { eq: replace(e, L.id, next), label: 'e to the ln of it: the powers come down and the products are sums', hints: newHints(), factor: one, select: null, rule: 'limit of a power',
+    // the same thing at every n, whatever its limit is
+    check: () => [3, 8, 14].filter(x => x > evaluate(L.to, {}) || !Number.isFinite(evaluate(L.to, {}))).map(x => [evaluate(L.arg, { [L.v]: x }), Math.exp(evaluate(inside, { [L.v]: x }))]) });
+}
+
+/** lim Σ f(k, n) with n terms, all between the first and the last, when n of either has the same limit */
+function squeezedSum(e: Eq, L: Lim): CheckedResult {
+  const S = L.arg, no = { error: 'Needs a Σ whose terms only go up or only go down, to the letter that grows.' };
+  if (S.k !== 'sum' || S.prod || evaluate(L.to, {}) !== Infinity || symbols(S).some(s => s !== S.v && s !== L.v && s !== 'e' && s !== 'π') || !dependsOn(S.hi, L.v)) return no;
+  const n = 60, lo = evaluate(S.lo, { [L.v]: n }), hi = evaluate(S.hi, { [L.v]: n }), ys = Array.from({ length: hi - lo + 1 }, (_, i) => evaluate(S.arg, { [L.v]: n, [S.v]: lo + i }));
+  if (!(ys.length > 2) || !(ys.every((y, i) => !i || y >= ys[i - 1]) || ys.every((y, i) => !i || y <= ys[i - 1]))) return no;
+  const count = simplify(add([fresh(S.hi), neg(fresh(S.lo)), num(1)]), newHints()), end = (k: Node) => simplify(substitute(fresh(S.arg), S.v, k), newHints());
+  const ends = [end(S.lo), end(S.hi)], tends = ends.map(t => leading(mul([fresh(count), fresh(t)]), L.v, L.to, 1));
+  if (!tends.every(t => t && !t.k.p && !t.j) || Math.abs(tends[0]!.x - tends[1]!.x) > 1e-9) return no;
+  const [small, big] = ys[0] <= ys[ys.length - 1] ? ends : [ends[1], ends[0]], c = tends[0]!.c, far = 4000;
+  const total = Array.from({ length: far }, (_, i) => evaluate(S.arg, { [L.v]: far, [S.v]: i + evaluate(S.lo, { [L.v]: far }) })).reduce((a, b) => a + b, 0);
+  return checked(e, {
+    eq: replace(e, L.id, fresh(c)), label: `squeezed: every term is from ${toText(small)} to ${toText(big)}, and ${toText(count)} of either tends to ${toText(c)}`, hints: newHints(), factor: one, select: null, rule: 'squeeze',
+    ...(e.lhs.id === L.id ? { check: () => [[Math.abs(total - evaluate(c, {})) < 0.01 * (1 + Math.abs(total)) ? 1 : 0, 1]] as [number, number][] } : {}),
+  });
+}
+
 const passed = (r: CheckedResult): Checked | null => (isErr(r) ? null : r);
 
 /** ln(s + a) − ln(s + b) as s → ∞ is ∞ − ∞ in two logs, and 1 inside one */
@@ -637,11 +675,11 @@ function outgrownStep(e: Eq, L: Lim): CheckedResult {
 /** the next step on a limit, as a course would take it: put the number in, else make it a form that
  *  L'Hôpital can take. After two rounds of that (or when the first would not do), leading terms */
 function limitStep(e: Eq, L: Lim, rounds: number): CheckedResult {
+  for (const r of [outgrownStep(e, L), squeezedSum(e, L), ...(ofProduct(L.arg) ? [logOfAll(e, L)] : [])]) if (!isErr(r)) return r;
   const first = plugIn(e, L.id);
   if (!isErr(first)) return first;
   const deep = (): boolean => { const F = L.arg.k === 'frac' && !L.side ? [L.arg.num, L.arg.den].map(n => leading(n, L.v, L.to, 1)) : []; return F.length > 0 && F.every(l => l && l.k.p > 2 * l.k.q); };
   const tries: (() => CheckedResult | null)[] = [
-    () => outgrownStep(e, L),
     () => riemann(e, L),
     () => limitOfEach(e, L),
     () => (/∞ − ∞/.test(first.error) ? conjugateLim(e, L.id) : null),
@@ -652,6 +690,7 @@ function limitStep(e: Eq, L: Lim, rounds: number): CheckedResult {
     // 1/x − 1/sin x, or (1/(x + 1) − 1/x)·x²: one fraction, with what cancels gone
     () => oneFractionLim(e, L.id),
     () => (rounds >= 2 || deep() ? leadingStep(e, L) : null),
+    () => logOfAll(e, L),
     () => lhopital(e, L.id),
     () => expLog(e, L.id),
     () => asQuotient(e, L.id),
@@ -673,12 +712,35 @@ const CALC = ['deriv', 'lim', 'int', 'at', 'sum', 'grad'];
 function nextCalc(n: Node): Node | null {
   // d/dt of an integral with t inside: Leibniz first, so the integral that is left is the easier one
   if (n.k === 'deriv' && n.arg.k === 'int' && n.arg.v !== n.v && dependsOn(n.arg.arg, n.v, n.dep)) return n;
+  // d/dx ∫₀ˣ f is f(x), whether or not the ∫ can be done
+  if (n.k === 'deriv' && movingEnd(n.arg, n.v)) return n;
   // a limit of sums that is an integral: before the Σ inside is tried by itself
   if (n.k === 'lim' && strips(n)) return n;
+  // lim (∫₀ˣ sin(t²) dt)/x³: L'Hôpital undoes the ∫; lim (∏ …)^(1/n): ln makes it a Σ; lim Σ 1/√(n² + k): a squeeze
+  if (n.k === 'lim' && wholeFirst(n)) return n;
   // ∫ d/dx(F) dx: the fundamental theorem gives F back, with no need to work the derivative out
   if (n.k === 'int' && !n.lo && n.arg.k === 'deriv' && n.arg.v === n.v && !n.arg.partial) return n;
   for (const c of children(n)) { const t = nextCalc(c); if (t) return t; }
   return CALC.includes(n.k) || isDot(n) ? n : null;
+}
+
+/** is there an ∫ in n with v in one of its bounds? */
+function movingEnd(n: Node, v: string): boolean {
+  let moving = false;
+  walk(n, m => { if (m.k === 'int' && [m.lo, m.hi].some(b => b && dependsOn(b, v))) moving = true; });
+  return moving;
+}
+/** (∏ …)^(1/n) */
+const ofProduct = (n: Node) => n.k === 'pow' && n.base.k === 'sum' && !!n.base.prod;
+
+/** is a limit easier than the ∫, ∏ or Σ inside it? */
+function wholeFirst(L: Lim): boolean {
+  const A = L.arg;
+  if (A.k === 'sum') return !isErr(squeezedSum({ k: 'eq', id: 'whole', lhs: L, rhs: num(0), rel: 'expr' }, L));
+  if (ofProduct(A)) return true;
+  let slope = false;
+  walk(A, n => { if (n.k === 'deriv') slope = true; });
+  return A.k === 'frac' && !slope && movingEnd(A, L.v);
 }
 
 const ROUND = 'This keeps going round without finishing. Try another route by hand.';
