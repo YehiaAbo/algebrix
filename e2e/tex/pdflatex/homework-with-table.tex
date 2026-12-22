@@ -1,0 +1,52 @@
+\documentclass{article}
+\usepackage{amsmath, amssymb, amsthm}
+\pdfpagewidth=8.5in \pdfpageheight=11in
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\begin{document}
+\begin{center}
+{\Large \textbf{Homework 3: Line Integrals}}\\[4pt]
+{\large Jordan Miller}\\
+{\small Calculus III, Section 2 \quad October 14\par}
+\end{center}
+
+\noindent\textbf{Problem 1.} Let $\mathbf{F}(x, y) = (2xy,\; x^2 + 3y^2)$. Show that $\mathbf{F}$ is a gradient field, and
+find $\int_C \mathbf{F} \cdot d\mathbf{r}$ along any path from $(0, 0)$ to $(1, 2)$.
+
+\begin{proof}[Solution]
+We look for a function $f$ with $f_x = 2xy$ and $f_y = x^2 + 3y^2$. Integrating the first in $x$,
+\[ f(x, y) = x^2 y + g(y), \]
+and the second then says $g'(y) = 3y^2$.\footnote{The constant of integration may depend on $y$, but not on $x$.} So
+\begin{align*}
+f(x, y) &= x^2 y + y^3, \\
+\int_C \mathbf{F} \cdot d\mathbf{r} &= f(1, 2) - f(0, 0) = 2 + 8 = 10. \qedhere
+\end{align*}
+\end{proof}
+
+\begin{theorem}[Green]
+Let $D$ be a region in the plane whose boundary $\partial D$ is a simple closed curve, run counterclockwise. If $P$
+and $Q$ have continuous partial derivatives on $D$, then
+\begin{equation}\label{green}
+\oint_{\partial D} P\,dx + Q\,dy = \iint_D \left( \frac{\partial Q}{\partial x} - \frac{\partial P}{\partial y} \right) dA.
+\end{equation}
+\end{theorem}
+
+\noindent\textbf{Problem 2.} Use \eqref{green} to find the area inside the ellipse $x = 3\cos t$, $y = 2 \sin t$.
+\begin{enumerate}
+\item Take $P = -\frac{y}{2}$ and $Q = \frac{x}{2}$, so that the right side is $\iint_D 1\,dA$, the area.
+\item On the ellipse, $\frac{1}{2}(x\,dy - y\,dx) = \frac{1}{2}(6\cos^2 t + 6\sin^2 t)\,dt = 3\,dt$.
+\item Going round once, $\int_0^{2\pi} 3\,dt = 6\pi$.
+\end{enumerate}
+
+\begin{center}
+\begin{tabular}{|c|c|c|}
+\hline
+Curve & Area & By \eqref{green} \\
+\hline
+Ellipse & $\pi a b$ & $6\pi$ \\
+Circle & $\pi r^2$ & $9\pi$ \\
+\hline
+\end{tabular}
+\end{center}
+{\em So the two agree}, and nothing was assumed beyond Green's theorem itself.
+\end{document}

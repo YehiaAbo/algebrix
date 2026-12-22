@@ -1,0 +1,25 @@
+1 135.27  207.19 Homework  308.63 Line  344.65 Integrals
+1 151.27  271.93 Jordan  311.27 Miller
+1 162.27  232.73 Calculus  270.30 III,  286.49 Section  335.84 October
+1 184.27  134.27 Problem  196.43 Let  269.25 xy,  338.84 Show  365.75 that  399.02 is  418.44 gradient  458.17 field,
+1 196.27  134.27 and  153.72 find  214.56 along  241.23 any  260.13 path  283.47 from  332.64 to
+1 216.27  134.27 Solution.  178.11 We  194.55 look  215.44 for  237.52 function  284.42 with  334.68 xy  348.21 and  430.91 Integrating
+1 228.27  134.27 the  151.49 first  172.14 in
+1 258.27  134.27 and  153.72 the  170.95 second  203.22 then  226.00 says  307.98 So
+1 329.09  134.27 Theorem  193.15 (Green)  235.45 Let  265.21 be  286.53 region  316.49 in  328.94 the  345.73 plane  372.50 whose  401.81 boundary  463.24 is
+1 341.09  134.27 simple  165.68 closed  195.03 curve,  225.35 run  244.35 counterclockwise.  323.86 If  346.16 and  377.50 have  400.72 continuous  451.28 partial
+1 353.09  134.27 derivatives  184.24 on  213.75 then
+1 380.54  244.10 dx  276.82 dy
+1 366.93  300.61 ZZ
+1 380.54  382.61 dA.
+1 408.54  134.27 Problem  194.28 Use  229.61 to  241.83 find  261.84 the  279.07 area  300.76 inside  329.15 the  346.38 ellipse  402.13 cos  452.17 sin
+1 428.54  159.27 Take  222.40 and  276.12 so  288.40 that  310.07 the  327.29 right  351.50 side  371.55 is
+1 420.48  381.60 RR
+1 428.54  406.91 dA  425.72 the  442.95 area.
+1 449.81  159.27 On  175.94 the  193.17 ellipse,  243.66 dy  273.27 dx  318.35 cos  360.40 sin  387.99 dt  416.80 dt
+1 472.35  159.27 Going  188.79 round  217.72 once,  267.67 dt
+1 495.71  256.96 Curve  296.58 Area  329.44 By
+1 508.11  255.49 Ellipse  299.19 πab
+1 520.11  257.24 Circle
+1 542.05  134.27 So  148.58 the  165.19 two  183.83 agree  212.06 and  231.52 nothing  268.20 was  287.41 assumed  327.52 beyond  362.25 Green’s  398.51 theorem  437.43 itself.
+1 675.26  149.57 The  167.03 constant  201.31 of  210.99 integration  254.18 may  272.59 depend  302.10 on  323.64 but  339.22 not  354.32 on

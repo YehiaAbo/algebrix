@@ -70,6 +70,11 @@
 .katex:is(.tx-page:is([data-pt="11"], [data-pt="12"]) :not([data-mpt] *), [data-mpt="11"] *, [data-mpt="12"] *) .sizing.size1 :is(.text, .mathrm, .mop:not(.op-symbol)) { font-family: "Alx cmr6"; }
 /* \nulldelimiterspace is 1.2pt at every size */
 .katex:is(.tx-page:is([data-pt="11"], [data-pt="12"]) :not([data-mpt] *), [data-mpt="11"] *, [data-mpt="12"] *) .nulldelimiter { width: calc(1.2em / var(--tx-base)); }
+/* a table's upright rules take no room between its columns (LaTeX's \vline: half its width back on each side).
+   KaTeX's are at least a pixel wide in the line, which spread the columns at the page's size */
+.tx-page .katex .mtable .vertical-separator { position: relative; width: 0; min-width: 0; margin: 0 !important; border: 0 !important; }
+.tx-page .katex .mtable .vertical-separator::after { content: ''; position: absolute; top: 0; bottom: 0; left: calc(max(1px, .04em) / -2); border-right: max(1px, .04em) solid; }
+.tx-page .katex .mtable .vertical-separator[style*="dashed"]::after { border-right-style: dashed; }
 /* the maths of smaller words (a footnote, an abstract), at 9pt or 8pt in those designs: scripts at 6pt and 5pt */
 [data-mpt="8"] { --tx-base: 8; }
 [data-mpt="9"] { --tx-base: 9; }

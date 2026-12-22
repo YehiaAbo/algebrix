@@ -41,10 +41,23 @@ function astray({ words, maths }, tex) {
   return out;
 }
 
+/** the formulas (and tables) drawn at another width than the lines were set with: what a browser rounds to whole pixels */
+const stretched = p => p.evaluate(() => {
+  const { pages, px } = window.algebrix.pagePort.page.paper, draws = pages.flatMap(pg => pg.draws.filter(d => d.k === 'math' && !d.part && d.w));
+  return [...document.querySelectorAll('.tx-pages .tx-m')].flatMap(e => {
+    const d = draws.find(d => Math.abs(d.x * px - parseFloat(e.style.left)) < .01 && Math.abs(d.y * px - parseFloat(e.dataset.y)) < .01);
+    // (8.5in of paper, however large the page is shown; a browser places letters to 1/64 of a pixel)
+    const w = d && (e.querySelector('.katex-html')?.getBoundingClientRect().width ?? 0) / e.closest('.tx-page').getBoundingClientRect().width * 8.5 * 72.27;
+    return w && Math.abs(w - d.w) > .5 + d.w * .003 ? [`${d.latex.slice(0, 60)}: ${w.toFixed(2)}pt for ${d.w.toFixed(2)}pt`] : [];
+  });
+});
+
 export const tests = Object.fromEntries(names.map(name => [`${name}: every word where pdflatex puts it`, async ({ p, wait, assert }) => {
   await p.evaluate(src => window.algebrix.pagePort.page.openFile(new File([src], 'a.tex')), readFileSync(join(HERE, `${name}.tex`), 'utf8'));
   // (it sets its lines again as fonts and formulas arrive)
   let bad = ['nothing drawn'];
   for (let t = 0; t < 40 && bad.length; t++) { await wait(150); bad = astray(await ours(p), theirs(name)); }
   assert(!bad.length, `${bad.length} astray:\n${bad.slice(0, 12).join('\n')}`);
+  const wide = await stretched(p);
+  assert(!wide.length, `formulas wider or narrower on the page than they were set:\n${wide.slice(0, 12).join('\n')}`);
 }]));
