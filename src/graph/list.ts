@@ -6,9 +6,10 @@ import { parseExpr } from '../engine/parse';
 import { layout } from '../render/layout';
 import { Stage } from '../render/stage';
 import { MathField, mathField } from '../ui/mathfield';
-import { fmt } from './numbers';
+import { fmt, say } from './numbers';
 
-export interface Slider { v: number; lo: number; hi: number; step: number }
+/** auto: set up for this picture and not touched since (another picture may set it up again) */
+export interface Slider { v: number; lo: number; hi: number; step: number; auto?: string }
 export interface Act { name: string; title: string; icon: 'up' | 'x' | 'in' }
 export type RowView =
   /** on: drawn, hidden, or (null) not something to draw. two: its sides are two curves */
@@ -238,7 +239,7 @@ export class GraphList {
     range.min = String(s.lo); range.max = String(s.hi); range.step = playing ? 'any' : String(s.step);
     if (+range.value !== s.v) range.value = String(s.v);
     range.style.setProperty('--at', `${(100 * (s.v - s.lo) / (s.hi - s.lo || 1)).toFixed(2)}%`);
-    for (const [cls, x] of [['val', s.v], ['lo', s.lo], ['hi', s.hi]] as const) { const i = el.querySelector<HTMLInputElement>(`.${cls}`)!; if (i !== document.activeElement) { const t = fmt(playing && cls === 'val' ? Math.round(x * 100) / 100 : x); if (i.value !== t) i.value = t; if (cls === 'val') i.style.width = `${Math.max(2, t.length) + 1}ch`; } }
+    for (const [cls, x] of [['val', s.v], ['lo', s.lo], ['hi', s.hi]] as const) { const i = el.querySelector<HTMLInputElement>(`.${cls}`)!; if (i !== document.activeElement) { const t = playing && cls === 'val' ? fmt(Math.round(x * 100) / 100) : /π/.test(say(x)) ? say(x) : fmt(x); if (i.value !== t) i.value = t; if (cls === 'val') i.style.width = `${Math.max(2, t.length) + 1}ch`; } }
     el.classList.toggle('playing', playing);
     el.querySelector<HTMLElement>('.gl-play')!.title = playing ? 'Stop' : 'Run it back and forth';
   }

@@ -6,7 +6,7 @@
 /** the letters every part of the engine knows */
 export const PLAIN = 'a-zA-Zα-ω';
 /** and those only names use (for a RegExp with the u flag) */
-const MORE = 'ϑϱΓΔΘΛΞΦΨℓℏℂℍℕℙℚℝℤℬℰℱℋℐℒℳℛℭℌℑℜℨ\\u{1D400}-\\u{1D7C9}';
+const MORE = 'ıȷϑϱΓΔΘΛΞΦΨℓℏℂℍℕℙℚℝℤℬℰℱℋℐℒℳℛℭℌℑℜℨ\\u{1D400}-\\u{1D7C9}';
 /** accents, as the combining character after their letter, and their LaTeX */
 export const ACCENTS: Record<string, string> = { '\u0304': 'bar', '\u0302': 'hat', '\u0303': 'tilde', '\u0307': 'dot', '\u0308': 'ddot', '\u20d7': 'vec' };
 const MARK = `[${Object.keys(ACCENTS).join('')}]`;
@@ -17,7 +17,7 @@ export const TAILS: Record<string, string> = { '′': "'", '″': "''", '‴': "
 export const GREEK: Record<string, string> = {
   α: 'alpha', β: 'beta', γ: 'gamma', δ: 'delta', ε: 'epsilon', ζ: 'zeta', η: 'eta', θ: 'theta', ι: 'iota', κ: 'kappa',
   λ: 'lambda', μ: 'mu', ν: 'nu', ξ: 'xi', π: 'pi', ρ: 'rho', σ: 'sigma', τ: 'tau', υ: 'upsilon', φ: 'phi', χ: 'chi', ψ: 'psi', ω: 'omega',
-  ϑ: 'vartheta', ϱ: 'varrho', Γ: 'Gamma', Δ: 'Delta', Θ: 'Theta', Λ: 'Lambda', Ξ: 'Xi', Φ: 'Phi', Ψ: 'Psi', ℓ: 'ell', ℏ: 'hbar',
+  ϑ: 'vartheta', ϱ: 'varrho', Γ: 'Gamma', Δ: 'Delta', Θ: 'Theta', Λ: 'Lambda', Ξ: 'Xi', Φ: 'Phi', Ψ: 'Psi', ℓ: 'ell', ℏ: 'hbar', ı: 'imath', ȷ: 'jmath',
 };
 
 /** one letter with its accent, in a RegExp with the u flag */
@@ -58,8 +58,49 @@ const BACK = new Map(['mathbb', 'mathcal', 'mathfrak', 'mathbf', 'boldsymbol'].f
 /** and back: ℝ is \mathbb{R} */
 export const alphabetLatex = (c: string): string | undefined => BACK.get(c);
 
-/** names papers give to vectors: 𝐫, r⃗ */
-export const vectorName = (name: string) => /\u20d7|[\u{1D400}-\u{1D433}\u{1D468}-\u{1D49B}\u{1D71C}-\u{1D755}]/u.test(name);
+/** letters a line of the work makes a vector (u = ⟨1, 2⟩), with how many entries: the app keeps this in step */
+export const VECTORS = { size: new Map<string, number>() };
+/** f with none of those: the paper's lines are read for what they say themselves */
+export function noVectors<T>(f: () => T): T {
+  const was = VECTORS.size;
+  VECTORS.size = new Map();
+  try { return f(); } finally { VECTORS.size = was; }
+}
+/** names papers give to vectors: 𝐫, r⃗, and î, ĵ, k̂ */
+export const vectorName = (name: string) => VECTORS.size.has(name) || /\u20d7|^[ijkıȷ]\u0302$|[\u{1D400}-\u{1D433}\u{1D468}-\u{1D49B}\u{1D71C}-\u{1D755}]/u.test(name);
+
+/* ---------- 𝐢, 𝐣, 𝐤: the unit vectors along the axes ---------- */
+
+/** a unit vector's name: which axis, and which of the ways to write them it is (𝐢 𝐣 𝐤, î ĵ k̂, i⃗ j⃗ k⃗, 𝐞₁ 𝐞₂ 𝐞₃) */
+function unitName(name: string): { axis: number; family: string } | null {
+  if (!vectorName(name)) return null;
+  const p = nameParts(name), letter = p?.base.normalize('NFKD').replace('ı', 'i').replace('ȷ', 'j') ?? '';
+  if (!p || p.tail || p.delta) return null;
+  const how = (/[a-zıȷ]/.test(p.base) ? '' : '*') + p.accent;
+  if (!p.sub && /^[ijk]$/.test(letter)) return { axis: 'ijk'.indexOf(letter), family: how };
+  return letter === 'e' && /^[123]$/.test(p.sub) ? { axis: Number(p.sub) - 1, family: 'e' + how } : null;
+}
+/** the names that are unit vectors now. î is one anywhere and so is 𝐢, but 𝐤 beside no 𝐢 or 𝐣 can be a wave's */
+export const UNITS = { names: new Set<string>() };
+export function unitsAmong(names: Iterable<string>): Set<string> {
+  const all = [...new Set(names)].map(n => ({ n, u: unitName(n) })), axes = (f: string) => new Set(all.filter(x => x.u?.family === f).map(x => x.u!.axis)).size;
+  return new Set(all.filter(({ u }) => u && (u.family.endsWith('\u0302') || (u.axis === 0 && u.family[0] !== 'e') || axes(u.family) > 1)).map(x => x.n));
+}
+/** f, with the unit vectors among these names known as such */
+export function withUnits<T>(names: Iterable<string>, f: () => T): T {
+  const was = UNITS.names, more = [...unitsAmong(names)].filter(n => !was.has(n));
+  if (more.length) UNITS.names = new Set([...was, ...more]);
+  try { return f(); } finally { UNITS.names = was; }
+}
+/** the axis a name is the unit vector of: 0, 1 or 2, null when it is a vector like any other */
+export const unitAxis = (name: string): number | null => (UNITS.names.has(name) ? unitName(name)!.axis : null);
+/** the one along another axis, written the same way: of 𝐢 and 2, 𝐤 */
+export function unitLike(name: string, axis: number): string {
+  const p = nameParts(name)!;
+  if (p.sub) return p.base + p.accent + `_${axis + 1}`;
+  const plain = /[ijkıȷ]/.test(p.base), first = p.base.codePointAt(0)! - unitName(name)!.axis;
+  return (plain ? ([...UNITS.names].some(n => /^[ıȷ]/.test(n)) ? 'ıȷk' : 'ijk')[axis] : String.fromCodePoint(first + axis)) + p.accent;
+}
 
 /** letters LaTeX sets upright: capital Greek, and the other alphabets */
 export const upright = (c: string) => /^[ΓΔΘΛΞΦΨΩ∅∞]$/.test(c) || BACK.has(c);

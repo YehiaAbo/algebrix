@@ -23,14 +23,14 @@ describe('typing', () => {
     ['∂/∂x (x^2 y)', '∂/∂x(x^2y)'],
     ['\\frac{\\partial}{\\partial y} x y^2', '∂/∂y(xy^2)'],
     ['∇(x^2 + y^2)', '∇(x^2 + y^2)'],
-    ['⟨1, 2⟩ · ⟨3, 4⟩', '⟨1, 2⟩⟨3, 4⟩'],
+    ['⟨1, 2⟩ · ⟨3, 4⟩', '⟨1, 2⟩·⟨3, 4⟩'],
     ['∫_0^1 ∫_0^2 x y dy dx', '∫_{0}^{1} ∫_{0}^{2} xy dy dx'],
   ])('%s', (src, want) => expect(toText(ex(src))).toBe(want));
 });
 
 describe('what they are worth', () => {
   it('a partial derivative holds the other letters still', () => expect(val('∂/∂x (x^2 y)', { x: 3, y: 5 })).toBeCloseTo(30));
-  it('a dot product', () => expect(val('⟨1, 2⟩⟨3, 4⟩')).toBeCloseTo(11));
+  it('a dot product', () => expect(val('⟨1, 2⟩·⟨3, 4⟩')).toBeCloseTo(11));
   it('a gradient dotted with a direction', () => expect(val('∇(x^2 y) ⟨1, 0⟩', { x: 2, y: 3 })).toBeCloseTo(12));
   it('a double integral', () => expect(val('∫_0^1 ∫_0^2 x y dy dx')).toBeCloseTo(1));
   it('a double integral with a moving bound', () => expect(val('∫_0^1 ∫_0^x 1 dy dx')).toBeCloseTo(0.5));

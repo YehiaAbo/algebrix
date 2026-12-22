@@ -3,6 +3,7 @@
 import { Eq, Node, Int, Lim, Sum, DEFS, LETS, children, symbols, walk, findPath, withChildren, relOf, isIneq, isMatrix, evaluate, holds, paramsOf, num, sym, eq as mkEq } from '../engine/ast';
 import { substitute } from '../engine/calculus';
 import { asPrime } from '../engine/leibniz';
+import { vectorName } from '../engine/letters';
 import { toText } from '../engine/print';
 import { surfaceOf } from '../engine/surfaces';
 
@@ -31,7 +32,7 @@ export function lettersOf(e: Eq): string[] {
 }
 
 /** letters that name a quantity to choose (a, b, k, x₀) rather than one that runs along an axis */
-const chosen = (v: string) => /^([a-dhkmnpqrA-DK-NP-R]|[α-ζκ-π])$/.test(v) || /_/.test(v);
+export const chosen = (v: string) => /^([a-dhkmnpqrA-DK-NP-R]|[α-ζκ-π])$/.test(v) || /_/.test(v);
 const RUNS = ['x', 't', 'θ', 'u', 's', 'v', 'w', 'y', 'z'];
 /** the letter that best runs from left to right */
 const across = (vs: string[]) => RUNS.find(v => vs.includes(v)) ?? vs.find(v => !chosen(v)) ?? [...vs].sort()[0];
@@ -128,6 +129,8 @@ export function planFor(e: Eq, others: Eq[] = [], kept?: string[]): Plan {
   if (some(e, n => n.k === 'lim' && n.v.includes(','))) return none('A limit in two letters has no picture yet.');
   if (some(e, n => n.k === 'vec' || n.k === 'grad' || n.k === 'mat') && !(rel === 'def' && e.lhs.k === 'call')) return none(isMatrix(e.lhs) || isMatrix(e.rhs) ? 'A matrix has a picture when it is 2 by 2 or 3 by 3, or a system in two or three letters.' : 'Split a vector into components (e) to see each one.');
   if (L.some(v => v.endsWith('″'))) return none('Second order: solve it (e) to see its curves.');
+  const arrow = L.find(vectorName);
+  if (arrow) return none(`To see it, say what ${arrow} is on a line of its own: ${arrow} = ⟨1, 2, 0⟩.`);
   const ode = slopeLetters(L);
   if (ode) return { kind: 'slopes', axes: ode };
   if (rel === 'def' && e.lhs.k === 'call') {

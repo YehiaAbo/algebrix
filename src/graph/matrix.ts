@@ -6,6 +6,7 @@
 import { Eq, Node, Vec, evaluate, isMatrix, key, matrixValue, symbols, relOf, timesMatrix, walk } from '../engine/ast';
 import { system } from '../engine/matrix';
 import { det3, eigen } from './arrows';
+import { Made, bodyOf, madeFact, madeOf, tipOf } from './made';
 import type { Frame, Pt } from './frame';
 import { point } from './numbers';
 import { Pen, css, hue } from './paint';
@@ -15,8 +16,11 @@ import { P3, clip } from './space';
  *  space. arrows: vectors, side by side as columns */
 export interface MatPic { kind: 'lines' | 'planes' | 'map' | 'solid' | 'arrows'; rows: number[][]; names: string[]; /** the one point on all of them */ at: number[] | null; none: boolean;
   /** a product: its factors in the order they act, the one on the right first */ acts?: number[][][];
-  /** the vector it is put to */ on?: number[] }
+  /** the vector it is put to */ on?: number[];
+  /** what the vectors make: their sum, a dot or a cross product */ made?: Made }
 export const byColumn = (P: MatPic) => P.kind === 'map' || P.kind === 'solid' || P.kind === 'arrows';
+/** the arrow that is made of the others, null when there is none */
+export const madeTip = (P: MatPic): number[] | null => (P.made ? tipOf(P.made, P.rows) : null);
 export const inSpace = (P: MatPic) => P.kind === 'planes' || P.kind === 'solid' || (P.kind === 'arrows' && P.rows.length === 3);
 export const column = (rows: number[][], j: number) => rows.map(r => r[j]);
 /** where a matrix sends a vector */
@@ -92,6 +96,8 @@ export function matrixPicture(e: Eq): MatPic | null {
     else { const k = ds[0].reduce((b, x, i) => (Math.abs(x) > Math.abs(ds[0][b]) ? i : b), 0); normals = unit.filter((_, i) => i !== k).map((u, _q) => { const i = u.indexOf(1); return u.map((x, j) => (j === k ? -ds[0][i] / ds[0][k] : x)); }); }
     return make(normals.map(v => [...v, v.reduce((s, x, i) => s + x * p[i], 0)]), names);
   }
+  // u = ⟨2, 1⟩, w = ⟨2, 1⟩ + ⟨1, 3⟩: the arrows of its vectors
+  if (rel === '=' && !isMatrix(e.lhs) && !isMatrix(e.rhs)) return arrowsPicture(e);
   return null;
 }
 
@@ -137,9 +143,11 @@ export function vectorsIn(e: Eq): Vec[] {
   return out;
 }
 function arrowsPicture(e: Eq): MatPic | null {
-  const cols = vectorsIn(e).map(v => nums(v.items)), n = cols[0]?.length;
-  if ((n !== 2 && n !== 3) || cols.length > 6 || symbols(e).length || !cols.every((c): c is number[] => c?.length === n)) return null;
-  return { kind: 'arrows', rows: Array.from({ length: n }, (_, i) => cols.map(c => c![i])), names: ['x', 'y', 'z'].slice(0, n), at: null, none: false };
+  const body = bodyOf(e);
+  if (!body) return null;
+  const vs = vectorsIn(e), cols = vs.map(v => nums(v.items)), n = cols[0]?.length, made = vs.length ? madeOf(e, vs) : null;
+  if ((n !== 2 && n !== 3) || cols.length > 6 || symbols(body).length || !cols.every((c): c is number[] => c?.length === n)) return null;
+  return { kind: 'arrows', rows: Array.from({ length: n }, (_, i) => cols.map(c => c![i])), names: ['x', 'y', 'z'].slice(0, n), at: null, none: false, ...(made ? { made } : {}) };
 }
 
 /** between two steps: R₂ + t·k·R₁ is on the way from R₂ to R₂ + kR₁, so every line in between goes
@@ -206,6 +214,7 @@ export function matrixFact(P: MatPic, text: (n: number) => string): string {
   }
   if (P.kind === 'solid') { const d = det3(P.rows); return Math.abs(d) < EPS ? 'det = 0  ·  flat, no volume' : `det = ${text(d)}  ·  its volume${d < 0 ? ', turned over' : ''}`; }
   if (P.kind === 'arrows') {
+    if (P.made) return madeFact(P.made, P.rows, text);
     const [u, v, more] = P.rows[0].map((_, j) => column(P.rows, j)), lengths = Math.hypot(...u) * Math.hypot(...(v ?? u));
     if (!v) return `length ${text(Math.hypot(...u))}`;
     return more || !lengths ? '' : `${text((Math.acos(Math.max(-1, Math.min(1, u.reduce((s, x, i) => s + x * v[i], 0) / lengths))) * 180) / Math.PI)}° apart`;

@@ -12,17 +12,22 @@ import { Pt } from './frame';
 import { Graph, Pull, Scene } from './graph';
 import { GraphList, RowView, Slider } from './list';
 import { exactly, niceStep, say, short } from './numbers';
-import { byColumn, column, matrixPicture } from './matrix';
+import { bodyOf, madeName } from './made';
+import { byColumn, column, madeTip, matrixPicture, vectorsIn } from './matrix';
+import { unitAxis, vectorName } from '../engine/letters';
+import { namedVector } from '../engine/vectors';
 import { pairOf, soFar } from './pair';
 import { addRow, pointNode, putColumn, putRow, readPoint, readRow, rowEquation } from './rows';
 import { aimedCurve, fieldBehind, Line, Plan, integrand, isFree, joins, lettersOf, lone, numberPicture, overGround, planFor, plane, rootOf, shapeOf, slidersFor, unnamed } from './scene';
+import { Shown, Trail, reachOf, trailOf } from './trail';
 import { vennPicture } from './venn';
 import { mathProse } from '../ui/mathlabel';
 
 /** what the pane needs from the app */
 export interface PaneHost {
   /** equation i becomes this one. done false: still being dragged or typed, so only shown */
-  change(slot: number, e: Eq, done: boolean): void;
+  /** a line is this now. stay: it was changed from the picture of another line, which stays on the stage */
+  change(slot: number, e: Eq, done: boolean, stay?: boolean): void;
   /** a new equation on the stage */
   add(e: Eq): void;
   /** put this value in for the letter, on the stage */
@@ -128,6 +133,8 @@ export class GraphPane {
   }
 
   private scene(line: Eq): Scene {
+    const vectors = this.trailScene(line);
+    if (vectors) return vectors;
     const shown = unnamed(line), { others, id, from } = this.around, given = this.given(), pair = pairOf(shown, from), field = pair ? null : fieldBehind(shown, from);
     // dy/dx and dy = … dx draw like y′: the same slope field. While an equation in y′ is being solved the
     // field stays, and what solves it is drawn along it
@@ -135,10 +142,10 @@ export class GraphPane {
     const root = rootOf(main, from);
     const mainLine: Line = { id: 'main', eq: root === null ? main : from!, hue: this.around.slot, main: true, ...(root === null ? {} : { root }) };
     // letters inside a matrix are chosen with sliders, the unknowns beside it are not
-    const inside = matrixLetters(main), values: Record<string, number> = {};
+    const inside = arrowLetters(main) ?? matrixLetters(main), values: Record<string, number> = {};
     for (const v of inside) values[v] = given.get(v) ?? this.value(v).v;
     const at = inside.length ? inside.reduce<Eq>((e, v) => substitute(e, v, num(values[v])) as Eq, main) : main;
-    const mat = matrixPicture(at), venn = mat ? null : vennPicture(main, this.aim);
+    const mat = matrixPicture(this.filled(at)), venn = mat ? null : vennPicture(main, this.aim);
     if (mat || venn) return { id, main, mat, venn, values, lines: [], plan: { kind: 'plane', axes: mat?.names ?? [] }, sig: defsSig.v };
     const letters = [...lettersOf(main)].sort().join(), plan: Plan = pair ? { kind: 'plane', axes: [pair.v], sides: true } : field?.over ? { kind: 'plane', axes: field.axes.slice(0, 2) } : planFor(main, others.map(o => o.eq), this.axes.get(letters));
     if (!pair && !field && (plan.kind === 'plane' || plan.kind === 'space')) this.axes.set(letters, plan.axes);
@@ -151,8 +158,59 @@ export class GraphPane {
     const aimed = main === shown ? aimedCurve(main, this.aim, plan, values) : null;
     return { id, main, mat, venn, values, plan, pair, field: field?.over ? field : null, lines: [...lines.filter(l => this.shown(l.id)), ...(aimed && this.shown('main') ? [aimed] : [])], sig: defsSig.v };
   }
+  /** a vector with letters in it: a path, a field of arrows or a surface, with the lines beside it that are over the same axes */
+  private trailScene(line: Eq): Scene | null {
+    const { others, id, from } = this.around, T = trailOf(this.filled(line), from && this.filled(from));
+    if (!T) return null;
+    const given = this.given(), axes = ['x', 'y', 'z'].slice(0, T.size), values: Record<string, number> = {}, trails: Shown[] = [], lines: Line[] = [];
+    const put = (t: Trail, of: { id: string; hue: number }) => {
+      const free = lettersOf(mkEq(t.of, num(0), 'expr')).filter(v => !t.vs.includes(v) && unitAxis(v) === null);
+      for (const v of free) values[v] ??= given.get(v) ?? this.value(v).v;
+      const mine = Object.fromEntries(free.map(v => [v, values[v]])), v = t.vs[0], s = t.k === 'path' ? this.along(t, mine) : { lo: 0, hi: 0, v: 0, step: 1 };
+      if (t.k === 'path') values[v] = s.v;
+      if (this.shown(of.id)) trails.push({ ...t, ...of, given: mine, lo: s.lo, hi: s.hi, t: s.v, step: s.step });
+    };
+    put(T, { id: 'main', hue: this.around.slot });
+    const known = [...Object.keys(values), ...given.keys()];
+    for (const o of [...others.map(o => ({ id: `slot${o.slot}`, hue: o.slot, eq: o.eq, own: false })), ...this.own.filter(o => o.eq).map(o => ({ id: o.id, hue: o.hue, eq: o.eq!, own: true }))]) {
+      const t = trailOf(this.filled(o.eq));
+      if (t ? t.size === T.size && t.k !== 'field' : false) put(t!, o);
+      else if (!t && (o.own || joins(o.eq, axes, known)) && this.shown(o.id)) lines.push({ id: o.id, eq: o.eq, hue: o.hue, own: o.own });
+    }
+    const plan: Plan = { kind: T.size === 3 ? 'space' : 'plane', axes };
+    for (const v of slidersFor(lines, axes)) values[v] ??= given.get(v) ?? this.value(v).v;
+    return { id, main: line, mat: null, venn: null, values, plan, trails, lines, sig: defsSig.v };
+  }
+  /** the slider a path runs along, its ends where the path is worth seeing until you say otherwise */
+  private along(t: Trail, given: Record<string, number>): Slider {
+    const v = t.vs[0], s = this.sliders.get(v), auto = `${t.k} ${key(t.of)}`;
+    if (s && (s.auto === undefined || s.auto === auto)) return s;
+    const r = reachOf(t, given), now: Slider = { ...(s?.auto && s.lo === r.lo && s.hi === r.hi ? { ...s } : r), auto };
+    this.sliders.set(v, now);
+    return now;
+  }
   private shown(id: string) { const o = this.own.find(p => p.id === id); return o ? o.on : !this.off.has(id); }
 
+  /** e with the vectors other lines name put in: 𝐮 × 𝐯 beside 𝐮 = ⟨2, 1, 0⟩ */
+  private filled(e: Eq): Eq {
+    return this.around.others.reduce((m, o) => { const d = namedVector(o.eq); return d && symbols(m).includes(d.name) ? substitute(m, d.name, d.of) as Eq : m; }, e);
+  }
+  /** the letters the arrows go by, where a line names them */
+  private names(): (string | undefined)[] {
+    const by = new Map([...this.around.others.map(o => o.eq), this.main!].flatMap(e => namedVector(e) ?? []).map(d => [key(d.of), d.name]));
+    return vectorsIn(this.filled(this.main!)).map(v => by.get(key(v)));
+  }
+  /** the line the j-th arrow is written in, with it pointing to `to` instead */
+  private aimed(j: number, to: number[]): { slot: number; eq: Eq } | null {
+    const main = this.main!, own = { slot: this.around.slot, eq: main };
+    if (this.graph.scene?.mat?.kind !== 'arrows') { const e = putColumn(main, j, to); return e && { ...own, eq: e }; }
+    const V = vectorsIn(this.filled(main))[j];
+    for (const { slot, eq } of V ? [own, ...this.around.others] : []) {
+      const i = vectorsIn(eq).findIndex(v => key(v) === key(V)), e = i < 0 ? null : putColumn(eq, i, to);
+      if (e) return { slot, eq: e };
+    }
+    return null;
+  }
   /** letters another equation gives a number: a = 3 beside y = ax² needs no slider */
   private given(): Map<string, number> {
     const out = new Map<string, number>();
@@ -176,8 +234,8 @@ export class GraphPane {
   private rows(s: Scene): RowView[] {
     const out: RowView[] = [], main = this.main, { slot, others } = this.around;
     if (s.mat && main) {
-      const M = s.mat, lettered = Object.keys(s.values).length > 0;
-      if (byColumn(M)) out.push(...M.rows[0].map((_, j): RowView => ({ k: 'maths', id: `column${j}`, hue: j, on: null, eq: pointNode(column(M.rows, j)), fixed: lettered, acts: [], ...(M.kind === 'arrows' ? {} : { lead: `column ${j + 1}` }) })), { k: 'maths', id: 'matrix', hue: M.kind === 'map' ? 2 : 3, on: null, eq: null, fixed: true, acts: [] });
+      const M = s.mat, lettered = Object.keys(s.values).length > 0, tip = madeTip(M), names = M.kind === 'arrows' ? this.names() : [];
+      if (byColumn(M)) out.push(...M.rows[0].map((_, j): RowView => ({ k: 'maths', id: `column${j}`, hue: j, on: null, eq: pointNode(column(M.rows, j), names[j]), fixed: lettered, acts: [], ...(M.kind === 'arrows' ? {} : { lead: `column ${j + 1}` }) })), ...(tip ? [{ k: 'maths', id: 'made', hue: M.rows[0].length, on: null, eq: pointNode(tip), fixed: true, acts: [], lead: madeName(M.made!) } as RowView] : []), { k: 'maths', id: 'matrix', hue: M.kind === 'map' ? 2 : 3, on: null, eq: null, fixed: true, acts: [] });
       else {
         const loose = !lettered && !!putRow(main, 0, M.rows[0]);
         out.push(...M.rows.map((r, i): RowView => ({ k: 'maths', id: `row${i}`, hue: i, on: null, eq: rowEquation(r, M.names), fixed: !loose, acts: [] })), ...(this.adding ? [{ k: 'maths', id: 'newrow', hue: M.rows.length, on: null, eq: null, acts: [] } as RowView] : []), { k: 'maths', id: 'matrix', hue: 0, on: null, eq: null, fixed: true, acts: [] });
@@ -187,7 +245,7 @@ export class GraphPane {
     if (s.venn) out.push({ k: 'maths', id: 'sets', hue: 0, on: null, eq: null, fixed: true, acts: [] });
     if (!s.mat && !s.venn) {
       const known = Object.keys(s.values);
-      for (const o of others) if (joins(o.eq, s.plan.axes, known) && !s.plan.sides) out.push({ k: 'maths', id: `slot${o.slot}`, hue: o.slot, on: this.shown(`slot${o.slot}`), eq: o.eq, acts: [{ name: 'go', title: 'Work on this one', icon: 'up' }] });
+      for (const o of others) if ((s.trails ? s.trails.some(t => t.id === `slot${o.slot}`) || (!this.shown(`slot${o.slot}`) && !!trailOf(this.filled(o.eq))) : false) || (joins(o.eq, s.plan.axes, known) && !s.plan.sides)) out.push({ k: 'maths', id: `slot${o.slot}`, hue: o.slot, on: this.shown(`slot${o.slot}`), eq: o.eq, acts: [{ name: 'go', title: 'Work on this one', icon: 'up' }] });
     }
     const given = this.given();
     for (const v of Object.keys(s.values)) if (!given.has(v)) out.push({ k: 'slider', id: `slider ${v}`, name: v, s: this.value(v), playing: this.playing.has(v), acts: isFree(v) ? [] : [{ name: 'in', title: `Put this value in for ${v} on the stage`, icon: 'in' }] });
@@ -241,8 +299,8 @@ export class GraphPane {
     if (M && id.startsWith('column')) {
       const p = readPoint(text, M.rows.length);
       if ('error' in p) return p.error;
-      const e = putColumn(this.main!, +id.slice(6), p);
-      if (e) this.host.change(this.around.slot, e, done);
+      const e = this.aimed(+id.slice(6), p);
+      if (e) this.host.change(e.slot, e.eq, done);
       return null;
     }
     let eq: Eq;
@@ -280,18 +338,19 @@ export class GraphPane {
   /** a line of a system or an arrow of a matrix, dragged to where it goes through `to` */
   private pull(what: Pull, i: number, [x, y]: Pt, done: boolean) {
     if (what === 'bound') return this.pullBound(i, x, done);
+    if (what === 'along') { const v = this.graph.scene!.trails![i].vs[0]; if (this.value(v).v === x) return; this.graph.felt([x, 0], done); return this.slide(v, { v: x }); }
     const M = this.graph.scene?.mat;
     if (!M || !this.main || Object.keys(this.graph.scene!.values).length) return;
     const snap = (v: number) => { const s = this.graph.grain; return +(Math.round(v / s) * s).toFixed(6); };
-    if (what === 'column') return this.moved(putColumn(this.main, i, [snap(x), snap(y)]), x, done);
+    if (what === 'column') { const e = this.aimed(i, [snap(x), snap(y)]); return this.moved(e?.eq ?? null, x, done, e?.slot); }
     const [a, b] = M.rows[i], whole = [a, b].every(Number.isInteger), k = a * x + b * y, e = putRow(this.main, i, [a, b, whole ? Math.round(k) : Math.round(k * 2) / 2]);
     this.moved(e, x, done);
   }
   /** the line on the stage is this now, if that is any different: a click at each step on the way */
-  private moved(e: Eq | null, x: number, done: boolean) {
-    if (!e || !done && key(e) === key(this.main!)) return;
+  private moved(e: Eq | null, x: number, done: boolean, slot = this.around.slot) {
+    if (!e || !done && key(e) === key(slot === this.around.slot ? this.main! : this.around.others.find(o => o.slot === slot)!.eq)) return;
     if (!done) this.graph.felt([x, 0], false);
-    this.host.change(this.around.slot, e, done);
+    this.host.change(slot, e, done, slot !== this.around.slot);
   }
 
   /** an end of an integral's area, dragged: the bound on the stage */
@@ -329,18 +388,19 @@ export class GraphPane {
 
   private value(v: string, start = 1): Slider {
     let s = this.sliders.get(v);
-    if (!s) { s = /^[mnN]$/.test(v) ? { v: 2, lo: 0, hi: 10, step: 1 } : { v: start, lo: -5, hi: 5, step: 0.1 }; this.sliders.set(v, s); }
+    if (!s) { s = /^[mnN]$/.test(v) ? { v: 2, lo: 0, hi: 10, step: 1 } : { v: start, lo: -5, hi: 5, step: 0.1, auto: '' }; this.sliders.set(v, s); }
     return s;
   }
   private slide(name: string, p: Partial<Slider>) {
-    const s = { ...this.value(name), ...p };
-    if (p.v !== undefined) { this.playing.delete(name); s.v = +s.v.toFixed(6); }
+    const was = this.value(name), s = { ...was, ...p }, angle = (x: number) => /π/.test(exactly(x) ?? '');
+    if (p.lo !== undefined || p.hi !== undefined) delete s.auto;
+    if (p.v !== undefined) { this.playing.delete(name); if (!angle(s.v)) s.v = +s.v.toFixed(6); }
     // a value typed past an end moves the end
     if (p.lo === undefined && s.v < s.lo) s.lo = Math.floor(s.v);
     if (p.hi === undefined && s.v > s.hi) s.hi = Math.ceil(s.v);
     if (s.hi <= s.lo) return this.update();
     s.v = Math.min(s.hi, Math.max(s.lo, s.v));
-    if (s.step !== 1 || p.lo !== undefined || p.hi !== undefined) s.step = s.step === 1 ? 1 : niceStep((s.hi - s.lo) / 100);
+    if (s.lo !== was.lo || s.hi !== was.hi) s.step = s.step === 1 ? 1 : angle(s.hi) ? Math.PI / 24 : niceStep((s.hi - s.lo) / 100);
     this.sliders.set(name, s);
     this.update();
     this.host.changed();
@@ -382,6 +442,13 @@ export class GraphPane {
 
 let count = 0;
 const canDraw = (l: Line, p: Plan) => p.kind === 'space' || (p.kind === 'plane' && !!shapeOf(l, p));
+/** the letters inside vectors written out, where only those are there: ⟨a, 1⟩ + ⟨1, 2⟩ */
+function arrowLetters(e: Eq): string[] | null {
+  const n = bodyOf(e), L = n ? lettersOf(mkEq(n, num(0), 'expr')).filter(v => unitAxis(v) === null) : [];
+  let arrows = false, other = false;
+  if (n) walk(n, m => { if (m.k === 'vec') arrows = true; if (m.k === 'mat' || m.k === 'call') other = true; });
+  return arrows && !other && L.length && !L.some(vectorName) ? L : null;
+}
 /** the letters that stand for entries: every letter in a matrix, not the unknowns it multiplies */
 function matrixLetters(e: Eq): string[] {
   const out = new Set<string>();

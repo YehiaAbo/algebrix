@@ -741,6 +741,7 @@ export class App {
   undo() {
     const from = this.at, was = this.slot;
     this.fromHere();
+    if (this.undoAway()) return;
     if (!sheet.undo(this)) { this.refuse('Nothing to undo. This is the original.'); return; }
     if (was) this.restored(was);
     this.afterJump(this.slot === was ? this.played(this.at + 1, from, true) : { quick: true });

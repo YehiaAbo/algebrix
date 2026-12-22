@@ -5,7 +5,8 @@ import { parseEquation } from '../src/engine/parse';
 import { toText } from '../src/engine/print';
 import { reduceStep } from '../src/engine/matrix';
 import { blockCorners, blockFaces, det3, eigen } from '../src/graph/arrows';
-import { blend, crossLine, matrixFact, matrixPicture, meet, planeFaces } from '../src/graph/matrix';
+import { madeFaces, shadow } from '../src/graph/made';
+import { blend, crossLine, madeTip, matrixFact, matrixPicture, meet, planeFaces } from '../src/graph/matrix';
 import { putColumn } from '../src/graph/rows';
 
 const pic = (s: string) => matrixPicture(parseEquation(s, true));
@@ -25,9 +26,28 @@ describe('arrows', () => {
   });
   it('vectors of numbers are arrows, each once, with their length or the angle between two', () => {
     expect(pic('<1,2> + <3,1> + <1,2>')).toMatchObject({ kind: 'arrows', rows: [[1, 3], [2, 1]] });
-    expect(matrixFact(pic('<1,2>+<3,1>')!, fmt)).toBe('45° apart');
+    expect(matrixFact(pic('<1,2>+<3,1>')!, fmt)).toBe('length 5  ·  45° apart');
     expect(matrixFact(pic('<1,2,2>')!, fmt)).toBe('length 3');
     expect(pic('<1,a>')).toBe(null);
+  });
+  it('and what they make: a sum end to end, a shadow, an area and the arrow square on it, a block', () => {
+    const says = (s: string) => matrixFact(pic(s)!, fmt), tip = (s: string) => madeTip(pic(s)!);
+    expect(tip('2<1,2> - <3,1>')).toEqual([-1, 3]);
+    expect(tip('<1,2,3> × <4,5,6>')).toEqual([-3, 6, -3]);
+    expect(says('<3,1>·<1,2>')).toBe('shadow 2.236 × length 2.236 = 5  ·  45° apart');
+    expect(says('<2,-1>·<1,2>')).toBe('at right angles: no shadow, so 0');
+    expect(says('<1,0,0> × <0,2,0>')).toBe('area 2, and the new arrow is that long');
+    expect(says('<1,0,0> × <2,0,0>')).toBe('one line, so no area between them');
+    expect(says('<1,0,0>·(<0,2,0> × <0,0,3>)')).toBe('volume 6');
+    // the shadow stands square on what threw it
+    const u = [3, 1], v = [1, 2], f = shadow(u, v)!;
+    expect((u[0] - f[0]) * v[0] + (u[1] - f[1]) * v[1]).toBeCloseTo(0);
+    // the area is in the plane of the two, and is swept out
+    const X = pic('<1,2,3> × <4,5,6>')!, n = tip('<1,2,3> × <4,5,6>')!;
+    for (const { p } of madeFaces(X.made!, X.rows, 0.5)) for (const q of p) expect(q.reduce((s, x, i) => s + x * n[i], 0)).toBeCloseTo(0);
+    // w = u + v is pictured as what it says w is
+    expect(tip('w = <1,2> + <3,1>')).toEqual([4, 3]);
+    expect(pic('w = <1,2>')).toMatchObject({ kind: 'arrows', rows: [[1], [2]] });
   });
   it('a dragged arrow changes its vector alone', () => {
     const e = parseEquation('<1,2> + <3,1>', true);

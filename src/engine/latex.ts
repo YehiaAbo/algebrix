@@ -10,7 +10,7 @@
 import { writtenParts } from './series';
 import { ungroup } from './select';
 import { toText } from './print';
-import { Node, Eq, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, dotted, setApart, logBase } from './ast';
+import { Node, Eq, crossHeld, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, dotted, setApart, logBase } from './ast';
 import { isNeg, absOf } from './terms';
 import { ACCENTS, GREEK, TAILS, alphabetLatex, inAlphabet, letterAt, nameParts, wordUnder } from './letters';
 import { OPERATORS, parseEquation } from './parse';
@@ -86,7 +86,7 @@ export function toLatex(n: Node): string {
         if (dots && f.k === 'sum' && f.dots) { out += '\\cdots '; return; }
         if (i === 0 && f.k === 'num' && Math.abs(f.v) === 1 && n.factors.length > 1 && n.factors[1].k !== 'num' && n.factors[1].k !== 'frac') { if (f.v < 0) out += '-'; return; }
         // ∫ … dx, Σ, lim with more after them: brackets, or what follows would join them
-        const s = wrapIf(f, f.k === 'add' || (i > 0 && isNeg(f)) || setApart(f, n.factors) || (i < n.factors.length - 1 && (f.k === 'int' || f.k === 'sum' || f.k === 'lim' || f.k === 'deriv')));
+        const s = wrapIf(f, f.k === 'add' || f.k === 'cross' || (i > 0 && isNeg(f)) || setApart(f, n.factors) || (i < n.factors.length - 1 && (f.k === 'int' || f.k === 'sum' || f.k === 'lim' || f.k === 'deriv')));
         // a number after anything takes a dot (x·3, never x3, which reads as x₃); so do a number and a
         // fraction of numbers (2·10/3, never 2 10/3, two and ten thirds), and anything next to |x|
         const mixed = i > 0 && n.factors[i - 1].k === 'num' && f.k === 'frac' && f.num.k === 'num' && f.den.k === 'num';
@@ -138,6 +138,7 @@ export function toLatex(n: Node): string {
       const op = n.op === 'div' ? '\\cdot ' : n.op === 'curl' ? '\\times ' : '';
       return `\\nabla ${op}${wrapIf(n.arg, !(n.arg.k === 'sym' || n.arg.k === 'call' || (!!n.op && n.arg.k === 'vec')))}`;
     }
+    case 'cross': { const [a, b] = crossHeld(n); return `${wrapIf(n.a, a)}\\times ${wrapIf(n.b, b)}`; }
     case 'int': {
       const b = n.lo && n.hi ? `_{${L(n.lo)}}^{${L(n.hi)}}` : '';
       const D = dOf(n), f = beside(n);

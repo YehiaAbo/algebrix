@@ -14,6 +14,7 @@ import { agree } from './letters';
 import { distributeNode, factorize } from './rewrite';
 import { factorFully } from './polytools';
 import { openUp } from './matrix';
+import { unlike, workedOut } from './vectors';
 import { checkSets } from './sets';
 import { toText } from './print';
 import { parseExpr, SETS } from './parse';
@@ -195,7 +196,7 @@ function distribute(e: Eq, sel: string | null): MoveResult {
   const h = newHints();
   const out = n ? distributeNode(n, h) : null;
   if (!n || !out) return { error: 'Nothing to distribute. Select a product with a bracket, like 2(x + 3), or a sum over a denominator.' };
-  return { eq: replace(e, n.id, out), label: n.k === 'frac' ? 'split fraction' : 'distribute', hints: h, factor: one, select: out.id };
+  return { eq: replace(e, n.id, out), label: n.k === 'frac' ? 'split fraction' : n.k === 'cross' && ![n.a, n.b].some(m => m.k === 'add') ? 'BAC − CAB' : 'distribute', hints: h, factor: one, select: out.id };
 }
 
 /* ---------- simplify the selection ---------- */
@@ -215,12 +216,18 @@ function simplifyMove(e: Eq, sel: string | null): MoveResult {
   }
   const target = sel && sel !== 'eq' ? find(e, sel) : null;
   let next: Eq;
-  if (!target) next = eq(simplify(e.lhs, h), simplify(e.rhs, h));
+  if (!target) next = eq(simplify(e.lhs, h), simplify(e.rhs, h), e.rel);
   else next = replace(e, target.id, simplify(target, h));
   if (folded && key(next) === key(e)) return { eq: e, label: 'back into one Σ', hints: h, factor: one, select: target?.id ?? null };
-  if (key(next) === key(e)) return { error: 'Already as simple as it gets.' };
+  // nothing to tidy: vectors written out are dotted and crossed
+  const did: string[] = [];
+  if (key(next) === key(e)) {
+    const work = (n: Node) => simplify(workedOut(n, did), h), out = target ? replace(e, target.id, work(target)) : eq(work(e.lhs), work(e.rhs), e.rel);
+    if (did.length) next = out;
+  }
+  if (key(next) === key(e)) return { error: unlike(target ?? e.lhs) ?? unlike(target ?? e.rhs) ?? 'Already as simple as it gets.' };
   const keep = target && find(next, target.id) ? target.id : null;
-  return { eq: next, label: said(e, next), hints: h, factor: one, select: target ? keep : null };
+  return { eq: next, label: did.length ? did[0] : said(e, next), hints: h, factor: one, select: target ? keep : null };
 }
 
 /* ---------- factor: as far as it goes (common factor, quadratics, difference of squares) ---------- */
@@ -236,7 +243,7 @@ function factorMove(e: Eq, sel: string | null): MoveResult {
   const path = findPath(e, sel) ?? [];
   for (let i = path.length - 1; i >= 0; i--) {
     const n = path[i];
-    if (n.k !== 'add' && n.k !== 'mul') continue;
+    if (n.k !== 'add' && n.k !== 'mul' && n.k !== 'vec') continue;
     const h = newHints();
     const out = factorize(n, h) ?? factorFully(n, h);
     if (out) return { eq: replace(e, n.id, out), label: `factor`, hints: h, factor: one, select: out.id };
@@ -434,6 +441,13 @@ function slide(e: Eq, sel: string | null, dir: -1 | 1): MoveResult {
   const c = slideCalc(e, sel, dir);
   if (c) return c;
   const at = locate(e, sel);
+  if (at?.parent.k === 'cross') {
+    // the two sides of 𝐮 × 𝐯 change places for a minus
+    const X = at.parent, first = X.a === at.node;
+    if (first !== (dir === 1)) return { error: 'Already at the edge.' };
+    const up = at.path[at.path.length - 3], turned = { ...X, a: X.b, b: X.a };
+    return { eq: up?.k === 'neg' ? replace(e, up.id, turned) : replace(e, X.id, neg(turned)), label: 'the other way round, for a minus', hints: { ...newHints(), passes: [at.node.id, (first ? X.b : X.a).id] }, factor: one, select: at.node.id };
+  }
   if (!at || (at.parent.k !== 'add' && at.parent.k !== 'mul')) return { error: 'Only a term in a sum or a factor in a product can slide.' };
   const list = at.parent.k === 'add' ? at.parent.terms : at.parent.factors;
   const i = list.indexOf(at.node), j = i + dir;

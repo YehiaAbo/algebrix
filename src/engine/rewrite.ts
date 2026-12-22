@@ -3,6 +3,7 @@
 import { aVector, Node, Add, Frac, num, add, mul, frac, pow, sqrt, cloneFresh, children, replace, symbols, key, newId, evaluate } from './ast';
 import { negate, isNeg, coefOf, termInfo, buildTerm, gcd, rat, rdiv, Rat, fresh } from './terms';
 import { has } from './small';
+import { openCross, putIn, sharedSide, takenOut } from './vectors';
 import { simplify, newHints, Hints } from './simplify';
 import { parseExpr } from './parse';
 
@@ -10,6 +11,8 @@ type NumN = Extract<Node, { k: 'num' }>;
 
 /** a(b + c) → ab + ac, −(a + b) → −a − b, (a + b)/c → a/c + b/c. Null if none applies. */
 export function distributeNode(n: Node, h: Hints): Node | null {
+  const X = openCross(n) ?? putIn(n, h);
+  if (X) return X;
   if (n.k === 'mul' && n.factors.some(f => f.k === 'add')) {
     const ai = n.factors.findIndex(f => f.k === 'add');
     const A = n.factors[ai] as Add;
@@ -257,11 +260,12 @@ export function factorize(n: Node, h: Hints): Node | null {
     });
     return changed ? mul(fs, n.id) : null;
   }
+  if (n.k === 'vec') return takenOut(n, a => factorCommon(a, h));
   if (n.k !== 'add') return null;
   const common = factorCommon(n, h);
   const outer = common && common.k === 'mul' ? common.factors.slice(0, -1) : [];
   const base = common && common.k === 'mul' ? common.factors[common.factors.length - 1] : n;
-  const deeper = factorQuadratic(base) ?? diffSquares(base) ?? sumCubes(base) ?? perfectSquare(base);
+  const deeper = sharedSide(base, h) ?? factorQuadratic(base) ?? diffSquares(base) ?? sumCubes(base) ?? perfectSquare(base);
   if (!common && !deeper) return null;
   const parts = [...outer, ...(deeper ? (deeper.k === 'mul' ? deeper.factors : [deeper]) : [base])];
   if (parts.length === 1) return parts[0];
@@ -274,6 +278,7 @@ export function factorize(n: Node, h: Hints): Node | null {
 
 export function findExpandable(n: Node): Node | null {
   if (n.k === 'mul' && n.factors.some(f => f.k === 'add')) return n;
+  if (openCross(n) ?? putIn(n, newHints())) return n;
   if (n.k === 'neg' && n.arg.k === 'add') return n;
   if (n.k === 'pow' && lengthOf(n.base)?.k === 'add' && n.exp.k === 'num' && n.exp.v === 2) return n;
   if (n.k === 'pow' && n.base.k === 'add' && n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v >= 2 && n.exp.v <= 6) return n;
@@ -325,8 +330,9 @@ export function expandAll(n: Node, h: Hints): Node {
   for (let i = 0; i < 80; i++) {
     const t = findExpandable(cur) ?? highPower(cur) ?? (whole && i ? sumOver(cur) : null);
     if (!t) break;
-    let rep: Node | null;
-    if (t.k === 'pow') {
+    let rep = openCross(t) ?? putIn(t, h);
+    if (rep) { /* a cross product opened, or a number put into a vector */ }
+    else if (t.k === 'pow') {
       const k = (t.exp as NumN).v;
       if (k > 6) rep = binomial(t.base as Add, k);
       else if (t.base.k === 'mul' && productPower(t)) rep = { ...t.base, factors: t.base.factors.map((f, j) => (f.k === 'num' ? num(f.v ** k, f.id) : pow(f, j ? num(k) : t.exp))) };

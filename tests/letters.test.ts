@@ -31,7 +31,8 @@ describe('what a paper writes comes to the stage as itself, and goes back as it 
     expect(fromLatex('\\mathbf{v}(t_2-t_1)').lhs.k).toBe('mul');
     expect(toText(parseEquation('𝐫(t) = x(t)𝐢 + y(t)𝐣'))).toBe('𝐫(t) = x(t)𝐢 + y(t)𝐣');
     expect(same('\\mathbf{A}\\mathbf{x}=\\mathbf{b}')).toBe('\\mathbf{A}\\mathbf{x}=\\mathbf{b}');
-    expect(() => fromLatex('\\mathbf{a}\\times\\mathbf{b}')).toThrow(/cross product/);
+    expect(same('\\mathbf{a}\\times\\mathbf{b}')).toBe('\\mathbf{a}\\times \\mathbf{b}');
+    expect(() => fromLatex('\\mathbf{a}\\times x')).toThrow(/cross product, and x isn’t written as a vector/);
     expect(same('2\\times 3x')).toBe('2\\cdot 3x');
   });
   it('sums of vectors keep the dot too, a matrix has none', () => {

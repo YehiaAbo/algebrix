@@ -12,6 +12,8 @@ import { field } from './mathfield';
 import { mathLabel } from './mathlabel';
 import { SMOOTH } from '../render/stage';
 import { ms } from './prefs';
+import { UNITS, VECTORS, unitsAmong } from '../engine/letters';
+import { vectorLetters } from '../engine/vectors';
 import { areCases } from './sheet';
 import { $, escapeHtml, whatHtml, Tech } from './shared';
 import type { App } from './app';
@@ -35,6 +37,11 @@ export function syncMatrices(this: App) {
     for (const [a, b] of [[e.lhs, e.rhs], [e.rhs, e.lhs]]) if (a.k === 'sym' && b.k === 'mat' && b.rows[0].items.length > 1) named.push([a.name, b]);
   }
   matrixLetters(named);
+  // u = ⟨1, 2, 0⟩ makes a vector of u wherever it stands; and 𝐢, 𝐣, 𝐤 are the unit vectors: 𝐢 × 𝐣 is 𝐤
+  const lines = this.slots.map((_, i) => this.eqOf(i)), vectors = vectorLetters(lines);
+  if (String([...vectors]) !== String([...VECTORS.size])) VECTORS.size = vectors;
+  const units = unitsAmong(lines.flatMap(e => symbols(e)));
+  if ([...units].join() !== [...UNITS.names].join()) UNITS.names = units;
 }
 
 /** a key that means something of its own inside a matrix: true when it was used */

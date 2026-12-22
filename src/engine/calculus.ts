@@ -3,9 +3,9 @@
 // differentiation, kept apart from the step-by-step rules in calcmoves.ts (and fuzzed against
 // finite differences in the tests), so a slip in one is caught by the other. Limits are
 // estimated numerically, and give NaN (can't check) when the estimate isn't clean.
-import { mat, Node, Deriv, Lim, Int, Sum, Env, num, sym, add, mul, neg, frac, pow, fn, sqrt, call, sum, vec, int, evaluate, CALC, DEFS, primed, children, withChildren, cloneFresh, walk, key, symbols } from './ast';
+import { mat, cross, EVAL, Node, Deriv, Lim, Int, Sum, Env, num, sym, add, mul, neg, frac, pow, fn, sqrt, call, sum, vec, int, evaluate, CALC, DEFS, primed, children, withChildren, cloneFresh, walk, key, symbols } from './ast';
 import { compile } from './compile';
-import { indexedBy, mentions, reindexed } from './letters';
+import { UNITS, indexedBy, mentions, reindexed } from './letters';
 import { toText } from './print';
 
 /** does n change with v (directly, or through a variable that depends on v)? */
@@ -146,6 +146,8 @@ export function derivative(n: Node, v: string, dep: string[] = []): Node | null 
       return a && sum(n.v, n.lo, n.hi, a);
     }
     case 'vec': { const ds = n.items.map(d); return ds.every(Boolean) ? vec(ds as Node[]) : null; }
+    // the product rule, each side in its place
+    case 'cross': { const a = d(n.a), b = d(n.b); return a && b && add([cross(a, n.b), cross(n.a, b)]); }
     // a matrix, entry by entry
     case 'mat': { const rs = n.rows.map(r => r.items.map(d)); return rs.flat().every(Boolean) ? mat(rs as Node[][]) : null; }
     case 'row': case 'num': case 'lim': case 'grad': case 'eq': case 'set': return null;
@@ -410,7 +412,8 @@ function worth(n: Node, env: Env, work: () => number): number {
   let shape = SHAPE.get(n);
   if (!shape) { let calls = false; walk(n, m => { if (m.k === 'call' || (m.k === 'sum' && indexed(m))) calls = true; }); SHAPE.set(n, shape = { key: calls ? '' : key(n), vars: symbols(n) }); }
   if (!shape.key) return work();
-  const at = shape.key + shape.vars.map(v => env[v]).join(','), had = WORTH.get(at);
+  // (of a vector it is the mix of its entries, or the one asked for)
+  const at = (EVAL.vectors ? `v${EVAL.entry ?? ''}${[...UNITS.names]} ` : EVAL.entry ?? '') + shape.key + shape.vars.map(v => env[v]).join(','), had = WORTH.get(at);
   if (had !== undefined) return had;
   const r = work();
   if (WORTH.size > 50000) WORTH.clear();

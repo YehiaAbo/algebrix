@@ -1,6 +1,6 @@
 // Expression tree with stable node ids. Ids survive moves so the renderer can
 // animate "the same 3x" from its old place to its new one.
-import { indexedValue, letterAt, mentions, vectorName } from './letters';
+import { indexedValue, letterAt, mentions, unitAxis, VECTORS, vectorName, withUnits } from './letters';
 
 /** struck: crossed out, about to cancel with a partner (drawn with a line through; worth the same) */
 interface Base { id: string; from?: string; struck?: boolean }
@@ -42,11 +42,13 @@ export type SetOp = '∪' | '∩' | '∖' | '△' | 'ᶜ' | '{}';
 export interface SetNode extends Base { k: 'set'; op: SetOp; args: Node[] }
 /** ∇f: the vector of partial derivatives along vars. With op, ∇·F (divergence) or ∇×F (curl) of a field ⟨…⟩ */
 export interface Grad extends Base { k: 'grad'; arg: Node; vars: string[]; op?: 'div' | 'curl' }
+/** 𝐚 × 𝐛, the cross product: a vector, and its order counts */
+export interface Cross extends Base { k: 'cross'; a: Node; b: Node }
 /** How the two sides relate. 'expr' is a lone expression (the right side is an unused 0);
  *  '≟' is an identity to prove: each side may only be rewritten into an equal form. */
 export type Rel = '=' | '<' | '>' | '≤' | '≥' | 'expr' | '≟' | 'def';
 export interface Eq extends Base { k: 'eq'; lhs: Node; rhs: Node; rel?: Rel }
-export type Node = Num | Sym | Add | Mul | Neg | Frac | Pow | Sqrt | Fn | Call | Deriv | Lim | Int | At | Sum | Vec | Row | Mat | SetNode | Grad | Eq;
+export type Node = Num | Sym | Add | Mul | Neg | Frac | Pow | Sqrt | Fn | Call | Deriv | Lim | Int | At | Sum | Vec | Row | Mat | SetNode | Grad | Cross | Eq;
 
 /** Named constants: they look like symbols but are never variables. */
 export const CONSTS: Record<string, number> = { e: Math.E, π: Math.PI, '∞': Infinity, '∅': 0 };
@@ -102,6 +104,7 @@ export const mat = (rows: (Node[] | Row)[], opts: { bar?: number; vars?: string[
 /** rows × columns */
 export const shape = (m: Mat): [number, number] => [m.rows.length, m.rows[0]?.items.length ?? 0];
 export const grad = (arg: Node, vars: string[], id = newId(), op?: 'div' | 'curl'): Grad => (op ? { k: 'grad', id, arg, vars, op } : { k: 'grad', id, arg, vars });
+export const cross = (a: Node, b: Node, id = newId()): Cross => ({ k: 'cross', id, a, b });
 /** ∇·F or ∇×F, the letters x, y, z as many as F has entries */
 export const fieldOp = (op: 'div' | 'curl', F: Node, id = newId()): Grad => grad(F, ['x', 'y', 'z'].slice(0, F.k === 'vec' ? F.items.length : 3), id, op);
 /** the variables of a function in the usual order: x, y, z first */
@@ -119,11 +122,27 @@ export const pointing = (n?: Node): boolean => {
   EVAL.vectors = true;
   try { return isVector(n) || matrixNamed(n); } finally { EVAL.vectors = was; }
 };
+/** a side of a cross product: written out, by its name (a capital there is a vector: 𝐯 × 𝐁), or made of those */
+export const pointed = (n: Node): boolean => {
+  switch (n.k) {
+    case 'neg': case 'deriv': case 'int': case 'lim': return pointed(n.arg);
+    case 'sum': return !n.prod && pointed(n.arg);
+    case 'mul': return n.factors.filter(pointed).length === 1 || pointing(n);
+    case 'frac': return pointed(n.num) && !pointed(n.den);
+    case 'add': return n.terms.every(pointed);
+    default: return n.k === 'vec' || pointing(n);
+  }
+};
+/** which sides of 𝐚 × 𝐛 need brackets, so it reads one way */
+export const crossHeld = ({ a, b }: Cross): [boolean, boolean] => {
+  const held = (n: Node) => n.k === 'add' || n.k === 'neg' || n.k === 'cross' || n.k === 'int' || n.k === 'sum' || n.k === 'lim' || (n.k === 'mul' && n.factors.filter(f => f.k === 'vec' || aVector(f)).length > 1);
+  return [held(a), held(b) || (b.k === 'mul' && b.factors.some((f, i) => f.k === 'frac' || f.k === 'cross' || (i > 0 && f.k === 'num')))];
+};
 /** one that is a vector, not a matrix */
 export const aVector = (n?: Node) => pointing(n) && !matrixNamed(n!);
-/** two of them side by side keep the dot between them, 𝐅·𝐫′(t), but not 𝐀𝐱: a capital is a matrix, save the
+/** two of them side by side keep the dot between them, 𝐅·𝐫′(t) and ⟨1, 2⟩·⟨3, 4⟩, but not 𝐀𝐱: a capital is a matrix, save the
  *  fields E, F and G, and anything at a point */
-export const dotted = (a: Node | undefined, b: Node) => aVector(a) && pointing(b);
+export const dotted = (a: Node | undefined, b: Node) => (a?.k === 'vec' || aVector(a)) && (b.k === 'vec' || pointing(b));
 /** a dot product beside another vector is a number of its own, and its brackets say which: (𝐚·𝐛)𝐜, not 𝐚(𝐛·𝐜) */
 export const setApart = (f: Node, fs: Node[]) => isDot(f) && fs.some(g => g !== f && (isDot(g) || aVector(g)));
 const isDot = (n: Node) => n.k === 'mul' && n.factors.filter(aVector).length === 2;
@@ -155,7 +174,8 @@ export const argsOf = (n: Node): Node[] => (n.k === 'call' && n.arg.k === 'vec' 
 export const defsSig = { v: '' };
 /** while the safety net checks a move, f(x) with no definition is some function: one fixed,
  *  wiggly function per name, so what holds for every f holds for it (f(x) + 2 = 5 can move) */
-export const EVAL = { anyFn: false, /** 𝐮 and v⃗ are vectors, not numbers (asVectors) */ vectors: false };
+export const EVAL = { anyFn: false, /** 𝐮 and v⃗ are vectors, not numbers (asVectors) */ vectors: false,
+  /** one entry of every vector is asked for, not the mix of all */ entry: null as number | null };
 const PIN: Node = { k: 'num', id: 'pin', v: 0.37 };
 function someFunction(name: string, a: number): number {
   let h = 0;
@@ -265,6 +285,7 @@ export function children(n: Node): Node[] {
     case 'sum': return [n.lo, n.hi, n.arg];
     case 'frac': return [n.num, n.den];
     case 'pow': return [n.base, n.exp];
+    case 'cross': return [n.a, n.b];
     case 'eq': return [n.lhs, n.rhs];
   }
 }
@@ -285,6 +306,7 @@ export function withChildren<T extends Node>(n: T, kids: Node[]): T {
     case 'sum': return { ...n, lo: kids[0], hi: kids[1], arg: kids[2] };
     case 'frac': return { ...n, num: kids[0], den: kids[1] };
     case 'pow': return { ...n, base: kids[0], exp: kids[1] };
+    case 'cross': return { ...n, a: kids[0], b: kids[1] };
     case 'eq': return { ...n, lhs: kids[0], rhs: kids[1] };
   }
   return n;
@@ -360,6 +382,7 @@ function keyOf(n: Node): string {
     case 'mat': return '(mat' + (n.bar ?? '') + ' ' + n.rows.map(key).join(' ') + ')';
     case 'set': return '(' + n.op + ' ' + n.args.map(key).join(' ') + ')';
     case 'grad': return '(' + (n.op ?? 'grad') + ' ' + n.vars.join(',') + ' ' + key(n.arg) + ')';
+    case 'cross': return '(× ' + key(n.a) + ' ' + key(n.b) + ')';
     case 'lim': return '(lim ' + n.v + ' ' + key(n.to) + (n.side ?? '') + ' ' + key(n.arg) + ')';
     case 'int': return '(int ' + n.v + (n.lo && n.hi ? ' ' + key(n.lo) + ' ' + key(n.hi) : '') + ' ' + key(n.arg) + ')';
     case 'at': return '(at ' + n.v + ' ' + key(n.lo) + ' ' + key(n.hi) + ' ' + key(n.arg) + ')';
@@ -453,7 +476,7 @@ export function evaluate(n: Node, env: Env): number {
     case 'sum': return CALC.series(n, env);
     case 'grad': if (n.op && !isVector(n)) return fieldValue(n, env) as number;
     // falls through
-    case 'vec': { const v = vectorValue(n, env); return v ? project(v) : NaN; }
+    case 'vec': case 'cross': { const v = vectorValue(n, env); return v ? project(v) : NaN; }
     case 'eq': return evaluate(n.lhs, env) - evaluate(n.rhs, env);
     // a row by itself, and a matrix (handled above): no number of their own
     case 'row': case 'mat': return NaN;
@@ -536,7 +559,7 @@ function countOf(n: Node, env: Env): number {
 /** A vector is checked through one fixed, irrational mix of its entries: equal vectors give
  *  equal numbers, and different ones almost never do. Sums and multiples keep the mix. */
 const WEIGHTS = [1, Math.SQRT2, Math.sqrt(3), Math.sqrt(5), Math.sqrt(7), Math.sqrt(11)];
-const project = (v: number[]) => v.reduce((s, x, i) => s + x * WEIGHTS[i % WEIGHTS.length] * (1 + Math.floor(i / WEIGHTS.length)), 0);
+const project = (v: number[]) => (EVAL.entry !== null ? v[EVAL.entry] ?? NaN : v.reduce((s, x, i) => s + x * WEIGHTS[i % WEIGHTS.length] * (1 + Math.floor(i / WEIGHTS.length)), 0));
 
 /** letters that stand for a matrix (A, when an equation says A = […]): the app keeps this in sync, so
  *  A B is a product in that order, not two numbers. Clear the cache with it (matrixLetters) */
@@ -638,14 +661,15 @@ export function matrixValue(n: Node, env: Env): number[][] | null {
 export function isVector(n: Node): boolean {
   if (MATS.on && isMatrix(n)) return false;
   switch (n.k) {
-    case 'vec': return true;
+    case 'vec': case 'cross': return true;
     case 'grad': return n.op === 'div' ? false : n.op === 'curl' ? n.vars.length === 3 : true;
     case 'neg': return isVector(n.arg);
     case 'mul': return n.factors.filter(isVector).length === 1;
     case 'frac': return isVector(n.num) && !isVector(n.den);
     case 'add': return n.terms.length > 0 && n.terms.every(isVector);
     case 'sym': case 'call': return EVAL.vectors && vectorName(n.name) && !matrixNamed(n);
-    case 'deriv': return EVAL.vectors && isVector(n.arg);
+    case 'deriv': case 'int': case 'lim': return EVAL.vectors && isVector(n.arg);
+    case 'sum': return EVAL.vectors && !n.prod && isVector(n.arg);
     default: return false;
   }
 }
@@ -656,19 +680,22 @@ const norm2 = (n: Node, env: Env): number => { const v = vectorValue(n, env); re
  *  letter's number. Sums and multiples hold as they do for numbers; |𝐮·𝐯| = |𝐮||𝐯| doesn't */
 function wayOf(name: string): number[] {
   let h = 7;
-  for (const c of name.replace(/^d|[′″‴]/g, '')) h = (h * 31 + c.codePointAt(0)!) % 99991;
-  return [1, 2, 3].map(i => 0.4 + ((h * (0.6180339887 + i * 0.3247179572)) % 1) * (i === 2 ? -1.3 : 1.1));
+  for (const c of name) h = (h * 31 + c.codePointAt(0)!) % 99991;
+  return Array.from({ length: VECTORS.size.get(name) ?? 3 }, (_, k) => k + 1).map(i => 0.4 + ((h * (0.6180339887 + i * 0.3247179572)) % 1) * (i === 2 ? -1.3 : 1.1));
 }
-/** the trees with their named vectors as vectors, not numbers (∫, Σ and lim work on numbers, so not inside those) */
+/** the trees with their named vectors as vectors, not numbers, and 𝐢, 𝐣, 𝐤 along the axes */
 export function asVectors<T>(trees: Node[], f: () => T): T {
-  let has = false, inside = false;
-  for (const t of trees) walk(t, n => {
-    if ((n.k === 'sym' || n.k === 'call') && vectorName(n.name)) has = true;
-    if (n.k === 'int' || n.k === 'sum' || n.k === 'lim') walk(n, m => { if ((m.k === 'sym' || m.k === 'call') && vectorName(m.name)) inside = true; });
-  });
+  const names = new Set<string>();
+  for (const t of trees) walk(t, n => { if ((n.k === 'sym' || n.k === 'call') && vectorName(n.name)) names.add(n.name); });
   const was = EVAL.vectors;
-  EVAL.vectors = has && !inside;
-  try { return f(); } finally { EVAL.vectors = was; }
+  EVAL.vectors = names.size > 0;
+  try { return names.size ? withUnits(names, f) : f(); } finally { EVAL.vectors = was; }
+}
+/** a Σ, ∫ or limit of a vector is one of each entry */
+function eachEntry(n: Node, env: Env): number[] {
+  const was = EVAL.entry, out: number[] = [];
+  try { for (let i = 0; i < 3; i++) { EVAL.entry = i; out.push(evaluate(n, env)); } } finally { EVAL.entry = was; }
+  return Number.isNaN(out[2]) ? out.slice(0, 2) : out;
 }
 
 /** a vector's entries */
@@ -676,15 +703,32 @@ export function vectorValue(n: Node, env: Env): number[] | null {
   switch (n.k) {
     case 'vec': return n.items.map(i => evaluate(i, env));
     case 'sym': case 'call': {
+      // (where a bold letter is read as a number, it has no entries)
+      if (!EVAL.vectors) return null;
+      const axis = unitAxis(n.name);
+      if (axis !== null) return [0, 1, 2].map(i => (i === axis ? 1 : 0));
+      const d = n.k === 'call' ? DEFS.get(n.name) : undefined, ps = d && paramsOf(d), as = n.k === 'call' ? argsOf(n) : [];
+      if (d && ps!.length === as.length && isVector(d.body) && callDepth < 40) {
+        callDepth++;
+        try { return vectorValue(d.body, { ...env, ...Object.fromEntries(ps!.map((p, i) => [p, evaluate(as[i], env)])) }); } finally { callDepth--; }
+      }
       EVAL.vectors = false;
       try { const s = evaluate(n, env); return wayOf(n.name).map(x => x * s); } finally { EVAL.vectors = true; }
     }
+    case 'cross': {
+      const p = vectorValue(n.a, env), q = vectorValue(n.b, env);
+      if (p?.length !== 3 || q?.length !== 3) return null;
+      return [0, 1, 2].map(i => p[(i + 1) % 3] * q[(i + 2) % 3] - p[(i + 2) % 3] * q[(i + 1) % 3]);
+    }
     case 'deriv': { const d = CALC.derive(n); return d && vectorValue(d, env); }
+    // a plain 0 beside a vector is the zero vector
+    case 'num': return n.v === 0 ? [0, 0, 0] : null;
+    case 'sum': case 'int': case 'lim': return eachEntry(n, env);
     case 'grad': if (n.op) { const f = fieldValue(n, env); return Array.isArray(f) ? f : null; }
       return n.vars.map(v => { const d = CALC.partialOf(n.arg, v); return d ? evaluate(d, env) : NaN; });
     case 'neg': { const a = vectorValue(n.arg, env); return a && a.map(x => -x); }
     case 'mul': {
-      const v = n.factors.find(isVector);
+      const v = n.factors.find(isVector) ?? n.factors.find(matrixNamed);
       const a = v ? vectorValue(v, env) : null;
       if (!a) return null;
       const k = n.factors.filter(f => f !== v).reduce((s, t) => s * evaluate(t, env), 1);

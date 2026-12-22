@@ -2,8 +2,8 @@
 // letters in an object; a graph asks for tens of thousands of points a frame, so this walks the tree
 // once and leaves plain arithmetic. The values are evaluate()'s own (tests/compile.test.ts holds the
 // two to each other); a limit, an integral or an endless sum is still worked out by evaluate. Pure.
-import { Node, Fn, Pow, Sum, CALC, CONSTS, DEFS, argsOf, evaluate, paramsOf, walk } from './ast';
-import { mentions } from './letters';
+import { Node, Fn, Pow, Sum, CALC, CONSTS, DEFS, EVAL, argsOf, evaluate, paramsOf, walk } from './ast';
+import { mentions, vectorName } from './letters';
 
 /** the letters in scope: where each one's value is kept */
 type Scope = Map<string, number>;
@@ -15,7 +15,7 @@ const DEEP = 24;
 /** a sum with more terms than this is left to evaluate, which knows closed forms and convergence */
 const LONG = 4000;
 /** values that are not one plain number each: evaluate mixes their entries, so it keeps them */
-const WHOLE = new Set(['vec', 'mat', 'row', 'grad', 'set', 'eq']);
+const WHOLE = new Set(['vec', 'cross', 'mat', 'row', 'grad', 'set', 'eq']);
 
 const FNS: Partial<Record<FnName, (a: number) => number>> = {
   sin: Math.sin, cos: Math.cos, asin: Math.asin, acos: Math.acos, atan: Math.atan, abs: Math.abs,
@@ -44,7 +44,7 @@ function build(n: Node, scope: Scope, mem: number[], slot: (v: number) => number
   const go = (m: Node) => build(m, scope, mem, slot, depth);
   const slow: F = () => evaluate(n, Object.fromEntries([...scope].map(([v, i]) => [v, mem[i]])));
   let whole = false;
-  walk(n, m => { if (WHOLE.has(m.k) && !(m.k === 'vec' && isInput(n, m))) whole = true; });
+  walk(n, m => { if ((WHOLE.has(m.k) && !(m.k === 'vec' && isInput(n, m))) || (EVAL.vectors && (m.k === 'sym' || m.k === 'call') && vectorName(m.name))) whole = true; });
   if (whole) return slow;
   switch (n.k) {
     case 'num': { const v = n.v; return () => v; }

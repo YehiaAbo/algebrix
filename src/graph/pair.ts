@@ -14,7 +14,7 @@ export interface Pair { ask: 'slope' | 'total'; of: Node; v: string; base: numbe
 
 /** n with each d/dv f (or ∫ f dv) replaced by its f: what the whole is the slope (or the area) of. Null
  *  when a part of n is something else, or a factor beside one has v in it */
-function under(n: Node, ask: 'deriv' | 'int', v: string): Node | null {
+export function under(n: Node, ask: 'deriv' | 'int', v: string): Node | null {
   const still = (m: Node) => !symbols(m).includes(v), go = (m: Node) => under(m, ask, v);
   if (n.k === ask && n.v === v && !(n.k === 'int' && n.lo) && !(n.k === 'deriv' && (n.under || n.partial || n.dep?.length))) return n.arg;
   if (n.k === 'neg') { const a = go(n.arg); return a && neg(a); }

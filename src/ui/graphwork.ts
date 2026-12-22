@@ -10,7 +10,7 @@ import { cycleGraph } from './panels';
 import { ms, prefs } from './prefs';
 import * as sheet from './sheet';
 import { sound } from './sound';
-import { escapeHtml } from './shared';
+import { escapeHtml, Slot } from './shared';
 import { amount, renderAnswer } from './answers';
 import type { App } from './app';
 
@@ -37,7 +37,7 @@ export function drawGraph(this: App, animate: boolean, sameSet: boolean) {
 
 export function graphHost(this: App): PaneHost {
   return {
-    change: (i, eq, done) => this.changeLine(i, eq, done),
+    change: (i, eq, done, stay) => (stay ? changeAway(this, i, eq, done) : this.changeLine(i, eq, done)),
     add: eq => {
       const full = sheet.place(this, eq, true);
       if (full) return this.refuse(full);
@@ -71,6 +71,31 @@ export function changeLine(this: App, i: number, eq: Eq, done: boolean) {
   this.cur = i;
   this.settle();
   this.say('Changed. u brings back what it was, with its steps.');
+}
+
+/** the same from the picture of another line, whose vectors it names: that one stays where it is, and u takes
+ *  the change back as long as nothing else was done since */
+function changeAway(app: App, i: number, eq: Eq, done: boolean) {
+  if (!app.slots[i]) return;
+  const at = around(app);
+  if (!done) return app.graph.draw(app.shown, false, { ...at, others: at.others.map(o => (o.slot === i ? { ...o, eq } : o)) });
+  sheet.retype(app, i, eq);
+  app.settle();
+  AWAY.set(app, { line: app.slots[i], step: app.step });
+  app.say(`Equation ${i + 1} is changed. u brings back what it was.`);
+}
+const AWAY = new WeakMap<App, { line: Slot; step: unknown }>();
+/** u right after a line was changed from here: true when that is what it took back */
+export function undoAway(this: App): boolean {
+  const last = AWAY.get(this), i = last ? this.slots.indexOf(last.line) : -1, cur = this.cur;
+  AWAY.delete(this);
+  if (i < 0 || last!.step !== this.step) return false;
+  this.cur = i;
+  sheet.undo(this);
+  this.cur = cur;
+  this.settle();
+  this.say(`Equation ${i + 1} is what it was.`);
+  return true;
 }
 
 /** the sheet changed from outside the stage: draw it all as it is now */

@@ -1,6 +1,6 @@
 // The rows of a system as the equations they are (2x + y − z = 8), the columns of a square matrix as
 // the points its arrows reach, and putting a changed one back into the matrix on the stage. Pure.
-import { Eq, Mat, Node, Row, evaluate, num, relOf, replace, rowOf, symbols, vec } from '../engine/ast';
+import { Eq, Mat, Node, Row, eq as mkEq, evaluate, num, relOf, replace, rowOf, sym, symbols, vec } from '../engine/ast';
 import { system } from '../engine/matrix';
 import { parseEquation, parseExpr } from '../engine/parse';
 import { vectorsIn } from './matrix';
@@ -64,4 +64,5 @@ export function readPoint(text: string, n = 2): number[] | { error: string } {
   try { const v = parts.map(t => evaluate(parseExpr(t), {})); if (v.length === n && v.every(Number.isFinite)) return v; } catch { /* said below */ }
   return { error: n === 2 ? 'Two numbers, like (2, 1).' : 'Three numbers, like (2, 1, 0).' };
 }
-export const pointNode = (p: number[]): Eq => ({ k: 'eq', id: 'eq', lhs: vec(p.map(entry)), rhs: num(0), rel: 'expr' });
+/** a point as a line of its own, or as what a letter is: u = ⟨2, 1⟩ */
+export const pointNode = (p: number[], name?: string): Eq => (name ? mkEq(sym(name), vec(p.map(entry))) : mkEq(vec(p.map(entry)), num(0), 'expr'));

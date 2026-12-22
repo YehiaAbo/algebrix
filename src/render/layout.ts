@@ -1,7 +1,7 @@
 // Math layout: turns a tree into positioned glyphs. Every glyph carries a stable
 // key derived from node ids, and the ids of all nodes that own it, so the stage
 // can animate glyphs between layouts and draw selection boxes.
-import { Node, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, dotted, setApart, logBase } from '../engine/ast';
+import { Node, crossHeld, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, dotted, setApart, logBase } from '../engine/ast';
 import { isNeg, absOf, signKey } from '../engine/terms';
 import { ACCENTS, nameParts, upright, wordUnder } from '../engine/letters';
 
@@ -296,7 +296,7 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
         // sin x x² reads as sin(x·x²): a function with more factors after it keeps its brackets
         const shut = (f.k === 'fn' || (f.k === 'pow' && f.base.k === 'fn')) && i < n.factors.length - 1;
         let b = L(f, s, me, shut ? { base: c.base, bare: false } : c);
-        const wrap = f.k === 'add' || (drawn > 0 && isNeg(f)) || f.k === 'neg' || setApart(f, n.factors);
+        const wrap = f.k === 'add' || (drawn > 0 && isNeg(f)) || f.k === 'neg' || f.k === 'cross' || setApart(f, n.factors);
         if (wrap) b = parens(b, s, f.id, [...me, f.id], f.from);
         const prev = n.factors[i - 1];
         if (drawn > 0) {
@@ -403,6 +403,10 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
       }
       // the sign before a piece travels with it
       return row(n.args.flatMap((a, i) => (i ? [0.2 * s, text(n.op, s, `so${a.id}`, me, false, a.from && `so${a.from}`), 0.2 * s, held(a)] : [held(a)])));
+    }
+    case 'cross': {
+      const [a, b] = crossHeld(n), side = (m: Node, held: boolean) => (held ? parens(L(m, s, me, c), s, m.id, [...me, m.id], m.from) : L(m, s, me, c));
+      return row([side(n.a, a), 0.2 * s, text('×', s, `x${n.id}`, me, false, from && `x${from}`), 0.2 * s, side(n.b, b)]);
     }
     case 'grad': {
       const a = L(n.arg, s, me, c);

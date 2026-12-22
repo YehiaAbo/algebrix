@@ -1,5 +1,6 @@
 // Sign handling and the coefficient × monomial view of a term.
-import { Node, Mul, num, neg, mul, frac, key, newId, allIds, cloneFresh, walk } from './ast';
+import { oriented } from './vectors';
+import { setApart, Node, Mul, num, neg, mul, frac, key, newId, allIds, cloneFresh, walk } from './ast';
 
 /** a copy written anew: its own ids, and no memory of the pieces it came from */
 export const fresh = <T extends Node>(n: T): T => { const c = cloneFresh(n); walk(c, m => { m.from = undefined; }); return c; };
@@ -62,7 +63,11 @@ export function signKey(n: Node): string {
   return n.k === 'neg' ? signKey(n.arg) : n.id;
 }
 
-export interface TermInfo { coef: Rat; mono: Node[]; mkey: string }
+/** turn: −1 where mkey has its cross product the other way round (𝐯 × 𝐮 under 𝐮 × 𝐯) */
+export interface TermInfo { coef: Rat; mono: Node[]; mkey: string; turn: 1 | -1 }
+
+/** a factor's key, the same for 𝐚·𝐜 and 𝐜·𝐚 */
+export const alike = (f: Node): string => (f.k === 'mul' ? f.factors.map(key).sort().join('*') : key(f));
 
 /** View a term as coefficient × monomial (the non-numeric factors). */
 export function termInfo(n: Node): TermInfo {
@@ -71,7 +76,8 @@ export function termInfo(n: Node): TermInfo {
   const visit = (m: Node) => {
     if (m.k === 'num') coef = rmul(coef, rat(m.v));
     else if (m.k === 'neg') { coef = rmul(coef, rat(-1)); visit(m.arg); }
-    else if (m.k === 'mul') m.factors.forEach(visit);
+    // (a dot product beside a vector is one factor: (𝐚·𝐜)𝐛 is not (𝐚·𝐛)𝐜)
+    else if (m.k === 'mul') m.factors.forEach(f => (f.k === 'mul' && setApart(f, m.factors) ? mono.push(f) : visit(f)));
     else if (m.k === 'frac' && m.den.k === 'num' && m.den.v !== 0) { visit(m.num); coef = rdiv(coef, rat(m.den.v)); }
     else if (m.k === 'frac') {
       // a number on top of a fraction with letters below is the coefficient: −1/k is −1 × 1/k, so it
@@ -84,7 +90,7 @@ export function termInfo(n: Node): TermInfo {
     else mono.push(m);
   };
   visit(n);
-  return { coef, mono, mkey: mono.map(key).sort().join('·') };
+  return { coef, mono, ...(oriented(mono) ?? { mkey: mono.map(alike).sort().join('·'), turn: 1 }) };
 }
 
 /** Build coef × mono, reusing the ids of `hint` (the term this result replaces) so it animates as the same object. */

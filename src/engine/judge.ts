@@ -11,7 +11,7 @@ import { asSets, parseEquation } from './parse';
 import { toText } from './print';
 import { newHints } from './simplify';
 import { counts } from './calculus';
-import { agree, vectorName } from './letters';
+import { agree, noVectors, vectorName } from './letters';
 import type { Checked, CheckedResult } from './moves';
 import { checkSets, counterexample, isSetEq, sameSet, spaceOf } from './sets';
 
@@ -62,7 +62,8 @@ function either(latex: string): string {
 }
 
 /** the next line judged against the line above it (both as LaTeX) */
-export function judge(prev: string, next: string, oneWay = false): Verdict {
+export const judge = (prev: string, next: string, oneWay = false): Verdict => noVectors(() => after(prev, next, oneWay));
+function after(prev: string, next: string, oneWay: boolean): Verdict {
   const v = judged(prev, next);
   // \implies: every solution above solves this line; picking up more is allowed
   if (oneWay && v.k === 'gains') return { k: 'same' };
@@ -97,7 +98,8 @@ function same(a: Eq, b: Eq): Verdict {
 /** one link of a chain (a = b = c, a ≤ b): a rel b wherever both sides have a value. A limit,
  *  sum or integral is worked out numerically, so it is held to a looser tolerance; an integral
  *  with no bounds is only known up to a constant (+ C), so it is not compared */
-export function follows(a: string, rel: string, b: string): Verdict {
+export const follows = (a: string, rel: string, b: string): Verdict => noVectors(() => chained(a, rel, b));
+function chained(a: string, rel: string, b: string): Verdict {
   const p = read(a), q = read(b);
   if (!p || !q || p.rel !== 'expr' || q.rel !== 'expr') return { k: 'unknown', why: 'could not read it' };
   const set = rel === '=' ? sets(p.lhs, q.lhs) : null;

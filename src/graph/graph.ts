@@ -15,8 +15,10 @@ import { Outline, drawArea, drawReshaped, endAt, reshape, worth } from './area';
 import { Pair, drawPair, inView, restAt } from './pair';
 import { EYE, Eye, Face, P3, drawSpace, facing, flatWay, mix, rgb, surface, touching } from './space';
 import { Field, Line, Plan, asSurface, numberPicture, plane, shapeOf } from './scene';
-import { MatPic, blend, byColumn, column, crossLine, drawLines, inSpace, matrixFact, planeFaces, rowAt, sent, swing, times } from './matrix';
-import { blockCorners, blockFaces, drawArrows, drawMap, tipAt } from './arrows';
+import { drawMade, madeFaces } from './made';
+import { Box, Mover, Shown, drawField, drawField3, drawPath, levelsOf, mover, pathFact, runOf, sheetFaces, trailSpots, valueAt } from './trail';
+import { MatPic, blend, byColumn, column, crossLine, drawLines, inSpace, madeTip, matrixFact, planeFaces, rowAt, sent, swing, times } from './matrix';
+import { blockCorners, blockFaces, drawMap, tipAt } from './arrows';
 import { VennPic, bitsOf, drawVenn } from './venn';
 import { spotsToFit } from './framing';
 import { Sketch, figureTex } from './figure';
@@ -32,12 +34,14 @@ export interface Scene {
   pair?: Pair | null;
   /** the slope field this line solves, drawn behind it */
   field?: Field | null;
+  /** vectors with letters in them: paths, fields of arrows, surfaces. The first is the stage's when it is one */
+  trails?: Shown[];
   /** functions the lines use, as text: a curve remembered under the old ones is worked out again */
   sig: string;
 }
 
-/** what can be taken hold of: a line of a system, the tip of a matrix's arrow, an end of an area */
-export type Pull = 'row' | 'column' | 'bound';
+/** what can be taken hold of: a line of a system, the tip of a matrix's arrow, an end of an area, the point on a path */
+export type Pull = 'row' | 'column' | 'bound' | 'along';
 
 /** what the graph tells its pane */
 export interface GraphHost {
@@ -109,6 +113,7 @@ export class Graph implements Ground {
     if (other) { this.pins = []; this.through = []; this.keys.end(); }
     if (next.mat) return this.showMatrix(next.mat, sameKind ? was!.mat : null, animate, other);
     if (next.venn) return this.showSets(next.venn, sameKind ? was!.venn : null, animate);
+    if (next.trails?.length) return this.showTrails(next, sameKind ? was! : null, animate, other);
     // a plane among surfaces is looked at from a side that shows it, unless you turned the box yourself
     const side = next.plan.kind === 'space' ? this.sideOf(next) : EYE.yaw;
     if (other && next.plan.kind === 'space') this.eye = { ...EYE, yaw: side };
@@ -171,10 +176,10 @@ export class Graph implements Ground {
   private framed(s: Scene): View | null {
     if (s.venn || s.plan.kind === 'none' || is3d(s)) return null;
     const { kind } = s.plan;
-    return fit(this.toFit(s), this.box.w, this.box.h, s.mat ? byColumn(s.mat) : kind === 'area' || kind === 'sum', !s.mat && kind === 'sum');
+    return fit(this.toFit(s), this.box.w, this.box.h, s.mat ? byColumn(s.mat) : !!s.trails?.length || kind === 'area' || kind === 'sum', !s.mat && kind === 'sum');
   }
   private toFit(s: Scene): Pt[] {
-    if (s.mat) return spotsToFit(s, this.box.w, this.box.h);
+    if (s.mat || s.trails?.length) return spotsToFit(s, this.box.w, this.box.h);
     return this.work.keep(`fit ${s.lines.map(l => key(l.eq)).join()} ${JSON.stringify(s.values)} ${s.sig} ${this.box.w}|${this.box.h}`, () => spotsToFit(s, this.box.w, this.box.h));
   }
   /** after a step: are the points that matter still in view? (x² = 50 meets far above x² − 50 = 0) */
@@ -197,7 +202,7 @@ export class Graph implements Ground {
   reset() {
     this.moved = false;
     if (!is3d(this.scene)) return this.go(this.scene ? this.framed(this.scene) : HOME);
-    const from = { ...this.eye }, to = this.scene!.mat ? this.eyeFor(this.scene!.mat) : { ...EYE, yaw: this.sideOf(this.scene!) };
+    const from = { ...this.eye }, to = this.scene!.mat ? this.eyeFor(this.scene!.mat) : { ...EYE, yaw: this.sideOf(this.scene!), ...(this.scene!.trails?.length ? { r: this.trailReach(this.scene!) } : {}) };
     this.meshes.clear();
     this.play(380, t => { const e = ease(t); this.eye = { yaw: from.yaw + (to.yaw - from.yaw) * e, pitch: from.pitch + (to.pitch - from.pitch) * e, r: to.r }; });
   }
@@ -232,6 +237,7 @@ export class Graph implements Ground {
       drag.moved = true; drag.x = e.clientX; drag.y = e.clientY;
       canvas.style.cursor = drag.pull?.what === 'bound' ? 'ew-resize' : 'grabbing';
       const F = this.F;
+      if (drag.pull?.what === 'along') return this.host.pull('along', drag.pull.i, [this.valueNear(drag.pull.i, px, py), 0], false);
       if (drag.pull) return this.host.pull(drag.pull.what, drag.pull.i, [F.ux(px), F.uy(py)], false);
       cancelAnimationFrame(this.viewRaf);
       this.moved = true;
@@ -245,7 +251,8 @@ export class Graph implements Ground {
       const { moved, pull } = drag, [px, py] = here(e);
       drag = null;
       canvas.style.cursor = '';
-      if (pull && moved) this.host.pull(pull.what, pull.i, [this.F.ux(px), this.F.uy(py)], true);
+      if (pull?.what === 'along') { if (moved) this.host.pull('along', pull.i, [this.valueNear(pull.i, px, py), 0], true); }
+      else if (pull && moved) this.host.pull(pull.what, pull.i, [this.F.ux(px), this.F.uy(py)], true);
       else if (!moved && e.type === 'pointerup') this.click(px, py);
     };
     canvas.addEventListener('pointerup', up);
@@ -275,7 +282,8 @@ export class Graph implements Ground {
 
   /** the row, the arrow or the end of an area under the pointer, which a drag would move */
   private grabbed(px: number, py: number): { what: Pull; i: number } | null {
-    const M = this.scene?.mat, area = this.area;
+    const M = this.scene?.mat, area = this.area, on = this.scene?.trails?.findIndex(T => T.k === 'path' && this.offPoint(T, px, py) < 16) ?? -1;
+    if (on >= 0) return { what: 'along', i: on };
     if (area && !this.shape) { const i = endAt(area, this.F, px, py); return i < 0 ? null : { what: 'bound', i }; }
     if (!M || inSpace(M)) return null;
     const i = byColumn(M) ? tipAt(M.rows, this.F, px, py) : rowAt(M.rows, this.F, px, py);
@@ -295,14 +303,17 @@ export class Graph implements Ground {
   }
   private click(px: number, py: number) {
     const F = this.F, same = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(F.X(a.x) - F.X(b.x), F.Y(a.y) - F.Y(b.y)) < 14;
-    if (this.scene?.plan.kind === 'slopes' && !this.scene.mat && !this.scene.venn) {
+    if (this.flows) {
       const p = { x: F.ux(px), y: F.uy(py) }, i = this.through.findIndex(([x, y]) => same(p, { x, y }));
       // near a grid crossing, that crossing: y(0) = 1 is what one means
       const snap = (v: number, s: number) => { const r = Math.round(v * 2) / 2; return Math.abs(r - v) * s < 9 ? r : Math.round(v * 100) / 100; };
-      if (i >= 0) this.through.splice(i, 1); else this.through.push([snap(p.x, F.sx), snap(p.y, F.sy)]);
+      if (i >= 0) this.through.splice(i, 1); else return this.start([snap(p.x, F.sx), snap(p.y, F.sy)]);
       return this.render();
     }
     const s = this.near(px, py);
+    // on a path: its point comes here
+    const along = this.scene?.trails?.map((T, i) => ({ i, T, ...(T.k === 'path' ? valueAt(T, this.spot, px, py, false) : { t: 0, d: 99 }) })).filter(o => o.d < 20).sort((a, b) => a.d - b.d)[0];
+    if (along) return this.host.pull('along', along.i, [along.t, 0], true);
     if (!s) {
       // on a curve, away from the points worth a look: you stand there
       const i = this.drawn.tracks.map((t, i) => ({ i, p: t.at(px, py) })).filter((o): o is { i: number; p: Pt } => !!o.p && Math.hypot(F.X(o.p[0]) - px, F.Y(o.p[1]) - py) < 24).sort((a, b) => Math.hypot(F.X(a.p[0]) - px, F.Y(a.p[1]) - py) - Math.hypot(F.X(b.p[0]) - px, F.Y(b.p[1]) - py))[0];
@@ -352,7 +363,13 @@ export class Graph implements Ground {
     this.play(180, t => { const e = ease(t); this.eye = { ...from, yaw: from.yaw + (to.yaw - from.yaw) * e, pitch: from.pitch + (to.pitch - from.pitch) * e }; }, () => { this.facing = null; });
   }
   pull(what: Pull, i: number, to: Pt) { this.host.pull(what, i, to, false); }
-  start(p: Pt) { const i = this.through.findIndex(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1e-9); if (i >= 0) this.through.splice(i, 1); else this.through.push(p); this.render(); }
+  /** (the way through it runs out from there) */
+  start(p: Pt) {
+    const i = this.through.findIndex(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1e-9);
+    if (i >= 0) { this.through.splice(i, 1); return this.render(); }
+    this.through.push(p);
+    this.play(620, t => { this.sown = t * t * (3 - 2 * t); }, () => { this.sown = 1; });
+  }
   felt([x]: Pt, landed: boolean) { const r = this.canvas.getBoundingClientRect(); this.host.felt(r.left + (is3d(this.scene) ? r.width / 2 : clamp(this.F.X(x), 0, r.width)), landed); }
 
   /* ---------------- drawing ---------------- */
@@ -404,7 +421,8 @@ export class Graph implements Ground {
 
   private drawPlan(s: Scene, pen: Pen): Drawn {
     const { plan } = s, { F } = pen, out: Drawn = { spots: [], tracks: [], facts: new Map() };
-    if (plan.kind === 'space') return this.drawSurfaces(s);
+    if (plan.kind === 'space') return this.drawSurfaces(s, pen);
+    if (s.trails?.length) return this.drawTrails(s, pen);
     const slopes = plan.kind === 'slopes', [h, v] = plane(plan.axes);
     // the up axis has a name only when a line uses it as a letter
     const named = plan.axes.length > 1 || s.lines.some(l => l.own && !l.main && has(l.eq, v));
@@ -416,7 +434,7 @@ export class Graph implements Ground {
     if (plan.kind === 'sum' && pic?.k === 'sum') return drawSum(pen, pic, s.lines[0]?.id ?? '');
     if (slopes) {
       const foot = this.foot, over: Pt[] = foot?.k === 'field' ? [foot.at] : this.mouse ? [[F.ux(this.mouse[0]), F.uy(this.mouse[1])]] : [];
-      drawSlopes(pen, s.main, plan.axes, s.values, [...this.through, ...over]);
+      drawSlopes(pen, s.main, plan.axes, s.values, [...this.through, ...over], false, over.length ? 1 : this.sown);
       out.facts.set(s.lines[0]?.id ?? '', this.through.length ? `through ${this.through.map(point).join(', ')}` : 'click a point for the solution through it');
       return out;
     }
@@ -478,7 +496,7 @@ export class Graph implements Ground {
   private drawPointer(pen: Pen, s: Scene) {
     const { F } = pen;
     this.drawPins(pen);
-    if (!this.mouse || s.plan.kind === 'slopes' || s.pair || this.shape || this.canvas.style.cursor === 'grabbing') return;
+    if (!this.mouse || this.flows || s.pair || this.shape || this.canvas.style.cursor === 'grabbing') return;
     const [px, py] = this.mouse, spot = this.near(px, py);
     const run = this.drawn.tracks.map(t => ({ t, p: t.at(px, py) })).filter((o): o is { t: typeof o.t; p: Pt } => !!o.p).map(o => ({ ...o, d: Math.hypot(F.X(o.p[0]) - px, F.Y(o.p[1]) - py) })).sort((a, b) => a.d - b.d)[0];
     const on = spot || (run && run.d < 24);
@@ -500,28 +518,108 @@ export class Graph implements Ground {
   }
   /** where to stand for this scene: a plane beside another surface is not seen edge on */
   private sideOf(s: Scene): number {
-    return s.lines.length < 2 ? EYE.yaw : facing(s.lines.map(l => flatWay(this.meshes.get(this.mesh(l, s))!)).filter((n): n is number[] => !!n));
+    return s.lines.length < 2 || s.trails?.length ? EYE.yaw : facing(s.lines.map(l => flatWay(this.meshes.get(this.mesh(l, s))!)).filter((n): n is number[] => !!n));
   }
-  private drawSurfaces(s: Scene): Drawn {
-    const { axes } = s.plan, many = s.lines.length > 1, faces: Face[] = [], used = new Set<string>();
+  private drawSurfaces(s: Scene, pen: Pen): Drawn {
+    const { axes } = s.plan, trails = s.trails ?? [], many = s.lines.length + trails.length > 1, faces: Face[] = [], used = new Set<string>();
     for (const l of s.lines) {
       const k = this.mesh(l, s);
       used.add(k);
       const col = many ? mix(rgb(hue(l.hue)), [255, 255, 255], 0.12) : undefined;
       for (const f of this.meshes.get(k)!) faces.push(col ? { ...f, c: col } : f);
     }
+    for (const T of trails) if (T.k === 'sheet') {
+      const k = `${this.movedBy(T).key} ${this.eye.r}`, col = trails.length + s.lines.length > 1 ? mix(rgb(hue(T.hue)), [255, 255, 255], 0.12) : undefined;
+      used.add(k);
+      if (!this.meshes.has(k)) this.meshes.set(k, sheetFaces(T, this.movedBy(T), this.eye.r));
+      for (const f of this.meshes.get(k)!) faces.push(col ? { ...f, c: col } : f);
+    }
     for (const k of [...this.meshes.keys()]) if (!used.has(k)) this.meshes.delete(k);
     // where a plane touches a surface, seen through it
     const touch = s.lines.flatMap((l, i) => s.lines.slice(i + 1).flatMap(o => touching(asSurface(l.eq, axes), asSurface(o.eq, axes), axes, s.values, this.eye.r)));
+    const facts = new Map(faces.length || trails.length ? [] : [[s.lines[0]?.id ?? '', 'none of it is in view']]);
     drawSpace(this.c, this.box.w, this.box.h, this.eye, axes, faces, this.fade, at => {
+      const spot = this.spot = (p: number[]): Pt => { const q = at(p as P3); return [q.x, q.y]; }, box: Box = { R: this.eye.r, depth: p => at(p as P3).d };
+      for (const T of trails) if (T.k === 'field') drawField3(pen, spot, T, this.movedBy(T), box);
+      this.paths(s, pen, spot, facts, box);
       for (const P of touch) { const q = at(P); this.c.beginPath(); this.c.arc(q.x, q.y, 4.5, 0, 7); this.c.fillStyle = css('--ink'); this.c.fill(); this.c.strokeStyle = css('--desk'); this.c.lineWidth = 2; this.c.stroke(); }
     });
-    return { spots: [], tracks: [], facts: new Map(faces.length ? [] : [[s.lines[0]?.id ?? '', 'none of it is in view']]) };
+    return { spots: [], tracks: [], facts };
   }
+
+  /* ---------------- vectors with letters in them ---------------- */
+
+  /** where a point of the picture is on the canvas, as last drawn */
+  private spot: (p: number[]) => Pt = () => [-99, -99];
+  /** how much of the last way let go in a field is there */
+  private sown = 1;
+  /** the stage's path as it was, on its way to what it is now */
+  private past: { run: number[][]; k: number } | null = null;
+  /** a click starts something here that is carried along (a solution of y′ = …, a way through a field) */
+  private get flows() { const s = this.scene; return !!s && !s.mat && !s.venn && (s.plan.kind === 'slopes' || (!is3d(s) && s.trails?.[0]?.k === 'field')); }
+
+  private movers = new Map<string, Mover & { key: string }>();
+  private movedBy(T: Shown): Mover & { key: string } {
+    const k = `${T.k} ${key(T.of)} ${T.vs} ${JSON.stringify(T.given)} ${this.scene?.sig}`;
+    if (this.movers.size > 24) this.movers.clear();
+    if (!this.movers.has(k)) this.movers.set(k, { ...mover(T, T.given), key: k });
+    return this.movers.get(k)!;
+  }
+  private trailReach(s: Scene): number {
+    const far = s.trails!.flatMap(T => trailSpots(T).flat()).filter(Number.isFinite).map(Math.abs);
+    return Math.max(1, Math.ceil(Math.max(...far) * 1.08), ...(s.lines.length ? [EYE.r] : []));
+  }
+  /** a path comes up drawn by its own point, which then goes to where its letter stands; a step of the work carries
+   *  each of its points to the new one */
+  private showTrails(next: Scene, was: Scene | null, animate: boolean, other: boolean) {
+    const T = next.trails![0], old = was?.trails?.[0], kin = !other && old?.k === T.k && old.size === T.size, same = kin && key(old.of) === key(T.of);
+    this.past = null;
+    if (same) return this.render();
+    if (is3d(next)) { if (other || !this.moved) this.eye = { ...(other ? { ...EYE } : this.eye), r: this.trailReach(next) }; } else if (other || !this.moved) this.go(this.framed(next));
+    if (kin && T.k === 'path') {
+      if (!animate) return this.render();
+      const run = runOf(old, this.movedBy(old));
+      this.traced = 1;
+      return this.play(MORPH * 1.4, t => { this.past = { run, k: ease(t) }; }, () => { this.past = null; });
+    }
+    if (!was) this.fade = 0;
+    this.traced = T.k === 'path' ? 0 : 1;
+    this.play(T.k === 'path' ? 1500 : MORPH, t => { if (T.k === 'path') this.traced = t; this.fade = Math.max(this.fade, Math.min(1, t * (T.k === 'path' ? 5 : 1))); });
+  }
+  private paths(s: Scene, pen: Pen, spot: (p: number[]) => Pt, facts: Map<string, string>, box?: Box) {
+    s.trails?.forEach((T, i) => {
+      if (T.k !== 'path') return;
+      const m = this.movedBy(T);
+      drawPath(pen, spot, T, m, i ? 1 : this.traced, i ? null : this.past, box);
+      facts.set(T.id, pathFact(T, m));
+    });
+  }
+  private drawTrails(s: Scene, pen: Pen): Drawn {
+    const { F } = pen, spot = this.spot = ([x, y]: number[]): Pt => [F.X(x), F.Y(y)], fields = s.trails!.filter(T => T.k === 'field');
+    this.grid(pen, [s.plan.axes[0], s.plan.axes[1]], [false, false]);
+    const foot = this.foot, over: Pt[] = foot?.k === 'field' ? [foot.at] : this.mouse && this.flows ? [[F.ux(this.mouse[0]), F.uy(this.mouse[1])]] : [];
+    for (const T of fields) {
+      const m = this.movedBy(T), first = T === fields[0], levels = T.from ? this.work.keep(`levels ${key(T.from)} ${m.key} ${F.key}`, () => levelsOf(T.from!, T.vs, T.given, F)) : [];
+      drawField(pen, T, m, levels, first ? [...this.through, ...over] : [], over.length ? 1 : this.sown);
+    }
+    const out: Drawn = s.lines.length ? drawPlane({ pen, plan: s.plan, lines: s.lines, values: s.values, work: this.work, sig: s.sig, hot: this.hot, apart: true, before: id => this.before.get(id) ?? null }) : { spots: [], tracks: [], facts: new Map() };
+    for (const T of fields) {
+      const [p] = over, v = p && this.movedBy(T).at(...p).map(x => +x.toPrecision(3));
+      out.facts.set(T.id, v?.every(Number.isFinite) ? `⟨${v.map(say).join(', ')}⟩ here` : this.through.length ? `the way from ${this.through.map(point).join(', ')}` : 'click a point for the way through it');
+    }
+    this.paths(s, pen, spot, out.facts);
+    return out;
+  }
+  /** how far this place is from the point that stands on a path */
+  private offPoint(T: Shown, px: number, py: number): number { const [x, y] = this.spot(this.movedBy(T).at(T.t)); return Math.hypot(x - px, y - py); }
+  private valueNear(i: number, px: number, py: number): number { return valueAt(this.scene!.trails![i], this.spot, px, py).t; }
 
   /* ---------------- a matrix ---------------- */
 
   private turning: { rows: number[][]; by?: number[][]; t: number } | null = null;
+  /** how much of what the vectors make is there (0 to 1); and, once it is worked out, the vectors it was made of on their way back */
+  private grown = 1;
+  private folding: { rows: number[][]; t: number } | null = null;
   private get rows() { const m = this.scene!.mat!, { turning: T } = this; return !T ? m.rows : T.by ? swing(T.by, T.t, T.rows) : blend(T.rows, m.rows, T.t, byColumn(m)); }
 
   /** a step of a matrix: from the picture there was, turning about the solution */
@@ -531,6 +629,13 @@ export class Graph implements Ground {
     // typed fresh: the unit arrows (and the grid or the cube they make) go where the matrix sends them,
     // and vectors grow from the middle
     const from = kin && animate ? was!.rows : plain ? m.rows.map((r, i) => r.map((_, j) => (m.kind !== 'arrows' && i === j ? 1 : 0))) : null;
+    // the sum worked out: its arrow is the one there already, and what it was made of folds away
+    const tip = !kin && !other && animate && was && inSpace(was) === inSpace(m) && m.kind === 'arrows' && m.rows[0].length === 1 ? madeTip(was) : null, done = !!tip && m.rows.every(([x], i) => Math.abs(x - tip[i]) < 1e-9);
+    this.grown = 1; this.folding = null; this.turning = null;
+    if (done) {
+      this.folding = { rows: was!.rows, t: 0 };
+      return this.play(480, t => { if (this.folding) this.folding.t = t * t * (3 - 2 * t); }, () => { this.folding = null; });
+    }
     if (inSpace(m)) { if (other || !kin) this.eye = this.eyeFor(m); } else if (other) this.go(this.framed(this.scene!));
     this.turning = from ? { rows: from, t: 0 } : null;
     if (!kin) this.fade = 0;
@@ -540,21 +645,36 @@ export class Graph implements Ground {
       const acts = m.acts ?? [m.rows], n = acts.length, at = acts.reduce<number[][][]>((ps, f) => [...ps, times(f, ps[ps.length - 1])], [from!]);
       return this.play(n > 1 ? 720 * n : 700, t => { const i = Math.min(n - 1, Math.floor(t * n)), u = Math.min(1, (t * n - i) * (n > 1 ? 1.15 : 1)); this.turning = { rows: at[i], by: acts[i], t: u * u * (3 - 2 * u) }; this.fade = Math.max(this.fade, Math.min(1, t * 2 * n)); }, () => { this.turning = null; });
     }
+    // then what they make, once they are there to make it
+    if (plain && m.made) {
+      this.grown = 0;
+      const S = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
+      return this.play(1150, t => { if (this.turning) this.turning.t = S(t / 0.55); this.grown = S((t - 0.45) / 0.55); this.fade = Math.max(this.fade, Math.min(1, t * 3)); }, () => { this.turning = null; this.grown = 1; });
+    }
     this.play(plain ? 700 : 520, t => { if (this.turning) this.turning.t = t * t * (3 - 2 * t); this.fade = Math.max(this.fade, Math.min(1, t * 2)); }, () => { this.turning = null; });
   }
   /** where to stand for a picture in space: far enough for the solution or the arrows, and no plane edge on */
   private eyeFor(m: MatPic): Eye {
-    const far = m.kind === 'solid' ? blockCorners(m.rows).flat() : m.kind === 'arrows' ? m.rows.flat() : m.at ?? [0], r = Math.ceil(Math.max(...far.map(Math.abs)) * (byColumn(m) ? 1.15 : 1.6));
-    return { ...EYE, yaw: facing(m.kind === 'planes' ? m.rows : m.kind === 'solid' ? blockFaces(m.rows, 1).map(f => f.n) : []), r: byColumn(m) ? Math.max(1, r) : Math.max(EYE.r, r) };
+    const far = m.kind === 'solid' ? blockCorners(m.rows).flat() : m.kind === 'arrows' ? [...m.rows.flat(), ...madeTip(m) ?? []] : m.at ?? [0], r = Math.ceil(Math.max(...far.map(Math.abs)) * (byColumn(m) ? 1.15 : 1.6));
+    return { ...EYE, yaw: facing(m.kind === 'planes' ? m.rows : m.kind === 'solid' ? blockFaces(m.rows, 1).map(f => f.n) : m.made ? madeFaces(m.made, m.rows, 1, 1).map(f => f.n) : []), r: byColumn(m) ? Math.max(1, r) : Math.max(EYE.r, r) };
+  }
+
+  /** the vectors, what they make, and what the one there now was made of */
+  private arrows(m: MatPic, rows: number[][], pen: Pen, spot: (p: number[]) => Pt, hot: number) {
+    const O = rows.map(() => 0), { folding: G } = this, tip = madeTip(m);
+    if (G) G.rows[0].forEach((_, j) => pen.arrow(spot(O), spot(column(G.rows, j).map(x => x * (1 - G.t))), hue(j)));
+    const from = G ? rgb(hue(G.rows[0].length)) : null;
+    rows[0].forEach((_, j) => pen.arrow(spot(O), spot(column(rows, j)), from ? `rgb(${mix(from, rgb(hue(j)), G!.t).map(Math.round)})` : hue(j), hot === j));
+    if (m.made) drawMade(m.made, rows, pen, spot, this.grown, tip ? point(tip) : undefined);
   }
 
   private drawMatrix(m: MatPic, pen: Pen): Drawn {
     const { rows } = this, facts = new Map([['matrix', matrixFact(m, m.kind === 'map' ? worthShort : say)]]);
     if (inSpace(m) && byColumn(m)) {
       const hot = this.hot?.startsWith('column') ? +this.hot.slice(6) : -1, col = mix(rgb(hue(3)), [255, 255, 255], 0.12);
-      drawSpace(this.c, this.box.w, this.box.h, this.eye, m.names, m.kind === 'solid' ? blockFaces(rows).map((f): Face => ({ ...f, c: col })) : [], this.fade, at => {
+      drawSpace(this.c, this.box.w, this.box.h, this.eye, m.names, (m.kind === 'solid' ? blockFaces(rows) : m.made ? madeFaces(m.made, rows, this.grown) : []).map((f): Face => ({ ...f, c: col })), this.fade, at => {
         const spot = (p: number[]): Pt => { const q = at(p as P3); return [q.x, q.y]; };
-        rows[0].forEach((_, j) => pen.arrow(spot([0, 0, 0]), spot(column(rows, j)), hue(j), hot === j));
+        this.arrows(m, rows, pen, spot, hot);
         if (m.on) pen.arrow(spot([0, 0, 0]), spot(sent(rows, m.on)), css('--ink'));
       });
       return { spots: [], tracks: [], facts };
@@ -573,7 +693,7 @@ export class Graph implements Ground {
     }
     const hot = this.held >= 0 ? this.held : this.hot ? +this.hot.replace(/\D/g, '') : -1;
     this.grid(pen, [m.names[0], m.names[1]], [false, false]);
-    if (m.kind === 'map') { drawMap(rows, pen, hot); if (m.on) { const [x, y] = sent(rows, m.on), { F } = pen; pen.arrow([F.X(0), F.Y(0)], [F.X(x), F.Y(y)], css('--ink')); if (!this.turning) pen.tag(F.X(x), F.Y(y), point([x, y])); } } else if (m.kind === 'arrows') drawArrows(rows, pen, hot); else drawLines(m, rows, pen, hot);
+    if (m.kind === 'map') { drawMap(rows, pen, hot); if (m.on) { const [x, y] = sent(rows, m.on), { F } = pen; pen.arrow([F.X(0), F.Y(0)], [F.X(x), F.Y(y)], css('--ink')); if (!this.turning) pen.tag(F.X(x), F.Y(y), point([x, y])); } } else if (m.kind === 'arrows') this.arrows(m, rows, pen, ([x, y]) => [pen.F.X(x), pen.F.Y(y)], hot); else drawLines(m, rows, pen, hot);
     return { spots: [], tracks: [], facts };
   }
 
@@ -597,7 +717,7 @@ export class Graph implements Ground {
 }
 
 const worthShort = (n: number) => { const t = worth(n); return t.length > 18 ? say(n) : t; };
-const kindOf = (s: Scene) => (s.mat ? s.mat.kind : s.venn ? 'sets' : s.plan.kind);
+const kindOf = (s: Scene) => (s.mat ? s.mat.kind : s.venn ? 'sets' : s.trails?.length ? `${s.trails[0].k} ${s.trails[0].size}` : s.plan.kind);
 export const is3d = (s: Scene | null) => !!s && !s.venn && (s.mat ? inSpace(s.mat) : s.plan.kind === 'space');
 const has = (e: Eq, v: string) => { let f = false; walk(e, n => { if (n.k === 'sym' && n.name === v) f = true; }); return f; };
 /** is this letter an angle here: inside a sine, a cosine or a tangent by itself (sin x, cos 2x, not sin x²) */

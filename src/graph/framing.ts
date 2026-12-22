@@ -7,19 +7,21 @@ import { Frame, HOME, Pt } from './frame';
 import { contour, meets, specials, zeros, Fn2 } from './sample';
 import { Line, Plan, numberPicture, plane, shapeOf } from './scene';
 import type { Pair } from './pair';
-import { MatPic, byColumn, sent } from './matrix';
+import { MatPic, byColumn, madeTip, sent } from './matrix';
+import { Shown, trailSpots } from './trail';
 
-interface ToFrame { main: Eq; lines: Line[]; plan: Plan; values: Record<string, number>; mat: MatPic | null; pair?: Pair | null; field?: unknown }
+interface ToFrame { main: Eq; lines: Line[]; plan: Plan; values: Record<string, number>; mat: MatPic | null; pair?: Pair | null; field?: unknown; trails?: Shown[] }
 const REACH = [10, 100, 1000];
 const grid = (r: number, n = 400) => Array.from({ length: n + 1 }, (_, i) => -r + (2 * r * i) / n);
 
 export function spotsToFit(s: ToFrame, W: number, H: number): Pt[] {
   if (s.mat && byColumn(s.mat)) {
     // the arrows, and as much again on the other side of the middle
-    const k = s.mat.kind === 'map' ? 1.7 : 1.1, on = s.mat.on ? sent(s.mat.rows, s.mat.on).map(x => x / 1.4) : [], far = k * Math.max(1, ...[...s.mat.rows.flat(), ...on].map(Math.abs));
-    return [...s.mat.rows[1], ...on.slice(1)].flatMap(y => [1, -1].map((s): Pt => [s * far, s * k * y]));
+    const k = s.mat.kind === 'map' ? 1.7 : 1.1, on = s.mat.on ? sent(s.mat.rows, s.mat.on).map(x => x / 1.4) : [], tip = madeTip(s.mat) ?? [], far = k * Math.max(1, ...[...s.mat.rows.flat(), ...on, ...tip].map(Math.abs));
+    return [...s.mat.rows[1], ...on.slice(1), ...tip.slice(1)].flatMap(y => [1, -1].map((s): Pt => [s * far, s * k * y]));
   }
   if (s.mat) return s.mat.at ? [[s.mat.at[0], s.mat.at[1]]] : [];
+  if (s.trails?.length) return s.trails.flatMap(T => trailSpots(T) as Pt[]);
   const { plan, values } = s, line = s.lines.find(l => l.main) ?? s.lines[0];
   if (!line) return [];
   const pic = numberPicture(s.main);

@@ -2,10 +2,10 @@
 // limits (plug in, L'Hôpital), differentiating both sides, and the definition of the
 // derivative. Every step goes through the same numeric check as an algebra move: the kernel
 // in calculus.ts says what a derivative or limit is worth.
-import { Node, Eq, Int, Deriv, Lim, num, sym, add, mul, neg, frac, pow, sqrt, fn, call, deriv, lim, eq, int, sum, findPath, replace, walk, cloneFresh, evaluate, symbols, relOf, primed, Env, children, withChildren, partial, vec, grad, varOrder, isVector, vectorValue, Grad, key } from './ast';
+import { Node, Cross, Eq, Int, Deriv, Lim, num, sym, add, mul, neg, frac, pow, sqrt, fn, call, deriv, lim, eq, int, sum, findPath, replace, walk, cloneFresh, evaluate, symbols, relOf, primed, Env, children, withChildren, partial, vec, grad, varOrder, isVector, vectorValue, Grad, key } from './ast';
 import { counts, dependsOn, derivative, substitute, unknowns } from './calculus';
 import { checked, CheckedResult, Checked, isErr, indefiniteVars } from './moves';
-import { gcd } from './terms';
+import { gcd, negate } from './terms';
 import { newHints, simplify } from './simplify';
 import { finiteTerms, geometric, pSeries, writeOut } from './seriesmoves';
 import { Origin, cameBack, originOf } from './cameback';
@@ -226,7 +226,10 @@ export function derivStep(e: Eq, sel: string | null): CheckedResult {
 /* ---------- e: finish all the calculus ---------- */
 
 /** derivatives, limits, integrals, bounds or sums still to work out */
-export const hasCalc = (n: Node) => { let f = false; walk(n, m => { if ((CALC.includes(m.k) && !(m.k === 'sum' && standing(m))) || isDot(m)) f = true; }); return f; };
+export const hasCross = (n: Node) => { let f = false; walk(n, m => { if (isCross(m)) f = true; }); return f; };
+export const hasCalc = (n: Node) => { let f = false; walk(n, m => { if ((CALC.includes(m.k) && !(m.k === 'sum' && standing(m))) || isDot(m) || isCross(m)) f = true; }); return f; };
+/** ⟨…⟩ × ⟨…⟩, both written out */
+const isCross = (n: Node) => n.k === 'cross' && !!entries(n.a) && !!entries(n.b);
 /** two vectors side by side: a dot product to work out */
 const isDot = (n: Node) => n.k === 'mul' && n.factors.filter(f => f.k === 'vec').length === 2;
 const CALC = ['deriv', 'lim', 'int', 'at', 'sum', 'grad'];
@@ -244,7 +247,7 @@ function nextCalc(n: Node): Node | null {
   // ∫ d/dx(F) dx: the fundamental theorem gives F back, with no need to work the derivative out
   if (n.k === 'int' && !n.lo && n.arg.k === 'deriv' && n.arg.v === n.v && !n.arg.partial) return n;
   for (const c of children(n)) { const t = nextCalc(c); if (t) return t; }
-  return (CALC.includes(n.k) && !(n.k === 'sum' && standing(n))) || isDot(n) ? n : null;
+  return (CALC.includes(n.k) && !(n.k === 'sum' && standing(n))) || isDot(n) || isCross(n) ? n : null;
 }
 
 /** is there an ∫ in n with v in one of its bounds? */
@@ -331,6 +334,7 @@ function work(e: Eq, subs: Record<string, Node>, backwards: boolean): { steps: C
     }
     else if (t.k === 'grad') r = gradStep(cur, t.id);
     else if (t.k === 'mul') r = dotStep(cur, t.id);
+    else if (t.k === 'cross') r = crossStep(cur, t.id);
     else {
       const turned = t.k === 'int' ? endsInOrder(cur, t) : null;
       const back = turned ?? (origin && t.k === 'int' ? cameBack(cur, origin, t) : null);
@@ -376,9 +380,9 @@ function work(e: Eq, subs: Record<string, Node>, backwards: boolean): { steps: C
     cur = r.eq;
     // F(b) − F(a) just written; an inner integral just worked out, for the outer one to go on with; a
     // derivative just taken inside a limit (L'Hôpital), before plugging in
-    const tidies = t?.k === 'at' || t?.k === 'int' || t?.k === 'lim' || (t?.k === 'deriv' && (inLim(cur) || inInt(cur)));
+    const tidies = t?.k === 'at' || t?.k === 'cross' || t?.k === 'int' || t?.k === 'lim' || (t?.k === 'deriv' && (inLim(cur) || inInt(cur)));
     // (a limit just rewritten, x ln x as ln x/(1/x), keeps the shape it was given)
-    const s = tidies ? tidyUp(cur, t.k === 'at' ? r.select ?? null : null, t.k !== 'lim') : null;
+    const s = tidies ? tidyUp(cur, t.k === 'at' || t.k === 'cross' ? r.select ?? null : null, t.k !== 'lim') : null;
     if (s) { steps.push(s); cur = s.eq; }
   }
   // out of turns with work left: that is going round, not done
@@ -595,6 +599,18 @@ export function dotStep(e: Eq, sel: string | null): CheckedResult {
   return checked(e, { eq: replace(e, M.id, next), label: 'dot product', hints: newHints(), factor: one, select: null, rule: 'dot product' });
 }
 
+/** ⟨a, b, c⟩ × ⟨p, q, r⟩ → ⟨br − cq, cp − ar, aq − bp⟩ */
+export function crossStep(e: Eq, sel: string | null): CheckedResult {
+  const X = target(e, sel, isCross) as Cross | null;
+  if (!X) return { error: 'A cross product to work out needs two vectors written out, like ⟨1, 2, 3⟩ × ⟨4, 5, 6⟩.' };
+  const p = entries(X.a)!, q = entries(X.b)!;
+  if (p.length !== 3 || q.length !== 3) return { error: `A cross product is between vectors with three entries${p.length === 2 && q.length === 2 ? '. For two in the plane, write a 0 third: ⟨1, 2, 0⟩' : ''}.` };
+  // 2·6 − 3·5 is left to be seen, as it is where the slips happen (a 0 or a 1 is not worth writing)
+  const big = (n: Node) => n.k === 'num' && Math.abs(n.v) > 1, by = (a: Node, b: Node) => (big(a) && big(b) ? mul([fresh(a), fresh(b)]) : times(fresh(a), fresh(b)));
+  const next = vec([1, 2, 0].map((j, i) => { const k = (i + 2) % 3; return plus(by(p[j], q[k]), negate(by(p[k], q[j]))); }));
+  return checked(e, { eq: replace(e, X.id, next), label: 'cross product', hints: newHints(), factor: one, select: sel ? next.id : null, rule: 'cross product' });
+}
+
 /** C + m with two or more letters: where every partial is 0, ∇f = 0 */
 export function gradientZero(e: Eq): Eq | { error: string } {
   const b = bodyOf(e);
@@ -631,6 +647,13 @@ function entry(n: Node, i: number): Node | null {
     case 'add': { const ts = n.terms.map(t => entry(t, i)); return ts.every(Boolean) ? plus(...(ts as Node[])) : null; }
     default: return null;
   }
+}
+
+/** all of them, null when it isn't written out */
+export function entries(n: Node): Node[] | null {
+  const out: Node[] = [];
+  for (let i = 0; i < 9; i++) { const x = isVector(n) ? entry(n, i) : null; if (!x) break; out.push(x); }
+  return out.length ? out : null;
 }
 
 /** a vector equation as one equation per entry: the first is a step (⇒), the rest new equations */

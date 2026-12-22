@@ -13,7 +13,7 @@ import { asPrime, hasDifferentials, integrateDifferentials, toDifferentials, let
 import { tidy } from '../engine/isolate';
 import { asQuotient, conjugateLim, divideHighest, expLog, lhopital, limTarget, plugIn } from '../engine/limits';
 import { criticalOf, levelsOff, valueThere } from '../engine/extremes';
-import { derivStep, finishCalc, hasCalc, calcVar, derivativeOf, bothSides, heldStill, definitionForm, calcVars, partialOf, gradStep, dotStep, gradientZero, lagrange, components } from '../engine/calcmoves';
+import { derivStep, finishCalc, hasCalc, calcVar, derivativeOf, bothSides, heldStill, definitionForm, calcVars, partialOf, gradStep, crossStep, dotStep, hasCross, gradientZero, lagrange, components } from '../engine/calcmoves';
 import { dependsOn } from '../engine/calculus';
 import { ratioTest, taylor } from '../engine/seriesmoves';
 import { intStep, uSub, uCandidate, byParts, plugBounds } from '../engine/integrate';
@@ -248,7 +248,8 @@ export function calcTechniques(this: App): Tech[] {
     if (!high || j >= 0) add('Several variables', { key: high ? 'l' : 'k', label: j >= 0 ? `Lagrange condition, with (${j + 1})` : 'Lagrange (type a constraint first)', ok: j >= 0, run: () => this.addWork(lagrange(this.eq, this.eqOf(j)), `Lagrange condition with equation ${j + 1}`) });
   }
   if (has(eq, 'grad')) add('Several variables', { lead: true, key: 'n', label: 'work out ∇', ok: true, run: () => this.apply(gradStep(this.eq, this.sel), 1.1) });
-  if (hasDot(eq)) add('Several variables', { lead: true, key: 'o', label: 'dot product', ok: true, run: () => this.apply(dotStep(this.eq, this.sel), 1.1) });
+  if (hasCross(eq)) { const r = crossStep(eq, sel); add('Several variables', { lead: true, key: 'o', label: 'cross product', ok: !isErr(r), why: isErr(r) ? r.error : undefined, move: r, run: () => this.apply(crossStep(this.eq, this.sel), 1.1) }); }
+  else if (hasDot(eq)) add('Several variables', { lead: true, key: 'o', label: 'dot product', ok: true, run: () => this.apply(dotStep(this.eq, this.sel), 1.1) });
   if (!isErr(components(eq).first)) add('Several variables', { lead: true, key: 's', label: 'split into components', ok: true, run: () => this.splitComponents() });
 
   // Differential equations

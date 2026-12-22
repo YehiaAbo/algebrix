@@ -41,8 +41,9 @@ export function totals(n: Sum, to: number): { k: number; term: number; total: nu
   return out;
 }
 
-/** y′ = f(x, y): a dash of that slope at each point of a grid, and the solutions through `through` */
-export function drawSlopes(pen: Pen, e: Eq, [x, y, p]: string[], values: Record<string, number>, through: Pt[], faint = false) {
+/** y′ = f(x, y): a dash of that slope at each point of a grid, and the solutions through `through`. sown: how much
+ *  of the last of them is there */
+export function drawSlopes(pen: Pen, e: Eq, [x, y, p]: string[], values: Record<string, number>, through: Pt[], faint = false, sown = 1) {
   const { F } = pen, { W, H } = F, L = compile(e.lhs, [x, y, p], values), R = compile(e.rhs, [x, y, p], values);
   // y′ from the equation as typed: it is linear in y′, so two looks give it
   const at = (a: number, b: number, s: number) => L(a, b, s) - R(a, b, s);
@@ -71,7 +72,7 @@ export function drawSlopes(pen: Pen, e: Eq, [x, y, p]: string[], values: Record<
         out.push([F.X(a), F.Y(b)]);
         if (Math.abs(F.Y(b)) > 3 * H || F.X(a) < -10 || F.X(a) > W + 10) break;
       }
-      return out;
+      return out.slice(0, Math.max(2, Math.ceil(out.length * (i === through.length - 1 ? sown : 1))));
     });
     pen.pieces(path, hue(i));
     pen.dot(F.X(q[0]), F.Y(q[1]), hue(i), { ring: true });

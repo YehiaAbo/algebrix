@@ -2,7 +2,7 @@
 // ("\frac{x+1}{2}=3x^{2}") into the tree. Juxtaposition binds tighter than "/",
 // like Desmos: 1/2x is 1/(2x).
 import { fromDots } from './series';
-import { opened, setOf, isSet, SetOp, EMPTY, ALL, mat, Mat, newId, Node, Eq, num, sym, add, mul, neg, frac, pow, sqrt, fn, eq, FnName, Rel, call, FUNC_NAMES, DEFS, deriv, lim, int, at, sum, symbols, pointing, partial, under, grad, vec, varOrder, fieldOp, key as keyOf, cloneFresh, children as childrenOf, withChildren as withKids } from './ast';
+import { opened, setOf, isSet, SetOp, EMPTY, ALL, mat, Mat, newId, Node, Eq, num, sym, add, mul, neg, frac, pow, sqrt, fn, eq, FnName, Rel, call, FUNC_NAMES, DEFS, deriv, lim, int, at, sum, symbols, pointed, aVector, cross, partial, under, grad, vec, varOrder, fieldOp, key as keyOf, cloneFresh, children as childrenOf, withChildren as withKids } from './ast';
 
 /** f, g, h, and any function you named (b, then I(t)) read as calls when a bracket follows */
 /** a letter this equation defines as a function (I in I(t) = …), while it is being read */
@@ -15,6 +15,7 @@ const ofFunctions = (name: string): boolean => { const p = nameParts(name); retu
 import { negate, gcd, isNeg } from './terms';
 import { LETTERISH, alphabetLatex, ONE, letterAt, nameParts, subscript, vectorName } from './letters';
 import { simplify, newHints } from './simplify';
+import { toText } from './print';
 
 type Tok = ({ t: 'num'; v: string } | { t: 'id'; v: string } | { t: 'op'; v: string } | { t: 'cmd'; v: string }) & { space?: boolean; /** a product written × */ cross?: boolean };
 
@@ -36,6 +37,8 @@ const VULGAR: Record<string, string> = { '½': '1/2', '⅓': '1/3', '⅔': '2/3'
 /** what people paste or type that means something plainer: x² is x^2, ½ is (1/2), ** is ^ */
 function plain(src: string): string {
   return src
+    // î on the keyboard is one character: here it is i with its hat
+    .replace(/[ÀÂÃÄÈÊËÎÏÑÔÕÖÛÜŸàâãäèêëîïñôõöûüÿĀāĈĉĊċĒēĖėĜĝĠġĤĥĨĩĪīĴĵŌōŜŝŨũŪūŴŵŶŷŻż]/g, c => c.normalize('NFD'))
     // LaTeX dressing that changes nothing: \mathrm{d}x is dx, \limits and \displaystyle are looks
     .replace(/\\(?:mathrm|operatorname|text|mathit|rm)\{d\}/g, 'd').replace(/\\(?:limits|nolimits|displaystyle|textstyle)(?![a-zA-Z])/g, '')
     // \frac12 and \frac1x: TeX takes one character each when there are no braces
@@ -62,7 +65,7 @@ function inRadians(d: string): string {
 const GREEK: Record<string, string> = {
   alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', theta: 'θ', lambda: 'λ', mu: 'μ', pi: 'π',
   sigma: 'σ', phi: 'φ', omega: 'ω', tau: 'τ', rho: 'ρ', epsilon: 'ε',
-  Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Phi: 'Φ', Psi: 'Ψ', ell: 'ℓ', hbar: 'ℏ',
+  Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Phi: 'Φ', Psi: 'Ψ', ell: 'ℓ', hbar: 'ℏ', imath: 'ı', jmath: 'ȷ',
 };
 
 const SET_SIGNS: Record<string, string> = { '∪': '∪', '∩': '∩', '∖': '∖', '△': '△', 'ᶜ': 'ᶜ', '∁': 'ᶜ', '∅': EMPTY, 'Ω': ALL, '⦃': '⦃', '⦄': '⦄' };
@@ -290,7 +293,7 @@ class Parser {
   term(): Node {
     let left = this.signed();
     while (this.isOp('*') || this.isOp('/')) {
-      const op = this.peek()!.v, cross = this.peek()!.cross; this.i++;
+      const op = this.peek()!.v, times = this.peek()!.cross; this.i++;
       // a number on the bottom with a space after it is the whole bottom: 1/2 x is x/2, 4/3 π r³
       const n = this.peek();
       const after = this.toks[this.i + 1];
@@ -302,8 +305,7 @@ class Parser {
         continue;
       }
       const right = this.signed();
-      // (𝐚 × 𝐛 is a vector, and 𝐛 × 𝐚 is minus it: never the number 𝐚·𝐛)
-      if (cross && [left, right].some(x => pointing(x.k === 'mul' ? x.factors.at(-1) : x))) throw new ParseError('A cross product isn’t supported yet.');
+      if (times) { const x = crossOf(left, right); if (x) { left = x; continue; } }
       left = op === '/' ? frac(left, right) : mulOf([left, right]);
     }
     // −x·y is −(xy), the same as −xy
@@ -714,6 +716,19 @@ function number(s: string): Node {
 function onlyVar(e: Node): string {
   const vs = symbols(e);
   return vs.includes('x') ? 'x' : vs[0] ?? 'x';
+}
+
+/** 𝐚 × 𝐛 between vectors: the cross product. Of 𝐮·𝐯 × 𝐰 it takes the 𝐯, the only way that has a meaning, and a
+ *  minus comes out in front as it does of −xy. Null between numbers, where × is times */
+function crossOf(a: Node, b: Node): Node | null {
+  const last = a.k === 'mul' ? a.factors.at(-1)! : a;
+  if (a.k === 'mul' && a.factors.length > 1 && pointed(last) && a.factors.slice(0, -1).some(f => f.k === 'vec' || aVector(f))) { const x = crossOf(last, b); return x && mulOf([...a.factors.slice(0, -1), x]); }
+  const zero = (n: Node) => n.k === 'num' && n.v === 0, [p, q] = [pointed(a) || (zero(a) && pointed(b)), pointed(b) || (zero(b) && pointed(a))];
+  if (!p && !q) return null;
+  if (p && q) return a.k === 'neg' ? neg(cross(a.arg, b)) : cross(a, b);
+  const plain = p ? b : a;
+  if (!symbols(plain).length) return null;
+  throw new ParseError(`× next to a vector is the cross product, and ${toText(plain)} isn’t written as a vector. Make it bold (Ctrl + B), or take the × away.`);
 }
 
 function mulOf(fs: Node[]): Node {

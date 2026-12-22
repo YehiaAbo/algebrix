@@ -21,7 +21,7 @@ export function drawMap(rows: number[][], pen: Pen, hot = -1, kept = true) {
 }
 
 /** each column an arrow from the middle of the plane */
-export function drawArrows(rows: number[][], pen: Pen, hot = -1) {
+function drawArrows(rows: number[][], pen: Pen, hot = -1) {
   const { F } = pen;
   rows[0].forEach((x, j) => pen.arrow([F.X(0), F.Y(0)], [F.X(x), F.Y(rows[1][j])], hue(j), hot === j));
 }

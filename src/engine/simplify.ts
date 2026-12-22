@@ -1,9 +1,11 @@
 // Local simplification: arithmetic, like terms, cancellation. Each rule keeps the
 // ids of what survives and reports what got absorbed into what, so the renderer
 // can fly the absorbed pieces into their target instead of just deleting them.
-import { aVector, opened, MATS, isMatrix, Node, children, withChildren, num, sym, add, mul, neg, frac, pow, sqrt, fn, key, evaluate, hasSymbols, symbols, isDiff, DEFS, cloneFresh, oneToOne, LIMITS } from './ast';
+import { aVector, pointed, opened, MATS, isMatrix, Node, children, withChildren, num, sym, add, mul, neg, frac, pow, sqrt, fn, key, evaluate, hasSymbols, symbols, isDiff, DEFS, cloneFresh, oneToOne, LIMITS } from './ast';
 import { cancelPowers } from './powers';
-import { negate, coefOf, termInfo, buildTerm, gcd, rat, radd, rdiv, safe } from './terms';
+import { negate, coefOf, termInfo, buildTerm, gcd, rat, radd, rdiv, rmul, safe } from './terms';
+import { addedUp, crossRule, flatTriple, putIn, unitDot } from './vectors';
+import { UNITS, VECTORS } from './letters';
 
 /** at: its place in a wave of numbers that change as something lands on them (a row operation): the
  *  copy shows `carry` (−3 times the 2 it left), and what stood at `was` gives way when it arrives.
@@ -38,9 +40,9 @@ export function simplify(n: Node, h: Hints): Node {
 /** pieces already as simple as they get, so they aren't walked through again. A call can change with
  *  the function's definition and a letter by being a matrix, so nothing with those in it is remembered,
  *  and which letters are ≥ 0 starts it over */
-let SETTLED = new WeakSet<Node>(), settledFor = LIMITS.nonneg;
+let SETTLED = new WeakSet<Node>(), settledFor = LIMITS.nonneg, settledIn = UNITS.names, settledWith = VECTORS.size;
 function pass(n: Node, h: Hints): Node {
-  if (settledFor !== LIMITS.nonneg) { SETTLED = new WeakSet(); settledFor = LIMITS.nonneg; }
+  if (settledFor !== LIMITS.nonneg || settledIn !== UNITS.names || settledWith !== VECTORS.size) { SETTLED = new WeakSet(); settledFor = LIMITS.nonneg; settledIn = UNITS.names; settledWith = VECTORS.size; }
   if (!MATS.on && SETTLED.has(n)) return n;
   const m = once(n, h);
   if (m === n && !MATS.on && n.k !== 'call' && children(n).every(c => SETTLED.has(c))) SETTLED.add(n);
@@ -108,13 +110,14 @@ function rule(n: Node, h: Hints): Node | null {
       const a = n.arg;
       if (a.k === 'neg') return a.arg;
       if (a.k === 'num' || a.k === 'frac' || coefOf(a)) return negate(a);
-      return null;
+      return putIn(n, h, true);
     }
-    case 'mul': return mulRule(n.factors, n.id, h);
-    case 'add': return addRule(n.terms, n.id, h);
+    case 'mul': return putIn(n, h, true) ?? mulRule(n.factors, n.id, h);
+    case 'cross': return crossRule(n, h);
+    case 'add': return addedUp(n.terms, n.id, h) ?? addRule(n.terms, n.id, h);
     // Σ 0 = 0 and ∏ 1 = 1, whatever the range
     case 'sum': return n.arg.k === 'num' && n.arg.v === (n.prod ? 1 : 0) ? num(n.arg.v, n.id) : null;
-    case 'frac': return fracRule(n.num, n.den, n.id, h);
+    case 'frac': return putIn(n, h, true) ?? fracRule(n.num, n.den, n.id, h);
     case 'pow': {
       const { base, exp } = n;
       if (exp.k === 'num' && exp.v === 1) return base;
@@ -269,8 +272,11 @@ function fnRule(name: string, a: Node, id: string, h: Hints): Node | null {
   switch (name) {
     case 'abs':
       if (a.k === 'num') return num(Math.abs(a.v), a.id);
+      // a vector's length: |⟨3, 4⟩| = √(3² + 4²), and 1 for 𝐢
+      if (a.k === 'vec') return sqrt(add(a.items.map(x => pow(x, num(2)))), id);
+      if (a.k === 'sym' && UNITS.names.has(a.name)) return num(1, a.id);
       // |1 − √2| is √2 − 1: a number whose sign is known
-      if (!symbols(a).some(s => s !== 'π' && s !== 'e')) { const x = evaluate(a, {}); if (Math.abs(x) > 1e-9 && Number.isFinite(x)) return x > 0 ? a : negate(a); }
+      if (!aVector(a) && !symbols(a).some(s => s !== 'π' && s !== 'e')) { const x = evaluate(a, {}); if (Math.abs(x) > 1e-9 && Number.isFinite(x)) return x > 0 ? a : negate(a); }
       if (a.k === 'neg') return fn('abs', a.arg, id);
       if (a.k === 'fn' && a.name === 'abs') return a;
       if (a.k === 'sqrt') return a;
@@ -314,6 +320,11 @@ function mulRule(fs: Node[], id: string, h: Hints): Node | null {
   if (fs.length === 1) return fs[0];
   const open = opened(fs);
   if (open !== fs) return mul(open, id);
+  if (flatTriple(fs)) return num(0);
+  const units = UNITS.names.size ? unitDot(fs) : null;
+  if (units) return mulOf(units, id);
+  // ((2𝐮)·𝐯)𝐰: what isn't a vector stands in front of the brackets
+  if (fs.some(f => f.k === 'mul' && f.factors.some(g => !pointed(g)))) return mul(fs.flatMap(f => (f.k === 'mul' && f.factors.some(g => !pointed(g)) ? [...f.factors.filter(g => !pointed(g)), { ...f, factors: f.factors.filter(pointed) }] : [f])), id);
   const negI = fs.findIndex(f => f.k === 'neg');
   if (negI >= 0) {
     const rest = fs.map((f, i) => (i === negI ? (f as { arg: Node }).arg : f));
@@ -426,7 +437,7 @@ function addRule(ts: Node[], id: string, h: Hints): Node | null {
     if (done.has(i)) return;
     const g = groups.get(infos[i].mkey)!;
     g.forEach(j => done.add(j));
-    const total = g.reduce((s, j) => radd(s, infos[j].coef), rat(0));
+    const total = g.reduce((s, j) => radd(s, infos[j].turn === infos[i].turn ? infos[j].coef : rmul(rat(-1), infos[j].coef)), rat(0));
     if (g.length === 1 && total.p !== 0) { out.push(t); return; }
     changed = true;
     if (total.p === 0) return; // they cancel: everything in the group vanishes

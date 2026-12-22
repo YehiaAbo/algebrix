@@ -103,6 +103,7 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `wrap.ts` | Functions on both sides (√, ln, sin⁻¹, your own), peel the outer one off a side, move anything across (`m`). |
 | `general.ts` | The general moves: name it (b), sub in, put in a value (p), calculus to both sides, rewrite as, multiply by 1, and shortcuts as chains of them. |
 | `levels.ts` | Shift + ↑ ↓: a piece moves between a level of the notation and the line. |
+| `vectors.ts` | The laws of 𝐚 × 𝐛 by letters: what simplifying, multiplying out and factoring do with one. (By entries: `crossStep` in `calcmoves.ts`.) |
 | `simplify.ts`, `rewrite.ts`, `spot.ts` | Simplify (with hints), distribute, factor, combine fractions, standard order; the simplify spot (the dashed box `s` takes). |
 | `forms.ts`, `polytools.ts` | Tab's forms, each verified; long division, partial fractions, completing the square, trig forms, prime factors. |
 | `multipoly.ts` | Polynomials in several letters, exactly: division, common factors, factoring. |
@@ -183,7 +184,8 @@ change, never only where they are drawn.
 | `space.ts`, `calculus.ts` | Surfaces in a box you turn; limits, sums and slope fields. |
 | `pair.ts` | A curve beside its slope (d/dx f) or its area so far (∫ f dx): one picture from the question to the last line. |
 | `area.ts` | ∫ₐᵇ as an area whose ends you drag; a substitution reshapes it strip by strip, each keeping its size. |
-| `matrix.ts`, `arrows.ts`, `rows.ts`, `venn.ts` | A system as lines or planes, a matrix as arrows you drag, a product as its factors one after the other, its rows as equations; sets as a Venn diagram. |
+| `trail.ts` | A vector with letters in it: a path with its velocity (drag its point), a field of arrows with the way through a point and the level curves behind a gradient, a surface from two letters. |
+| `matrix.ts`, `arrows.ts`, `made.ts`, `rows.ts`, `venn.ts` | A system as lines or planes, a matrix as arrows you drag, vectors with what they make (a sum end to end, a dot product's shadow, a cross product's area), a product as its factors one after the other, its rows as equations; sets as a Venn diagram. |
 
 The pictures in C (`src/story/`): `sceneFor(section, equation, aim, letter, move)` gives a `Scene`, which draws
 itself at a moment (`i`: how far it has come in, `t`: how far the move has played). `ui/lens.ts` plays them:

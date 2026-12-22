@@ -1,5 +1,5 @@
 // Typing a letter that wears something in a maths box, written the way it is said: xbar, thetahat, xdot,
-// uvec, or vec u, bold u (a space, then its letter), and u dot v for the dot product. A number after such a
+// uvec, or vec u, bold u (a space, then its letter), and u dot v or u cross v for the products of two. A number after such a
 // letter is its index, as after any other. Ctrl+B makes the letter before the cursor bold, or plain again.
 // Only for mathfield.ts, which owns the editor: this file is handed the few things of it that it needs.
 import { GREEK } from '../engine/letters';
@@ -16,7 +16,7 @@ const WORN = /^\\(?:bar|hat|tilde|vec|dot|ddot|mathbf)$/;
 /** what is typed after a letter, on it: xbar */
 const AFTER = /(bar|hat|tilde|vec|ddot|dot)$/;
 /** and before it, with a space: vec u */
-const FIRST = /(bold|bf|bar|hat|tilde|vec|dot)$/;
+const FIRST = /(bold|bf|bar|hat|tilde|vec|dot|cross)$/;
 /** Greek letters by name; some turn into their letter as they are typed (theta), mu could be m·u */
 const NAMES = Object.values(GREEK);
 /** the longest of them that ends here: muhat is μ̂ */
@@ -63,10 +63,10 @@ export function letterTyping(ed: LetterEditor) {
       const alone = !!word && (rest === gap || !/[a-zA-Z]$/.test(rest));
       gap = b;
       if (!word || !alone) return false;
-      if (word === 'dot') {
-        // u dot v: something has to stand before it
-        if (!rest || /(?:[-+=<>(|,]|\\(?:cdot|times|le|ge|left\())\s*$/.test(rest)) return false;
-        back(3); ed.cmd('\\cdot');
+      if (word === 'dot' || word === 'cross') {
+        // u dot v, u cross v: something has to stand before it
+        if (!rest || !/<[^<>]*>$/.test(rest) && /(?:[-+=<>(|,]|\\(?:cdot|times|le|ge|left\())\s*$/.test(rest)) return false;
+        back(word.length); ed.cmd(word === 'dot' ? '\\cdot' : '\\times');
         return true;
       }
       back(word.length); ed.cmd(word === 'bold' || word === 'bf' ? '\\mathbf' : `\\${word}`);

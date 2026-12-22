@@ -19,6 +19,7 @@ import { clearLetterFractions, combineLogs } from './isolate';
 import { sumForms } from './sums';
 import { seriesForms } from './series';
 import { longDivide, partialFractions, partialLetters, trigForms, completeSquare, Range, factorFully, primeFactors } from './polytools';
+import { vectorForms } from './vectors';
 import { denest, rationalize, rationalizeTop } from './surds';
 
 /** part: the kind of piece the form belongs to (Σ, ∫, d/dx, lim, trig), so a menu can group it apart */
@@ -30,6 +31,7 @@ const CHORDS: Record<string, string> = {
   'as a power of a power': 'p', 'powers combined': 'p', 'split the power': 't', 'a power for each factor': 'e',
   'one log': 'l', 'long division': 'q', 'partial fractions': 'v', 'rationalized': 'n', 'completed square': 'h',
   'as dy/dx': 'y', 'as y′': 'y', 'as d²y/dx²': 'y', 'as y″': 'y', 'as differentials': 'k', 'product rule backwards': 'b',
+  'the other way round': 'w', 'passed on one place': 'n', 'along the axes': 'i', 'by its entries': 'v', 'a point and a direction': 'l',
   'split the sum': 't', 'split the product': 't', 'as a limit of partial sums': 'm', 'one factor out': 'd', 'prime factors': 'f',
 };
 
@@ -136,6 +138,7 @@ export function formsFor(e: Eq, sel: string | null): Form[] {
     const r = build(h);
     if (r) push(name, replace(e, target.id, r), h, one, sel ? r.id : null, range, range ? [target, r] : undefined);
   };
+  for (const f of vectorForms(target)) at(f.name, () => f.node);
   at('one fraction', h => combineFractions(target, h));
   // a fraction factors top and bottom, so a common factor shows: (x − 1)(x + 1)/(x − 1)
   at('factored', h => {

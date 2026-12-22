@@ -181,6 +181,6 @@ export function drawGrid(c: CanvasRenderingContext2D, F: Frame, angle: [boolean,
 /** the letters of the axes, at their ends, on the side a curve leaves free */
 export function nameAxes(pen: Pen, [h, v]: [string, string]) {
   const { W, H } = pen.F, y = Math.min(H - 14, Math.max(14, pen.F.Y(0))), x = Math.min(W - 14, Math.max(14, pen.F.X(0)));
-  if (h) pen.name([[W - 12, y - 12], [W - 12, y + 12], [W - 12, y - 30]], h);
+  if (h) pen.name([[W - 15, y - 12], [W - 15, y + 12], [W - 15, y - 30]], h);
   if (v) pen.name([[x + 12, 14], [x - 12, 14], [x + 12, 34]], v);
 }

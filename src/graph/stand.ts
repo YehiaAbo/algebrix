@@ -3,10 +3,10 @@
 // where a solution would start. What the keys do to the equations belongs to pane.ts.
 import { compile } from '../engine/compile';
 import { evaluate } from '../engine/ast';
-import type { Frame, Pt } from './frame';
+import { Frame, Pt, clamp } from './frame';
 import type { Pull, Scene } from './graph';
 import { byColumn, column, inSpace } from './matrix';
-import { point } from './numbers';
+import { niceStep, point } from './numbers';
 import { Pen, css } from './paint';
 import type { Drawn, Track } from './plane';
 import { numberPicture } from './scene';
@@ -33,7 +33,7 @@ export interface Ground {
   felt(at: Pt, landed: boolean): void;
 }
 
-export type Foot = { k: 'curve'; i: number; at: Pt } | { k: 'pair' } | { k: 'field'; at: Pt } | { k: 'end' | 'column' | 'row'; i: number } | { k: 'box' };
+export type Foot = { k: 'curve'; i: number; at: Pt } | { k: 'pair' } | { k: 'field'; at: Pt } | { k: 'end' | 'column' | 'row'; i: number } | { k: 'along' } | { k: 'box' };
 const PACE = 150;
 
 export class Stand {
@@ -52,6 +52,8 @@ export class Stand {
     this.end();
     if (!s || s.venn) return false;
     if (s.mat) this.foot = inSpace(s.mat) ? { k: 'box' } : { k: byColumn(s.mat) ? 'column' : 'row', i: 0 };
+    else if (s.trails?.[0]?.k === 'path') this.foot = { k: 'along' };
+    else if (s.trails?.[0]?.k === 'field' && s.trails[0].size === 2) this.foot = { k: 'field', at: [1, 1] };
     else if (s.plan.kind === 'space') this.foot = { k: 'box' };
     else if (s.plan.kind === 'slopes') this.foot = { k: 'field', at: [0, 1] };
     else if (s.plan.kind === 'area') { const e = this.ends(); this.foot = e ? { k: 'end', i: Number.isFinite(e[1]) ? 1 : 0 } : null; }
@@ -96,6 +98,12 @@ export class Stand {
     if (!f) return;
     const step = (a: 0 | 1) => +(g.stepOf(a) * (fine && (f.k === 'curve' || f.k === 'pair' || f.k === 'field') ? 0.1 : 1)).toPrecision(12);
     if (f.k === 'box') return g.turn(x * 0.22, y * 0.16);
+    if (f.k === 'along') {
+      const T = g.scene!.trails![0], turn = T.step * 24 === Math.PI, by = fine ? T.step : turn ? 2 * T.step : niceStep((T.hi - T.lo) / 20);
+      // (↑ and ↓ turn the box it is in)
+      if (y && T.size === 3) return g.turn(0, y * 0.16);
+      return g.pull('along', 0, [clamp(+(T.t + (x || y) * by).toFixed(12), T.lo, T.hi), 0]);
+    }
     if (f.k === 'curve') {
       const t = this.tracks[f.i];
       if (!t) return;
