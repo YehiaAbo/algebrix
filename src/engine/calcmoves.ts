@@ -13,7 +13,7 @@ import { newD, restIn } from './halfway';
 import { tangent, trigRewrite, trigSub } from './trigint';
 import { quick as known, intStep, uSub, byParts, plugBounds, backSub } from './integrate';
 import { toText } from './print';
-import { timesOne } from './general';
+import { brief, onlySome, timesOne } from './general';
 import { distributeNode, expandAll } from './rewrite';
 import { knownSum } from './sums';
 import { averaged } from './symmetry';
@@ -504,6 +504,8 @@ export function bothSides(e: Eq, v: string, held: string[] = heldStill(e, v)): C
   // the letter of an indefinite ∫ … dx runs on its own: it doesn't depend on v (I(t) = ∫ f(x, t) dx)
   const own = indefiniteVars(e);
   const all = symbols(e).filter(w => w !== v && !own.includes(w)), others = all.filter(w => !held.includes(w)), still = all.filter(w => held.includes(w));
+  // x² = 4 is true at two values of x, not along the line: 2x = 0 would not follow from it
+  if (!others.length && onlySome(e, v)) return { error: `This holds only at some ${v} (it is solved by particular values), so the slopes of its sides need not agree. For its curve, write y = ${brief(isNum(e.rhs, 0) ? e.lhs : add([e.lhs, neg(e.rhs)]))}.` };
   const D = (s: Node) => deriv(v, s, others);
   const next = eq(D(e.lhs), D(e.rhs));
   const F = add([e.lhs, neg(e.rhs)]);

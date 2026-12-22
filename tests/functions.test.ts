@@ -78,6 +78,12 @@ describe('p takes a value however it is typed', () => {
   });
 
   it('several at once', () => {
+    // a point: a value for each letter, in their order, but not for what the line gives
+    const at = (s: string, t: string) => { const p = putValue(parseEquation(s), 'x', t); return 'error' in p ? p.error : toText(p); };
+    expect(at('z = x^2 + y', '1, 2')).toBe('z = 1^2 + 2');
+    expect(at('f(x, y) = x y', '2, 5')).toBe('f(2, 5) = 2·5');
+    expect(at('z = x^2 + y', '1, 2, 3')).toBe('There are only 2 letters here: x, y.');
+    expect(at('y = x^2', '1, 2')).toBe('Only x is here to put a value in for.');
     const r = putValue(parseEquation('y = a x + b'), 'a', 'a = 2, b = 3');
     if ('error' in r) throw new Error(r.error);
     expect(T(r)).toBe('y = 2x + 3');

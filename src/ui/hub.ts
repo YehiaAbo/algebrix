@@ -471,7 +471,7 @@ function toCalc(app: App, h: Hub): Tech[] {
 /** the picture of this section, and of the card browsed or pointed at (typed: with what it was given so far) */
 function pictureOf(app: App, at: number | null, typed?: { text: string; eq: Eq }) {
   const h = app.hub!, sec = hubSpec(app, h).sections[h.menu.section], told = toldOf(sec, at);
-  return sceneFor(sec.name, app.eq, app.sel, calcVar(app.eq, null), told && typed ? { ...told, typed: typed.text, eq: typed.eq } : told);
+  return sceneFor(sec.name, app.eq, app.sel, calcVar(app.eq, null), told && typed ? { ...told, typed: typed.text, eq: typed.eq } : told, app.slots.flatMap(s => s.steps.map(t => t.eq)));
 }
 
 /** the mouse moved over C: the card under it plays in the picture; off the cards, the one browsed is back */

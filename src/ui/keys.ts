@@ -41,6 +41,8 @@ export function bind(this: App) {
   const write = mathField($('writein-field'), { onKey: e => this.writeInKey(e), matrices: true, dot: true });
   write.el.addEventListener('input', () => this.onWriteIn());
   $('original').addEventListener('click', () => this.edit(false));
+  // what it says as you type can be long: the box moves over rather than run out of the stage
+  new ResizeObserver(() => { const b = $('op'), over = b.offsetLeft + b.offsetWidth + 12 - $('stage').clientWidth; if (over > 0) b.style.left = `${Math.max(12, b.offsetLeft - over)}px`; }).observe($('op'));
   // the tree: a click on a step goes there (handled by the tree); anywhere else opens it big
   $('tree').addEventListener('mousedown', e => e.stopPropagation());
   $('tree').addEventListener('click', () => this.openTree());

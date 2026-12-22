@@ -21,6 +21,7 @@ import { averaged, reflect, target } from '../engine/symmetry';
 import { underD } from '../engine/under';
 import { newD, restIn } from '../engine/halfway';
 import { cameBackFrom } from '../engine/cameback';
+import { asCurve, crossingOf, newtonStep, nextGuess } from '../engine/newton';
 import { slopeAlong, surfaceOf, tangentPlane, volumeUnder } from '../engine/surfaces';
 import { otherAxis } from '../engine/substitutions';
 import { waysFor, Way } from '../engine/ways';
@@ -92,7 +93,7 @@ export function calcTechniques(this: App): Tech[] {
     add('Derivatives', { lead: true, key: 'd', label: `derivative d/d${v}`, ok: true, makes: () => derivativeOf(eq, v!), run: () => this.addWork(derivativeOf(this.eq, v!), 'derivative') });
   } else if (isEq && !field && !diffs) {
     const r = bv ? bothSides(eq, bv) : { error: '' };
-    add('Derivatives', { key: 'd', label: `d/d${bv ?? 'x'} both sides`, ok: !isErr(r), move: r, run: () => this.apply(bothSides(this.eq, bothVar(this.eq, this.sel)!), 1.1) });
+    add('Derivatives', { key: 'd', label: `d/d${bv ?? 'x'} both sides`, ok: !isErr(r), why: isErr(r) ? r.error || undefined : undefined, move: r, run: () => this.apply(bothSides(this.eq, bothVar(this.eq, this.sel)!), 1.1) });
     // the constants of it changing too, when that is what is meant
     const held = bv ? heldStill(eq, bv) : [], every = held.length ? bothSides(eq, bv!, []) : null;
     if (every && !isErr(every)) add('Derivatives', { key: 'c', label: `d/d${bv}, ${held.join(', ')} changing too`, ok: true, move: every, run: () => this.apply(bothSides(this.eq, bothVar(this.eq, this.sel)!, []), 1.1) });
@@ -100,6 +101,16 @@ export function calcTechniques(this: App): Tech[] {
   if (isEq && !rate && !field && !diffs && (high || !multi)) {
     const rates = hasCalc(eq) || symbols(eq).length < 2 ? null : ratesChain(eq);
     if (Array.isArray(rates)) add('Derivatives', { key: 't', label: 'rates: every letter changes with t', shortcut: true, ok: true, move: rates[1], run: () => this.ratesShortcut() });
+  }
+  // x² = 2x + 3: the curve it is a crossing of, and Newton's method down its tangents, a line at a time
+  const X = isEq ? crossingOf(eq) : null, more = isEq && !X ? nextGuess(eq, this.slots.flatMap(s => s.steps.map(t => t.eq))) : null;
+  if (X) {
+    add('Derivatives', { key: 'y', label: `its curve: ${X.v} where it crosses 0`, ok: true, makes: () => asCurve(X), run: () => this.addWork(asCurve(crossingOf(this.eq)!), 'curve of it') });
+    add('Derivatives', { key: 'n', label: "Newton's method", ok: true, run: () => {}, ask: this.asks(`${X.v} is near`, 'a guess, like 2', text => { const p = listed(text); return 'error' in p ? p : p.length === 1 ? newtonStep(crossingOf(this.eq)!, p[0]) : { error: 'One number is enough, like 2.' }; }, 'next guess, where the tangent meets the axis', true) });
+  }
+  if (more) {
+    const step = () => { const g = nextGuess(this.eq, this.slots.flatMap(s => s.steps.map(t => t.eq))); return g ? newtonStep(g.of, g.from, g.n) : { error: 'The equation it is a guess of is gone.' }; };
+    add('Derivatives', { lead: true, key: 'n', label: "the next guess, by Newton's method", ok: true, makes: step, run: () => this.addWork(step(), 'next guess', true) });
   }
   // the differentials of both sides: u = x² gives du = 2x dx; y′ = f gives dy = f dx
   if (isEq && !diffs && !hasCalc(eq)) {

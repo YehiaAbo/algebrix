@@ -3,7 +3,7 @@
 // for every value, and ∫ both sides. With the facts (the derivative and integral rules, the
 // theorems) these are enough for u-substitution, trig substitution, separable and linear ODEs,
 // the Feynman technique, and the rest, one checked step at a time.
-import { Node, Eq, Int, num, sym, add, neg, mul, frac, call, deriv, int, eq, find, findPath, replace, walk, cloneFresh, evaluate, symbols, key, relOf, isDiff, children, withChildren, Env, LETS, DEFS, CONSTS, fn, lim, holds, CALC, pow, runsIn } from './ast';
+import { Node, Eq, Int, num, sym, add, neg, mul, frac, call, deriv, int, eq, find, findPath, replace, walk, cloneFresh, evaluate, symbols, key, relOf, isDiff, children, withChildren, Env, LETS, DEFS, CONSTS, fn, lim, holds, CALC, pow, runsIn, varOrder } from './ast';
 import { fresh } from './terms';
 import { CheckedResult, Checked, introduced, checked, isErr, solvedFor, applyBothChecked, applyMove, sampleIn, neverZero } from './moves';
 import { derivative, dependsOn, substitute } from './calculus';
@@ -446,7 +446,7 @@ function invert(h: Node, w: string, value: Node): Node | null {
  *  I(t) = ln(t + 1) + C) at v = a, as an equation of its own. */
 export function putValue(e: Eq, v: string, text: string): Eq | { error: string } {
   // typed however it comes: 0, t = 0, t := 0, or several at once (a = 1, b = 2)
-  const parts = valueParts(text, v);
+  const parts = valueParts(text, v, e);
   if ('error' in parts) return parts;
   if (parts.length > 1) {
     let cur: Eq | { error: string } = e;
@@ -481,7 +481,7 @@ export function putValue(e: Eq, v: string, text: string): Eq | { error: string }
 /** p on an equation that says which v works (x² = 4): trying a value checks it, nothing more.
  *  The verdict, with what each side comes to */
 export function tryValue(e: Eq, v: string, text: string): { text: string; holds: boolean | null } | { error: string } {
-  const parts = valueParts(text, v);
+  const parts = valueParts(text, v, e);
   if ('error' in parts) return parts;
   const env: Env = {};
   let cur: Node = e;
@@ -505,15 +505,24 @@ export function tryValue(e: Eq, v: string, text: string): { text: string; holds:
 }
 
 /** what was typed into p, as letter and value pairs: "0" is a value of v, "t = 0" names its letter */
-export function valueParts(text: string, v: string): [string, string][] | { error: string } {
+export function valueParts(text: string, v: string, e: Eq): [string, string][] | { error: string } {
   const out: [string, string][] = [];
+  // "1, 2" is a point: a value for each letter, in their order (z = f(x, y) at x = 1, y = 2)
+  const bare = text.split(/[,;]/).filter(t => t.trim() && !/[=→>]/.test(t)).length, letters = bare > 1 ? pointOf(e) : [v];
+  if (bare > 1 && bare > letters.length) return { error: letters.length === 1 ? `Only ${letters[0]} is here to put a value in for.` : `There are only ${letters.length} letters here: ${letters.join(', ')}.` };
   for (const piece of text.split(/[,;]/)) {
     const m = /^\s*(d[A-Za-zα-ω]\s*\/\s*d[A-Za-zα-ω]|[A-Za-zα-ωΑ-Ω](?:_\w+)?['′″]*)\s*(?::=|=|→|->)\s*(.*)$/.exec(piece);
     if (m) out.push([m[1].replace(/\s+/g, '').replace(/'/g, '′').replace('′′', '″'), m[2]]);
-    else if (piece.trim()) out.push([v, piece]);
+    else if (piece.trim()) out.push([letters.shift() ?? v, piece]);
   }
   if (!out.length || out.some(([, t]) => !t.trim())) return { error: 'Type a value, like 0 or t = 0.' };
   return out;
+}
+
+/** the letters a point has a number for, in order: not what the line gives (z in z = f(x, y)), nor a constant C */
+export function pointOf(e: Eq): string[] {
+  const gives = [e.lhs, e.rhs].find((n, i) => relOf(e) === '=' && n.k === 'sym' && !symbols(i ? e.lhs : e.rhs).includes(n.name));
+  return varOrder(symbols(e).filter(w => w !== 'C' && !isDiff(w) && !(w in CONSTS) && w !== (gives as { name?: string } | undefined)?.name));
 }
 
 /** a definition, an equation about a function of v (I(t) = …), or a relation between v and other
@@ -537,8 +546,13 @@ export function holdsForEvery(e: Eq, v: string): boolean {
 /** both sides agree at every value of v tried (numerically, with room for integrals worked out by
  *  number). With a constant C in it (I(t) = ln|t + 1| + C), agreeing up to that constant is enough:
  *  some C makes it true for every t. */
-export function sameEverywhere(e: Eq, v: string): boolean {
-  if (!symbols(e).includes(v)) return false;
+export const sameEverywhere = (e: Eq, v: string) => symbols(e).includes(v) && agreeing(e, v) >= 6;
+
+/** solved by particular values of v (x² = 4), so nothing about how its sides change with v follows from it */
+export const onlySome = (e: Eq, v: string) => agreeing(e, v) < 0;
+
+/** at how many values of v tried the sides agree; −1 once they don't */
+function agreeing(e: Eq, v: string): number {
   const withC = v !== 'C' && symbols(e).includes('C');
   let hits = 0, gap: number | null = null;
   for (let i = 0; i < 12; i++) {
@@ -548,10 +562,10 @@ export function sameEverywhere(e: Eq, v: string): boolean {
     const a = evaluate(e.lhs, env), b = evaluate(e.rhs, env);
     if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
     const d = withC ? a - b - (gap ??= a - b) : a - b;
-    if (Math.abs(d) > 1e-6 * (1 + Math.abs(a) + Math.abs(b))) return false;
+    if (Math.abs(d) > 1e-6 * (1 + Math.abs(a) + Math.abs(b))) return -1;
     hits++;
   }
-  return hits >= 6;
+  return hits;
 }
 
 /** the letter to put a value in for: aimed, else the argument of a function here, else the only one */

@@ -86,6 +86,7 @@ function wrapOf(v: string): { f: Wrap; arg?: ReturnType<typeof parseExpr> } | { 
 }
 
 export function onOpType(this: App) {
+  $('op-note').classList.remove('made');
   if (this.opKind === 'row') return this.onRowType();
   if (this.opKind !== 'both') return this.onNameType();
   const r = this.opResult();

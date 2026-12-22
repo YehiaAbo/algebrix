@@ -40,13 +40,26 @@ function framed(W: number, H: number, [[a, y0], [b, y1]]: Pt[]): Frame {
   return new Frame({ cx: (a + b) / 2, cy: (y0 + y1) / 2, span, tall: sy / sx }, W, H);
 }
 
-export type Bend = 'still' | 'tangent' | 'flat' | 'secant' | 'step';
-export function slopeScene(body: Node, v: string, bend: Bend, words: string): Scene | null {
+/** newton: down its tangents from a guess (at); guess: that guess, by itself */
+export type Bend = 'still' | 'tangent' | 'flat' | 'secant' | 'step' | 'newton' | 'guess';
+/** the guesses Newton's method makes from x: each where the tangent at the last one meets the axis */
+function guesses(f: Fn1, x: number, n = 3): number[] {
+  const out = [x];
+  for (let k = 0; k < n; k++) { const next = out[k] - f(out[k]) / slope(f, out[k]); if (!Number.isFinite(next) || !Number.isFinite(f(next))) break; out.push(next); }
+  return out;
+}
+export function slopeScene(body: Node, v: string, bend: Bend, words: string, at?: number): Scene | null {
   const f = asFn(body, v), L = look(f);
+  const steps = bend === 'newton' || bend === 'guess' ? guesses(f, at ?? mix(L.a, L.b, 0.88)) : [];
+  if (steps.length > 1) {
+    // close enough to see the steps apart: from the guess to where they settle, and as high as the curve gets there
+    const lo = Math.min(...steps), hi = Math.max(...steps), w = Math.max(hi - lo, 1e-3 * (1 + Math.abs(lo))), ys = steps.map(f), low = Math.min(0, ...ys), high = Math.max(0, ...ys), r = (high - low) * 0.3 || 1;
+    L.a = lo - w * 0.45; L.b = hi + w * 0.45; L.pts = [[L.a, low - r], [L.b, high + r]];
+  }
   if (!L.pts.flat().every(Number.isFinite)) return null;
   const d: Fn1 = x => slope(f, x);
   return {
-    base: `f ${L.a} ${L.b}`, say: words, ms: bend === 'tangent' ? 1700 : 1250,
+    base: `f ${L.a} ${L.b}`, say: words, ms: bend === 'newton' ? 2600 : bend === 'tangent' ? 1700 : 1250,
     draw(c, W, H, t, i) {
       const F = framed(W, H, L.pts), A = hue(0), O = hue(1);
       const tangent = (x: number, long: number, color = css('--ink'), m = d(x), y = f(x)) => { const u = long / Math.hypot(F.sx, m * F.sy); stroke(c, [[F.X(x - u), F.Y(y - m * u)], [F.X(x + u), F.Y(y + m * u)]], color, 2); };
@@ -63,6 +76,19 @@ export function slopeScene(body: Node, v: string, bend: Bend, words: string): Sc
           const x = mix(from, to, go);
           for (const z of L.flat) if (t > 0 && z <= x) { const q = part(go, (z - from) / (to - from), (z - from) / (to - from) + 0.08); stroke(c, [[F.X(z) - 24 * q, F.Y(f(z))], [F.X(z) + 24 * q, F.Y(f(z))]], O, 2.5); dot(c, F.X(z), F.Y(f(z)), O); if (F.Y(0) > 0 && F.Y(0) < H) stroke(c, [[F.X(z), F.Y(f(z))], [F.X(z), mix(F.Y(f(z)), F.Y(0), q)]], O, 1.1, 0.7, [3, 4]); name(c, say(+z.toPrecision(9)), F.X(z), Math.min(H - 9, Math.max(0, F.Y(0)) + 11), css('--ink'), 12, q); }
           if (go < 1) { tangent(t > 0 ? x : rest, 34); dot(c, F.X(t > 0 ? x : rest), F.Y(f(t > 0 ? x : rest)), A, 4, true); }
+        } else if (bend === 'guess') {
+          if (i > 0.5) { stroke(c, [[F.X(steps[0]), F.Y(0)], [F.X(steps[0]), F.Y(f(steps[0]))]], css('--muted'), 1.1, part(i, 0.5, 1), [3, 4]); dot(c, F.X(steps[0]), F.Y(0), A, 4 * part(i, 0.5, 1), true); }
+        } else if (bend === 'newton') {
+          // up to the curve, down its tangent to the axis, three times over, each fainter than the next
+          for (let k = 0; k + 1 < steps.length; k++) {
+            const x = steps[k], next = steps[k + 1], y = f(x), up = part(t, k / 3, k / 3 + 0.12), down = part(t, k / 3 + 0.1, k / 3 + 0.31), o = 1 - 0.28 * (2 - k);
+            if (up <= 0 && k) break;
+            dot(c, F.X(x), F.Y(0), A, 4 - (2 - k) * 0.6, k < 2);
+            stroke(c, [[F.X(x), F.Y(0)], [F.X(x), mix(F.Y(0), F.Y(y), up)]], css('--muted'), 1.1, up * o, [3, 4]);
+            if (down > 0) { dot(c, F.X(x), F.Y(y), A, 3.6, true); stroke(c, [[F.X(x), F.Y(y)], [F.X(mix(x, next, down)), F.Y(y * (1 - down))]], O, 2.2, o); }
+            name(c, `${v}${'₀₁₂'[k]}`, F.X(x), F.Y(0) + (y > 0 ? 12 : -12), css('--muted'), 13, k ? up : 1);
+            if (k + 2 === steps.length && down > 0) dot(c, F.X(next), F.Y(0), css('--ink'), 4.4 * down);
+          }
         } else if (bend === 'secant' || bend === 'step') {
           const x = L.flat.length ? L.flat[0] + (L.b - L.flat[0]) * 0.55 : mix(L.a, L.b, 0.55), h0 = (L.b - x) * 0.72, h = bend === 'secant' ? h0 * (1 - 0.97 * go) : h0 * 0.8;
           const p: Pt = [F.X(x), F.Y(f(x))];

@@ -69,7 +69,7 @@ const PAGES: Page[] = [
     name: 'Calculus menu', say: 'Hold C, or tap it. On a derivative, a limit, an integral or a sum it has the rules that fit; on anything else, what you can make of it. e works all of it out.',
     lines: [
       ['[C]+[d]', 'the next derivative rule, or differentiate it'], ['[C]+[i] [u] [b]', 'integrate, u-substitution, by parts'], ['[C]+[p] [l]', 'plug in, L’Hôpital'], ['[C]+[h] [j] [q] [g]', 'in a limit: over the highest power, times the conjugate, as a fraction, power down'],
-      ['[C]+[l] [a]', 'its limit, or the area under it'], ['[C]+[k] [r] [t]', 'known sum, ratio test, Taylor'], ['[C]+[x]', 'write a sum out'], ['[C]+[m]', 'where the slope is 0'],
+      ['[C]+[l] [a]', 'its limit, or the area under it'], ['[C]+[k] [r] [t]', 'known sum, ratio test, Taylor'], ['[C]+[x]', 'write a sum out'], ['[C]+[m]', 'where the slope is 0'], ['[C]+[n] [y]', 'on an equation: Newton’s method from a guess, or the curve it crosses 0 on'],
     ], tries: ['d/dx x^2 sin(x)', 'lim x->0 sin(x)/x', 'int x^2 ln(x) dx', 'sum_{n=1}^inf 1/n^2'], tour: 'derivatives',
   },
   {

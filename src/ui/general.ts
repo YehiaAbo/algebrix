@@ -9,7 +9,8 @@ import { newHints } from '../engine/simplify';
 import { toText } from '../engine/print';
 import { isErr, Checked, CheckedResult, checked } from '../engine/moves';
 import { newD, restIn } from '../engine/halfway';
-import { nameIt, subIn, putValue, tryValue, valueParts, valueVar, holdsForEvery, integrateBoth, differentialsBoth, bothVar, Named, separateChain, ratesChain, characteristicChain, brief, timesOne, putBack } from '../engine/general';
+import { cardMath } from './mathlabel';
+import { nameIt, subIn, putValue, tryValue, pointOf, valueParts, valueVar, holdsForEvery, integrateBoth, differentialsBoth, bothVar, Named, separateChain, ratesChain, characteristicChain, brief, timesOne, putBack } from '../engine/general';
 import { uCandidate, uSub } from '../engine/integrate';
 import { letters, asPrime } from '../engine/leibniz';
 import { compareCoefficients } from '../engine/systems';
@@ -163,7 +164,7 @@ export function putIn(this: App, v: string, text: string) {
   if ('error' in r) return this.refuse(r.error);
   if (this.mode === 'op') this.closeOp();
   if (this.slots.length >= sheet.MAX_EQUATIONS) return this.refuse('Nine equations is the limit for now.');
-  const parts = valueParts(text, v);
+  const parts = valueParts(text, v, this.eq);
   const at = 'error' in parts ? text.trim() : parts.map(([w, t]) => `${w} = ${t.trim()}`).join(', ');
   this.slots.push({ steps: [{ eq: r, label: `at ${at}`, conditions: [], rule: 'put in a value', dir: '⇒' }], at: 0, sel: null, from: here(this.slot!) });
   this.cur = this.slots.length - 1;
@@ -246,6 +247,8 @@ export function commitOne(this: App) {
 /** what the box shows while you type, for b, p, Tab q, Tab m and Tab = */
 export function onNameType(this: App) {
   const note = $('op-note'), symEl = $('op-sym');
+  /** the line it gives, set as maths */
+  const gives = (e: Eq) => { note.classList.add('made'); note.replaceChildren(cardMath(e, 15, 300, 40)); };
   if (this.opKind === 'one') {
     const r = this.oneResult();
     symEl.textContent = '× 1 as';
@@ -262,12 +265,13 @@ export function onNameType(this: App) {
     const r = this.nameResult();
     symEl.textContent = 'name it';
     $('op').classList.toggle('bad', 'error' in r);
-    note.textContent = 'error' in r ? r.error : `new equation: ${brief(r.def.lhs)} = ${brief(r.def.rhs)} · Enter`;
+    if ('error' in r) note.textContent = r.error; else gives(r.def);
     this.peek = 'error' in r ? null : r.step.eq;
   } else {
     const text = field('op-input').value;
     // "t = 0" names its own letter, so the box only shows "t =" before a bare value
-    symEl.textContent = /[=→>]/.test(text) ? 'put in' : `${this.valueOf} =`;
+    const point = text.split(',').length;
+    symEl.textContent = /[=→>]/.test(text) ? 'put in' : `${point > 1 ? pointOf(this.eq).slice(0, point).join(', ') : this.valueOf} =`;
     if (this.valueCheck) {
       const t = text.trim() ? tryValue(this.eq, this.valueOf!, text) : { error: 'Type a value to try.' };
       $('op').classList.toggle('bad', 'error' in t);
@@ -275,7 +279,7 @@ export function onNameType(this: App) {
     } else {
       const r = text.trim() ? putValue(this.eq, this.valueOf!, text) : { error: 'Type a value.' };
       $('op').classList.toggle('bad', 'error' in r);
-      note.textContent = 'error' in r ? r.error : `new equation: ${toText(r)} · Enter`;
+      if ('error' in r) note.textContent = r.error; else gives(r);
     }
     this.peek = null;
   }

@@ -33,6 +33,19 @@ export const tests = {
     await key('e'); await until(s => s.eq === '10/3', 'worked out', 15000);
   },
 
+  async "Newton's method by hand: a guess, the step written out, the next guess from it"({ load, p, key, type, hold, until, assert, wait }) {
+    await load('x^2 = 2');
+    await key('c'); await wait(200); await key('n'); await wait(150); await type('1');  await key('Enter');
+    await until(s => s.eq === 'x_1 = 1 − (1^2 − 2)/(2·1)', 'the step, written out');
+    await key('e'); await until(s => s.eq === 'x_1 = 3/2', 'worked out');
+    assert(await p.evaluate(() => document.querySelector('#vars .dom').textContent === '= 1.5'), 'its decimal is beside the letter');
+    await hold('c', 'n'); await until(s => s.eq.startsWith('x_2 = '), 'the next guess, from 3/2');
+    await key('e'); await until(s => s.eq === 'x_2 = 17/12', '17/12');
+    await load('x^2 = 4');
+    await hold('c', 'd'); await wait(200);
+    assert(/only at some x/.test(await p.evaluate(() => window.algebrix.message?.text ?? '')), 'and d/dx of both sides says why it does not follow');
+  },
+
   async 'the mouse resting on a card of C plays its picture'({ load, p, key, wait, assert }) {
     await load('z = x^2 - y^2');
     await key('c'); await wait(700);

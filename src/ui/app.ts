@@ -447,7 +447,7 @@ export class App {
       const conds = (this.step?.conditions ?? []).filter(c => new RegExp(`(^|[^a-zα-ω])${v}([^a-zα-ω]|$)`).test(c));
       const kind = kindOf(this, v);
       const side = this.sideNames().find(d => d.lhs.k === 'sym' && d.lhs.name === v);
-      li.innerHTML = `<span class="var">${varHtml(v)}</span><span class="dom">${side ? '' : kind ?? DOMAIN_TEXT[this.domains[v] ?? 'real']}</span>${solved === v && !kind ? (this.slot?.bad ? '<span class="solved no">not a solution</span>' : noValue(eq) ? '<span class="solved no" title="What it equals has no finite value: an integral that diverges, or a limit that does not exist">no value</span>' : '<span class="solved">solved</span>') : ''}`;
+      li.innerHTML = `<span class="var">${varHtml(v)}</span><span class="dom">${side ? '' : kind ?? (solved === v ? decimalOf(eq) : null) ?? DOMAIN_TEXT[this.domains[v] ?? 'real']}</span>${solved === v && !kind ? (this.slot?.bad ? '<span class="solved no">not a solution</span>' : noValue(eq) ? '<span class="solved no" title="What it equals has no finite value: an integral that diverges, or a limit that does not exist">no value</span>' : '<span class="solved">solved</span>') : ''}`;
       // a name kept on the side shows what it stands for, and how to put it back
       if (side) { const d = li.querySelector('.dom')!; d.classList.add('side'); d.append(mathEl(side, 14)); li.title = 'kept on the side: Tab + u puts it back'; }
       if (conds.length) li.title = conds.join(', ');
@@ -1347,14 +1347,19 @@ type Part<M> = { [K in keyof M]: M[K] };
 export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart>, Part<typeof setPart>, Part<typeof graphPart>, Part<typeof givensPart>, Part<typeof againPart>, Part<typeof writeInPart>, Part<typeof carryPart> {}
 for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, generalPart, replayPart, matrixPart, setPart, graphPart, givensPart, againPart, writeInPart, carryPart]) Object.assign(App.prototype, part);
 
-/** solved for a letter, but what it equals has no finite value (∫₀¹ dx/x, a limit that doesn't exist) */
-const valueless = new Map<string, boolean>();
-function noValue(e: Eq): boolean {
+/** what a solved line's letter equals, as a number: NaN with letters in it, or no finite value. Worked out once */
+const amounts = new Map<string, number>();
+function amountOf(e: Eq): { side: Node; x: number } | null {
   const v = solvedFor(e);
-  if (!v) return false;
-  const r = e.lhs.k === 'sym' && e.lhs.name === v ? e.rhs : e.lhs;
-  if (symbols(r).length) return false;
-  const k = key(r) + '|' + defsSig.v;
-  if (!valueless.has(k)) valueless.set(k, !Number.isFinite(evaluate(r, {})));
-  return valueless.get(k)!;
+  if (!v) return null;
+  const side = e.lhs.k === 'sym' && e.lhs.name === v ? e.rhs : e.lhs, k = key(side) + '|' + defsSig.v;
+  if (!amounts.has(k)) amounts.set(k, symbols(side).length ? NaN : evaluate(side, {}));
+  return { side, x: amounts.get(k)! };
+}
+/** solved for a letter, but what it equals has no finite value (∫₀¹ dx/x, a limit that doesn't exist) */
+const noValue = (e: Eq) => { const a = amountOf(e); return !!a && !symbols(a.side).length && !Number.isFinite(a.x); };
+/** x = ln(5)/2 as a decimal, beside its letter: ≈ 0.804719. Null for a whole number, and for one with letters */
+function decimalOf(e: Eq): string | null {
+  const { side, x } = amountOf(e) ?? { side: null, x: NaN }, at = +x.toPrecision(6);
+  return side && side.k !== 'num' && Number.isFinite(x) && !Number.isInteger(at) ? `${Math.abs(at - x) < 1e-12 * Math.abs(x) ? '=' : '≈'} ${String(at).replace('-', '−')}` : null;
 }

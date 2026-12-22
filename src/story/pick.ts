@@ -5,6 +5,7 @@ import { Eq, Node, Int, Lim, Sum, Deriv, beside, dOf, evaluate, find, relOf, sym
 import { compile } from '../engine/compile';
 import { parseExpr } from '../engine/parse';
 import { toText } from '../engine/print';
+import { crossingOf, nextGuess } from '../engine/newton';
 import { surfaceOf } from '../engine/surfaces';
 import { matrixPicture } from '../graph/matrix';
 import type { Fn1 } from '../graph/sample';
@@ -19,14 +20,15 @@ import type { Scene } from './scene';
 /** a move as its card has it: its key, its name, its rule and the equation it makes; typed: what its card was given so far */
 export interface Told { key: string; label: string; rule?: string; eq?: Eq; typed?: string }
 
-/** the picture of a section for this equation (`aim`: the piece aimed at), and of one of its moves */
-export function sceneFor(section: string, eq: Eq, aim: string | null, v: string | null, m: Told | null): Scene | null {
+/** the picture of a section for this equation (`aim`: the piece aimed at), and of one of its moves. work: the other
+ *  lines, for a guess that is a guess of one of them */
+export function sceneFor(section: string, eq: Eq, aim: string | null, v: string | null, m: Told | null, work: Eq[] = []): Scene | null {
   // bounds or a target typed so far: the picture of what they give
   if (m?.typed && m.eq && (section === 'Integrals' || section === 'Limits')) return sceneFor(section, m.eq, null, v, section === 'Limits' ? { key: 'p', label: m.label } : null);
   try {
     switch (section) {
       case 'Integrals': return integrals(eq, aim, v, m);
-      case 'Derivatives': return slopes(eq, aim, v, m);
+      case 'Derivatives': return slopes(eq, aim, v, m, work);
       case 'Limits': return limits(eq, aim, v, m);
       case 'Series': return series(eq, aim, v, m);
       case 'Several variables': return hills(eq, m);
@@ -110,8 +112,11 @@ function undo(g: Fn1): Fn1 {
 
 /* ---------- d/dx ---------- */
 
-function slopes(eq: Eq, aim: string | null, v: string | null, m: Told | null): Scene | null {
-  const D = target(eq, aim, 'deriv') as Deriv | null, body = D?.arg ?? bodyOf(eq);
+function slopes(eq: Eq, aim: string | null, v: string | null, m: Told | null, work: Eq[]): Scene | null {
+  const D = target(eq, aim, 'deriv') as Deriv | null, X = D ? null : crossingOf(eq), guess = D || X ? null : nextGuess(eq, work);
+  if (guess) return slopeScene(guess.of.f, guess.of.v, m?.key === 'n' ? 'newton' : 'guess', m?.key === 'n' ? 'down the tangent to the axis, and again from there' : '', evaluate(guess.from, {}));
+  if (X) return m?.key === 'n' ? slopeScene(X.f, X.v, 'newton', 'down the tangent to the axis, and again from there', numbersIn(m.typed)[0]) : slopeScene(X.f, X.v, 'still', m ? 'it holds where the curve crosses 0' : '');
+  const body = D?.arg ?? bodyOf(eq);
   if (!body || has(body, 'mat') || has(body, 'vec')) return null;
   const x = D?.v ?? letterOf(body, v), rule = m?.label ?? '';
   if (D && (body.k === 'mul' || /product/.test(rule)) && m?.key === 'd' && /product/.test(rule)) return productScene('u grows by du and v by dv: two new edges');

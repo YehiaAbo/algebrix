@@ -486,4 +486,7 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     each with its picture on the graph (a tangent that traces the slope, an area a substitution reshapes).
   - *Looking:* C shows live pictures, menu cards take the room their maths needs, resting on a step of the tree takes
     the stage and graph there and back, arrows between equations pass every step.
+  - *Surfaces and guesses:* z = f(x, y) is a hill C walks on (∂ by name, gradient, the plane that touches it, a volume),
+    drawn with its plane on the graph; Newton's method a line at a time; what a card asks for shows its result and
+    moves the picture as it is typed. d/dx of both sides is refused where it does not follow (x² = 4), as ∫ was.
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").
