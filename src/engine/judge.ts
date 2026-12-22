@@ -6,12 +6,12 @@
 // is "wrong"; and what can't be compared numerically is "unknown", never refused.
 // Pure: LaTeX in, a verdict and the values that show it out (tests/judge.test.ts).
 import { fromLatex, toLatex } from './latex';
-import { Eq, Env, Node, eq, evaluate, symbols, EVAL } from './ast';
+import { Eq, Env, Node, asVectors, eq, evaluate, symbols, EVAL } from './ast';
 import { asSets, parseEquation } from './parse';
 import { toText } from './print';
 import { newHints } from './simplify';
 import { counts } from './calculus';
-import { agree } from './letters';
+import { agree, vectorName } from './letters';
 import type { Checked, CheckedResult } from './moves';
 import { checkSets, counterexample, isSetEq, sameSet, spaceOf } from './sets';
 
@@ -73,6 +73,13 @@ export function judge(prev: string, next: string, oneWay = false): Verdict {
 function judged(prev: string, next: string): Verdict {
   const a = read(either(prev)), b = read(either(next));
   if (!a || !b) return { k: 'unknown', why: 'could not read it' };
+  return numbersOnly(asVectors([a, b], () => same(a, b)));
+}
+/** a vector has no one number to show: only the letters that do are named */
+const numbersOnly = (v: Verdict): Verdict => ('at' in v ? { ...v, at: Object.fromEntries(Object.entries(v.at).filter(([w]) => !vectorName(w))) } : v);
+
+/** do two lines say the same? */
+function same(a: Eq, b: Eq): Verdict {
   const was = EVAL.anyFn;
   EVAL.anyFn = true;
   seed = 1;
@@ -97,9 +104,13 @@ export function follows(a: string, rel: string, b: string): Verdict {
   if (set) return set;
   const tree = [p.lhs, q.lhs];
   if (any(tree, n => n.k === 'int' && !n.lo)) return { k: 'unknown', why: 'up to a constant' };
+  return numbersOnly(asVectors(tree, () => link(p.lhs, rel, q.lhs)));
+}
+function link(l: Node, rel: string, r: Node): Verdict {
+  const tree = [l, r];
   const loose = any(tree, n => n.k === 'int' || n.k === 'sum' || n.k === 'lim') ? 1e-4 : 1e-6;
   const fails = (e: Env) => {
-    const x = val(p.lhs, e), y = val(q.lhs, e);
+    const x = val(l, e), y = val(r, e);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
     const t = loose * (1 + Math.abs(x) + Math.abs(y)), d = x - y;
     return !(rel === '<' ? d < -t : rel === '>' ? d > t : rel === '≤' ? d <= t : rel === '≥' ? d >= -t : Math.abs(d) <= t);
@@ -108,13 +119,13 @@ export function follows(a: string, rel: string, b: string): Verdict {
   EVAL.anyFn = true;
   seed = 1;
   try {
-    const vars = [...new Set([...symbols(p.lhs), ...symbols(q.lhs)])];
+    const vars = [...new Set([...symbols(l), ...symbols(r)])];
     const whole = counts(tree);
     let seen = 0, bad = 0, first: Env | null = null;
     for (let i = 0; i < 60 && seen < 24; i++) {
       const env = sample(vars, i, whole), f = fails(env);
       // (both sides about 0, e^{5x} and e^{6x} far to the left: that place tells them apart from nothing)
-      if (f === null || (f === false && Math.max(Math.abs(val(p.lhs, env)), Math.abs(val(q.lhs, env))) < 1e-6 && vars.length)) continue;
+      if (f === null || (f === false && Math.max(Math.abs(val(l, env)), Math.abs(val(r, env))) < 1e-6 && vars.length)) continue;
       seen++;
       if (f) { bad++; first ??= env; }
       if (!vars.length) break;

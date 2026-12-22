@@ -2,7 +2,7 @@
 // ("\frac{x+1}{2}=3x^{2}") into the tree. Juxtaposition binds tighter than "/",
 // like Desmos: 1/2x is 1/(2x).
 import { fromDots } from './series';
-import { setOf, isSet, SetOp, EMPTY, ALL, mat, Mat, newId, Node, Eq, num, sym, add, mul, neg, frac, pow, sqrt, fn, eq, FnName, Rel, call, FUNC_NAMES, DEFS, deriv, lim, int, at, sum, symbols, pointing, partial, under, grad, vec, varOrder, fieldOp, key as keyOf, cloneFresh, children as childrenOf, withChildren as withKids } from './ast';
+import { opened, setOf, isSet, SetOp, EMPTY, ALL, mat, Mat, newId, Node, Eq, num, sym, add, mul, neg, frac, pow, sqrt, fn, eq, FnName, Rel, call, FUNC_NAMES, DEFS, deriv, lim, int, at, sum, symbols, pointing, partial, under, grad, vec, varOrder, fieldOp, key as keyOf, cloneFresh, children as childrenOf, withChildren as withKids } from './ast';
 
 /** f, g, h, and any function you named (b, then I(t)) read as calls when a bracket follows */
 /** a letter this equation defines as a function (I in I(t) = …), while it is being read */
@@ -717,7 +717,7 @@ function onlyVar(e: Node): string {
 }
 
 function mulOf(fs: Node[]): Node {
-  const flat = fs.flatMap(f => (f.k === 'mul' ? f.factors : [f]));
+  const flat = opened(fs);
   // −x·y is −(xy), the same as −xy
   if (flat.length > 1 && flat[0].k === 'neg') return negate(mulOf([flat[0].arg, ...flat.slice(1)]));
   return flat.length === 1 ? flat[0] : mul(flat);

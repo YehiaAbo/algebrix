@@ -87,14 +87,16 @@ function values(at?: Record<string, number>): string {
 /** what a mark says (short, on the page) and its sentence (on hover) */
 export function said(c: Claim, v: Checked): { text: string; title: string } {
   // the values set as maths, as the paper sets them
-  const tex = Object.entries(v.at ?? {}).slice(0, 3).map(([k, n]) => `${k} = ${Number.isInteger(n) ? n : +n.toPrecision(3)}`).join(',\\ ');
+  const tex = Object.entries(v.at ?? {}).slice(0, 3).map(([k, n]) => `${k.replace(/_(\w{2,})/, '_{$1}')} = ${Number.isInteger(n) ? n : +n.toPrecision(3)}`).join(',\\ ');
   const at = katex.renderToString(tex, { throwOnError: false });
   if (v.k === 'same') return { text: '✓', title: c.rel ? 'Algebrix checked this: the two sides agree at every value it tried.' : 'Algebrix checked this: it has the same solutions as the line above.' };
   const some = Object.keys(v.at ?? {}).length > 0;
   // sets: the element that is in one and not the other
   const say = v.say;
   if (say) return { text: `not equal: ${say}`, title: `There can be ${say}: it is in only one of the two sides.` };
-  if (c.rel === '⇒') return { text: `doesn't follow: <i>${at}</i> solves the line above`, title: `${values(v.at)} solves the line above but not this one, so this line doesn't follow from it.` };
+  // (letters that are no number, 𝐮 and 𝐯, are not named)
+  if (!some && !c.rel) return v.k === 'loses' ? { text: 'loses a solution', title: 'Something solves the line above but not this one.' } : v.k === 'gains' ? { text: 'gains a solution', title: 'Something solves this line but not the one above.' } : { text: `doesn't follow`, title: `This line doesn't follow from the one above.` };
+  if (c.rel === '⇒') return { text: some ? `doesn't follow: <i>${at}</i> solves the line above` : `doesn't follow`, title: `${some ? values(v.at) : 'Something'} solves the line above but not this one, so this line doesn't follow from it.` };
   if (c.rel) return { text: `${c.rel === '=' ? 'not equal' : 'false'}${some ? ` <i>at ${at}</i>` : ''}`, title: some ? `At ${values(v.at)} the two sides ${c.rel === '=' ? 'have different values' : `don't satisfy ${c.rel}`}.` : `The two sides ${c.rel === '=' ? 'are not equal' : `don't satisfy ${c.rel}`}.` };
   if (v.k === 'loses') return { text: `loses <i>${at}</i>`, title: `${values(v.at)} solves the line above but not this one: a solution was lost (divided by something that can be 0?).` };
   if (v.k === 'gains') return { text: `gains <i>${at}</i>`, title: `${values(v.at)} solves this line but not the one above: a solution came in (squared both sides, or multiplied by something that can be 0?).` };

@@ -1,7 +1,7 @@
 // Local simplification: arithmetic, like terms, cancellation. Each rule keeps the
 // ids of what survives and reports what got absorbed into what, so the renderer
 // can fly the absorbed pieces into their target instead of just deleting them.
-import { MATS, isMatrix, Node, children, withChildren, num, sym, add, mul, neg, frac, pow, sqrt, fn, key, evaluate, hasSymbols, symbols, isDiff, DEFS, cloneFresh, oneToOne, LIMITS } from './ast';
+import { opened, MATS, isMatrix, Node, children, withChildren, num, sym, add, mul, neg, frac, pow, sqrt, fn, key, evaluate, hasSymbols, symbols, isDiff, DEFS, cloneFresh, oneToOne, LIMITS } from './ast';
 import { cancelPowers } from './powers';
 import { negate, coefOf, termInfo, buildTerm, gcd, rat, radd, rdiv, safe } from './terms';
 
@@ -310,7 +310,8 @@ function fnRule(name: string, a: Node, id: string, h: Hints): Node | null {
 function mulRule(fs: Node[], id: string, h: Hints): Node | null {
   if (fs.length === 0) return num(1);
   if (fs.length === 1) return fs[0];
-  if (fs.some(f => f.k === 'mul')) return mul(fs.flatMap(f => (f.k === 'mul' ? f.factors : [f])), id);
+  const open = opened(fs);
+  if (open !== fs) return mul(open, id);
   const negI = fs.findIndex(f => f.k === 'neg');
   if (negI >= 0) {
     const rest = fs.map((f, i) => (i === negI ? (f as { arg: Node }).arg : f));

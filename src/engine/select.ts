@@ -2,7 +2,7 @@
 // are wrapped in a temporary group node, so every move that works on "a term" works on
 // the run as a whole. The group prints and lays out exactly like before; `ungroup`
 // dissolves it again after the move.
-import { Node, Eq, findPath, replace, add, mul, children, withChildren } from './ast';
+import { opened, Node, Eq, findPath, replace, add, mul, children, withChildren } from './ast';
 
 export interface Range { parent: string; ids: string[] }
 
@@ -38,6 +38,6 @@ export function group(e: Eq, ids: string[]): { eq: Eq; id: string } | { error: s
 export function ungroup<T extends Node>(n: T): T {
   const kids = children(n).map(ungroup);
   if (n.k === 'add') return { ...n, terms: kids.flatMap(k => (k.k === 'add' ? k.terms : [k])) };
-  if (n.k === 'mul') return { ...n, factors: kids.flatMap(k => (k.k === 'mul' ? k.factors : [k])) };
+  if (n.k === 'mul') return { ...n, factors: opened(kids) };
   return withChildren(n, kids);
 }

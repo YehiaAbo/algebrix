@@ -5,7 +5,7 @@ import {
   EMPTY, isSet, Node, Eq, Mul, find, findPath, replace, cloneFresh, num, add, mul, frac, eq,
   evaluate, Env, symbols, hasSymbols, allIds, key, Rel, relOf, flipRel, holds, walk, neg,
   isDiff, linkedTo, primed, deriv, partial, pow, sqrt, fn, children, withChildren, EVAL,
-  LIMITS, MATS,
+  LIMITS, MATS, asVectors,
 } from './ast';
 import { negate, isNeg, coefOf } from './terms';
 import { simplify, newHints, Hints } from './simplify';
@@ -620,10 +620,17 @@ function stacked(n: Node): boolean {
   return found;
 }
 
+/** does a line with bold letters in it have a value when they are vectors? */
+const vectorSense = (e: Eq): boolean => asVectors([e], () => { const env = Object.fromEntries(symbols(e).map((v, i) => [v, 1.3 + 0.37 * i])); return [e.lhs, e.rhs].every(n => !Number.isNaN(evaluate(n, env))); });
+
 export function verify(before: Eq, r: MoveOk): string | null {
   const was = EVAL.anyFn;
   EVAL.anyFn = true;
-  try { return verifyAt(before, r); } finally { EVAL.anyFn = was; }
+  try {
+    const said = asVectors([before, r.eq], () => verifyAt(before, r));
+    // bold letters that make no sense as vectors (𝐱³ + 1) are numbers in bold
+    return said?.startsWith('could not check') && !vectorSense(before) ? verifyAt(before, r) : said;
+  } finally { EVAL.anyFn = was; }
 }
 
 function verifyAt(before: Eq, r: MoveOk): string | null {

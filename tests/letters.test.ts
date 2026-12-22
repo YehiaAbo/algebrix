@@ -1,9 +1,9 @@
 // The ways papers write one quantity, read as one: accents, other alphabets, Δx, any subscript (src/engine/letters.ts).
 import { describe, expect, it } from 'vitest';
-import { evaluate, symbols, sum, sym, num, Node } from '../src/engine/ast';
+import { evaluate, symbols, sum, sym, num, Env, Node } from '../src/engine/ast';
 import { finishCalc, hasCalc } from '../src/engine/calcmoves';
 import { dependsOn, substitute, unknowns } from '../src/engine/calculus';
-import { judge } from '../src/engine/judge';
+import { follows, judge } from '../src/engine/judge';
 import { fromLatex, toLatex } from '../src/engine/latex';
 import { fitting, indexedValue, keysOf, nameParts, reindexed } from '../src/engine/letters';
 import { verify } from '../src/engine/moves';
@@ -32,6 +32,30 @@ describe('what a paper writes comes to the stage as itself, and goes back as it 
     expect(same('\\mathbf{A}\\mathbf{x}=\\mathbf{b}')).toBe('\\mathbf{A}\\mathbf{x}=\\mathbf{b}');
     expect(() => fromLatex('\\mathbf{a}\\times\\mathbf{b}')).toThrow(/cross product/);
     expect(same('2\\times 3x')).toBe('2\\cdot 3x');
+  });
+  it('sums of vectors keep the dot too, a matrix has none', () => {
+    const back = (s: string) => toLatex(parseExpr(s));
+    expect(back('(𝐮 + 𝐯)·(𝐮 + 𝐯)')).toBe('\\left(\\mathbf{u}+\\mathbf{v}\\right)\\cdot \\left(\\mathbf{u}+\\mathbf{v}\\right)');
+    expect(back('(𝐱 - 2𝐚)·𝐧')).toBe('\\left(\\mathbf{x}-2\\mathbf{a}\\right)\\cdot \\mathbf{n}');
+    expect(back('(𝐀 - 𝐁)𝐱')).not.toContain('cdot');
+    expect(back('t(𝐮 + 𝐯)')).not.toContain('cdot');
+    // the brackets say which two are multiplied to a number
+    for (const s of ['(𝐚·𝐛)(𝐜·𝐝)', '(𝐚·𝐛)𝐜', '𝐚(𝐛·𝐜)', '2(𝐮·𝐯)𝐯', '𝐱 = (𝐱·𝐮)𝐮 + (𝐱·𝐯)𝐯']) {
+      const [l, r] = s.split(' = '), e = parseExpr(r ?? l);
+      expect(toText(e)).toBe(r ?? l);
+      expect(toText(fromLatex(toLatex(e)).lhs)).toBe(r ?? l);
+    }
+    expect(back('2(3𝐮·𝐯)')).not.toContain('left');
+  });
+  it('two vectors are checked as vectors', () => {
+    const says = (a: string, b: string, factor: (e: Env) => number = () => 1) => verify(parseEquation(a), { eq: parseEquation(b), label: '', hints: newHints(), factor, select: null });
+    for (const [a, b] of [['𝐰 = 2(𝐮 + 𝐯)', '𝐰 = 2𝐮 + 2𝐯'], ['s = 𝐮·(𝐯 + 𝐰)', 's = 𝐮·𝐯 + 𝐮·𝐰'], ['s = |𝐮 + 𝐯|^2', 's = |𝐮|^2 + 2𝐮·𝐯 + |𝐯|^2'], ['s = d/dt(𝐫(t)·𝐫(t))', "s = 2𝐫(t)·𝐫'(t)"], ['s = 𝐮·𝐯', 's = 𝐯·𝐮'], ['s = |-2𝐮|', 's = 2|𝐮|'], ['y = 𝐱^3 + 1', 'y = 1 + 𝐱^3']]) expect([a, says(a, b)]).toEqual([a, null]);
+    for (const [a, b] of [['s = |𝐮·𝐯|', 's = |𝐮||𝐯|'], ['s = |𝐮 + 𝐯|', 's = |𝐮| + |𝐯|'], ['s = (𝐮·𝐯)^2', 's = |𝐮|^2|𝐯|^2']]) expect([a, says(a, b)]).not.toEqual([a, null]);
+    expect(says('𝐅 = m𝐚', '𝐅/m = 𝐚', e => 1 / e.m)).toBeNull();
+    // and the ticks on the page the same way
+    expect(judge('\\mathbf{F}=m\\mathbf{a}', '\\mathbf{a}=\\frac{\\mathbf{F}}{m}').k).toBe('same');
+    expect(follows('|\\mathbf{u}+\\mathbf{v}|^2', '=', '|\\mathbf{u}|^2+2\\mathbf{u}\\cdot\\mathbf{v}+|\\mathbf{v}|^2').k).toBe('same');
+    expect(follows('|\\mathbf{u}+\\mathbf{v}|', '=', '|\\mathbf{u}|+|\\mathbf{v}|')).toEqual({ k: 'wrong', at: {} });
   });
   it('each is one letter, not a product of the letters of its name', () => {
     expect(symbols(fromLatex('\\bar{x}+\\Delta t\\,\\Phi=\\mathbb{E}').lhs)).toEqual(['x̄', 'Δt', 'Φ'].sort());

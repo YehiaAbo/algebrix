@@ -112,11 +112,21 @@ export const at = (v: string, arg: Node, lo: Node, hi: Node, id = newId()): At =
 export const sum = (v: string, lo: Node, hi: Node, arg: Node, id = newId(), prod = false): Sum => (prod ? { k: 'sum', id, v, lo, hi, arg, prod } : { k: 'sum', id, v, lo, hi, arg });
 /** the name of a derivative: y → y′, y′ → y″, y″ → y‴ */
 export const primed = (name: string) => (name + '′').replace('″′', '‴').replace('′′', '″');
-/** a vector by its name or as a gradient: 𝐅, r⃗(t), ∇f */
-export const pointing = (n?: Node) => !!n && (n.k === 'grad' && !n.op || ((n.k === 'sym' || n.k === 'call') && vectorName(n.name)));
+/** a vector by its name or as a gradient: 𝐅, r⃗(t), ∇f, and sums and multiples of those: 𝐮 + 2𝐯 */
+export const pointing = (n?: Node): boolean => {
+  if (!n || n.k === 'vec') return false;
+  const was = EVAL.vectors;
+  EVAL.vectors = true;
+  try { return isVector(n) || matrixNamed(n); } finally { EVAL.vectors = was; }
+};
 /** two of them side by side keep the dot between them, 𝐅·𝐫′(t), but not 𝐀𝐱: a capital is a matrix, save the
  *  fields E, F and G, and anything at a point */
-export const dotted = (a: Node | undefined, b: Node) => pointing(a) && pointing(b) && !(a!.k === 'sym' && /^[A-DH-Z]/.test((a as Sym).name.normalize('NFKD')));
+export const dotted = (a: Node | undefined, b: Node) => pointing(a) && pointing(b) && !matrixNamed(a!);
+/** a dot product beside another vector is a number of its own, and its brackets say which: (𝐚·𝐛)𝐜, not 𝐚(𝐛·𝐜) */
+export const setApart = (f: Node, fs: Node[]) => isDot(f) && fs.some(g => g !== f && (isDot(g) || (pointing(g) && !matrixNamed(g))));
+const isDot = (n: Node) => n.k === 'mul' && n.factors.filter(f => pointing(f) && !matrixNamed(f)).length === 2;
+/** the factors of a product, with the products among them opened (the same list when there is nothing to open) */
+export const opened = (fs: Node[]): Node[] => (fs.some(f => f.k === 'mul' && !setApart(f, fs)) ? fs.flatMap(f => (f.k === 'mul' && !setApart(f, fs) ? f.factors : [f])) : fs);
 /** a differential: dx, dy, dt (a letter of its own, d + one letter; written with an upright d) */
 export const isDiff = (name: string) => name[0] === 'd' && name.length > 1 && (/^d[a-zA-Zα-ω]$/.test(name) || (letterAt(name.slice(1)) === name.slice(1) && name[1] !== 'Δ'));
 /** d²y: the top of a second derivative d²y/dx² */
@@ -143,7 +153,7 @@ export const argsOf = (n: Node): Node[] => (n.k === 'call' && n.arg.k === 'vec' 
 export const defsSig = { v: '' };
 /** while the safety net checks a move, f(x) with no definition is some function: one fixed,
  *  wiggly function per name, so what holds for every f holds for it (f(x) + 2 = 5 can move) */
-export const EVAL = { anyFn: false };
+export const EVAL = { anyFn: false, /** 𝐮 and v⃗ are vectors, not numbers (asVectors) */ vectors: false };
 const PIN: Node = { k: 'num', id: 'pin', v: 0.37 };
 function someFunction(name: string, a: number): number {
   let h = 0;
@@ -358,6 +368,7 @@ function keyOf(n: Node): string {
 
 export type Env = Record<string, number>;
 export function evaluate(n: Node, env: Env): number {
+  if (EVAL.vectors && (n.k === 'sym' || n.k === 'call') && isVector(n)) return project(vectorValue(n, env)!);
   // a matrix is checked like a vector, through one mix of its entries
   if (MATS.on && MATRIX_KINDS.has(n.k) && isMatrix(n)) { const M = matrixValue(n, env); return M ? project(M.flat()) : NaN; }
   switch (n.k) {
@@ -376,9 +387,11 @@ export function evaluate(n: Node, env: Env): number {
       return n.factors.reduce((s, t) => s * evaluate(t, env), 1);
     }
     case 'neg': return -evaluate(n.arg, env);
-    case 'frac': return evaluate(n.num, env) / evaluate(n.den, env);
+    case 'frac': return EVAL.vectors && (isVector(n.den) || matrixNamed(n.den)) ? NaN : evaluate(n.num, env) / evaluate(n.den, env);
     case 'pow': {
       const b = evaluate(n.base, env), x = evaluate(n.exp, env);
+      // 𝐮² is 𝐮·𝐮, and a vector has no other power
+      if (EVAL.vectors && isVector(n.base)) return x === 2 ? norm2(n.base, env) : NaN;
       // an odd root of a negative is real: (−8)^(1/3) = −2, (−8)^(2/3) = 4
       if (b < 0 && !Number.isInteger(x)) {
         const e = n.exp.k === 'neg' ? n.exp.arg : n.exp, sg = n.exp.k === 'neg' ? -1 : 1;
@@ -393,6 +406,7 @@ export function evaluate(n: Node, env: Env): number {
     case 'fn': {
       if (n.name === 'det' || n.name === 'tr') { const M = matrixValue(n.arg, env); return !M || M.length !== M[0].length ? NaN : n.name === 'det' ? determinant(M) : M.reduce((s, r, i) => s + r[i], 0); }
       if (n.name === 'card') return countOf(n.arg, env);
+      if (n.name === 'abs' && isVector(n.arg)) return Math.sqrt(norm2(n.arg, env));
       const a = evaluate(n.arg, env);
       switch (n.name) {
         case 'sin': return Math.sin(a);
@@ -628,14 +642,42 @@ export function isVector(n: Node): boolean {
     case 'mul': return n.factors.filter(isVector).length === 1;
     case 'frac': return isVector(n.num) && !isVector(n.den);
     case 'add': return n.terms.length > 0 && n.terms.every(isVector);
+    case 'sym': case 'call': return EVAL.vectors && vectorName(n.name) && !matrixNamed(n);
+    case 'deriv': return EVAL.vectors && isVector(n.arg);
     default: return false;
   }
+}
+/** 𝐀 is a matrix by its name (𝐄, 𝐅 and 𝐆 are fields) */
+export const matrixNamed = (n: Node): boolean => n.k === 'sym' && vectorName(n.name) && /^[A-DH-Z]/.test(n.name.normalize('NFKD'));
+const norm2 = (n: Node, env: Env): number => { const v = vectorValue(n, env); return v ? v.reduce((s, x) => s + x * x, 0) : NaN; };
+/** a vector by its name as numbers: a way of its own (𝐫, 𝐫′ and d𝐫 share one, so slopes come out right) times the
+ *  letter's number. Sums and multiples hold as they do for numbers; |𝐮·𝐯| = |𝐮||𝐯| doesn't */
+function wayOf(name: string): number[] {
+  let h = 7;
+  for (const c of name.replace(/^d|[′″‴]/g, '')) h = (h * 31 + c.codePointAt(0)!) % 99991;
+  return [1, 2, 3].map(i => 0.4 + ((h * (0.6180339887 + i * 0.3247179572)) % 1) * (i === 2 ? -1.3 : 1.1));
+}
+/** the trees with their named vectors as vectors, not numbers (∫, Σ and lim work on numbers, so not inside those) */
+export function asVectors<T>(trees: Node[], f: () => T): T {
+  let has = false, inside = false;
+  for (const t of trees) walk(t, n => {
+    if ((n.k === 'sym' || n.k === 'call') && vectorName(n.name)) has = true;
+    if (n.k === 'int' || n.k === 'sum' || n.k === 'lim') walk(n, m => { if ((m.k === 'sym' || m.k === 'call') && vectorName(m.name)) inside = true; });
+  });
+  const was = EVAL.vectors;
+  EVAL.vectors = has && !inside;
+  try { return f(); } finally { EVAL.vectors = was; }
 }
 
 /** a vector's entries */
 export function vectorValue(n: Node, env: Env): number[] | null {
   switch (n.k) {
     case 'vec': return n.items.map(i => evaluate(i, env));
+    case 'sym': case 'call': {
+      EVAL.vectors = false;
+      try { const s = evaluate(n, env); return wayOf(n.name).map(x => x * s); } finally { EVAL.vectors = true; }
+    }
+    case 'deriv': { const d = CALC.derive(n); return d && vectorValue(d, env); }
     case 'grad': if (n.op) { const f = fieldValue(n, env); return Array.isArray(f) ? f : null; }
       return n.vars.map(v => { const d = CALC.partialOf(n.arg, v); return d ? evaluate(d, env) : NaN; });
     case 'neg': { const a = vectorValue(n.arg, env); return a && a.map(x => -x); }

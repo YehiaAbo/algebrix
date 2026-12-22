@@ -1,6 +1,6 @@
 // Linear text form. `ascii` is what the input bar shows when you edit;
 // the pretty form is for labels like "÷ 7" and conditions like "x ≠ 0".
-import { Node, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, dotted, logBase } from './ast';
+import { Node, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, dotted, setApart, logBase } from './ast';
 import { isNeg, absOf } from './terms';
 import { letterAt } from './letters';
 
@@ -32,7 +32,7 @@ export function toText(n: Node, ascii = false): string {
       n.factors.forEach((f, i) => {
         if (i === 0 && f.k === 'num' && Math.abs(f.v) === 1 && n.factors.length > 1 && n.factors[1].k !== 'num' && n.factors[1].k !== 'frac') { if (f.v < 0) out += minus; return; }
         const leib = (f.k === 'frac' && f.num.k === 'sym' && isDiff(f.num.name) && f.den.k === 'sym' && isDiff(f.den.name)) || isLeibniz2(f);
-        const wrap = f.k === 'add' || (f.k === 'frac' && !leib) || (i > 0 && isNeg(f));
+        const wrap = f.k === 'add' || (f.k === 'frac' && !leib) || (i > 0 && isNeg(f)) || setApart(f, n.factors);
         const s = p(f, wrap);
         // a number written after anything needs a dot: x·3 (x3 would read as x₃), 2·3!
         // and so does anything next to |x|, whose bars could otherwise be read the other way
