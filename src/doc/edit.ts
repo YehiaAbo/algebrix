@@ -66,6 +66,21 @@ export function step(doc: Doc, p: Pos, dir: -1 | 1): Pos {
   return dir > 0 ? start(doc, to) : end(doc, to);
 }
 
+const kindOf = (c: string) => (/\s/.test(c) ? 0 : /[\p{L}\p{M}\p{N}'’_]/u.test(c) ? 1 : 2);
+/** a word on: over the word (or the signs, or the whole formula) and the spaces after it; back: over the
+ *  spaces, then the word. At a paragraph's end, into the next one */
+export function wordStep(doc: Doc, p: Pos, dir: -1 | 1): Pos {
+  const kinds = runsOf(doc, p.id).flatMap((r, i) => (r.t === 'text' ? r.s.split('').map(kindOf) : [3 + i]));
+  let n = toFlat(doc, normal(doc, p));
+  if (dir > 0 ? n >= kinds.length : n <= 0) return step(doc, p, dir);
+  const next = () => (dir > 0 ? kinds[n] : kinds[n - 1]);
+  const over = (k: number) => { while (next() === k) n += dir; };
+  if (dir < 0) over(0);
+  if (next()) over(next());
+  if (dir > 0) over(0);
+  return fromFlat(doc, p.id, n);
+}
+
 export const start = (doc: Doc, id: string): Pos => normal(doc, { id, run: 0, at: 0 });
 export function end(doc: Doc, id: string): Pos {
   const runs = runsOf(doc, id);

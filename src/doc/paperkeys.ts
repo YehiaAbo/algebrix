@@ -1,12 +1,15 @@
 // Keys, the mouse, copy and paste on the paper.
 // Methods of Paper, kept in their own file; paper.ts puts them on Paper.prototype.
 import { PBlock, blockOf } from './model';
-import { hit, vertical, lineEnd, Stop } from './tex/caret';
-import { Pos, insert, insertMath, erase, split, step, start, end, normal, writable, runsOf, HEAD_IDS, shortcut, compare, ordered, eraseRange, styleRange, wordAt, rangeText, toFlat, fromFlat, insertRuns } from './edit';
+import { PAPER } from './tex/layout';
+import { hit, vertical, screenful, lineEnd, Stop } from './tex/caret';
+import { Pos, insert, insertMath, erase, split, step, wordStep, start, end, normal, writable, runsOf, HEAD_IDS, shortcut, compare, ordered, eraseRange, styleRange, wordAt, rangeText, toFlat, fromFlat, insertRuns } from './edit';
 import { parse, latex as latexOf } from './mathed/tree';
 import { readLatex, takeDefs } from './latexin';
 import type { Paper } from './paper';
 import { partAt, handRows, cellAt } from './papertools';
+
+const MAC = /Mac|iP(?:hone|ad)/.test(navigator.platform);
 
 export function edit(this: Paper, p: Pos, step = false) {
   this.pos = p; this.anchor = null; this.goal = null;
@@ -92,7 +95,10 @@ export function key(this: Paper, e: KeyboardEvent) {
     this.h.work?.(q.id, near);
     return;
   }
-  if (mod || e.altKey) return; // undo, copy, menus: the page's and the browser's
+  // by words (Ctrl with ← → ⌫ Delete, Option on a Mac), to the paper's two ends (Ctrl + Home and End, ⌘ ↑ ↓)
+  const words = /^(?:Arrow(?:Left|Right)|Backspace|Delete)$/.test(e.key) && (MAC ? e.altKey && !mod : e.ctrlKey && !e.altKey);
+  const ends = mod && !e.altKey && (MAC ? /^Arrow(?:Up|Down)$/ : /^(?:Home|End)$/).test(e.key);
+  if ((mod || e.altKey) && !words && !ends) return; // undo, copy, menus: the page's and the browser's
   const go = (q: Pos | Stop | undefined, keepGoal = false) => {
     e.preventDefault();
     // nowhere to go (End at the line's end): a selection still ends there, it is never left to be typed over
@@ -104,6 +110,16 @@ export function key(this: Paper, e: KeyboardEvent) {
     this.place();
     this.reveal();
   };
+  if (ends) {
+    const ids = writable(doc);
+    return go(/Home|Up/.test(e.key) ? start(doc, ids[0]) : end(doc, ids[ids.length - 1]));
+  }
+  if (words) {
+    const to = wordStep(doc, p, /Left|Back/.test(e.key) ? -1 : 1);
+    if (e.key.startsWith('Arrow')) return go(to);
+    // (at a paragraph's edge ⌫ and Delete do what they always do there)
+    if (!this.anchor && to.id === p.id) this.anchor = to;
+  }
   switch (e.key) {
     case 'ArrowLeft': case 'ArrowRight': {
       const dir = e.key === 'ArrowLeft' ? -1 : 1;
@@ -122,6 +138,16 @@ export function key(this: Paper, e: KeyboardEvent) {
       this.goal ??= s.x;
       const to = vertical(this.all, s, e.key === 'ArrowUp' ? -1 : 1, this.goal);
       return go(to, true);
+    }
+    // a screen up or down, the line you are on kept in the middle
+    case 'PageUp': case 'PageDown': {
+      const s = this.stopOf(p), sc = this.el.closest('.page-scroll'), pt = this.pagesEl.children[0].getBoundingClientRect().height / PAPER.h;
+      if (!s || !sc) return;
+      this.goal ??= s.x;
+      const dir = e.key === 'PageUp' ? -1 : 1;
+      go(screenful(this.all, s, dir, 0.85 * sc.clientHeight / pt, this.goal) ?? lineEnd(this.all, s, dir), true);
+      cancelAnimationFrame(this.revealing); this.revealing = 0;
+      return this.caretEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }
     case 'Home': case 'End': { const s = this.stopOf(p); return go(s && lineEnd(this.all, s, e.key === 'Home' ? -1 : 1)); }
     case 'Backspace': case 'Delete': {

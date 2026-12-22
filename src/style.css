@@ -1441,7 +1441,7 @@ body.printing-page .tx-play { display: none !important; }
 .tx-busy i::after { content: ''; display: block; height: 100%; width: calc(var(--done) * 100%); background: var(--sel); transition: width .2s cubic-bezier(.3,.6,.2,1); }
 .tx-pages { display: flex; flex-direction: column; gap: 16px; cursor: text; }
 .page .tx-page { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--paper-edge), 0 1px 3px var(--shadow); }
-.tx-caret { position: absolute; width: 1.5px; margin-left: -.75px; background: var(--ink); pointer-events: none; z-index: 2; }
+.tx-caret { position: absolute; width: 1.5px; margin-left: -.75px; background: var(--ink); pointer-events: none; z-index: 2; scroll-margin: 44px 0; }
 .tx-sel > div { position: absolute; background: var(--sel-fill); box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--sel) 14%, transparent); pointer-events: none; z-index: 1; }
 .tx-caret { animation: tx-blink 1.06s steps(1) infinite; }
 .tx-caret.b2 { animation-name: tx-blink2; }

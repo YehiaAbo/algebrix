@@ -2,6 +2,7 @@
 // layout.ts put it. Text uses the Computer Modern pdflatex embeds (fonts.css: ascent = descent, so a
 // span with line-height 0 has its baseline at its top); maths is KaTeX, measured by its struts (TeX's
 // own heights and depths).
+import { ruleInPt } from '../model';
 import katex from 'katex';
 import { diagrams } from '../diagram';
 import { tables } from '../table';
@@ -211,7 +212,7 @@ export function mathHtml(latex: string, display: boolean): string {
   let s = html.get(key) ?? '';
   if (!html.has(key)) {
     // a diagram inside other maths (or inline) drawn as an array of arrows (diagram.ts)
-    const dg = /\\xymatrix|\{tikzcd\}/.test(latex) ? diagrams(latex) : latex;
+    const said = ruleInPt(latex), dg = /\\xymatrix|\{tikzcd\}/.test(said) ? diagrams(said) : said;
     // (and a table as an array of text cells: table.ts)
     const src = /\{tabular\*?\}/.test(dg) ? tables(dg) : dg;
     const T = (globalThis as unknown as { __alxTeX: { colsep?: number } }).__alxTeX;

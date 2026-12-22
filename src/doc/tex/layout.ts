@@ -9,7 +9,7 @@ import { wordsOf } from '../latexin';
 import { setCD } from './cd';
 import { Folio, foliosOf, PageStyle } from './folio';
 import { Plot, plotMaths, readPlot, setPlot } from './plot';
-import { FontTag, SIZES, TextSize, QUAD, withinList, Doc, PaperClass, DEFAULT_CLASS, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, titled, boxName, boxNumbered, italicKind, remarkKind, shownLines, fullRow, bareRows, relAt, kept, refText, pictureSize, texTitle } from '../model';
+import { FontTag, SIZES, TextSize, DOTTED, QUAD, RULED, ruleInPt, withinList, Doc, PaperClass, DEFAULT_CLASS, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, titled, boxName, boxNumbered, italicKind, remarkKind, shownLines, fullRow, bareRows, relAt, kept, refText, pictureSize, texTitle } from '../model';
 import { Face, measure, dimen, italicCorrection } from './metrics';
 import { breakLines, ARTICLE, Piece, glueWidth, Item, MathSeg } from './para';
 import { badness } from './para';
@@ -300,6 +300,9 @@ function spanOf(items: V[]): Span {
   }
   return { h1, ys, end: y };
 }
+/** a run that draws what isn't its own (a note's words at the foot, an underline, a rule in the room): its paragraph is set
+ *  with the pages */
+const loose = (r: Run) => r.t === 'note' || (r.t === 'text' && (!!r.u || r.s.includes(RULED) || r.s.includes(DOTTED)));
 const PINFO = new Map<string, ParInfo>();
 /** the paragraph set last (a display after it looks at how long its last line is) */
 let lastPar = '';
@@ -309,7 +312,7 @@ function paragraph(v: VList, id: string, runs: Run[], refs: Map<string, { text: 
   const at0 = v.items.length, bs = v.bs, lsl = v.lsl, ls = v.ls, prev = v.prev;
   const w = paragraphSet(v, id, runs, refs, m, o);
   if (id && id !== 'thanks' && id !== 'address') {
-    PINFO.set(id, { o, refs, bs, lsl, ls, prev, shape: shapeOf(v.items.slice(at0)), span: spanOf(v.items.slice(at0)), plain: !runs.some(r => r.t === 'note' || (r.t === 'text' && r.u)) });
+    PINFO.set(id, { o, refs, bs, lsl, ls, prev, shape: shapeOf(v.items.slice(at0)), span: spanOf(v.items.slice(at0)), plain: !runs.some(loose) });
     lastPar = id;
   }
   return w;
@@ -330,7 +333,7 @@ const boxesOf = (items: V[]) => items.filter((x): x is Extract<V, { t: 'box' }> 
  *  stand). Null when it can't be told without setting the pages (a display after it that changes its skip) */
 export function relayoutPar(id: string, runs: Run[], m: Measure): { lines: Draw[][]; ys: number[]; top: number; shift: number } | null {
   const info = PINFO.get(id);
-  if (!info || !info.plain || runs.some(r => r.t === 'note' || (r.t === 'text' && r.u))) return null;
+  if (!info || !info.plain || runs.some(loose)) return null;
   const nv = new VList();
   nv.bs = info.bs; nv.lsl = info.lsl; nv.ls = info.ls;
   const w = setParagraph(nv, id, runs, info.refs, m, info.o);
@@ -355,7 +358,7 @@ export function relayoutPars(old: string[], pars: { id: string; runs: Run[] }[],
   const out: { id: string; lines: Draw[][]; ys: number[] }[] = [];
   let y = 0, top = 0;
   for (const [n, p] of pars.entries()) {
-    if (p.runs.some(r => r.t === 'note' || (r.t === 'text' && r.u))) return null;
+    if (p.runs.some(loose)) return null;
     const end = n === pars.length - 1;
     // (the first keeps its head and indent; the new ones are the body's indented paragraphs; the last is
     // the one before a display, if the old last was)
@@ -413,8 +416,7 @@ function leaders(kind: 'rule' | 'dots', x: number, w: number, face: Face): Draw[
 
 function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { text: string }>, m: Measure, o: ParOpts): number {
   const base = o.base ?? F.rm, pt = mathAt(base), width = o.width ?? TEXT.width;
-  /** a \rule as long as the line, in points */
-  const tex = (s: string) => (s.includes('\\rule') ? s.replace(/([\d.]*)\s*\\(?:text|line|column)width\b/g, (_, n: string) => `${Number(n || 1) * width}pt`) : s);
+  const tex = (s: string) => ruleInPt(s, width);
   const at = (r: Extract<Run, { t: 'math' }>) => { const z = r.size ? mathAt(sized(r)) : pt; return z ? { pt: z } : {}; };
   const pieces: Piece[] = [...(o.lead ?? [])];
   const src: ({ run: number; at: number } | null)[] = [];

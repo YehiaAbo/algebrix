@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Doc, PBlock } from '../src/doc/model';
-import { insert, insertMath, erase, split, step, start, end, writable, plainBrackets, shortcut, eraseRange, styleRange, rangeText, wordAt, compare } from '../src/doc/edit';
+import { insert, insertMath, erase, split, step, wordStep, start, end, writable, plainBrackets, shortcut, eraseRange, styleRange, rangeText, wordAt, compare, toFlat, Pos } from '../src/doc/edit';
 
 const doc = (): Doc => ({ v: 1, title: 'T', author: 'A', date: '', blocks: [
   { id: 'h', k: 'h', text: 'Intro' },
@@ -61,6 +61,25 @@ describe('writing on the paper', () => {
     const p = insertMath(d, { id: 'p', run: 2, at: 1 }, 'y');
     expect(words(d, 'p')).toBe('ab $x$ $y$cd');
     expect(p).toEqual({ id: 'p', run: 3, at: 0 });
+  });
+});
+
+describe('by words', () => {
+  const d = (): Doc => ({ v: 1, title: 'T', author: '', date: '', blocks: [
+    { id: 'p', k: 'p', runs: [{ t: 'text', s: "It's a well-known  fact, " }, { t: 'math', latex: 'x' }, { t: 'text', s: ' too' }] },
+    { id: 'q', k: 'p', runs: [{ t: 'text', s: 'Next' }] },
+  ] });
+  const walk = (from: Pos, dir: -1 | 1, n: number) => {
+    const doc = d(), out: string[] = [];
+    for (let p = from, k = 0; k < n; k++) { p = wordStep(doc, p, dir); out.push(p.id + toFlat(doc, p)); }
+    return out;
+  };
+  it('goes to the start of each word, over a formula whole, and into the next paragraph', () => {
+    expect(walk({ id: 'p', run: 0, at: 0 }, 1, 10)).toEqual(['p5', 'p7', 'p11', 'p12', 'p19', 'p23', 'p25', 'p27', 'p30', 'q0']);
+  });
+  it('and back the same way', () => {
+    expect(walk({ id: 'q', run: 0, at: 4 }, -1, 5)).toEqual(['q0', 'p30', 'p27', 'p25', 'p23']);
+    expect(walk({ id: 'p', run: 0, at: 9 }, -1, 1)).toEqual(['p7']);
   });
 });
 

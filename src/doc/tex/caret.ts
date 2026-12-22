@@ -1,7 +1,7 @@
 // Where a caret can stand on the typeset pages, and how it moves: every gap between two letters of a
 // word, both ends of every word, both sides of every inline formula, and the start of an empty line.
 // Pure (the pages layout() made, and the fonts' TeX metrics). Lengths in TeX points on the paper.
-import { Page } from './layout';
+import { Page, PAPER } from './layout';
 import { measure } from './metrics';
 
 /** a place in the document: block `id`, run `run`, character `at` (a formula's run: 0 before, 1 after) */
@@ -52,6 +52,8 @@ function lines(all: Stop[]): Stop[][] {
   return out;
 }
 
+const nearest = (line: Stop[], x: number) => line.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a));
+
 /** the place nearest a point on a page: the line whose band (height above, depth below) is nearest,
  *  then the stop nearest across it */
 export function hit(all: Stop[], page: number, x: number, y: number): Stop | undefined {
@@ -62,8 +64,7 @@ export function hit(all: Stop[], page: number, x: number, y: number): Stop | und
     const dist = y < top ? top - y : y > bot ? y - bot : 0;
     if (dist < bd) { bd = dist; best = ln; }
   }
-  if (!best) return undefined;
-  return best.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a));
+  return best && nearest(best, x);
 }
 
 /** the place a line up (-1) or down (+1), nearest the column `x` the caret keeps while it moves */
@@ -71,8 +72,17 @@ export function vertical(all: Stop[], from: Pos, dir: -1 | 1, x: number): Stop |
   const ls = lines(all);
   const li = ls.findIndex(l => l.some(s => same(s, from)));
   const to = ls[li + dir];
-  if (li < 0 || !to) return undefined;
-  return to.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a));
+  return li < 0 || !to ? undefined : nearest(to, x);
+}
+
+/** the place a screen (`by` points) up or down, in that column: a line on at least */
+export function screenful(all: Stop[], from: Pos, dir: -1 | 1, by: number, x: number): Stop | undefined {
+  const ls = lines(all), li = ls.findIndex(l => l.some(s => same(s, from)));
+  if (li < 0) return undefined;
+  const y = (l: Stop[]) => l[0].page * PAPER.h + l[0].y;
+  let k = li + dir;
+  while (ls[k + dir] && Math.abs(y(ls[k + dir]) - y(ls[li])) <= by) k += dir;
+  return ls[k] && nearest(ls[k], x);
 }
 
 /** the start (-1) or end (+1) of the line a place is on */

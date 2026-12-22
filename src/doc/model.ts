@@ -80,6 +80,9 @@ export type BoxBlock = Common & { k: 'box'; kind: string; title: string; label?:
  *  (tex/plot.ts), any other has its place shown; bare: one that stood on its own, not in a figure (no number,
  *  no figure around it); of: a picture of the graph, the work it is from and what it shows */
 export type ImgBlock = Common & { k: 'img'; src: string; file: string; w: number; caption: Run[]; label?: string; opts?: string; ar?: number; tex?: string; bare?: true; of?: string };
+/** a \rule as long as the line (or a part of it), in points; the text block of article where nobody says how wide the line is */
+export const ruleInPt = (latex: string, width = 345) =>
+  latex.includes('\\rule') ? latex.replace(/([\d.]*)\s*\\(?:text|line|column)width\b/g, (_, n: string) => `${Number(n || 1) * width}pt`) : latex;
 /** a TeX length in pt (4in, 3.5cm, .5\textwidth with the text width given), or null */
 export function texLength(s: string, textwidth: number): number | null {
   const m = /^\s*([\d.]*)\s*(in|cm|mm|pt|bp|pc|em|ex|\\(?:textwidth|linewidth|columnwidth|hsize))\s*$/.exec(s);

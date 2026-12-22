@@ -986,6 +986,37 @@ See Appendix~\ref{p}.
     assert((await doc(p)).blocks.every(b => !b.runs?.length), 'Ctrl+A and Delete empty the body');
   },
 
+  async 'the paper moves as a word processor: Ctrl+← → by words (a formula is one), Ctrl+⌫ and Ctrl+Delete take one, Ctrl+Home and End, Page Down a screen'(h) {
+    const { p, key, assert, wait } = h;
+    const para = (n) => `Paragraph ${n} says that the sum of two even numbers is even, whatever they are, and that is all.`;
+    const tex = `\\documentclass{article}\n\\begin{document}\nLet $x^2$ be well-known here.\n\n${Array.from({ length: 90 }, (_, n) => para(n + 2)).join('\n\n')}\n\\end{document}`;
+    await p.setInputFiles('.page-file', { name: 'words.tex', mimeType: 'text/x-tex', buffer: Buffer.from(tex) });
+    await p.waitForFunction(() => document.querySelectorAll('.tx-pages > .tx-page').length > 2, null, { timeout: 10000 });
+    await wait(300);
+    const w = await p.locator('.tx-pages .tx-t', { hasText: 'Let' }).first().boundingBox();
+    await p.mouse.click(w.x + 1, w.y + w.height / 2); await wait(100);
+    const first = async () => (await doc(p)).blocks[0].runs.map(r => (r.t === 'text' ? r.s : `$${r.latex}$`)).join('');
+    const at = () => p.evaluate(() => { const { page } = window.algebrix.pagePort, q = page.paper.pos; return page.doc.blocks.findIndex(b => b.id === q.id); });
+    const caretIn = () => p.evaluate(() => { const c = document.querySelector('.tx-pages .tx-caret, .tx-caret').getBoundingClientRect(), v = document.querySelector('.page-scroll').getBoundingClientRect(); return c.height > 0 && c.top >= v.top && c.bottom <= v.bottom; });
+    await key('Control+Home', 'Control+ArrowRight', 'Control+ArrowRight', 'Control+ArrowRight');
+    await write(p, 'not ');
+    assert(await first() === 'Let $x^2$ be not well-known here.', `three words on, the formula one of them: ${await first()}`);
+    await key('Control+Backspace'); await key('Control+Delete');
+    assert(await first() === 'Let $x^2$ be -known here.', `a word back and a word on taken: ${await first()}`);
+    await key('Control+z'); await key('Control+ArrowLeft', 'Control+Shift+ArrowRight', 'Backspace');
+    assert(/^Let \$x\^2\$ (?:well|not well)-known here\.$/.test(await first()), `Shift takes the words along: ${await first()}`);
+    await key('Control+End'); await wait(100);
+    assert(await at() === 90 && await caretIn(), `Ctrl+End is the end of the paper, and in sight: ${await at()}`);
+    await key('Control+Home'); await wait(100);
+    assert(await at() === 0 && await caretIn(), 'Ctrl+Home its start');
+    await key('PageDown'); await wait(700);
+    const one = await at();
+    await key('PageDown'); await wait(700);
+    assert(one > 5 && await at() > one + 5 && await caretIn(), `a screen down, twice, the caret in sight: ${one}, ${await at()}`);
+    await key('PageUp', 'PageUp', 'PageUp'); await wait(700);
+    assert(await at() === 0 && await caretIn(), `and back up to the first line: ${await at()}`);
+  },
+
   async 'the paper: Insert and Format menus and the toolbar act at the caret (heading, list, bold, a line of maths, maths in the line)'(h) {
     const { load, p, key, assert, wait } = h;
     await load('2x + 3 = 7');
