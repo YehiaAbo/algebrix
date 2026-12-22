@@ -64,7 +64,7 @@ export function calcTechniques(this: App): Tech[] {
   // single facts: one rule, definition or theorem, where you aimed.
   const add = (group: string, t: Omit<Tech, 'group'>) => out.push({ ...t, group });
   // a path, an arrow or a field: cards of its own
-  if (this.vectorTechniques(add)) return out;
+  if (this.vectorTechniques(add) || this.curveTechniques(add)) return out;
   const isFn = rel === 'expr' || rel === 'def';
   const isEq = rel === '=' || rel === 'def';
   // z = f(x, y): a height over a plane, with slopes, a gradient and a plane that touches it

@@ -1579,7 +1579,7 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
     if (short) v.glue(DS.w, DS.st, DS.sh); else v.glue(D.w, D.st, D.sh);
     return -Infinity;
   };
-  if (!b.lines.length) {
+  if (!b.lines.length && !b.rule) {
     const x = m(b.latex, true);
     return line(x.w, x.h, x.d, at => [{ k: 'math', x: at, y: 0, latex: b.latex, display: true, w: x.w, h: x.h, d: x.d, id: b.id }]);
   }
@@ -1590,7 +1590,7 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
   // (rows written by hand, or read from a file, are set as they were written: y = 3 under y = 2x keeps its y)
   const every = [b.latex, ...b.lines.map(l => l.latex)], shown = shownLines(b);
   const rows = [b.latex, ...shown.map(i => (kept(b) ? fullRow(every, i + 1) : every[i + 1]))];
-  const rules = ['', ...shown.map(i => (b.show === 'final' && !b.lines[i].live ? '' : b.lines[i].rule.trim()))];
+  const rules = [b.show === 'final' ? '' : (b.rule ?? '').trim(), ...shown.map(i => (b.show === 'final' && !b.lines[i].live ? '' : b.lines[i].rule.trim()))];
   const live = [false, ...shown.map(i => !!b.lines[i].live)];
   // a row whose left side is the row above's shows only "= the rest" (as the export writes it)
   const bare = kept(b) ? bareRows(rows) : rows.map(() => false);
@@ -1610,7 +1610,11 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
   const T = rules.map(r => { const l = r ? unplaced(oneLine(inRuns(r), F.rm, NO_REFS, m)) : NO_LINE; return { ...l, draws: l.draws.map((d): Draw => (d.k === 'text' ? { ...d, id: b.id } : d)) }; });
   const lw = Math.max(...L.map(x => x.w)), rw = Math.max(...R.map(x => x.w)), tw = Math.max(...T.map(x => x.w));
   const pairs = rules.some(r => r) ? 2 : 1;
-  const gap = (TEXT.width - lw - rw - tw) / (pairs + 1);
+  // (one number for them all: equation round aligned, whose pairs stand \minalignsep apart)
+  const inOne = !!num && !b.each;
+  // (never nearer than \minalignsep; what no longer fits then runs out at the right, not at the left)
+  const free = TEXT.width - lw - rw - tw, even = free / (pairs + 1), gap = inOne ? 10 : Math.max(even, 10);
+  const from = Math.max(0, even < 10 && even > 0 ? (free - (pairs - 1) * gap) / 2 : even);
   /** each row's box, its drawing from x = left (where its left side starts) */
   const boxes = (left: number) => rows.map((_, k) => {
     // amsmath's \strut@: the \strutbox lowered by half \normallineskiplimit, its top cut by a whole one
@@ -1628,13 +1632,12 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
   });
   // \openup\jot: the rows \baselineskip and 3pt apart
   const bs = C.bs + C.jot, ls = 1 + C.jot, lsl = C.lsl + C.jot;
-  if (num && !b.each && pairs === 1) {
-    // equation round aligned: the rows one \vcenter on the line of its number (a \, before them; none in split)
-    const thin = b.long ? 0 : C.em / 6;
+  if (inOne) {
+    // the rows one \vcenter on the line of its number
     let y = 0, last = 0;
     const set = boxes(0).map((x, k) => { if (k) { const g = bs - last - x.h; y += last + (g >= lsl ? g : ls) + x.h; } last = x.d; return { ...x, y }; });
     const all = set[0].h + y + last, h = all / 2 + 0.25 * F.rm.size, up = h - set[0].h;
-    return line(thin + lw + rw, h, all - h, at => set.flatMap(x => x.draws.map(d => ({ ...d, x: (d as { x: number }).x + at + thin, y: (d as { y: number }).y + x.y - up }) as Draw)));
+    return line(lw + rw + (pairs - 1) * (gap + tw), h, all - h, at => set.flatMap(x => x.draws.map(d => ({ ...d, x: (d as { x: number }).x + at, y: (d as { y: number }).y + x.y - up }) as Draw)));
   }
   v.pen(10000);
   v.glue(C.disp.w, C.disp.st, C.disp.sh);
@@ -1642,11 +1645,10 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
   const was = { bs: v.bs, ls: v.ls, lsl: v.lsl };
   v.glue(-(C.lsl + C.jot)); if (C.lsl) v.glue(C.lsl);
   Object.assign(v, { bs, ls, lsl });
-  boxes(gap).forEach(({ h, d, draws }, k) => {
-    // (align: each row its own number, on that row; one number over rows with reasons stands at their middle)
-    const own = b.each ? refs.get(`#${b.id}:${k ? shown[k - 1] + 1 : 0}`)?.text : undefined, mid = (rows.length - 1) / 2, om = own ? measure(F.rm, own) : { w: 0, h: 0, d: 0 };
+  boxes(from).forEach(({ h, d, draws }, k) => {
+    // (align: each row its own number, on that row)
+    const own = b.each ? refs.get(`#${b.id}:${k ? shown[k - 1] + 1 : 0}`)?.text : undefined, om = own ? measure(F.rm, own) : { w: 0, h: 0, d: 0 };
     if (own) draws.push({ k: 'text', x: numberAt(om.w), y: 0, s: own, face: F.rm, id: b.id });
-    if (num && !b.each && k === Math.floor(mid)) draws.push({ k: 'text', x: numberAt(numW), y: mid % 1 ? bs / 2 : 0, s: num, face: F.rm, id: b.id });
     if (QEDHERE.test(rows[k])) draws.push(openBox());
     if (k) v.pen(10000);
     v.box(Math.max(h, om.h), Math.max(d, om.d), draws, b.id);
@@ -1665,8 +1667,8 @@ export function wants(doc: Doc): [string, boolean][] {
     if (b.k === 'p') { for (const r of b.runs) if (r.t === 'math') out.push([r.latex, false]); }
     else if (b.k === 'img') { const p = b.tex && plotOf(b.tex); if (p) for (const l of plotMaths(p)) out.push([l, false]); }
     else if (b.k === 'math' && !/^\s*\\begin\{(?:tabular|tikzcd)/.test(b.latex)) {
-      if (!b.lines.length) { out.push([b.latex, true]); continue; }
-      for (const l of b.lines) for (const [n] of l.rule.matchAll(/\$[^$]+\$/g)) out.push([n.slice(1, -1), false]);
+      if (!b.lines.length && !b.rule) { out.push([b.latex, true]); continue; }
+      for (const r of [b.rule ?? '', ...b.lines.map(l => l.rule)]) for (const [n] of r.matchAll(/\$[^$]+\$/g)) out.push([n.slice(1, -1), false]);
       for (const r of [b.latex, ...b.lines.map(l => l.latex)]) { const s = splitRow(r); if (s.left) out.push([s.left, true]); out.push([`{}${s.right}`, true]); }
     }
   }

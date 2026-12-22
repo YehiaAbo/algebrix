@@ -1,7 +1,7 @@
 // Which picture C shows: what the section is about, drawn, and what each of its moves does to that
 // picture. A move is told by its rule (or its name), and what it works along is read from its name, as
 // the engine wrote it: "by parts: u = x", "x = 3 sin(θ)".
-import { Eq, Node, Int, Lim, Sum, Deriv, beside, children, dOf, evaluate, find, num, relOf, sym, symbols, walk, withChildren, CONSTS } from '../engine/ast';
+import { Eq, Node, Int, Lim, Sum, Deriv, beside, children, dOf, eq as mkEq, evaluate, find, num, relOf, sym, symbols, walk, withChildren, CONSTS } from '../engine/ast';
 import { compile } from '../engine/compile';
 import { parseExpr } from '../engine/parse';
 import { toText } from '../engine/print';
@@ -22,6 +22,7 @@ import { Ride, curveScene } from './curve';
 import { Ask, arrowScene } from './arrows';
 import { entries } from '../engine/calcmoves';
 import { arrowIn, curveOf } from '../engine/curves';
+import { alongAt, alongIn, pathUnder, saidOf, summedAlong } from '../engine/along';
 import { fieldIn, fieldTyped, onPath, overPath, potential } from '../engine/fields';
 import { workScene } from './work';
 import { Region, regionOf } from '../engine/regions';
@@ -39,7 +40,7 @@ export function sceneFor(section: string, eq: Eq, aim: string | null, v: string 
   if (m?.typed && m.eq && (section === 'Integrals' || section === 'Limits')) return sceneFor(section, m.eq, null, v, section === 'Limits' ? { key: 'p', label: m.label } : null);
   try {
     switch (section) {
-      case 'Integrals': return integrals(eq, aim, v, m);
+      case 'Integrals': return alongAt(eq, aim) ? curved(eq, aim, m, work) : integrals(eq, aim, v, m);
       case 'Derivatives': return slopes(eq, aim, v, m, work);
       case 'Limits': return limits(eq, aim, v, m);
       case 'Series': return series(eq, aim, v, m);
@@ -73,6 +74,14 @@ function named(label: string): { letter: string; g: Node } | null {
 }
 
 /* ---------- ∫ ---------- */
+
+/** ∫_C 𝐅·d𝐫 before its path is in: the path in the field, as far as something says what they are */
+function curved(eq: Eq, aim: string | null, m: Told | null, work: Eq[]): Scene | null {
+  const n = alongAt(eq, aim), S = n && saidOf(alongIn(n.name)!, work);
+  const { path, on, ends } = S ?? {};
+  if (!path) return on?.field ? field(mkEq(on.n, num(0), 'expr'), null) : null;
+  return (on && working(path.r, path.v, onPath(on.n, path), on.field ? on.n : null, ends?.map(x => evaluate(x, {})) ?? [], !!m)) ?? along(path.r, path.v, ['still', ''], []);
+}
 
 function integrals(eq: Eq, aim: string | null, v: string | null, m: Told | null): Scene | null {
   const T: Pick<Int, 'arg' | 'v' | 'lo' | 'hi'> | null = target(eq, aim, 'int') ?? (() => {
@@ -281,13 +290,6 @@ function typedAlong(m: Told): { r: Node; v: string; of: Node; ends: number[] } |
 function typedField(text: string | undefined, size: number): Node | null {
   try { const t = fieldTyped((text ?? '').split(',').map(s => parseExpr(s)), size); return 'error' in t ? null : t.F; } catch { return null; }
 }
-/** ∫ F(r(t))·r′(t) dt or ∫ f(r(t))|r′(t)| dt, not worked out yet: the path, and what is beside its velocity */
-function summedAlong(T: Pick<Int, 'arg'>): { r: Node; of: Node } | null {
-  if (T.arg.k !== 'mul') return null;
-  let r: Node | null = null;
-  const rest = T.arg.factors.filter(f => { const P = pathUnder(f.k === 'fn' && f.name === 'abs' ? f.arg : f); if (P) r = P.r; return !P; });
-  return r && rest.length ? { r, of: rest.length > 1 ? { ...T.arg, factors: rest } : rest[0] } : null;
-}
 function working(r: Node, v: string, of: Node, everywhere: Node | null, ends: number[], going: boolean): Scene | null {
   return workScene(r, v, of, everywhere, ends, going, !going ? '' : entries(of) ? 'as much of the field as goes the path’s way, added up along it' : 'a wall along the path, as high as f is there');
 }
@@ -328,12 +330,6 @@ function vectors(eq: Eq, m: Told | null, work: Eq[], from?: Eq): Scene | null {
 function along(r: Node, v: string, [ride, say]: [Ride, string], at: number[] = []): Scene | null {
   const rest = given(r, [v]);
   return Object.keys(rest).length > 3 ? null : noted(curveScene(r, v, rest, ride, say, at), rest);
-}
-/** the vector n takes the derivative or the length of, and how often it was differentiated */
-function pathUnder(n: Node): { r: Node; v: string; times: number } | null {
-  let of: Node = n, times = 0, v = '';
-  while (of.k === 'deriv' && (!v || of.v === v)) { v = of.v; of = of.arg; times++; }
-  return times && entries(of) ? { r: of, v, times } : null;
 }
 function matrices(eq: Eq, m: Told | null): Scene | null {
   // A = [1 2; 3 4] is the picture of its matrix

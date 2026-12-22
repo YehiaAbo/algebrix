@@ -562,6 +562,11 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     goes to polar where it fits. Ends are found by numbers and named exactly; one that has no name is refused.
   - *Pictures for all of it* (`src/story/region.ts`, `curve.ts`, `work.ts`): a region cut in strips, rows or rings and wedges;
     a path walked, pulled straight for its length; the field's arrow with its shadow on the path's direction, added up.
+  - *∫_C 𝐅·d𝐫 from the sentence it is in* (`engine/along.ts`). A book writes the work over a curve C and says what 𝐅, 𝐫(t) and
+    0 ≤ t ≤ 2π are in the words beside it. The line keeps the integral as one letter with a long name until C p puts the path
+    in; what it needs is read off the page, taken from another line, or typed in the card. A range changed on the page plays
+    the steps again. The graph draws the path in its field, and the point dragged along it adds up the work so far. Typed
+    on the stage as int_C and oint: a space after a curve's name goes on to what is under the ∫, since C has no upper bound.
   - s says what is left: "Shorter under Tab: trig: Pythagorean", or that the rest is calculus. C opens on the innermost thing
     that comes next (the d/dt inside an ∫). An integral read from its other end turns a d/dt inside round too.
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").

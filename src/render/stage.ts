@@ -382,6 +382,8 @@ const BIG_OPS: Record<string, { box: string; d: string; skew?: number }> = {
 };
 const TEX_INTEGRAL = 'M114 -798Q132 -824 165 -824H167Q195 -824 223 -764T275 -600T320 -391T362 -164Q365 -143 367 -133Q439 292 523 655T645 1127Q651 1145 655 1157T672 1201T699 1257T733 1306T777 1346T828 1360Q884 1360 912 1325T944 1245Q944 1220 932 1205T909 1186T887 1183Q866 1183 849 1198T832 1239Q832 1287 885 1296L882 1300Q879 1303 874 1307T866 1313Q851 1323 833 1323Q819 1323 807 1311T775 1255T736 1139T689 936T633 628Q574 293 510 -5T410 -437T355 -629Q278 -862 165 -862Q125 -862 92 -831T55 -746Q55 -711 74 -698T112 -685Q133 -685 150 -700T167 -741Q167 -789 114 -798Z';
 BIG_OPS.int.d = TEX_INTEGRAL;
+/** and the ring of an ∮, where the sign crosses its middle */
+const RING = 'M222 250A230 215 0 1 0 682 250A230 215 0 1 0 222 250ZM262 250A190 177 0 1 1 642 250A190 177 0 1 1 262 250Z';
 const isSvg = (g: Glyph) => g.kind === 'paren' || g.kind === 'rad' || g.kind === 'int' || g.kind === 'sum' || g.kind === 'prod';
 
 function elTag(g: Glyph) { return isSvg(g) ? 'svg' : 'DIV'; }
@@ -454,7 +456,7 @@ function place(el: HTMLElement | SVGSVGElement, g: Glyph) {
       svg.setAttribute('viewBox', big.box);
       svg.setAttribute('preserveAspectRatio', 'none');
       path.setAttribute('transform', big.skew ? `scale(1,-1) matrix(1,0,${-big.skew},1,0,0)` : 'scale(1,-1)');
-      path.setAttribute('d', big.d);
+      path.setAttribute('d', g.ring ? big.d + RING : big.d);
     } else if (g.kind === 'paren' && g.straight) {
       path.setAttribute('d', `M ${g.w / 2} ${sw} L ${g.w / 2} ${g.h - sw}`);
     } else if (g.kind === 'paren' && g.square) {

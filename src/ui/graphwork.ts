@@ -3,6 +3,7 @@
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
 import { Eq, relOf, symbols } from '../engine/ast';
 import { holdsForEvery, tryValue } from '../engine/general';
+import { Ride, rideOf } from '../engine/along';
 import { toLatex } from '../engine/latex';
 import type { Around, PaneHost } from '../graph/pane';
 import { say } from '../graph/numbers';
@@ -16,10 +17,13 @@ import type { App } from './app';
 
 /** the equation shown and its neighbours; a piece taken aside is drawn by itself */
 function around(app: App): Around {
-  const { slot, cur } = app, start = slot?.steps[0];
+  const { slot, cur } = app, start = slot?.steps[0], known = () => app.facts().map(f => f.eq);
+  // (the path is where the work first says it, with its ends once they are said: every step after that is still about it)
+  let ride: Ride | null = null;
+  if (slot && !slot.focus) for (const st of slot.steps.slice(0, slot.at + 1)) if ((ride = rideOf(st.eq, known) ?? ride)?.ends) break;
   return {
     id: `${slot?.uid}|${start?.id}`, slot: Math.max(0, cur), from: slot?.focus ? undefined : slot?.origin ?? start?.eq,
-    others: slot?.focus ? [] : app.slots.flatMap((s, i) => (i === cur || s.focus ? [] : [{ eq: app.eqOf(i), slot: i }])),
+    others: slot?.focus ? [] : app.slots.flatMap((s, i) => (i === cur || s.focus ? [] : [{ eq: app.eqOf(i), slot: i }])), ...(ride ? { ride } : {}),
   };
 }
 

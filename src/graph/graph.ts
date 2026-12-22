@@ -560,7 +560,7 @@ export class Graph implements Ground {
 
   private movers = new Map<string, Mover & { key: string }>();
   private movedBy(T: Shown): Mover & { key: string } {
-    const k = `${T.k} ${key(T.of)} ${T.vs} ${JSON.stringify(T.given)} ${this.scene?.sig}`;
+    const k = `${T.k} ${key(T.of)} ${T.vs} ${T.sum ? `${key(T.sum.of)} ${T.sum.start}` : ''} ${JSON.stringify(T.given)} ${this.scene?.sig}`;
     if (this.movers.size > 24) this.movers.clear();
     if (!this.movers.has(k)) this.movers.set(k, { ...mover(T, T.given), key: k });
     return this.movers.get(k)!;
@@ -604,7 +604,8 @@ export class Graph implements Ground {
     }
     const out: Drawn = s.lines.length ? drawPlane({ pen, plan: s.plan, lines: s.lines, values: s.values, work: this.work, sig: s.sig, hot: this.hot, apart: true, before: id => this.before.get(id) ?? null }) : { spots: [], tracks: [], facts: new Map() };
     for (const T of fields) {
-      const [p] = over, v = p && this.movedBy(T).at(...p).map(x => +x.toPrecision(3));
+      // (behind a path: what it does where the path's point stands)
+      const on = s.trails![0], p = over[0] ?? (on.k === 'path' ? this.movedBy(on).at(on.t) : undefined), v = p && this.movedBy(T).at(...p).map(x => +x.toPrecision(3));
       out.facts.set(T.id, v?.every(Number.isFinite) ? `⟨${v.map(say).join(', ')}⟩ here` : this.through.length ? `the way from ${this.through.map(point).join(', ')}` : 'click a point for the way through it');
     }
     this.paths(s, pen, spot, out.facts);

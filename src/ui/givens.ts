@@ -2,7 +2,8 @@
 // they are written in it, and ; puts them to use (click one and it flies in). Another equation on the
 // stage is a given too. The maths of it: engine/givens.ts; what the page says: doc/givens.ts.
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
-import { key } from '../engine/ast';
+import { eq, key } from '../engine/ast';
+import { alongAt, alongIn, saidOf } from '../engine/along';
 import { GivenMove, givenAt, givenMoves, isFact, useGiven } from '../engine/givens';
 import { Lean, isErr } from '../engine/moves';
 import { toText } from '../engine/print';
@@ -22,10 +23,12 @@ export function facts(this: App): Fact[] {
   const s = this.slot;
   if (!s || s.focus) return [];
   const out: Fact[] = [], seen = new Set<string>();
-  const add = (f: Fact) => { const k = key(f.eq); if (isFact(f.eq) && !seen.has(k)) { seen.add(k); out.push(f); } };
+  const add = (f: Fact) => { const k = key(f.eq); if (!seen.has(k)) { seen.add(k); out.push(f); } };
   this.pagePort.said(homeOf(this, s)).forEach(add);
   sheetFacts(this).forEach(add);
-  return out;
+  // (a field, a path and how far it goes are something to use only where there is a curve to put them in, or were)
+  const n = this.eq && alongAt(this.eq, this.sel), about = new Set(n ? saidOf(alongIn(n.name)!, out.map(f => f.eq)).used : []), used = leaning(this);
+  return out.filter((f, i) => isFact(f.eq) || about.has(i) || used.has(f.at));
 }
 
 /** the givens the steps up to here lean on, by where they are written */
@@ -37,15 +40,18 @@ export function renderGivens(this: App) {
   const host = $('givens'), all = this.mode === 'write' ? [] : this.facts().filter(f => f.slot === undefined);
   host.hidden = !all.length;
   if (!all.length) return;
-  const used = leaning(this), eq = this.eq;
+  const used = leaning(this), line = this.eq;
   const sig = all.map(f => `${f.at}=${key(f.eq)}`).join('|') + `|${document.documentElement.dataset.look}`;
   if (host.dataset.sig !== sig) {
     host.dataset.sig = sig;
     host.innerHTML = '<span class="gv-name">Given</span><span class="gv-row"></span><span class="gv-key"><kbd>;</kbd>use one</span>';
-    host.querySelector('.gv-row')!.replaceChildren(...all.map(f => {
+    // 0 ≤ t ≤ 2π is two things said, and one to look at
+    const other = (f: Fact, k: 0 | 1) => (/^(?:[^:]*:){3}[01]$/.test(f.at) ? all.find(x => x !== f && x.at === f.at.slice(0, -1) + k) : undefined);
+    host.querySelector('.gv-row')!.replaceChildren(...all.filter(f => !other(f, 0)).map(f => {
       const b = document.createElement('button');
       b.className = 'given'; b.type = 'button'; b.dataset.at = f.at; b.title = 'What the page says. Click to use it here';
-      b.append(cardMath(f.eq, 17, 220, 40));
+      const end = other(f, 1);
+      b.append(cardMath(end ? eq(f.eq, end.eq.rhs, '≤') : f.eq, 17, 220, 40));
       b.insertAdjacentHTML('beforeend', '<svg class="gv-tick" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.5 5 9l4.5-6"/></svg>');
       // a click puts it in; dragged, it goes where it is put down
       b.addEventListener('mousedown', ev => { ev.preventDefault(); this.grab(ev, () => this.pickFact(f, b.querySelector<HTMLElement>('.mini')!, ev), () => this.takeFact(f.at)); });
@@ -57,7 +63,7 @@ export function renderGivens(this: App) {
   this.touch(null);
   for (const b of host.querySelectorAll<HTMLElement>('.given')) {
     const f = all.find(x => x.at === b.dataset.at)!;
-    b.classList.toggle('live', !!eq && !!givenAt(eq, null, f.eq));
+    b.classList.toggle('live', !!line && !!givenAt(line, null, f.eq));
     b.classList.toggle('used', used.has(f.at));
   }
 }

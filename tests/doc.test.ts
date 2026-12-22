@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { docLatex, blockLatex, relAt, readDoc, tidyRuns, texText, newDoc, Doc, bodyLatex } from '../src/doc/model';
+import { readLatex } from '../src/doc/latexin';
 
 describe('the page as data', () => {
   it('lines a derivation up at its relation, with each move on the right', () => {
@@ -60,5 +61,14 @@ describe('a derivation as a book sets it', () => {
     // rows written by hand (or read from a file) go out as they were written
     expect(blockLatex({ id: 'b', k: 'math', latex: 'y=2x', lines: [{ latex: 'y=3', rule: '' }] })).toBe('\\begin{align*}\n  y &=2x \\\\\n  y &=3\n\\end{align*}');
     expect(blockLatex({ id: 'c', k: 'math', latex: '(x+1)^2', lines: [{ latex: '= x^2+2x+1', rule: '' }] })).toBe('\\begin{align*}\n  (x+1)^2 & \\\\\n  &= x^2+2x+1\n\\end{align*}');
+  });
+  it('what is written beside the first row, or the only one, is kept', () => {
+    const pair = String.raw`\begin{align*}
+  a &=b && \text{by $(1)$} \\
+  &=c && \text{so}
+\end{align*}`, one = String.raw`\begin{align*}
+  a^2+b^2 &=c^2 && \text{by Pythagoras}
+\end{align*}`;
+    for (const src of [pair, one]) expect(readLatex(src).blocks.map(b => blockLatex(b)).join('\n').replace(/\s+/g, '')).toBe(src.replace(/\s+/g, ''));
   });
 });

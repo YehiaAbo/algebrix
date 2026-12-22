@@ -8,7 +8,7 @@ import { workable } from './pagetools';
 export interface Said { at: string; latex: string }
 
 const FAR = 24, MANY = 8;
-const TOLD = /\b(?:given|if|let|suppose|assum\w*|where|when\w*|with|such that|satisf\w*|knowing|provided|know|for|since|because|have|has)\b/gi;
+const TOLD = /\b(?:given|if|let|suppose|assum\w*|where|when\w*|with|such that|satisf\w*|knowing|provided|know|for|since|because|have|has|along|around|parametri[sz]\w*)\b/gi;
 const ASKED = /\b(?:prove|show|verify|disprove|check|establish|deduce|conclude|whether|is it true|does|do|then|find|evaluate|compute|calculate)\b/gi;
 const lastOf = (r: RegExp, s: string) => { let at = -1; for (const m of s.matchAll(r)) at = m.index; return at; };
 
@@ -28,8 +28,9 @@ export function statements(latex: string): string[] {
   const s = latex.replace(/\\(?:qquad|quad)\b|\\text\s*\{\s*(?:and|,)?\s*\}|\\\\/g, ';').replace(/\\[,!:;]/g, ' ').replace(/&/g, '');
   const out: string[] = []; let deep = 0, from = 0;
   for (let i = 0; i <= s.length; i++) {
-    if ('({['.includes(s[i])) deep++;
-    else if (')}]'.includes(s[i])) deep--;
+    // (the commas of ⟨−y, x⟩ are its own)
+    if ('({['.includes(s[i]) || s.startsWith('\\langle', i)) deep++;
+    else if (')}]'.includes(s[i]) || s.startsWith('\\rangle', i)) deep--;
     if (i === s.length || (deep === 0 && /[,;]/.test(s[i]))) { out.push(s.slice(from, i)); from = i + 1; }
   }
   // a function's name with commas (f(x, y) = …) is one piece, as its brackets hold them
@@ -37,6 +38,12 @@ export function statements(latex: string): string[] {
 }
 
 const equal = (latex: string) => relAt(latex) > 0 && /=/.test(latex);
+/** 0 ≤ t ≤ 2π, or t ∈ [0, 2π], as the two things it says of t */
+function range(latex: string): string[] {
+  const LE = String.raw`(?:\\le(?:q|qslant)?(?![a-zA-Z])|<|≤)`, V = String.raw`([a-zA-Z]|\\(?:theta|tau|lambda|phi)(?![a-zA-Z]))`;
+  const m = new RegExp(`^(.+?)\\s*${LE}\\s*${V}\\s*${LE}\\s*(.+)$`).exec(latex) ?? (n => n && [n[0], n[2], n[1], n[3]])(new RegExp(String.raw`^${V}\s*\\in\s*(?:\\left)?\[\s*(.+?)\s*,\s*(.+?)\s*(?:\\right)?\]$`).exec(latex));
+  return m ? [`${m[1].trim()} \\le ${m[2]}`, `${m[2]} \\le ${m[3].trim()}`] : [];
+}
 
 /** what holds for the work in this block (or, with run, for that formula of a paragraph) */
 export function saidFor(doc: Doc, id: string, run = -1): Said[] {
@@ -45,7 +52,10 @@ export function saidFor(doc: Doc, id: string, run = -1): Said[] {
   // work under a paragraph is about that paragraph: a list item's belongs to its item
   const above = doc.blocks[at - 1], item = here.list ? here : here.k === 'math' && above?.list && above.box === here.box ? above : null;
   const out: Said[] = [], mine = here.k === 'math' ? here.latex.trim() : here.k === 'p' && here.runs[run]?.t === 'math' ? (here.runs[run] as { latex: string }).latex.trim() : '';
-  const say = (b: Block, n: number, latex: string) => statements(latex).forEach((s, j) => { if (equal(s) && s !== mine && s !== workable([mine || ' '], 0)) out.push({ at: `${b.id}:${n}:${j}`, latex: s }); });
+  const say = (b: Block, n: number, latex: string) => statements(latex).forEach((s, j) => {
+    if (equal(s) && s !== mine && s !== workable([mine || ' '], 0)) out.push({ at: `${b.id}:${n}:${j}`, latex: s });
+    range(s).forEach((r, k) => out.push({ at: `${b.id}:${n}:${j}:${k}`, latex: r }));
+  });
   for (let i = at; i >= 0 && i > at - FAR; i--) {
     const b = doc.blocks[i];
     if (b.k === 'h' || (b.k === 'box' && b.id === here.box)) break;
@@ -64,5 +74,5 @@ export function saidFor(doc: Doc, id: string, run = -1): Said[] {
 /** a display's rows are facts each; a chain (a = b, = c) is worth its first line and where it ends */
 function ends(b: MBlock): number[] {
   const rows = [b.latex, ...b.lines.map(l => l.latex)], own = rows.every((r, k) => k === 0 || relAt(r) > 0);
-  return own && !b.lines.some(l => l.rule) ? rows.map((_, k) => k) : rows.length > 1 ? [0, rows.length - 1] : [0];
+  return own && !b.rule && !b.lines.some(l => l.rule) ? rows.map((_, k) => k) : rows.length > 1 ? [0, rows.length - 1] : [0];
 }

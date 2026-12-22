@@ -3,6 +3,7 @@
 // write it is found by matching values, not looked up in a list of identities, so x² + y², x⁴ + y⁴ and
 // x/y + y/x are all the same move. Pure.
 import { CONSTS, Eq, Node, add, children, cloneFresh as fresh, find, frac, key, mul, neg, num, pow, relOf, replace, sym, symbols, walk, withChildren, evaluate } from './ast';
+import { alongAt, alongIn, putPath, saidOf } from './along';
 import { compile } from './compile';
 import { subIn } from './general';
 import { Checked, CheckedResult, checked, isErr } from './moves';
@@ -176,6 +177,9 @@ export function givenMoves(e: Eq, facts: Eq[], sel: string | null): GivenMove[] 
   const take = (kind: GivenMove['kind'], r: CheckedResult, of: number[]) => { if (isErr(r) || seen.has(key(r.eq))) return false; seen.add(key(r.eq)); out.push({ kind, step: r, facts: of }); return true; };
   const ready = facts.map((f, i) => ({ f, i })).filter(({ f }) => isFact(f) && key(f) !== key(e));
   const direct = new Set<number>();
+  // ∫_C 𝐅·d𝐫, when they say what 𝐅 is and where C goes
+  const n = alongAt(e, sel), S = n && saidOf(alongIn(n.name)!, facts);
+  if (n && S?.path && S.on && S.ends) take('use', putPath(e, n, S.on, S.path, ...S.ends), S.used);
   for (const { f, i } of ready) if (take('use', useGiven(e, sel, f), [i])) direct.add(i);
   // written with them: the biggest piece that can be, with the fewest facts
   const left = ready.map(({ f, i }) => ({ g: letters(f.rhs).length ? (letters(f.lhs).length ? null : f.rhs) : f.lhs, i })).filter((x): x is { g: Node; i: number } => !!x.g && x.g.k !== 'sym').slice(0, 7);

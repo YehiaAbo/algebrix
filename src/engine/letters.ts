@@ -67,7 +67,7 @@ export function noVectors<T>(f: () => T): T {
   try { return f(); } finally { VECTORS.size = was; }
 }
 /** names papers give to vectors: 𝐫, r⃗, and î, ĵ, k̂ */
-export const vectorName = (name: string) => VECTORS.size.has(name) || /\u20d7|^[ijkıȷ]\u0302$|[\u{1D400}-\u{1D433}\u{1D468}-\u{1D49B}\u{1D71C}-\u{1D755}]/u.test(name);
+export const vectorName = (name: string) => !longName(name) && (VECTORS.size.has(name) || /\u20d7|^[ijkıȷ]\u0302$|[\u{1D400}-\u{1D433}\u{1D468}-\u{1D49B}\u{1D71C}-\u{1D755}]/u.test(name));
 
 /* ---------- 𝐢, 𝐣, 𝐤: the unit vectors along the axes ---------- */
 
@@ -102,6 +102,8 @@ export function unitLike(name: string, axis: number): string {
   return (plain ? ([...UNITS.names].some(n => /^[ıȷ]/.test(n)) ? 'ıȷk' : 'ijk')[axis] : String.fromCodePoint(first + axis)) + p.accent;
 }
 
+/** ∫_C 𝐅·d𝐫: one number under a long name (engine/along.ts reads it) */
+export const longName = (name: string) => /^[∫∮]/.test(name);
 /** letters LaTeX sets upright: capital Greek, and the other alphabets */
 export const upright = (c: string) => /^[ΓΔΘΛΞΦΨΩ∅∞]$/.test(c) || BACK.has(c);
 

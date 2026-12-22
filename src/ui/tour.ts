@@ -466,6 +466,7 @@ export const TOURS: TourDef[] = [
       { load: '<-y, x>', say: `A field: an arrow at every place. ${C('a')}, then type a path and where it starts and stops, <b>cos t, sin t, 0, 2pi</b>, and press <kbd>Enter</kbd>.`, done: t => text(t.app).startsWith('∫') },
       { say: 'Press <kbd>e</kbd>: the field goes the path’s way all along it, so the work is the length of the circle.', done: t => !calcLeft(t.app) },
       { load: '<2x y, x^2 + 1>', say: `This one is the gradient of something. ${C('p')} finds it; its level curves cross every arrow straight on.`, done: t => t.app.slots.length === 2 },
+      { load: 'int_C <-y, x> . dr', say: `The way a book asks for the work: C is a curve it names (you would type int_C). ${C('p')} puts a path in: <b>cos t, 2 sin t, 0, 2pi</b>, then <kbd>Enter</kbd>. In a document it is read from the sentence.`, done: t => text(t.app).startsWith('∫_{0}') },
     ],
   },
   {

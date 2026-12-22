@@ -26,6 +26,10 @@ export interface Trail {
   order: 1 | 2;
   /** the function a field is the gradient of: its level curves lie behind it */
   from?: Node;
+  /** what is added up along a path (𝐅·d𝐫, or f ds when pull is false), from this value of its letter on */
+  sum?: { of: Node; pull: boolean; start: number };
+  /** a field that a path runs through: behind it */
+  quiet?: true;
 }
 /** one in a picture: whose line it is, its other letters' values, how far its letter runs and where it stands */
 export interface Shown extends Trail { id: string; hue: number; given: Record<string, number>; lo: number; hi: number; t: number; step: number }
@@ -94,7 +98,10 @@ export function trailOf(e: Eq, first?: Eq): Trail | null {
 
 type Way = (...xs: number[]) => number[];
 /** its place, its velocity and its acceleration at a value of its letter (the last two for a path) */
-export interface Mover { at: Way; vel: Way; acc: Way }
+export interface Mover { at: Way; vel: Way; acc: Way; sum?: Summed }
+/** what is added up along a path: what is there (𝐅, or the one number f), as much of it as counts there, how much it
+ *  comes to by then, and the longest 𝐅 there is on the way */
+interface Summed { there: Way; gain: (t: number) => number; upTo: (t: number) => number; most: number }
 export function mover(T: Trail, given: Record<string, number>): Mover {
   const es = entries(T.of), v = T.vs[0];
   const all = (ns: (Node | null)[]): Way | null => { if (ns.some(n => !n)) return null; const fs = ns.map(n => compile(n!, T.vs, given)); return (...xs) => fs.map(f => f(...xs)); };
@@ -102,7 +109,14 @@ export function mover(T: Trail, given: Record<string, number>): Mover {
   if (T.k !== 'path') return { at, vel: at, acc: at };
   const near = (f: Way, h: number): Way => x => { const a = f(x - h), b = f(x + h); return a.map((p, i) => (b[i] - p) / (2 * h)); };
   const d1 = es?.map(x => CALC.partialOf(x, v)) ?? [null], vel = all(d1) ?? near(at, 1e-4);
-  return { at, vel, acc: all(d1.map(x => x && CALC.partialOf(x, v))) ?? near(vel, 1e-3) };
+  return { at, vel, acc: all(d1.map(x => x && CALC.partialOf(x, v))) ?? near(vel, 1e-3), ...(T.sum ? { sum: summed(T, T.sum, vel, given) } : {}) };
+}
+function summed(T: Trail, { of, pull, start }: NonNullable<Trail['sum']>, vel: Way, given: Record<string, number>): Summed {
+  const fs = (pull ? entries(of)! : [of]).map(n => compile(n, T.vs, given)), there: Way = t => fs.map(f => f(t));
+  const gain = (t: number) => { const f = there(t), v = vel(t); return pull ? f.reduce((s, x, i) => s + x * v[i], 0) : f[0] * Math.hypot(...v); };
+  // (Simpson's rule: what every book's path gives comes out exact to the digits that are shown)
+  const upTo = (t: number) => { const n = 400, h = (t - start) / n; let s = gain(start) + gain(t); for (let i = 1; i < n; i++) s += gain(start + i * h) * (i % 2 ? 4 : 2); return (s * h) / 3; };
+  return { there, gain, upTo, most: 0 };
 }
 
 const turns = (n: Node, v: string) => some(n, m => m.k === 'fn' && ['sin', 'cos', 'tan', 'sec', 'csc', 'cot'].includes(m.name) && symbols(m.arg).includes(v));
@@ -131,6 +145,8 @@ export const runOf = (T: Shown, m: Mover): number[][] => Array.from({ length: PO
 /** the places a view should hold: all of a path that goes round, the middle of one that runs away, and its arrow */
 export function trailSpots(T: Shown): number[][] {
   const O = Array(T.size).fill(0);
+  // (a field behind a path shows what is round the path)
+  if (T.quiet) return [];
   if (T.k === 'field') return T.size === 2 ? [[-4, -4], [4, 4]] : [[4, 4, 4]];
   const m = mover(T, T.given);
   if (T.k === 'sheet') {
@@ -169,6 +185,7 @@ function piecesOf(run: number[][], far: number): number[][][] {
 export function pathFact(T: Shown, m: Mover): string {
   const p = m.at(T.t), v = m.vel(T.t), a = m.acc(T.t), clean = (q: number[]) => q.map(x => (Math.abs(x) < 1e-9 ? 0 : x));
   if (![...p, ...v].every(Number.isFinite)) return `nothing at ${T.vs[0]} = ${say(T.t)}`;
+  if (m.sum) { const s = m.sum.upTo(T.t); return [`at ${point(clean(p))}`, Number.isFinite(s) ? `${say(Math.abs(s) < 1e-9 ? 0 : +s.toPrecision(12))} ${T.t === (T.sum!.start === T.lo ? T.hi : T.lo) ? 'in all' : 'so far'}` : 'it has no value on the way'].join('  ·  '); }
   return [`at ${point(clean(p))}`, `velocity ⟨${clean(v).map(say).join(', ')}⟩, speed ${say(Math.hypot(...v))}`, ...(T.order > 1 ? [`acceleration ⟨${clean(a).map(say).join(', ')}⟩`] : [])].join('  ·  ');
 }
 
@@ -189,6 +206,23 @@ export function drawPath(pen: Pen, spot: (p: number[]) => Pt, T: Shown, m: Mover
   const at = Math.round(((t - T.lo) / (T.hi - T.lo)) * POINTS), P = was ? run[at] : m.at(t), v = m.vel(t), a = m.acc(t);
   if (!P?.every(x => Number.isFinite(x) && Math.abs(x) <= far)) return;
   const [x, y] = spot(P), O = spot(P.map(() => 0)), tip = (d: number[]) => spot(P.map((p, i) => p + d[i]));
+  if (m.sum) {
+    // as far as it has come, stronger; there what the field does, and as much of it as goes the path's way
+    const from = T.sum!.start === T.lo ? 0 : POINTS, done = run.slice(Math.min(from, at), Math.max(from, at) + 1);
+    pen.pieces(piecesOf(done, far).map(p => p.map(spot)), color, { width: 4.5 });
+    if (T.sum!.pull && v.every(Number.isFinite) && Math.hypot(...v)) {
+      const f = m.sum.there(t), wide = Math.max(...P.map((_, i) => { const xs = run.filter((_, k) => k % 12 === 0).map(q => q[i]).filter(Number.isFinite); return Math.max(...xs) - Math.min(...xs); }));
+      const most = m.sum.most ||= Math.max(...Array.from({ length: 61 }, (_, i) => Math.hypot(...m.sum!.there(T.lo + ((T.hi - T.lo) * i) / 60))).filter(Number.isFinite), 1e-9), k = (0.42 * wide) / most;
+      const l2 = v.reduce((s, q) => s + q * q, 0), on = f.reduce((s, q, i) => s + q * v[i], 0) / l2, full = tip(f.map(q => q * k)), shadow = tip(v.map(q => q * on * k));
+      if (f.every(Number.isFinite)) {
+        pen.pieces([[full, shadow]], css('--ink'), { width: 1.25, alpha: 0.5, dash: [3, 4] });
+        pen.pieces([[[x, y], shadow]], hue(T.hue + 2), { width: 6 });
+        pen.arrow([x, y], full, hue(T.hue + 1));
+      }
+    }
+    pen.dot(x, y, color, { ring: true, r: 6 });
+    return;
+  }
   pen.pieces([[O, [x, y]]], css('--ink'), { width: 1.25, alpha: 0.4, dash: [4, 4] });
   if (box) pen.pieces([[[x, y], spot([P[0], P[1], -box.R])]], css('--ink'), { width: 1.25, alpha: 0.3, dash: [2, 5] });
   if (T.order > 1 && a.every(Number.isFinite)) pen.arrow([x, y], tip(a), hue(T.hue + 2));
@@ -209,6 +243,7 @@ export function levelsOf(n: Node, vs: string[], given: Record<string, number>, F
 /** the arrow at each crossing of a grid, longer and brighter where the field is stronger, and the way through each
  *  of these points. sown: how much of the last of them is there */
 export function drawField(pen: Pen, T: Shown, m: Mover, levels: number[][], through: Pt[], sown = 1) {
+  const color = T.quiet ? css('--muted') : hue(T.hue), strong = T.quiet ? 0.62 : 1;
   const { F } = pen, step = niceStep(32 / F.sx), cell = step * F.sx, all: { at: Pt; v: Pt; size: number }[] = [];
   for (const line of levels) pen.segments(line, css('--ink'), { width: 1.1, alpha: 0.22 });
   for (let i = Math.ceil(F.x0 / step) - 1; i * step <= F.x1 + step; i++) for (let j = Math.ceil(F.y0 / step) - 1; j * step <= F.y1 + step; j++) {
@@ -224,7 +259,7 @@ export function drawField(pen: Pen, T: Shown, m: Mover, levels: number[][], thro
     shafts[band].push([[x, y], [tip[0] - p * h * 0.8, tip[1] - q * h * 0.8]]);
     heads[band].push([tip, [tip[0] - p * h - q * h * 0.45, tip[1] - q * h + p * h * 0.45], [tip[0] - p * h + q * h * 0.45, tip[1] - q * h - p * h * 0.45]]);
   }
-  shafts.forEach((ps, i) => { const alpha = 0.28 + (0.6 * i) / (BANDS - 1); pen.pieces(ps, hue(T.hue), { width: 1.4, alpha }); pen.fill(heads[i], hue(T.hue), alpha); });
+  shafts.forEach((ps, i) => { const alpha = (0.28 + (0.6 * i) / (BANDS - 1)) * strong; pen.pieces(ps, color, { width: 1.4, alpha }); pen.fill(heads[i], color, alpha); });
   through.forEach((q, i) => {
     const c = hue(T.hue + 1 + i), grown = i === through.length - 1 ? sown : 1, ways = ([1, -1] as const).map(d => { const w = driven(m.at, F, q, d); return w.slice(0, Math.max(2, Math.ceil(w.length * grown))); });
     pen.pieces(ways, c);
@@ -253,14 +288,15 @@ function driven(at: Way, F: Frame, q: Pt, dir: 1 | -1): Pt[] {
 
 /** a field in space: an arrow at each of 5 by 5 by 5 places, the near ones stronger */
 export function drawField3(pen: Pen, spot: (p: number[]) => Pt, T: Shown, m: Mover, { R, depth }: Box) {
+  const color = T.quiet ? css('--muted') : hue(T.hue), strong = T.quiet ? 0.6 : 1;
   const step = niceStep(R / 2.6), n = Math.floor((0.85 * R) / step), at = Array.from({ length: 2 * n + 1 }, (_, i) => (i - n) * step), all = at.flatMap(x => at.flatMap(y => at.map(z => ({ p: [x, y, z], v: m.at(x, y, z) })))).filter(o => o.v.every(Number.isFinite));
   const top = Math.max(...all.map(o => Math.hypot(...o.v)), 1e-9);
   for (const { p, v, d } of all.map(o => ({ ...o, d: depth(o.p) / (R * 1.75) })).sort((a, b) => b.d - a.d)) {
-    const size = Math.hypot(...v), k = Math.sqrt(size / top) * 0.85 * step, a = spot(p), b = size ? spot(p.map((x, i) => x + (v[i] / size) * k)) : a, l = Math.hypot(b[0] - a[0], b[1] - a[1]), alpha = Math.min(1, 0.62 - 0.38 * d);
-    if (l < 1.5) { pen.fill([[[a[0] - 1.5, a[1] - 1.5], [a[0] + 1.5, a[1] - 1.5], [a[0] + 1.5, a[1] + 1.5], [a[0] - 1.5, a[1] + 1.5]]], hue(T.hue), alpha); continue; }
+    const size = Math.hypot(...v), k = Math.sqrt(size / top) * 0.85 * step, a = spot(p), b = size ? spot(p.map((x, i) => x + (v[i] / size) * k)) : a, l = Math.hypot(b[0] - a[0], b[1] - a[1]), alpha = Math.min(1, 0.62 - 0.38 * d) * strong;
+    if (l < 1.5) { pen.fill([[[a[0] - 1.5, a[1] - 1.5], [a[0] + 1.5, a[1] - 1.5], [a[0] + 1.5, a[1] + 1.5], [a[0] - 1.5, a[1] + 1.5]]], color, alpha); continue; }
     const u = (b[0] - a[0]) / l, w = (b[1] - a[1]) / l, h = Math.min(8, l * 0.45);
-    pen.pieces([[a, [b[0] - u * h * 0.8, b[1] - w * h * 0.8]]], hue(T.hue), { width: 1.7 - 0.5 * d, alpha });
-    pen.fill([[b, [b[0] - u * h - w * h * 0.45, b[1] - w * h + u * h * 0.45], [b[0] - u * h + w * h * 0.45, b[1] - w * h - u * h * 0.45]]], hue(T.hue), alpha);
+    pen.pieces([[a, [b[0] - u * h * 0.8, b[1] - w * h * 0.8]]], color, { width: 1.7 - 0.5 * d, alpha });
+    pen.fill([[b, [b[0] - u * h - w * h * 0.45, b[1] - w * h + u * h * 0.45], [b[0] - u * h + w * h * 0.45, b[1] - w * h - u * h * 0.45]]], color, alpha);
   }
 }
 

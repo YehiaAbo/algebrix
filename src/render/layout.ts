@@ -1,9 +1,10 @@
 // Math layout: turns a tree into positioned glyphs. Every glyph carries a stable
 // key derived from node ids, and the ids of all nodes that own it, so the stage
 // can animate glyphs between layouts and draw selection boxes.
-import { Node, crossHeld, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, dotted, setApart, logBase } from '../engine/ast';
+import { Node, children, withChildren, crossHeld, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, dotted, setApart, logBase } from '../engine/ast';
 import { isNeg, absOf, signKey } from '../engine/terms';
-import { ACCENTS, nameParts, upright, wordUnder } from '../engine/letters';
+import { alongIn } from '../engine/along';
+import { ACCENTS, longName, nameParts, upright, wordUnder } from '../engine/letters';
 
 export type GlyphKind = 'text' | 'sign' | 'eq' | 'bar' | 'paren' | 'rad' | 'int' | 'sum' | 'prod';
 export interface Glyph {
@@ -25,6 +26,8 @@ export interface Glyph {
   /** the line through something crossed out (a bar glyph), and the glyphs it crosses */
   strike?: boolean;
   dim?: boolean;
+  /** ∮: a ring round the middle of the ∫ */
+  ring?: boolean;
   x: number; y: number; w: number; h: number;
   /** font size (px) the glyph is drawn at */
   s: number;
@@ -160,6 +163,20 @@ function named(name: string, s: number, id: string, me: string[], from?: string,
     gs: [...box.gs, ...shift(under, box.w, drop), ...shift(after, box.w, 0)],
   };
 }
+/** ∫_C 𝐅·d𝐫, one letter with a long name: drawn as the integral it says, and aimed at as one piece */
+function along(name: string, s: number, id: string, me: string[], c: Ctx, from?: string): Box {
+  const A = alongIn(name)!, as = (k: string) => from && k + from, one = A.what.k === 'num' && A.what.v === 1;
+  let made = 0;
+  const ours = (n: Node): Node => { const m = { ...n, id: `${id}.${made++}`, from: undefined }; return children(m).length ? withChildren(m, children(m).map(ours)) : m; };
+  const what = L(ours(A.what), s, [], c), body = A.by && (A.what.k === 'add' || A.what.k === 'neg') ? parens(what, s, id, me, from) : what;
+  const top = Math.max(1.36 * s, body.asc + 0.2 * s), bot = Math.max(0.86 * s, body.desc + 0.2 * s), w = Math.min(0.85 * s, 0.32 * (top + bot));
+  const sign: Glyph = { key: `i${id}`, from: as('i'), kind: 'int', ...(A.round ? { ring: true } : {}), x: 0, y: -top, w, h: top + bot, s, owners: me };
+  const ss = Math.max(s * 0.6, c.base * 0.36), on = named(A.on, ss, id, me, from, 'ion'), low = bot - 0.05 * s;
+  const op: Box = { w: Math.max(w, w * 0.62 + on.w), asc: top, desc: Math.max(bot, low + on.desc), gs: [sign, ...shift(on, w * 0.62, low)] };
+  const d = A.by ? [A.dot ? text('·', s, `ip${id}`, me, false) : 0, A.dot ? 0.08 * s : 0.16 * s, text('d', s, `id${id}`, me, false, as('id')), 0.02 * s, named(A.by, s, id, me, from, 'iv')] : [];
+  const all = row([op, 0.2 * s, ...(one ? [] : [body, A.dot ? 0.08 * s : 0]), ...d]);
+  return { ...all, gs: all.gs.map(g => ({ ...g, owners: me })) };
+}
 const shiftedUp = (b: Box, by: number): Box => ({ ...b, asc: b.asc + by, desc: b.desc - by, gs: shift(b, 0, -by) });
 
 const fracSize = (s: number, c: Ctx) => Math.max(s * (s >= c.base * 0.9 ? 0.8 : 0.78), c.base * 0.42);
@@ -249,6 +266,7 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
         const up: Box = { w: two.w, asc: rise + two.asc, desc: 0, gs: shift(two, 0, -rise) };
         return row([d, 0.015 * s, up, 0.03 * s, text(n.name.slice(2), s, `s${n.id}`, me, true, from && `s${from}`)]);
       }
+      if (longName(n.name)) return along(n.name, s, n.id, me, c, from);
       if (isDiff(n.name)) return row([text('d', s, `sd${n.id}`, me, false, from && `sd${from}`), 0.02 * s, named(n.name.slice(1), s, n.id, me, from)]);
       return named(n.name, s, n.id, me, from);
     }
@@ -475,7 +493,7 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
         return simple ? row([head, 0.12 * s, a]) : row([head, 0.04 * s, parens(a, s, fb.id, fme, ffrom)]);
       }
       let b = L(n.base, s, me, c);
-      if (!(n.base.k === 'sym' || (n.base.k === 'num' && n.base.v >= 0) || n.base.k === 'sqrt' || n.base.k === 'mat' || (n.base.k === 'fn' && (n.base.name === 'abs' || n.base.name === 'fact')))) b = parens(b, s, n.base.id, me);
+      if (!((n.base.k === 'sym' && !longName(n.base.name)) || (n.base.k === 'num' && n.base.v >= 0) || n.base.k === 'sqrt' || n.base.k === 'mat' || (n.base.k === 'fn' && (n.base.name === 'abs' || n.base.name === 'fact')))) b = parens(b, s, n.base.id, me);
       const es = Math.max(s * 0.62, c.base * 0.36);
       const e = L(n.exp, es, me, c);
       const rise = Math.max(0.44 * s, b.asc - 0.5 * es * ASC);

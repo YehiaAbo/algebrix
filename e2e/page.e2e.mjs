@@ -1218,6 +1218,30 @@ The square of a sum opens as
     assert(!(await given()).some(t => t.includes('used')), `nothing used: ${await given()}`);
   },
 
+  async 'an integral over C on the page: the field, the path and how far it goes come from the sentence, y writes the work, and a new end plays it again'(h) {
+    const { load, p, key, assert, wait, until } = h;
+    await load('2x + 3 = 7');
+    const tex = String.raw`\documentclass{article}
+\begin{document}
+Evaluate $\int_C \mathbf{F}\cdot d\mathbf{r}$, where $\mathbf{F}(x,y)=\langle -y,x\rangle$ and $C$ is the curve $\mathbf{r}(t)=\langle \cos t, 2\sin t\rangle$, $0\le t\le 2\pi$.
+\end{document}`;
+    await p.setInputFiles('.page-file', { name: 'line.tex', mimeType: 'text/x-tex', buffer: Buffer.from(tex) }); await wait(900);
+    const into = async (i, at) => { const f = await h.steady(p.locator('.tx-pages .tx-m').nth(i)); await p.mouse.click(f.x + f.width * at, f.y + f.height * 0.6); await wait(300); };
+    await into(0, 0.5); await key('Control+Enter'); await until(s => s.eq === '∫_C 𝐅·d𝐫', 'on the stage as it is written');
+    const given = () => p.evaluate(() => [...document.querySelectorAll('#givens .given')].map(b => b.classList.contains('used')));
+    assert((await given()).length === 3, `the field, the path and how far: ${await given()}`);
+    await key('c'); await wait(250); await key('p'); await until(s => s.eq === '∫_{0}^{2π} ⟨−2 sin(t), cos(t)⟩·d/dt(⟨cos(t), 2 sin(t)⟩) dt', 'the path put in');
+    assert((await given()).every(Boolean), 'each is ticked');
+    await key('c'); await wait(250); await key('d'); await until(s => s.eq === '∫_{0}^{2π} ⟨−2 sin(t), cos(t)⟩·⟨−sin(t), 2 cos(t)⟩ dt', 'the velocity');
+    await key('s'); await until(s => s.eq === '∫_{0}^{2π} (2 sin(t)^2 + 2 cos(t)^2) dt', 'the dot product'); await key('e'); await until(s => s.eq === '4π', 'worked out', 9000);
+    await key('y'); await wait(600);
+    const rows = async () => (await doc(p)).blocks.find(b => b.k === 'math').lines.map(l => l.latex.replace(/\s/g, ''));
+    assert((await rows()).length > 3 && (await rows()).at(-1) === '=4\\pi', `on the page: ${JSON.stringify(await rows())}`);
+    // 2π becomes 2, in the sentence
+    await into(5, 0.97); await key('End', 'Backspace'); await until(s => s.eq === '4', 'the work follows', 9000);
+    assert((await rows()).at(-1) === '=4', `and so does the page: ${JSON.stringify(await rows())}`);
+  },
+
   async 'a given changed on the page plays the work again: the stage, the lines kept, and the way before in the tree; Ctrl+Z puts it back'(h) {
     const { load, p, key, assert, wait, until } = h;
     await load('2x + 3 = 7');

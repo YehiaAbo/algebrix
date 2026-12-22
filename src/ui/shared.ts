@@ -108,6 +108,9 @@ export function livePreview(src: string): { eq: Eq; partial: boolean; exact: boo
   // the first integral closes with dx; once a d-letter is typed, the next one waits as d□
   const dv = /(?:^|[^a-zA-Z])d[a-zA-Z](?![a-zA-Z(])/.test(t) ? ' d□' : ' dx';
   const ENDS = ['', '□', ' □', ' □ □', ' x->□ □', dv, ' □' + dv, ' □ □' + dv, '^□ □' + dv, '□^□ □' + dv, '_{n=□}^{□} □', ' □)'];
+  // ∫_C, ∮_C: along a curve, still to be told what is
+  if (/(?:oint|∮)$/.test(t)) ENDS.unshift('_□ d□');
+  if (/(?:oint|∮)_|(?:^|[^a-zA-Z])(?:int|∫)_\s*\{?\s*[CγΓ][_\w{}]*(?!\S*\s*\^)/.test(t)) ENDS.unshift('', ' d□', '□ d□', ' □ d□');
   for (let i = 0; i < 16; i++) {
     const base = t.trimEnd();
     if (!base) return null;

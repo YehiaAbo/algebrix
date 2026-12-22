@@ -194,7 +194,7 @@ export class PagePort implements WorkPort {
   written() {
     clearTimeout(this.later);
     // once you pause: it reads the problem's formulas again, and the work follows what they say now
-    this.later = window.setTimeout(() => { this.app.follow(); this.app.renderGivens(); this.markTree(); }, 160);
+    this.later = window.setTimeout(() => { this.app.follow(); this.app.renderGivens(); if (this.app.eq) this.app.drawGraph(false, true); this.markTree(); }, 160);
   }
   private later = 0;
 

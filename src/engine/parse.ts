@@ -75,6 +75,28 @@ const SET_CMDS: Record<string, string> = {
 };
 const SET_OPS = ['∪', '∩', '∖', '△'];
 
+/** ∫_C 𝐅·d𝐫, ∮_C f ds, ∫_C P dx + Q dy at the start of a text: the name it goes by, and how much of the text it is */
+function named(s: string): { name: string; length: number } | null {
+  const C = `(?:${ONE}|□)(?:_(?:[a-zA-Z0-9]|\\{(?:\\w+|□)\\}))?`, m = new RegExp(`^(∮|∫|\\\\?o?int(?![a-zA-Z]))\\s*_\\s*(?:(${C})(?![a-zA-Z0-9])|\\{\\s*(${C})\\s*\\})(?!\\s*\\^)`, 'u').exec(s);
+  if (!m) return null;
+  const body = s.slice(m[0].length), stop = /[=<>≤≥]/.exec(body)?.index ?? body.length, on = (m[2] ?? m[3]).replace(/_\{(\w|□)\}$/, '_$1'), sign = /^\\?o|∮/.test(m[1]) ? '∮' : '∫';
+  const by = new RegExp(`(?:^|[^a-zA-Z])d\\s?([𝐫𝐬𝐥□]|[rsl]\u20d7?)(?![a-zA-Z(])`, 'u').exec(body.slice(0, stop));
+  if (by) {
+    const what = body.slice(0, by.index + by[0].indexOf('d')).trim(), dot = /(?:[·*.]|\\cdot|dot)$/.exec(what), inner = what.slice(0, dot?.index).trim();
+    return { name: `${sign}_${on} ${inner ? toText(parseExpr(inner)) : ''}${dot ? '·' : inner ? ' ' : ''}d${by[1]}`, length: m[0].length + by.index + by[0].length };
+  }
+  const forms = [...body.slice(0, stop).matchAll(/d[xyz](?![a-zA-Z])/g)].pop();
+  if (!forms) throw new ParseError(`Finish ∫_${on} with d𝐫, ds, or dx and dy.`);
+  // each d takes what stands before it: x/(y + 1) dx is x/(y + 1) times dx
+  const length = forms.index + forms[0].length, parts: Node[] = [];
+  for (let at = 0; at < length;) {
+    const d = /d([xyz])(?![a-zA-Z])/.exec(body.slice(at, length))!, t = body.slice(at, at + d.index).trim(), minus = /^[-−]/.test(t), f = t.replace(/^[-−+]\s*/, '');
+    const one = mul([...(f ? [parseExpr(f)] : []), sym(`d${d[1]}`)]), term = f ? one : sym(`d${d[1]}`);
+    parts.push(minus ? neg(term) : term); at += d.index + d[0].length;
+  }
+  return { name: `${sign}_${on} ${toText(parts.length > 1 ? add(parts) : parts[0])}`, length: m[0].length + length };
+}
+
 function tokenize(src: string): Tok[] {
   const s = plain(src).replace(/\\?binom(?=\s*\()/g, 'C');
   const out: Tok[] = [];
@@ -121,6 +143,9 @@ function tokenize(src: string): Tok[] {
     // dy = x y dx: outside an integral, d and one letter on its own is a differential
     const diff = noInt && !prevLetter ? /^d([a-zA-Zα-ω])(?![a-zA-Zα-ω0-9(′'_])/.exec(rest) : null;
     if (diff) { out.push({ t: 'id', v: 'd' + diff[1] }); i += 2; continue; }
+    // ∫_C f ds: along a curve that is only named, one piece (engine/along.ts)
+    const lastCmd = out[out.length - 1], alongC = (prevLetter && !/^[∫∮\\]/.test(rest)) || (lastCmd?.t === 'cmd' && lastCmd.v === 'int') ? null : named(rest);
+    if (alongC) { out.push({ t: 'id', v: alongC.name }); i += alongC.length; continue; }
     // integral signs stack, even typed together: intint, \int\int, ∫∫, iint, ∬, \iiint
     const stacking = /^(?:[∫∬∭\\])/.test(rest) || /(?:int|integral|∫|\^pi|\^[a-zA-Zα-ω])$/.test(s.slice(0, i));
     const big = prevLetter && !stacking ? null : /^(?:[∫∬∭]|\\i{0,2}int(?:(?![a-zA-Z])|(?=i{0,2}int))|integral(?:(?![a-zA-Z])|(?=i{0,2}int))|i{0,2}int(?:(?![a-zA-Z])|(?=i{0,2}int))|Σ|∑|\\sum(?![a-zA-Z])|sum(?![a-zA-Z])|∏|Π|\\prod(?![a-zA-Z])|prod(?![a-zA-Z]))/.exec(rest);

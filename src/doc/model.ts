@@ -69,8 +69,9 @@ export type HBlock = Common & { k: 'h'; text: string; level?: 1 | 2 | 3; star?: 
 /** num: it carries a number, (1), and label is how references name it */
 /** show: which kept lines the paper shows: every one (by default), the key moves, or only the final line */
 /** long: an align of one row, or a split in an equation: never the smaller room above and below that a short line before gives */
+/** rule: what a file has written beside the first row (a line's own is on it) */
 /** edit: (only while drawn, never saved) the row being written, set whole so the caret can stand anywhere in it */
-export type MBlock = Common & { k: 'math'; latex: string; lines: Line[]; work?: string; from?: string; since?: number; row?: number; of?: { id: string; n: number; was: string }; num?: true; label?: string; show?: 'key' | 'final'; edit?: number; cap?: Run[]; capBelow?: true; tag?: string; each?: true; off?: true; long?: true };
+export type MBlock = Common & { k: 'math'; latex: string; rule?: string; lines: Line[]; work?: string; from?: string; since?: number; row?: number; of?: { id: string; n: number; was: string }; num?: true; label?: string; show?: 'key' | 'final'; edit?: number; cap?: Run[]; capBelow?: true; tag?: string; each?: true; off?: true; long?: true };
 /** the head of a box: Theorem (its title), Definition, Example, Exercise, Proof… */
 export type BoxBlock = Common & { k: 'box'; kind: string; title: string; label?: string };
 /** a figure: the picture (a data URL; empty when a .tex named a file the page doesn't have), the file
@@ -387,14 +388,14 @@ export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
     const cap = `  \\caption{${runsLatex(b.cap, refs)}}${b.label ? `\\label{${b.label}}` : ''}`;
     return `\\begin{table}[htbp]\n  \\centering\n${b.capBelow ? '' : cap + '\n'}${b.latex.trim()}\n${b.capBelow ? cap + '\n' : ''}\\end{table}`;
   }
-  if (!b.lines.length && b.long) { const env = `align${b.num ? '' : '*'}`; return `\\begin{${env}}\n  ${alignLine(b.latex)}${label}\n\\end{${env}}`; }
+  if (!b.lines.length && (b.long || b.rule)) { const env = `align${b.num ? '' : '*'}`; return `\\begin{${env}}\n  ${alignLine(b.latex, b.rule)}${label}\n\\end{${env}}`; }
   if (!b.lines.length) return b.num ? `\\begin{equation}${label}\n  ${b.latex}\n\\end{equation}` : `\\[\n  ${b.latex}\n\\]`;
   // the lines the paper shows, each in full, then set as a book sets them (= the rest under the same left
   // side); rows written by hand (or read from a file) go out as they were written
   const every = [b.latex, ...b.lines.map(l => l.latex)], shown = shownLines(b);
   const lines = shown.map(i => ({ latex: kept(b) ? fullRow(every, i + 1) : every[i + 1], rule: b.show === 'final' ? '' : b.lines[i].rule }));
   const all = [b.latex, ...lines.map(l => l.latex)], bare = kept(b) ? bareRows(all) : all.map(() => false);
-  const rows = [alignLine(b.latex), ...lines.map((l, i) => alignLine(l.latex, l.rule, bare[i + 1]))]
+  const rows = [alignLine(b.latex, b.show === 'final' ? '' : b.rule), ...lines.map((l, i) => alignLine(l.latex, l.rule, bare[i + 1]))]
     // a row with no relation over one that starts at = is that row's left side: (x+1)^2 & then &= …
     .map((r, k) => (relAt(all[k]) < 0 && relAt((all[k + 1] ?? '').trim()) === 0 && r.startsWith('&') && !r.includes('&&') ? `${r.slice(1)} &` : r));
   // numbered row by row (align): each row its \label, \tag or \nonumber

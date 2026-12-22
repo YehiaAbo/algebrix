@@ -1,0 +1,18 @@
+1 135.27  149.27 The  170.31 work  195.26 along  222.42 the  240.12 curve,  270.20 with  302.28 reason  333.96 beside  364.77 each  387.75 row  407.43 that  429.58 leaves  458.72 little
+1 147.27  134.27 room.
+1 173.92  223.72 sin  245.71 cos  288.83 sin  317.50 cos  341.71 dt  360.53 by  374.43 what  399.43 the  416.65 path  439.99 says  461.21 of  472.60 it
+1 202.68  213.71 dt  360.53 since  385.02 the  402.25 squares  437.66 add  457.11 up
+1 229.74  134.27 The  154.82 same  179.87 rows  203.00 with  234.12 longer  264.15 reason,  298.13 more  323.15 than  346.49 the  363.72 line  382.61 can  400.94 hold.
+1 258.33  223.70 sin  245.70 cos  288.81 sin  317.48 cos  341.70 dt  360.51 by  374.41 what  399.41 the  416.63 path  439.97 says  461.19 of  472.58 it  482.59 here
+1 279.84  360.51 plug  382.74 in  394.42 the  411.64 bounds
+1 301.84  134.27 One  155.38 long  177.06 row  196.25 with  219.03 no  232.93 reason  264.12 at  276.34 all.
+1 330.44  223.70 sin  245.70 cos  288.81 sin  317.48 cos  341.70 dt  393.82 sin  434.75 cos  463.45 dt  513.35 dt
+1 351.95  207.01 at  219.23 the  236.46 end
+1 373.95  145.10 single  172.94 row  192.13 with  223.25 reason,  257.22 then  288.34 numbered  334.76 pair.
+1 395.95  339.72 by  353.62 Pythagoras
+1 427.95  318.33 as  330.60 we  345.32 said,
+1 442.95  318.33 take  340.00 it  350.00 from  373.64 both  397.26 sides
+1 464.95  134.27 One  155.38 number  191.81 for  207.12 the  224.34 whole  252.68 of  264.07 it.
+1 484.35  311.09 to  323.31 begin  350.26 with
+1 499.35  311.09 moved  342.48 across
+1 520.89  134.27 After  160.41 it  170.42 all,  187.09 the  204.31 words  233.01 go  246.34 on  260.23 as  272.51 they  295.01 did  312.24 before.

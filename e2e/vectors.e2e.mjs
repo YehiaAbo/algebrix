@@ -75,6 +75,21 @@ export const tests = {
     await load('<-y, x>'); await C(h, 'p'); await wait(150); assert(/turns/.test(await said(p)) || (await until(() => true, '')).eq === '⟨−y, x⟩', 'one that turns has none');
   },
 
+  async 'an integral over C typed by keys: a space goes on past the bound it has not got, and C p asks only what is missing'(h) {
+    const { p, key, type, load, until, wait, assert } = h, line = async t => { await key('n'); await wait(100); await type(t); };
+    const put = async (text, eq, what) => { await C(h, 'p'); await wait(150); assert(await p.locator('.pal-ask .mf').isVisible(), `${what}: it asks`); await type(text); await wait(100); await key('Enter'); await until(s => s.eq === eq, what); };
+    const over = () => p.evaluate(() => { const i = document.querySelector('#input .mq-int'); return i.classList.contains('along') && getComputedStyle(i.querySelector('.mq-sup')).visibility; });
+    await load('F(x, y) = <-y, x>'); await line('r(t) = <cos t, 2 sin t>'); await key('Enter');
+    await line('int_C F . dr'); await until(s => s.eq === '∫_C F·dr', 'typed'); assert(await over() === 'hidden', 'no empty slot over it');
+    await key('Enter'); await until(s => s.mode === 'solve' && s.slots === 3, 'on the stage');
+    assert(!/∫/.test(await p.locator('#vars').innerText()), 'it is not listed as a variable');
+    await put('0, 2pi', '∫_{0}^{2π} ⟨−2 sin(t), cos(t)⟩·d/dt(⟨cos(t), 2 sin(t)⟩) dt', 'the field and the path from the lines above, and the range asked for');
+    await line('int_C_1 (x + y) ds'); await until(s => s.eq === '∫_C_1 x + y ds', 'a curve with an index'); await key('Escape');
+    await load('x = 1'); await line('oint_C y dx - x dy'); await until(s => s.eq === '∮_C y dx − x dy', 'one that closes'); await key('Enter'); await until(s => s.slots === 2, 'on the stage');
+    await put('cos t, sin t, 0, 2pi', '∫_{0}^{2π} ⟨sin(t), −cos(t)⟩·d/dt(⟨cos(t), sin(t)⟩) dt', 'nothing says the path: it is asked for too');
+    for (const [t, eq] of [['int_0^1 x dx', '∫_{0}^{1} x dx'], ['int_a b x dx', '∫_{a}^{b} x dx'], ['int x dx', '∫ x dx'], ['int_C^2 x dx', '∫_{C}^{2} x dx']]) { await line(t); await until(s => s.eq === eq, `${t} is typed as ever`); await key('Escape'); }
+  },
+
   async 'in the graph: an arrow is dragged, on this line or on another, and u takes it back'(h) {
     const { p, key, type, load, until, wait, assert } = h;
     await p.locator('.graph-head button[data-at="below"]').click(); await wait(500);

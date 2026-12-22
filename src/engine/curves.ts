@@ -4,8 +4,10 @@
 import { CONSTS, DEFS, Eq, Node, add, cloneFresh, cross, deriv, eq, evaluate, fn, frac, int, mul, num, pow, relOf, sym, symbols, vec } from './ast';
 import { derivative, substitute } from './calculus';
 import { entries, hasCalc } from './calcmoves';
+import { withUnits } from './letters';
 import { newHints, simplify } from './simplify';
-import { isNum } from './small';
+import { isNum, isZero } from './small';
+import { byEntries } from './vectors';
 
 /** r: where it is, going by v. vel: its velocity, when that is what the line says; order: how many times r was differentiated */
 export interface Curve { v: string; r: Node; vel: Node | null; order: number }
@@ -18,10 +20,15 @@ export function runs(names: string[]): string | null {
   const known = ['t', 'θ', 's', 'τ', 'λ'].find(w => names.includes(w)), rest = names.filter(w => !held(w));
   return known ?? (rest.length === 1 ? rest[0] : null);
 }
-/** a vector on its own, on either side of a name: ⟨…⟩, 𝐫 = ⟨…⟩, 𝐫(t) = ⟨…⟩ */
+/** a vector on its own, on either side of a name: ⟨…⟩, 𝐫 = ⟨…⟩, 𝐫(t) = ⟨…⟩, or t𝐢 + t²𝐣, by its entries */
 export function vectorIn(e: Eq): Node | null {
-  const n = relOf(e) === 'expr' ? e.lhs : relOf(e) === 'def' ? e.rhs : relOf(e) === '=' && e.lhs.k === 'sym' ? e.rhs : null, k = n && !hasCalc(e) ? entries(n)?.length : 0;
+  const said = relOf(e) === 'expr' ? e.lhs : relOf(e) === 'def' ? e.rhs : relOf(e) === '=' && e.lhs.k === 'sym' ? e.rhs : null, axes = said && !hasCalc(e) ? alongUnits(said) : null, n = axes ?? said, k = n && !hasCalc(e) ? entries(n)?.length : 0;
   return k === 2 || k === 3 ? n : null;
+}
+/** y𝐢 + x𝐣 as ⟨y, x⟩, and with a 𝐤 in it as three */
+function alongUnits(n: Node): Node | null {
+  const v = n.k === 'add' ? withUnits(symbols(n), () => byEntries(n)) : null;
+  return v?.k === 'vec' && v.items.length === 3 && isZero(v.items[2]) ? vec(v.items.slice(0, 2)) : v;
 }
 
 /** the path a line draws. from: the line this work started from, so ⟨−sin t, cos t⟩ worked out of d/dt ⟨cos t, sin t⟩ is

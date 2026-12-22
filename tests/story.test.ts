@@ -114,6 +114,12 @@ describe('a picture for every section of C', () => {
     draws(sceneFor('Vectors', F, null, null, { key: 'a', label: 'work', typed: 'cos(t), sin(t), 0, 2π', eq: T('int_0^{2π} <-sin(t), cos(t)>*d/dt(<cos(t), sin(t)>) dt') }, []), /field/);
     draws(sceneFor('Vectors', parseEquation('<2x y, x^2 + 1>'), null, null, { key: 'p', label: 'f' }, []), /heights/);
   });
+  it('∫ over C: its field, then the path in it, then as much of it as goes the path’s way', () => {
+    const I = parseEquation('int_C F . dr'), h = parseEquation('oint_C x ds'), F = parseEquation('F(x, y) = <-y, x>'), r = parseEquation('r(t) = <cos(t), 2 sin(t)>');
+    const draws = (e: typeof I, work: (typeof I)[]) => { const s = sceneFor('Integrals', e, null, null, { key: 'p', label: 'the path put in' }, work); if (!s) return null; for (const t of [0, 0.5, 1]) { drawn = bad = 0; s.draw(pen(), 280, 150, t, 1); expect(drawn).toBeGreaterThan(20); expect(bad).toBe(0); } return s.say; };
+    expect(draws(I, [])).toBeNull(); expect(draws(I, [F])).not.toBeNull(); expect(draws(I, [r])).not.toBeNull();
+    expect(draws(I, [F, r])).toMatch(/field/); expect(draws(h, [r])).toMatch(/wall/);
+  });
   it('a picture that makes no sense here is no picture, and never an error', () => {
     for (const src of ['int a^x b dx', 'x + y + z', '[a b; c d]', 'lim x->a f(x)', 'sum_{n=1}^{N} a_n']) for (const [section] of SECTIONS) expect(() => sceneFor(section, parseEquation(src), null, 'x', null)).not.toThrow();
   });

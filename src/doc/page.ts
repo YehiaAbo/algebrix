@@ -572,7 +572,7 @@ export class Page implements PageEvents {
     el.dataset.id = b.id;
     if (b.work && !this.port.has(b.work)) b.work = undefined;
     // the lines: each a live field you can still write in, lined up at its =, the move or note beside it
-    const all = [{ latex: b.latex, rule: '' }, ...b.lines];
+    const all = [{ latex: b.latex, rule: b.rule ?? '' }, ...b.lines];
     all.forEach((r, i) => el.append(this.rowField(el, b, i, r.latex, r.rule)));
     if (b.work) {
       // tied to its work on the stage: under the lines, the line the stage is on now, moving with it

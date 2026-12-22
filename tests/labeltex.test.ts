@@ -34,3 +34,7 @@ describe('maths inside a sentence', () => {
     expect(got.map(p => (typeof p === 'string' ? p : p.math)).join('')).toBe('Equation 2: u = x². C k changes the d of it.');
   });
 });
+
+it('the entries of a vector are one piece of maths, not two', () => {
+  expect(pieces('∫_{0}^{1} ⟨−2 sin(t), cos(t)⟩·⟨1, t⟩ dt', false)).toHaveLength(1);
+});

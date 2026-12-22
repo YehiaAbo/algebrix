@@ -701,7 +701,7 @@ export function close(this: Paper, back: boolean, dir: -1 | 1 = 1) {
   const b1 = blockOf(this.h.doc(), w.id);
   if (b1?.k === 'math' && w.run < 0 && !w.cd && b1.lines.length && handRows(b1)) {
     b1.lines = b1.lines.filter(l => l.latex.trim());
-    if (!b1.latex.trim() && b1.lines.length) b1.latex = b1.lines.shift()!.latex;
+    if (!b1.latex.trim() && b1.lines.length) { const l = b1.lines.shift()!; b1.latex = l.latex; if (l.rule) b1.rule = l.rule; else delete b1.rule; }
   }
   this.writing = null;
   this.pagesEl.querySelectorAll('.tx-writing, .tx-cdon, .tx-grab').forEach(m => m.classList.remove('tx-writing', 'tx-cdon', 'tx-grab'));

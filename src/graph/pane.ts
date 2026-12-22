@@ -19,6 +19,9 @@ import { namedVector } from '../engine/vectors';
 import { pairOf, soFar } from './pair';
 import { addRow, pointNode, putColumn, putRow, readPoint, readRow, rowEquation } from './rows';
 import { aimedCurve, fieldBehind, Line, Plan, integrand, isFree, joins, lettersOf, lone, numberPicture, overGround, planFor, plane, rootOf, shapeOf, slidersFor, unnamed } from './scene';
+import type { Ride } from '../engine/along';
+import { vectorIn } from '../engine/curves';
+import { entries } from '../engine/calcmoves';
 import { Shown, Trail, reachOf, trailOf } from './trail';
 import { vennPicture } from './venn';
 import { mathProse } from '../ui/mathlabel';
@@ -49,12 +52,19 @@ export interface PaneHost {
  *  (on a circle the rounder of the two), and the line that touches there */
 export interface Here { slot: number | null; values: [string, string][]; put: [string, string]; touch: (() => Eq | { error: string }) | null }
 
+/** the slider of a path with two ends: a third of the way along it */
+function between(ends: [number, number]): Slider {
+  const lo = Math.min(...ends), hi = Math.max(...ends), angle = ends.some(x => /π/.test(exactly(x) ?? '')), step = angle ? Math.PI / 24 : niceStep((hi - lo) / 100), way = Math.round((hi - lo) / 3 / step) * step;
+  return { lo, hi, v: +(ends[0] + (ends[1] > ends[0] ? way : -way)).toFixed(12), step };
+}
+
 /** a plot of your own */
 interface Own { id: string; text: string; eq: Eq | null; hue: number; on: boolean }
 export interface GraphData { own: { text: string; hue: number; on: boolean }[]; sliders: Record<string, Slider>; off: string[] }
 
-/** the equation shown, where it is on the sheet, its neighbours, and the problem it came from */
-export interface Around { id: string; slot: number; others: { eq: Eq; slot: number }[]; from?: Eq }
+/** the equation shown, where it is on the sheet, its neighbours, and the problem it came from. ride: the path the work
+ *  adds something up along */
+export interface Around { id: string; slot: number; others: { eq: Eq; slot: number }[]; from?: Eq; ride?: Ride }
 
 export class GraphPane {
   private graph: Graph;
@@ -160,19 +170,23 @@ export class GraphPane {
   }
   /** a vector with letters in it: a path, a field of arrows or a surface, with the lines beside it that are over the same axes */
   private trailScene(line: Eq): Scene | null {
-    const { others, id, from } = this.around, T = trailOf(this.filled(line), from && this.filled(from));
+    const { others, id, from } = this.around, R = this.draft?.id === 'main' ? undefined : this.around.ride;
+    const T: Trail | null = R ? { k: 'path', of: R.r, vs: [R.v], size: entries(R.r)!.length as 2 | 3, order: 1, ...(R.ends ? { sum: { of: R.of, pull: R.pull, start: R.ends[0] } } : {}) } : trailOf(this.filled(line), from && this.filled(from));
     if (!T) return null;
     const given = this.given(), axes = ['x', 'y', 'z'].slice(0, T.size), values: Record<string, number> = {}, trails: Shown[] = [], lines: Line[] = [];
     const put = (t: Trail, of: { id: string; hue: number }) => {
       const free = lettersOf(mkEq(t.of, num(0), 'expr')).filter(v => !t.vs.includes(v) && unitAxis(v) === null);
       for (const v of free) values[v] ??= given.get(v) ?? this.value(v).v;
-      const mine = Object.fromEntries(free.map(v => [v, values[v]])), v = t.vs[0], s = t.k === 'path' ? this.along(t, mine) : { lo: 0, hi: 0, v: 0, step: 1 };
+      const mine = Object.fromEntries(free.map(v => [v, values[v]])), v = t.vs[0], s = t.k === 'path' ? this.along(t, mine, t === T ? R?.ends : undefined) : { lo: 0, hi: 0, v: 0, step: 1 };
       if (t.k === 'path') values[v] = s.v;
       if (this.shown(of.id)) trails.push({ ...t, ...of, given: mine, lo: s.lo, hi: s.hi, t: s.v, step: s.step });
     };
     put(T, { id: 'main', hue: this.around.slot });
+    // ∫_C 𝐅·d𝐫: the field its path runs through, by the line that says it when there is one
+    const is = (e: Eq, n?: Node) => { const w = n && vectorIn(e); return !!w && key(w) === key(n!); }, says = R?.there && others.find(o => is(o.eq, R.there));
+    if (R?.there && R.pull) put({ k: 'field', of: R.there, vs: axes, size: T.size, order: 1, ...(this.shown('main') ? { quiet: true as const } : {}) }, { id: says ? `slot${says.slot}` : 'field', hue: says?.slot ?? this.around.slot });
     const known = [...Object.keys(values), ...given.keys()];
-    for (const o of [...others.map(o => ({ id: `slot${o.slot}`, hue: o.slot, eq: o.eq, own: false })), ...this.own.filter(o => o.eq).map(o => ({ id: o.id, hue: o.hue, eq: o.eq!, own: true }))]) {
+    for (const o of [...others.filter(o => !R || (o !== says && !is(o.eq, R.r))).map(o => ({ id: `slot${o.slot}`, hue: o.slot, eq: o.eq, own: false })), ...this.own.filter(o => o.eq).map(o => ({ id: o.id, hue: o.hue, eq: o.eq!, own: true }))]) {
       const t = trailOf(this.filled(o.eq));
       if (t ? t.size === T.size && t.k !== 'field' : false) put(t!, o);
       else if (!t && (o.own || joins(o.eq, axes, known)) && this.shown(o.id)) lines.push({ id: o.id, eq: o.eq, hue: o.hue, own: o.own });
@@ -182,10 +196,10 @@ export class GraphPane {
     return { id, main: line, mat: null, venn: null, values, plan, trails, lines, sig: defsSig.v };
   }
   /** the slider a path runs along, its ends where the path is worth seeing until you say otherwise */
-  private along(t: Trail, given: Record<string, number>): Slider {
-    const v = t.vs[0], s = this.sliders.get(v), auto = `${t.k} ${key(t.of)}`;
-    if (s && (s.auto === undefined || s.auto === auto)) return s;
-    const r = reachOf(t, given), now: Slider = { ...(s?.auto && s.lo === r.lo && s.hi === r.hi ? { ...s } : r), auto };
+  private along(t: Trail, given: Record<string, number>, ends?: [number, number]): Slider {
+    const v = t.vs[0], s = this.sliders.get(v), auto = `${t.k} ${key(t.of)}${ends ? ` ${ends}` : ''}`;
+    if (s && ((s.auto === undefined && !ends) || s.auto === auto)) return s;
+    const r = ends ? between(ends) : reachOf(t, given), now: Slider = { ...(s?.auto && s.lo === r.lo && s.hi === r.hi ? { ...s } : r), auto };
     this.sliders.set(v, now);
     return now;
   }
@@ -395,6 +409,8 @@ export class GraphPane {
     const was = this.value(name), s = { ...was, ...p }, angle = (x: number) => /π/.test(exactly(x) ?? '');
     if (p.lo !== undefined || p.hi !== undefined) delete s.auto;
     if (p.v !== undefined) { this.playing.delete(name); if (!angle(s.v)) s.v = +s.v.toFixed(6); }
+    // (the knob's own value at an end is that end, not a hair past it: 6.28318530717959 is 2π)
+    for (const end of [s.lo, s.hi]) if (Math.abs(s.v - end) < 1e-9) s.v = end;
     // a value typed past an end moves the end
     if (p.lo === undefined && s.v < s.lo) s.lo = Math.floor(s.v);
     if (p.hi === undefined && s.v > s.hi) s.hi = Math.ceil(s.v);

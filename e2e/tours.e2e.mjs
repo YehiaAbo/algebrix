@@ -78,7 +78,7 @@ const PLAYS = {
   double: [calc('i'), calc('p'), keys('e')],
   regions: [calc('y'), keys('e'), calc('p'), keys('e')],
   paths: [both(calc('a'), h => h.type('0, 2pi'), keys('Enter')), keys('e'), both(calc('t'), h => h.type('1'), keys('Enter'))],
-  alongpath: [both(calc('a'), h => h.type('cos t, sin t, 0, 2pi'), keys('Enter')), keys('e'), calc('p')],
+  alongpath: [both(calc('a'), h => h.type('cos t, sin t, 0, 2pi'), keys('Enter')), keys('e'), calc('p'), both(calc('p'), h => h.type('cos t, 2 sin t, 0, 2pi'), keys('Enter'))],
   separable: [calc('s'), keys('e')],
   linear1: [calc('f'), keys('e')],
   second: [calc('r'), keys('e'), both(keys('1'), calc('g')), keys('e')],

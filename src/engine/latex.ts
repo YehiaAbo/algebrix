@@ -7,6 +7,7 @@
 //   already knows how to show.
 // fromLatex: the two together, LaTeX to an equation.
 // No DOM here.
+import { alongIn } from './along';
 import { writtenParts } from './series';
 import { ungroup } from './select';
 import { toText } from './print';
@@ -24,6 +25,11 @@ function name(s: string): string {
   if (s === '∅') return '\\varnothing ';
   if (s === 'Ω') return '\\Omega ';
   if (isDiff2(s)) return `d^{2}${name(s.slice(2))}`;
+  const A = alongIn(s);
+  if (A) {
+    const what = A.what.k === 'num' && A.what.v === 1 ? '' : A.by && (A.what.k === 'add' || isNeg(A.what)) ? paren(toLatex(A.what)) : toLatex(A.what);
+    return cat(`${A.round ? '\\oint' : '\\int'}_{${name(A.on)}}`, what) + (A.by ? `${A.dot ? '\\cdot ' : '\\,'}d${name(A.by)}` : '');
+  }
   if (isDiff(s)) return `d${name(s.slice(1))}`;
   const p = nameParts(s);
   if (!p) return letters(s);
@@ -116,7 +122,7 @@ export function toLatex(n: Node): string {
     case 'pow': {
       if (n.base.k === 'fn' && POWERED.includes(n.base.name) && n.exp.k === 'num' && Number.isInteger(n.exp.v) && n.exp.v > 1)
         return `\\${n.base.name}^{${n.exp.v}}${paren(L(n.base.arg))}`;
-      const atomBase = (n.base.k === 'num' && n.base.v >= 0 && Number.isInteger(n.base.v)) || (n.base.k === 'sym' && !/[⋆†]$/.test(n.base.name)) || n.base.k === 'mat' || n.base.k === 'call' || (n.base.k === 'fn' && (n.base.name === 'abs'));
+      const atomBase = (n.base.k === 'num' && n.base.v >= 0 && Number.isInteger(n.base.v)) || (n.base.k === 'sym' && !/[⋆†]$|^[∫∮]/.test(n.base.name)) || n.base.k === 'mat' || n.base.k === 'call' || (n.base.k === 'fn' && (n.base.name === 'abs'));
       return `${wrapIf(n.base, !atomBase)}^{${L(n.exp)}}`;
     }
     case 'sqrt': return `\\sqrt{${L(n.arg)}}`;
@@ -195,7 +201,7 @@ const ENDS_IN_WORD = new RegExp(`(?:^|[^a-zA-Z])(?:${[...OPERATORS, 'lim', 'int'
 const CMD_TEXT: Record<string, string> = {
   cup: '∪', union: '∪', intersect: '∩', bigcup: '∪', cap: '∩', bigcap: '∩', setminus: '∖', smallsetminus: '∖', backslash: '∖', triangle: '△', bigtriangleup: '△', emptyset: '∅', varnothing: '∅', Omega: 'Ω', complement: 'ᶜ',
   infty: '∞', to: '->', rightarrow: '->', le: '<=', leq: '<=', ge: '>=', geq: '>=', ne: '!=', neq: '!=',
-  cdots: ' … ', ldots: ' … ', dots: ' … ', cdot: '*', times: '×', div: '/', partial: '∂', nabla: '∇', int: 'int', iint: 'int int', iiint: 'int int int', sum: 'sum', prod: 'prod',
+  cdots: ' … ', ldots: ' … ', dots: ' … ', cdot: '*', times: '×', div: '/', partial: '∂', nabla: '∇', int: 'int', oint: '∮', iint: 'int int', iiint: 'int int int', sum: 'sum', prod: 'prod',
   langle: '⟨', rangle: '⟩', lt: '<', gt: '>', square: '□', '{': '⦃', '}': '⦄', '%': '%', '#': '#',
   prime: '′', ast: '⋆', star: '⋆', dagger: '†', '|': '|', lvert: '|', rvert: '|', vert: '|', lVert: '|', rVert: '|', Vert: '|',
   ' ': ' ', ',': ' ', ';': ' ', ':': ' ', '!': '', quad: ' ', qquad: ' ',
@@ -260,7 +266,9 @@ function conv(ts: Tok[]): string {
         if (t.ch === '^' && (s === 'ᶜ' || (g.length === 2 && 'cmd' in g[0] && g[0].cmd === 'mathsf' && s.endsWith('c')))) { push('ᶜ'); continue; }
         // ∫ with both bounds empty (as the editor writes one before any are typed) has none
         const nx = ts[i + 1];
-        if (t.ch === '_' && s === '□' && /(?:^|[^a-zA-Z])int$/.test(out) && nx && 'ch' in nx && nx.ch === '^' && slot(group(i + 2)) === '□') { i += 2; continue; }
+        if (t.ch === '_' && s === '□' && /(?:∮|(?:^|[^a-zA-Z])int)$/.test(out) && nx && 'ch' in nx && nx.ch === '^' && slot(group(i + 2)) === '□') { i += 2; continue; }
+        // ∫_C: no upper bound, though the editor has a slot for one
+        if (t.ch === '^' && s === '□' && /(?:∮_\{(?:[^{}]|\{[^{}]*\})*\}|(?:^|[^a-zA-Z])int_\{(?:C|γ|Γ)(?:_\{?(?:\w+|□)\}?)?\})$/.test(out)) { push(' '); continue; }
         if (t.ch === '_') { push(`_{${s.replace(/\\([a-zA-Z]+)\s*/g, '$1')}}`); continue; }
         // x^\prime, x^*, A^\dagger: part of the name; 90^\circ: degrees
         if (/^[′″‴]+$/.test(s) || /^[*⋆†]$/.test(s) && /[^\s(*/+\-=]$/.test(out)) { push(s.replace('*', '⋆')); continue; }

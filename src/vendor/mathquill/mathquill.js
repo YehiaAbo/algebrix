@@ -10256,6 +10256,27 @@ var __assign = (this && this.__assign) || function () {
         LatexCmds.langle = bindVanillaSymbol('\\langle ', '&lang;', 'left angle');
         LatexCmds.rangle = bindVanillaSymbol('\\rangle ', '&rang;', 'right angle');
         LatexCmds.colon = bindVanillaSymbol('\\colon ', ':', 'colon');
+        // \oint: ∮, with its bounds typed as ∫'s are
+        LatexCmds.oint = (function (Int) {
+            __extends(Loop, Int);
+            function Loop() {
+                var me = Int.call(this) || this;
+                me.ctrlSeq = '\\oint ';
+                me.ariaLabel = 'integral around';
+                me.domView = new DOMView(2, function (blocks) {
+                    return h('span', { class: 'mq-int mq-oint mq-non-leaf' }, [
+                        h('big', {}, [h.text('\u222e')]),
+                        h('span', { class: 'mq-supsub mq-non-leaf' }, [
+                            h('span', { class: 'mq-sup' }, [h.block('span', { class: 'mq-sup-inner' }, blocks[1])]),
+                            h.block('span', { class: 'mq-sub' }, blocks[0]),
+                            h('span', { style: 'display:inline-block;width:0' }, [h.text(U_ZERO_WIDTH_SPACE)])
+                        ])
+                    ]);
+                });
+                return me;
+            }
+            return Loop;
+        }(LatexCmds['int']));
         LatexCmds.lvert = LatexCmds.rvert = bindVanillaSymbol('|', '|', 'bar');
         LatexCmds.lVert = LatexCmds.rVert = LatexCmds.Vert = LatexCmds.lVert || bindVanillaSymbol('\\Vert ', '&#8741;', 'double bar');
         LatexCmds.rbrace = bindVanillaSymbol('\\rbrace ', '}', 'right brace');

@@ -25,6 +25,7 @@ import { trick } from './definite';
 import { Sub } from './substitutions';
 import { comeOut, readOff } from './under';
 import { bySeries, strips, sumAsIntegral } from './swaps';
+import { longName } from './letters';
 import { isNum, isZero } from './small';
 import { surfaceOf } from './surfaces';
 import { limit2Step, limitStep, passed, splitSummand, squeezedSum, telescopeSummand } from './limits';
@@ -563,7 +564,7 @@ export function definitionForm(e: Eq, sel: string | null): Checked | null {
 export function calcVars(e: Eq): string[] {
   const body = bodyOf(e) ?? e.lhs;
   if (relOf(e) === '=') return surfaceOf(e)?.vs ?? varOrder(symbols(body));
-  return varOrder(unknowns(body).filter(v => !v.endsWith('′') && v !== 'λ'));
+  return varOrder(unknowns(body).filter(v => !v.endsWith('′') && v !== 'λ' && !longName(v)));
 }
 
 /** what is worked on: the expression, the function's rule, or the height of z = f(x, y) */

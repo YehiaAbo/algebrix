@@ -1,6 +1,6 @@
 // A field F(x, y) and a path through it: what F does along the path (∫ F·dr), a height f over it (∫ f ds), and the f whose
 // gradient a field is. Pure.
-import { Eq, Node, CONSTS, add, deriv, eq as mkEq, evaluate, fn, int, mul, neg, num, relOf, sym, symbols, vec } from './ast';
+import { Eq, Node, CONSTS, add, children, deriv, eq as mkEq, evaluate, fn, int, mul, neg, num, relOf, sym, symbols, vec, withChildren } from './ast';
 import { entries, finishCalc, hasCalc } from './calcmoves';
 import { dependsOn, derivative, substitute } from './calculus';
 import { Curve, curveOf, vectorIn } from './curves';
@@ -32,8 +32,13 @@ export const onPath = (n: Node, C: Curve): Node => {
   const at = entries(C.r)!;
   // by marks first: a path may have an x of its own
   const marked = at.reduce<Node>((m, _, i) => substitute(m, XYZ[i], sym(`⟦${i}⟧`)), fresh(n));
-  return tidy(openPowers(at.reduce<Node>((m, x, i) => substitute(m, `⟦${i}⟧`, x), marked)));
+  return written(tidy(openPowers(at.reduce<Node>((m, x, i) => substitute(m, `⟦${i}⟧`, x), marked))));
 };
+/** products as they are written: t sin t, not sin t t */
+function written(n: Node): Node {
+  const m = withChildren(n, children(n).map(written)), rank = (f: Node): number => (f.k === 'num' ? 0 : f.k === 'sym' ? 1 : f.k === 'pow' ? rank(f.base) : f.k === 'fn' && f.name !== 'abs' ? 3 : 2);
+  return m.k === 'mul' && !m.factors.some(f => f.k === 'vec' || f.k === 'mat') ? { ...m, factors: m.factors.map((f, i) => ({ f, i })).sort((a, b) => rank(a.f) - rank(b.f) || a.i - b.i).map(x => x.f) } : m;
+}
 /** F along the path, from a to b, piece by piece the way it goes: ∫ F(r(t))·r′(t) dt. f instead: ∫ f |r′(t)| dt */
 export function alongPath(on: { field: boolean; n: Node }, C: Curve, a: Node, b: Node): Eq {
   const v = deriv(C.v, fresh(C.r)), here = onPath(on.n, C);

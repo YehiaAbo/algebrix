@@ -248,6 +248,20 @@ export const tests = {
     await until(s => s.eq === '⟨1, 2⟩ + ⟨2, −1⟩', 'the arrow dragged is the vector on the stage');
   },
 
+  async 'an integral along a path: the path in its field, and what is added up so far as the point goes along'({ p, load, key, type, wait, until }) {
+    await wide(p, wait);
+    await load('F(x, y) = <-y, x>');
+    for (const l of ['r(t) = <cos t, 2 sin t>', 'int_C F . dr']) { await key('n'); await type(l); await wait(80); await key('Enter'); }
+    await until(s => s.eq === '∫_C F·dr' && s.slots === 3, 'the three lines');
+    await poll(p, async () => /velocity/.test((await facts(p)).main) || (await facts(p)).main, 'the path before anything says how far it goes');
+    await key('c'); await wait(200); await key('p'); await wait(150); await type('0, 2pi'); await wait(100); await key('Enter');
+    await until(s => s.eq.startsWith('∫_{0}^{2π}'), 'the path put in');
+    await fact(p, 'main', 'at (1/2, √3)  ·  2π/3 so far');
+    const knob = p.locator('#graph-list input[type="range"]').first();
+    await knob.focus(); await p.keyboard.press('End');
+    await fact(p, 'main', 'at (1, 0)  ·  4π in all');
+  },
+
   async 'narrow, the list waits behind its button, and opens beside the picture'({ p, load, wait, assert }) {
     await p.locator('.graph-head button[data-at="right"]').click();
     await load('x^2 = 4');

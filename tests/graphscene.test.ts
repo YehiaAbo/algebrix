@@ -170,3 +170,11 @@ describe('sides that run together a while', () => {
   });
   it('a crossing is not a stretch', () => expect(together(x => x * x - 2, xs)).toEqual([]));
 });
+
+describe('vectors under an integral', () => {
+  it('a dot product or a length has an area; a vector, or a curve nothing is said of, has none', () => {
+    for (const s of ['int_0^1 ⟨t, 2⟩·⟨1, t⟩ dt', 'int_0^1 |⟨t, t^2⟩| dt']) expect(planFor(eq(s)).kind).toBe('area');
+    expect(planFor(eq('int_0^1 ⟨t, 2⟩ dt')).kind).toBe('none');
+    expect(planFor(eq('W = int_C F . dr')).why).toMatch(/say what the path is/);
+  });
+});

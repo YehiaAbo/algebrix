@@ -6,7 +6,8 @@
 // file is the only one that talks to it: no box knows MathQuill is there, so it can be swapped.
 // What this adds to MathQuill is how the app's math is typed:
 //   int  ∫ with the cursor on its lower bound. _ stays there, ^ goes up, space moves on, and a
-//        space with nothing in the bounds makes the integral indefinite (int x dx types ∫ x dx)
+//        space with nothing in the bounds makes the integral indefinite (int x dx types ∫ x dx).
+//        A curve needs no upper bound: int_C and a space types ∫_C, and oint ∮
 //   sum  Σ the same way (n= is filled in; typing k= replaces it)
 //   lim  lim with the cursor under it: lim x->0 sin x / x
 //   d/dx a ( or space after the dx of d/dx, dy/dx, ∂/∂x leaves the fraction: d/dx(x^2)
@@ -57,6 +58,9 @@ export interface MathField {
   placeholder: string;
 }
 
+/** the letters a curve goes by, as LaTeX and as they are drawn */
+const CURVE = /^(?:C|\\gamma|\\Gamma)(?:_(?:\w|\{\w+\}))?$/, CURVE_SEEN = /^[Cγ\u0393]\w*\u200b*$/;
+
 export interface FieldOptions {
   /** a key the box handles itself (Enter, Esc, Tab, ↑ ↓…, and typed characters, which come as { key }):
    *  return true and the editor won't see it */
@@ -100,7 +104,7 @@ const OPTIONS = {
   charsThatBreakOutOfSupSub: '+-=<>',
   autoSubscriptNumerals: true,
   typingAsteriskWritesTimesSymbol: true,
-  autoCommands: 'pi theta alpha beta gamma delta epsilon lambda sigma phi omega tau rho sqrt sum prod int infty partial nabla nthroot cup cap union setminus emptyset Omega',
+  autoCommands: 'pi theta alpha beta gamma delta epsilon lambda sigma phi omega tau rho sqrt sum prod int oint infty partial nabla nthroot cup cap union setminus emptyset Omega',
   autoOperatorNames: [...OPERATORS, 'lim'].join(' '),
   maxDepth: 12,
 };
@@ -120,7 +124,13 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
   host.classList.add('mf');
   host.textContent = '';
   let quiet = false;
+  /** ∫_C has no upper bound: its empty slot shows only while you stand in it */
+  const alongs = () => host.querySelectorAll('.mq-int').forEach(el => {
+    const at = (s: string) => el.querySelector(`:scope > .mq-supsub ${s}`), top = at('> .mq-sup > .mq-sup-inner');
+    el.classList.toggle('along', !!top?.classList.contains('mq-empty') && !top.classList.contains('mq-hasCursor') && (el.classList.contains('mq-oint') || CURVE_SEEN.test(at('> .mq-sub')?.textContent ?? '')));
+  });
   const changed = () => {
+    alongs();
     host.classList.toggle('mf-empty', mq.latex() === '');
     if (!quiet) host.dispatchEvent(new Event('input', { bubbles: true }));
   };
@@ -187,7 +197,7 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
   const leave = (cmd: MQNode) => { for (let i = 0; i < 40 && cur()[-1] !== cmd; i++) mq.keystroke('Right'); };
   const before = () => { const s = mq.selection(); return s.latex.slice(0, s.startIndex); };
   /** ∫, Σ, ∏ and lim x→a: what follows them is theirs, so a / after them starts after them */
-  const boundary = (n: MQNode) => /^\\(?:int|sum|prod)\b/.test(n.latex().trim()) || (!!n.sub && /\\to/.test(n.sub.latex()));
+  const boundary = (n: MQNode) => /^\\(?:o?int|sum|prod)\b/.test(n.latex().trim()) || (!!n.sub && /\\to/.test(n.sub.latex()));
   /** the fraction holding the cursor when it is d/dx, dy/dx, d²y/dx², ∂/∂x, and its bottom is done */
   const leibniz = (): MQNode | null => {
     const w = where();
@@ -198,6 +208,9 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
     const top = (cmd.ends[-1] as MQNode).latex().replace(/\s/g, ''), bottom = (cmd.ends[1] as MQNode).latex().replace(/\s/g, '');
     return /^(?:d|\\partial|d\^\{?2\}?|d[a-zA-Z]|d\^\{?2\}?[a-zA-Z])$/.test(top) && /^(?:d[a-zA-Z]|\\partial[a-zA-Z])(?:\^\{?2\}?)?$/.test(bottom) ? cmd : null;
   };
+
+  /** standing under an ∫ or ∮ in the name of a curve, with nothing over it: ∫_C, ∮_γ, ∫_{C_1} */
+  const along = (w: NonNullable<ReturnType<typeof where>>) => /^\\o?int$/.test(w.seq) && w.lower && !(w.cmd.ends[1] as MQNode).latex().trim() && CURVE.test(w.block.latex().replace(/\s/g, ''));
 
   /** several editor steps that the box hears of as one */
   const edit = (f: () => boolean) => { const was = quiet; quiet = true; try { return f(); } finally { quiet = was; } };
@@ -226,12 +239,12 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
     if (mx?.type(t)) return;
     if (!given && letters.type(t)) return;
     const w = where();
-    const big = w && (w.seq === '\\int' || w.seq === '\\sum' || w.seq === '\\prod');
+    const big = w && (w.seq === '\\int' || w.seq === '\\oint' || w.seq === '\\sum' || w.seq === '\\prod');
     const inSub = w && w.cmd.sub === w.block;
     const inSup = w && w.cmd.sup === w.block;
     const limSub = inSub && /\\lim\s*$/.test(before().replace(/_\{[^{}]*$/, ''));
     // ∇ ⟨ √ ∫ Σ typed as characters (a keyboard or a paste that has them)
-    const CHARS: Record<string, string> = { '∇': 'nabla', '√': 'sqrt', '∫': 'int', 'Σ': 'sum', '∑': 'sum', '∏': 'prod', 'π': 'pi', '−': '-', '·': '*', '×': '*', '≤': '<=', '≥': '>=', '→': '->', '′': "'", '″': "''" };
+    const CHARS: Record<string, string> = { '∇': 'nabla', '√': 'sqrt', '∫': 'int', '∮': 'oint', 'Σ': 'sum', '∑': 'sum', '∏': 'prod', 'π': 'pi', '−': '-', '·': '*', '×': '*', '≤': '<=', '≥': '>=', '→': '->', '′': "'", '″': "''" };
     if (CHARS[t]) { for (const c of CHARS[t]) type(c); return; }
     if (t === '⟨') { mq.cmd('\\langle'); return; }
     if (t === '⟩') { if (w && /langle/.test(w.seq)) leave(w.cmd); return; }
@@ -270,6 +283,7 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
       if (big && w.lower) {
         // nothing in either bound: an indefinite ∫, so on to its body
         if (!(w.block.latex().trim()) && !(w.cmd.ends[1] as MQNode).latex().trim()) return leave(w.cmd);
+        if (along(w)) return leave(w.cmd);
         return mq.keystroke('Up');
       }
       if (big) return leave(w.cmd);
@@ -277,11 +291,12 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
         leave(w.cmd);
         // and the bottom it was on: 1/x^2 dx
         const o = where();
+        if (o && along(o)) return leave(o.cmd);
         if (o?.seq === '\\frac' && o.upper && atEnd() && !ownBracket.has(o.cmd)) leave(o.cmd);
       }
       return;
     }
-    if (big && w.lower && t === '_') return;
+    if (big && w.lower && t === '_' && !along(w)) return;
     if (big && w.lower && t === '^') return mq.keystroke('Up');
     if (big && w.upper && t === '^') return;
     // sum_{k=1}: n= was filled in for you; a letter and = takes its place
@@ -377,7 +392,7 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
     el: host,
     latex: () => raw ?? fromMQ(mq.latex()),
     setLatex(s: string) {
-      quiet = true; mq.latex(forMQ(s)); quiet = false;
+      quiet = true; mq.latex(forMQ(s)); quiet = false; alongs();
       // maths the editor can't draw is never lost: it stays as its LaTeX, which you can edit
       if (s.trim() && !mq.latex()) showRaw(s); else hideRaw();
       host.classList.toggle('mf-empty', s === '');

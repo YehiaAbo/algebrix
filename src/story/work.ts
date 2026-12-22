@@ -44,7 +44,7 @@ export function workScene(r: Node, v: string, of: Node, everywhere: Node | null,
       }
       stroke(c, line.slice(0, Math.max(2, Math.ceil(N * come) + 1)), body, 2.25);
       if (pull) {
-        const f = at[k], reach = (0.36 * Math.min(free, H)) / big, on = (f[0] * dir[0] + f[1] * dir[1]) / l, o = part(i, 0.6, 1), tip: Pt = [P[0] + f[0] * reach, P[1] - f[1] * reach], foot: Pt = [P[0] + (dir[0] / l) * on * reach, P[1] - (dir[1] / l) * on * reach];
+        const f = at[k], reach = (lean * u) / big, on = (f[0] * dir[0] + f[1] * dir[1]) / l, o = part(i, 0.6, 1), tip: Pt = [P[0] + f[0] * reach, P[1] - f[1] * reach], foot: Pt = [P[0] + (dir[0] / l) * on * reach, P[1] - (dir[1] / l) * on * reach];
         // (as much of it as goes the path's way, straight down onto the path's direction)
         stroke(c, [tip, foot], ink, 1.1, 0.5 * o, [3, 4]);
         arrow(c, P, [tip[0] - P[0], tip[1] - P[1]], force, o);

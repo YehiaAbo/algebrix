@@ -1,9 +1,9 @@
 // What a graph is of: which letters are its axes, which become sliders, and what each line looks like
 // there (a curve, the two sides of an equation, a region, a surface). Pure.
-import { Eq, Node, Int, Lim, Sum, DEFS, LETS, children, symbols, walk, findPath, withChildren, relOf, isIneq, isMatrix, evaluate, holds, paramsOf, num, sym, eq as mkEq } from '../engine/ast';
+import { Eq, Node, Int, Lim, Sum, DEFS, LETS, children, symbols, walk, findPath, withChildren, relOf, isIneq, isMatrix, isVector, evaluate, holds, paramsOf, num, sym, eq as mkEq } from '../engine/ast';
 import { substitute } from '../engine/calculus';
 import { asPrime } from '../engine/leibniz';
-import { vectorName } from '../engine/letters';
+import { longName, vectorName } from '../engine/letters';
 import { toText } from '../engine/print';
 import { surfaceOf } from '../engine/surfaces';
 
@@ -111,7 +111,8 @@ export function numberPicture(e: Eq): Int | Lim | Sum | null {
   if (relOf(e) !== 'expr') return null;
   let pic: Int | Lim | Sum | null = null;
   walk(e.lhs, n => {
-    if (pic || (n.k !== 'int' && n.k !== 'lim' && n.k !== 'sum') || !symbols(n.arg).every(s => s === n.v)) return;
+    // (𝐮·𝐯 and |𝐮| are numbers all the way along; a vector has no height to draw)
+    if (pic || (n.k !== 'int' && n.k !== 'lim' && n.k !== 'sum') || !symbols(n.arg).every(s => s === n.v) || isVector(n.arg)) return;
     if (n.k === 'sum') { if (Number.isFinite(evaluate(n.lo, {}))) pic = n; return; }
     if (n.k === 'lim' || (n.lo && n.hi && !Number.isNaN(evaluate(n.lo, {})) && !Number.isNaN(evaluate(n.hi, {})))) pic = n;
   });
@@ -127,8 +128,10 @@ const none = (why: string): Plan => ({ kind: 'none', axes: ['x', 'y'], why });
 export function planFor(e: Eq, others: Eq[] = [], kept?: string[]): Plan {
   const rel = relOf(e), all = lettersOf(e), L = all.filter(v => !isFree(v));
   if (some(e, n => n.k === 'lim' && n.v.includes(','))) return none('A limit in two letters has no picture yet.');
-  if (some(e, n => n.k === 'vec' || n.k === 'grad' || n.k === 'mat') && !(rel === 'def' && e.lhs.k === 'call')) return none(isMatrix(e.lhs) || isMatrix(e.rhs) ? 'A matrix has a picture when it is 2 by 2 or 3 by 3, or a system in two or three letters.' : 'Split a vector into components (e) to see each one.');
+  const pic = L.length ? null : numberPicture(e);
+  if (!pic && some(e, n => n.k === 'vec' || n.k === 'grad' || n.k === 'mat') && !(rel === 'def' && e.lhs.k === 'call')) return none(isMatrix(e.lhs) || isMatrix(e.rhs) ? 'A matrix has a picture when it is 2 by 2 or 3 by 3, or a system in two or three letters.' : 'Split a vector into components to see each one.');
   if (L.some(v => v.endsWith('″'))) return none('Second order: solve it (e) to see its curves.');
+  if (L.some(longName)) return none('To see it, say what the path is, and how far it goes: r(t) = ⟨cos t, sin t⟩, 0 ≤ t ≤ 2π.');
   const arrow = L.find(vectorName);
   if (arrow) return none(`To see it, say what ${arrow} is on a line of its own: ${arrow} = ⟨1, 2, 0⟩.`);
   const ode = slopeLetters(L);
@@ -138,7 +141,6 @@ export function planFor(e: Eq, others: Eq[] = [], kept?: string[]): Plan {
     return ps.length === 1 ? { kind: 'plane', axes: ps, sides: true } : ps.length === 2 ? { kind: 'space', axes: [...ps, 'z'] } : none(`${ps.length} letters are too many to draw.`);
   }
   if (!L.length) {
-    const pic = numberPicture(e);
     if (pic) return { kind: pic.k === 'int' ? 'area' : pic.k === 'sum' ? 'sum' : 'limit', axes: [pic.v] };
     const t = rel === 'expr' ? null : holds(e, {});
     return none(t === null ? 'No letters, so nothing to draw.' : `${toText(e)} is ${t ? 'always' : 'never'} true.`);

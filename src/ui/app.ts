@@ -41,7 +41,7 @@ import { toLatex } from '../engine/latex';
 import * as sheet from './sheet';
 import { hasCalc } from '../engine/calcmoves';
 import { unknowns } from '../engine/calculus';
-import { fitting, keysOf } from '../engine/letters';
+import { fitting, keysOf, longName } from '../engine/letters';
 import { odeKind } from '../engine/ode';
 import { letterCard, fnCard, mathEl, kindOf, eqRows } from './railinfo';
 import { asPrime, hasDifferentials, slopeVar } from '../engine/leibniz';
@@ -452,9 +452,9 @@ export class App {
     $('eqs-tip').hidden = this.slots.length > 1;
     vars.replaceChildren();
     if (!eq) { vars.parentElement!.hidden = true; $('conds').replaceChildren(); return; }
-    // a hole, a constant of integration (a C you didn't write) and y′ are not variables you choose
+    // a hole, a constant of integration (a C you didn't write), y′ and ∫_C 𝐅·d𝐫 are not variables you choose
     const added = (v: string) => /^C(_\d+)?$/.test(v) && !(v === 'C' && solvingPart.ownC(this));
-    for (const v of symbols(eq).filter(v => v !== '□' && !(v === ALL && SETS.size) && !added(v) && !/[′″]$/.test(v) && !isDiff(v) && !v.startsWith('d²'))) {
+    for (const v of symbols(eq).filter(v => v !== '□' && !longName(v) && !(v === ALL && SETS.size) && !added(v) && !/[′″]$/.test(v) && !isDiff(v) && !v.startsWith('d²'))) {
       const li = document.createElement('li');
       const conds = (this.step?.conditions ?? []).filter(c => new RegExp(`(^|[^a-zα-ω])${v}([^a-zα-ω]|$)`).test(c));
       const kind = kindOf(this, v);

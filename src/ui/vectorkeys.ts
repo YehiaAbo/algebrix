@@ -2,9 +2,11 @@
 // another one), a field (whether it spreads or turns). The lines they make are in engine/curves.ts.
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
 import { Eq, Node, cloneFresh, eq as mkEq, fieldOp, int, lim, num, relOf, vec } from '../engine/ast';
+import { alongAt, alongIn, putPath, saidOf } from '../engine/along';
 import { bothSides, derivativeOf, entries } from '../engine/calcmoves';
 import { Curve, Pairing, arcLength, arrowIn, between, curvature, curveOf, lengthOf, pairOf, speed, touchingLine, unitOf, unitTangent, vectorIn } from '../engine/curves';
 import { alongPath, fieldIn, fieldTyped, overPath, pathTyped, potential } from '../engine/fields';
+import { givenMoves } from '../engine/givens';
 import { isErr } from '../engine/moves';
 import { listed } from './calc';
 import type { Tech } from './shared';
@@ -72,6 +74,32 @@ export function alongCard(this: App, size: number, on: () => { field: boolean; n
     return 'error' in at ? at : alongPath(on(), at.C, at.a, at.b);
   };
   return { label: `${label} ${j < 0 ? 'a path' : `(${j + 1})`}`, ok: true, run: () => {}, ask: this.asks(j < 0 ? 'the path, from, to' : 'from, to', j < 0 ? `like cos t, sin t${size === 3 ? ', t' : ''}, 0, 2π` : 'like 0, 2π', made, j < 0 ? 'integral along the path' : `integral along equation ${j + 1}`) };
+}
+
+/** ∫_C 𝐅·d𝐫 on the line: its path put in, from what the page and the other lines say, or typed */
+export function curveTechniques(this: App, add: Put): boolean {
+  const n = alongAt(this.eq, this.sel);
+  if (!n) return false;
+  const all = this.facts(), A = alongIn(n.name)!, S = saidOf(A, all.map(f => f.eq)), ready = S.path && S.on && S.ends ? givenMoves(this.eq, all.map(f => f.eq), this.sel).find(m => !isErr(m.step) && m.step.rule === 'along the path') : null;
+  const card = (t: Omit<Tech, 'group' | 'key' | 'lead'>) => add('Integrals', { key: 'p', lead: true, ...t });
+  if (ready) { card({ label: 'the path put in', ok: true, move: ready.step, run: () => this.takeGiven(ready, all) }); return true; }
+  const name = S.asks ?? 'F', size = S.path ? entries(S.path.r)!.length : S.on?.field ? entries(S.on.n)!.length : 2;
+  if (!S.on) { card({ label: 'put the path in', ok: false, why: S.asks ? `Nothing says what ${name} is yet: write ${name}(x, y) = ${A.dot || !A.by ? '⟨−y, x⟩' : 'x y'} on the page, or on another line.` : 'I can’t read a field or a height in it.', run: () => {} }); return true; }
+  const given = S.used.map(i => ({ at: all[i].at, eq: all[i].eq })), made = (text: string) => {
+    const p = listed(text);
+    if ('error' in p) return p;
+    const at = S.path ? (p.length === 2 ? { C: S.path, a: p[0], b: p[1] } : { error: 'Two numbers here, like 0, 2π.' }) : pathTyped(p, size), now = alongAt(this.eq, this.sel);
+    return 'error' in at ? at : now ? putPath(this.eq, now, S.on!, at.C, at.a, at.b) : { error: 'No curve here any more.' };
+  };
+  card({
+    label: S.path ? 'put the path in' : `put a path in for ${A.on}`, ok: true, run: () => {},
+    ask: {
+      prompt: S.path ? 'from, to' : 'the path, from, to', hint: S.path ? 'like 0, 2π' : `like cos t, sin t${size === 3 ? ', t' : ''}, 0, 2π`,
+      makes: text => { const r = made(text); return 'error' in r ? r : r.eq; },
+      run: text => { const r = made(text); if ('error' in r) this.refuse(r.error); else this.apply({ ...r, ...(given.length ? { given } : {}) }, 1.1); },
+    },
+  });
+  return true;
 }
 
 /** the cards of a path, or of its velocity */

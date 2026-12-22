@@ -68,8 +68,8 @@ function splitTop(run: string): string[] {
   let depth = 0, from = 0;
   for (let i = 0; i < run.length; i++) {
     const c = run[i];
-    if ('([{'.includes(c)) depth++;
-    else if (')]}'.includes(c)) depth--;
+    if ('([{⟨'.includes(c)) depth++;
+    else if (')]}⟩'.includes(c)) depth--;
     else if ((c === ',' || c === ':') && depth === 0 && /\s/.test(run[i + 1] ?? '')) { out.push(run.slice(from, i + 1)); from = i + 1; }
   }
   out.push(run.slice(from));

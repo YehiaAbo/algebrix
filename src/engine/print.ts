@@ -2,7 +2,9 @@
 // the pretty form is for labels like "÷ 7" and conditions like "x ≠ 0".
 import { Node, crossHeld, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, dotted, setApart, logBase } from './ast';
 import { isNeg, absOf } from './terms';
-import { letterAt } from './letters';
+import { letterAt, longName } from './letters';
+
+const long = (n: Node) => n.k === 'sym' && longName(n.name);
 
 export function toText(n: Node, ascii = false): string {
   const minus = ascii ? '-' : '−';
@@ -10,7 +12,7 @@ export function toText(n: Node, ascii = false): string {
   switch (n.k) {
     case 'num': return n.v < 0 ? minus + Math.abs(n.v) : String(n.v);
     // (typed again it is the same name: x_{max}, where x_max would be x_m times a times x)
-    case 'sym': return !ascii ? n.name : isDiff2(n.name) ? 'd^2' + n.name.slice(2) : n.name.replace(/_([a-zA-Z0-9]*[a-zA-Z][a-zA-Z0-9]+|[0-9]+[a-zA-Z])(?![a-zA-Z0-9])/, '_{$1}');
+    case 'sym': return !ascii || long(n) ? n.name : isDiff2(n.name) ? 'd^2' + n.name.slice(2) : n.name.replace(/_([a-zA-Z0-9]*[a-zA-Z][a-zA-Z0-9]+|[0-9]+[a-zA-Z])(?![a-zA-Z0-9])/, '_{$1}');
     case 'eq': {
       const rel = n.rel ?? '=';
       if (rel === 'expr') return toText(n.lhs, ascii);
@@ -37,7 +39,7 @@ export function toText(n: Node, ascii = false): string {
         // a number written after anything needs a dot: x·3 (x3 would read as x₃), 2·3!
         // and so does anything next to |x|, whose bars could otherwise be read the other way
         const needsDot = i > 0 && out !== '' && out !== minus && (f.k === 'num' || dotted(n.factors[i - 1], f) || /^[\d.|]/.test(s) || /\|$/.test(out) || (/(?:^|[^a-zA-Zα-ω])d$/.test(out) && /^[a-zA-Zα-ω]/.test(s)));
-        const fnLike = (f.k === 'fn' && f.name !== 'abs' && f.name !== 'fact') || f.k === 'deriv' || f.k === 'lim' || f.k === 'int' || f.k === 'sum' || (f.k === 'pow' && f.base.k === 'fn' && f.base.name !== 'abs');
+        const fnLike = (f.k === 'fn' && f.name !== 'abs' && f.name !== 'fact') || f.k === 'deriv' || f.k === 'lim' || f.k === 'int' || f.k === 'sum' || long(f) || (f.k === 'pow' && f.base.k === 'fn' && f.base.name !== 'abs');
         // after a subscripted name (a_n) a space keeps the next letter out of the subscript
         // (and one after Δ keeps the two apart: Δx is one quantity)
         const afterSub = i > 0 && (/_[a-zA-Z0-9]+$/.test(out) && /^[a-zA-Zα-ω]/.test(s) || out.endsWith('Δ') && !!letterAt(s));
@@ -56,7 +58,7 @@ export function toText(n: Node, ascii = false): string {
       if (isLeibniz2(n)) return `${toText(n.num, ascii)}/${toText(n.den, ascii)}`;
       return `${p(n.num, !simple(n.num))}/${p(n.den, !(n.den.k === 'num' && n.den.v >= 0 || n.den.k === 'sym' || n.den.k === 'fn' || n.den.k === 'sqrt'))}`;
     }
-    case 'pow': return `${p(n.base, (n.base.k !== 'num' && n.base.k !== 'sym' && n.base.k !== 'mat' && (n.base.k !== 'fn' || /\|$/.test(toText(n.base, ascii)) && n.base.name !== 'abs') || isNeg(n.base)) && !/^(?:[a-zA-Zα-ωπ]|\d+)$/.test(toText(n.base, ascii)))}^${p(n.exp, !(n.exp.k === 'num' && n.exp.v >= 0 || n.exp.k === 'sym'))}`;
+    case 'pow': return `${p(n.base, long(n.base) || (n.base.k !== 'num' && n.base.k !== 'sym' && n.base.k !== 'mat' && (n.base.k !== 'fn' || /\|$/.test(toText(n.base, ascii)) && n.base.name !== 'abs') || isNeg(n.base)) && !/^(?:[a-zA-Zα-ωπ]|\d+)$/.test(toText(n.base, ascii)))}^${p(n.exp, !(n.exp.k === 'num' && n.exp.v >= 0 || n.exp.k === 'sym'))}`;
     case 'sqrt': return `sqrt(${toText(n.arg, ascii)})`;
     case 'call': return `${n.name}(${n.arg.k === 'vec' ? n.arg.items.map(i => toText(i, ascii)).join(', ') : toText(n.arg, ascii)})`;
     case 'deriv': return n.under ? `d(${toText(n.arg, ascii)})` : n.partial ? `∂/∂${n.v}(${toText(n.arg, ascii)})` : `d/d${n.v}(${toText(n.arg, ascii)})`;

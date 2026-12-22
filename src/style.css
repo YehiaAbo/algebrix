@@ -283,7 +283,6 @@ kbd {
 .writein { position: absolute; z-index: 2; white-space: nowrap; line-height: 1; font-family: var(--math-font); color: var(--ink); }
 .writein .mf { display: inline-block; vertical-align: baseline; overflow: visible; min-width: .5em; outline: none; border: 0; background: none; }
 .writein .mf.mq-editable-field { border: 0 !important; font-size: 1em; }
-.writein .mf.mq-math-mode .mq-root-block { padding: 0; width: auto; overflow: visible; vertical-align: baseline; }
 .writein .plain { visibility: hidden; font-style: italic; margin-right: -1em; pointer-events: none; }
 .writein .base { display: inline-block; width: 0; height: 0; vertical-align: baseline; }
 .sel.open { --fill: transparent; }
@@ -788,7 +787,7 @@ body.ctrl .sel[data-r="1"] .nr i { animation-name: nudge-r; }
   background: var(--sel); color: var(--on-sel);
 }
 .tree {
-  position: relative; flex: 0 1 auto; height: var(--tree-h, 176px); min-height: 64px; overflow: hidden; cursor: zoom-in; user-select: none;
+  position: relative; flex: 0 1 auto; height: var(--tree-h, 176px); min-height: 30px; overflow: hidden; cursor: zoom-in; user-select: none;
 }
 /* steps far above the line you're on fade out under the numbers, and below into the work */
 .tree::after {
@@ -1038,26 +1037,15 @@ body[data-mode="write"] .input-keys { display: flex; }
 
 /* ---------- live math fields (ui/mathfield.ts, MathQuill underneath): typed math looks like the stage's ---------- */
 .mf { cursor: text; overflow: hidden; }
-.mf .mq-editable-field, .mf .mq-math-mode { border: 0 !important; box-shadow: none !important; outline: none; background: transparent; color: inherit; font-family: var(--math-font); font-size: inherit; flex: 1 1 auto; min-width: 0; white-space: nowrap; }
-.mf .mq-math-mode .mq-nonSymbola, .mf .mq-math-mode big, .mf .mq-math-mode .mq-large-operator, .mf .mq-math-mode .mq-paren, .mf .mq-math-mode .mq-operator-name { font-family: var(--math-font); }
-.mf .mq-math-mode var, .mf .mq-math-mode .mq-italic { font-family: var(--math-font); }
 .mf .mq-cursor { border-left: 1.5px solid var(--accent, var(--sel)) !important; margin-right: -1.5px; }
 .mf .mq-selection, .mf .mq-selection .mq-non-leaf, .mf .mq-selection .mq-scaled { background: var(--sel-fill) !important; color: inherit !important; }
-.mf .mq-math-mode .mq-empty { background: var(--sel-fill); outline: 1px dashed var(--faint); outline-offset: -1px; border-radius: 2px; }
-.mf .mq-math-mode .mq-root-block { padding: 2px 0; }
+.mf .mq-root-block .mq-empty { background: var(--sel-fill); outline: 1px dashed var(--faint); outline-offset: -1px; border-radius: 2px; }
 /* on the paper, an empty slot you aren't typing in (the top of ∬_S, a blank cell) is blank, as printed */
 .page-sheet .mf:not(:focus-within) .mq-empty:not(.mq-root-block) { background: none; outline: none; }
 .mf.mf-empty::before { content: attr(data-placeholder); position: absolute; color: var(--faint); font: 14px var(--ui-font); pointer-events: none; white-space: nowrap; }
 .op .mf.mf-empty::before, .pal-ask .mf.mf-empty::before { position: static; margin-right: -100%; font-size: 12.5px; }
 .mf .mq-textarea textarea { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.mf .mq-math-mode .mq-int > big { transform: none; font-size: 165%; vertical-align: -0.22em; margin-right: .05em; }
-.mf .mq-math-mode .mq-int > .mq-supsub > .mq-sub { margin-left: -0.2em; }
-.mf .mq-math-mode .mq-large-operator big { font-size: 150%; }
-/* powers sit like the stage's (MathQuill's own offsets are for Times) */
-.mf .mq-math-mode .mq-supsub { font-size: 72%; }
-.mf .mq-math-mode .mq-supsub.mq-sup-only { vertical-align: 0.3em; }
-.mf .mq-math-mode .mq-supsub.mq-sup-only > .mq-sup { vertical-align: 0.15em; }
-.mf .mq-math-mode var + .mq-supsub, .mf .mq-math-mode var.mq-operator-name + .mq-supsub { margin-left: 0.02em; }
+.mf .mq-int.along > .mq-supsub > .mq-sup { visibility: hidden; }
 /* MathQuill's own focus glow and grey border never show: each box draws its own */
 .mf.mq-editable-field { box-shadow: none !important; }
 .mf.mq-editable-field.mq-focused { border-color: var(--sel); }

@@ -738,11 +738,11 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
     // align: each row numbered on its own (the first row's number on the block, the others' on their lines)
     if (num?.each && list.length > 1) {
       const [r0, ...rest] = list;
-      add({ id: blockId(), k: 'math', latex: r0.latex, lines: rest, num: true, each: true, ...(r0.off ? { off: true as const } : {}), ...(r0.label ? { label: r0.label } : {}), ...(r0.tag ? { tag: r0.tag } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
+      add({ id: blockId(), k: 'math', latex: r0.latex, ...(r0.rule ? { rule: r0.rule } : {}), lines: rest, num: true, each: true, ...(r0.off ? { off: true as const } : {}), ...(r0.label ? { label: r0.label } : {}), ...(r0.tag ? { tag: r0.tag } : {}), ...(ctx.box ? { box: ctx.box } : {}) });
       return;
     }
     list = list.map(({ latex, rule }) => ({ latex, rule }));
-    add({ id: blockId(), k: 'math', latex: list[0].latex, lines: list.slice(1), ...(long ? { long: true as const } : {}), ...(ctx.box ? { box: ctx.box } : {}), ...(num ? { num: true as const, ...(num.label ? { label: num.label } : {}), ...(num.tag ? { tag: num.tag } : {}) } : {}) });
+    add({ id: blockId(), k: 'math', latex: list[0].latex, ...(list[0].rule ? { rule: list[0].rule } : {}), lines: list.slice(1), ...(long ? { long: true as const } : {}), ...(ctx.box ? { box: ctx.box } : {}), ...(num ? { num: true as const, ...(num.label ? { label: num.label } : {}), ...(num.tag ? { tag: num.tag } : {}) } : {}) });
   };
   let i = 0;
   BLOCK_START.lastIndex = 0;

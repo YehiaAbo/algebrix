@@ -24,7 +24,7 @@ import { givensScene } from '../story/givens';
 import { calcVar } from '../engine/calcmoves';
 import { calcForms } from './calcforms';
 import type { App } from './app';
-import { mathLabel, cardMath, roomFor, stepShown } from './mathlabel';
+import { mathLabel, cardMath, roomFor, stepShown, mathProse } from './mathlabel';
 import { crossOut } from '../engine/series';
 import { mathField, field } from './mathfield';
 import { doNothing, subIn } from '../engine/general';
@@ -318,7 +318,7 @@ export function calcKey(this: App, e: KeyboardEvent) {
   const spec = hubSpec(this, h);
   const st = h.menu, sec = spec.sections[st.section];
   const nav = /^Arrow/.test(e.key) || e.key === 'Enter';
-  if (nav && !sec.rows.flat().length) return this.refuse('Nothing in C applies here. Try an integral, a Σ, a limit, or an expression in x.');
+  if (nav && !sec.rows.flat().length) return this.refuse(nothingHere(h));
   // only what applies is shown: a key whose step doesn't apply here still says why
   const off = !nav && !cardFor(spec, 0, e.key) ? h.techs.find(t => t.key === e.key && !t.ok) : undefined;
   if (off) return this.refuse(off.why ?? `${off.label} doesn't apply here.`);
@@ -394,6 +394,9 @@ const techCard = (t: Tech): Card => {
   TECH.set(c, t);
   return c;
 };
+
+/** what C says when it has nothing: what the line still needs, when there is something it could do */
+const nothingHere = (h: Hub) => h.techs.find(t => t.lead && !t.ok && t.why)?.why ?? 'Nothing in C applies here. Try an integral, a Σ, a limit, or an expression in x.';
 
 /** C's topic: the first Σ, ∫, lim or d/dx in the aimed piece (or the equation) that comes next (or at least has a step here) */
 function calcTopic(app: App, h: Hub): string | undefined {
@@ -474,7 +477,7 @@ function toCalc(app: App, h: Hub): Tech[] {
 /** the picture of this section, and of the card browsed or pointed at (typed: with what it was given so far) */
 function pictureOf(app: App, at: number | null, typed?: { text: string; eq: Eq }) {
   const h = app.hub!, sec = hubSpec(app, h).sections[h.menu.section], told = toldOf(sec, at);
-  return sceneFor(sec.name, app.eq, app.sel, calcVar(app.eq, null), told && typed ? { ...told, typed: typed.text, eq: typed.eq } : told, app.slots.flatMap(s => s.steps.map(t => t.eq)), app.steps[0]?.eq);
+  return sceneFor(sec.name, app.eq, app.sel, calcVar(app.eq, null), told && typed ? { ...told, typed: typed.text, eq: typed.eq } : told, [...app.facts(), ...app.slots.flatMap(s => s.steps)].map(t => t.eq), app.steps[0]?.eq);
 }
 
 /** the mouse moved over C: the card under it plays in the picture; off the cards, the one browsed is back */
@@ -563,7 +566,8 @@ function renderCalcHub(this: App, host: HTMLElement) {
     if (t0 && (t0.ask || !techShows(t0))) first!.classList.add('tab-chips');
     body.append(el);
   } else {
-    body.insertAdjacentHTML('beforeend', '<div class="calc-empty">Nothing in C applies here. Try an integral, a Σ, a limit, or an expression in x.</div>');
+    body.insertAdjacentHTML('beforeend', '<div class="calc-empty"></div>');
+    body.lastElementChild!.append(mathProse(nothingHere(h), 12));
   }
   if (h.asking) {
     const ask = document.createElement('div');
