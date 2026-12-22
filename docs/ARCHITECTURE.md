@@ -142,6 +142,7 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `extremes.ts` | Peaks and dips by hand: slope = 0 as an equation, then the value there and which it is. |
 | `newton.ts` | An equation in one letter as the curve it is a crossing of, and Newton's method a line at a time. |
 | `tangent.ts` | The line that touches a curve at a point: y = f(x), or x² + y² = 25 where the slope takes both letters. |
+| `regions.ts` | ∫∫ over a region: the same region cut the other way (dx dy for dy dx, in one piece or more), and in rings and wedges (r dr dθ). |
 | `curves.ts` | A vector with one letter running: its speed, unit tangent, arc length, curvature, the line that touches it. Two arrows: dot, cross, angle, shadow. |
 | `surfaces.ts` | z = f(x, y): what counts as one, its slopes by name (z_x, z_xy), the plane that touches it, the volume under it. |
 | `cameback.ts` | The integral that by parts brings back (∫ eˣ sin x dx): it is an unknown on both sides, solved for. |
@@ -201,6 +202,7 @@ card is given (a point, bounds, a target) drives its picture and its result as i
 | `series.ts`, `flat.ts` | Sums that stack or cancel, Taylor; systems turning about their solution, matrices (A = P D P⁻¹ as three moves of the plane), slope fields, y″ let go from a height, fields with dust. |
 | `relation.ts`, `given.ts` | x² + y² = 25 and other equations between letters: the curve, and the point that rolls along it (its tangent, its rates, one small step); values for the letters a picture isn't about. |
 | `hill.ts` | f(x, y) as ridge lines: a walk along one (∂), the way up, level places, a plane touching, columns under it. |
+| `region.ts` | ∫∫: the region in strips, and the cuts closing to open the other way or as rings and wedges. |
 | `curve.ts`, `arrows.ts`, `room.ts` | A path with the arrow of its velocity, pulled straight, the line and the circle that touch it, its arrows tip to tail; two arrows with their angle, shadow and cross product; the room they stand in, flat or in space. |
 | `givens.ts` | What is given as curves, where they all hold, and the line you are on as the level curve through those points. |
 

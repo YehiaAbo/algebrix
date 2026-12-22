@@ -22,6 +22,8 @@ import { Ride, curveScene } from './curve';
 import { Ask, arrowScene } from './arrows';
 import { entries } from '../engine/calcmoves';
 import { arrowIn, curveOf } from '../engine/curves';
+import { Region, regionOf } from '../engine/regions';
+import { Cut, regionScene } from './region';
 import { css } from '../graph/paint';
 
 /** a move as its card has it: its key, its name, its rule and the equation it makes; typed: what its card was given so far;
@@ -77,6 +79,8 @@ function integrals(eq: Eq, aim: string | null, v: string | null, m: Told | null)
     const b = bodyOf(eq); return b && !has(b, 'mat') ? { arg: b, v: letterOf(b, v) } : null;
   })();
   if (!T) return null;
+  const D = regionOf(eq, aim);
+  if (D) return doubled(D, m);
   // a length or a vector under it: the path itself
   let P: ReturnType<typeof pathUnder> = null;
   walk(T.arg, n => { P ??= pathUnder(n); });
@@ -85,6 +89,13 @@ function integrals(eq: Eq, aim: string | null, v: string | null, m: Told | null)
   if (entries(T.arg)) return along(T.arg, T.v, m ? RIDES.i : ['still', '']);
   const told = againstD(T, m) ?? (m ? turnOf(T, m) : { turn: { k: 'still' } as Turn, say: '' });
   return integralScene(T, told.turn, told.say);
+}
+/** ∫∫ over a region: cut the way it is written, or the way the move cuts it */
+function doubled(D: Region, m: Told | null): Scene | null {
+  const values = given(D.T, [D.u, D.w]), up = D.w === 'y' || D.u === 'x', polar = D.u === 'θ' || D.w === 'θ';
+  const [cut, say]: [Cut, string] = !m ? ['still', ''] : m.rule === 'polar' ? ['polar', 'rings and wedges: a cell is dr by r dθ, so wider further out']
+    : m.rule === 'other order' ? ['across', polar ? 'the same region, cut the other way' : `the same region, cut ${up ? 'across' : 'upwards'}`] : ['along', `along each strip first, then the strips side by side`];
+  return noted(regionScene(D, cut, say), values);
 }
 /** ∫ f d(g): its strips stand along g already, and by parts is the rest of the box; on its way there, from dx */
 function againstD(T: Pick<Int, 'arg' | 'v' | 'lo' | 'hi'>, m: Told | null): { turn: Turn; say: string } | null {

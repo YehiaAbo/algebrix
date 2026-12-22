@@ -9,7 +9,7 @@ export interface Room {
   spot: (p: number[]) => Pt;
   /** pixels to one unit */
   unit: number;
-  axes(c: CanvasRenderingContext2D, i: number): void;
+  axes(c: CanvasRenderingContext2D, i: number, names?: string[]): void;
 }
 
 const cp = Math.cos(EYE.pitch), sp = Math.sin(EYE.pitch);
@@ -25,9 +25,9 @@ export function roomFor(points: number[][], W: number, H: number, pad = 13, show
   const spot = (p: number[]): Pt => { const [x, y] = flat(p); return [W / 2 + (x - (l + r) / 2) * unit, H / 2 + (y - (u + d) / 2) * unit]; };
   return {
     spot, unit,
-    axes(c, i) {
+    axes(c, i, names = ['x', 'y', 'z']) {
       const O = spot(Array(size).fill(0)), far = (W + H) * part(i, 0, 0.7);
-      ['x', 'y', 'z'].slice(0, size).forEach((v, k) => {
+      names.slice(0, size).forEach((v, k) => {
         const [a, b] = flat(Array.from({ length: size }, (_, j) => (j === k ? 1 : 0))), n = Math.hypot(a, b), e: Pt = [a / n, b / n];
         // where it leaves the picture, for its letter
         const out = Math.min(...[[e[0], O[0], W], [e[1], O[1], H]].map(([q, at, end]) => (Math.abs(q) < 1e-6 ? Infinity : ((q > 0 ? end - 9 : 9) - at) / q))), q: Pt = [O[0] + e[0] * out, O[1] + e[1] * out], side = size < 3 && k === 0 ? [0, -11] : [11, size < 3 ? 1 : 3];

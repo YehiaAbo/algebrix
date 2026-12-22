@@ -843,8 +843,9 @@ export function byParts(e: Eq, sel: string | null): CheckedResult {
 export function plugBounds(e: Eq, sel: string | null): CheckedResult {
   const A = target(e, sel, 'at') as At | null;
   if (!A) return { error: 'Nothing to plug the bounds into.' };
-  const env: Env = {};
-  symbols(A).forEach((s, i) => (env[s] = 1.3 + i));
+  // values the ends can have: √(1 − x²) has none at x = 1.3
+  const tried = [1.3, 0.43, -0.37].map(k => Object.fromEntries(symbols(A).map((s, i) => [s, k * (1 + 0.77 * i)])) as Env);
+  const env = tried.find(t => [A.lo, A.hi].every(b => !Number.isNaN(evaluate(b, t)))) ?? tried[0];
   // an end at ±∞, or one where it has no value (x² ln x at 0), goes in as a limit from inside
   const side = (b: Node, keep: boolean, s: '+' | '-') => {
     const x = evaluate(b, env);

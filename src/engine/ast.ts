@@ -723,7 +723,7 @@ export function vectorValue(n: Node, env: Env): number[] | null {
     case 'deriv': { const d = CALC.derive(n); return d && vectorValue(d, env); }
     // a plain 0 beside a vector is the zero vector
     case 'num': return n.v === 0 ? [0, 0, 0] : null;
-    case 'sum': case 'int': case 'lim': return eachEntry(n, env);
+    case 'sum': case 'int': case 'lim': return isVector(n) ? eachEntry(n, env) : null;
     case 'grad': if (n.op) { const f = fieldValue(n, env); return Array.isArray(f) ? f : null; }
       return n.vars.map(v => { const d = CALC.partialOf(n.arg, v); return d ? evaluate(d, env) : NaN; });
     case 'neg': { const a = vectorValue(n.arg, env); return a && a.map(x => -x); }

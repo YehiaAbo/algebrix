@@ -242,7 +242,7 @@ export const tests = {
     await load('int x^2 ln x dx');
     await poll(p, async () => { const t = await p.locator('#graph-list .gl-row[data-id="pair"] .gl-math').getAttribute('data-lead'); return t === 'inside ∫' || t; }, 'the curve is named as what is under the ∫');
     await load('<1,2>+<3,1>');
-    await fact(p, 'matrix', '45° apart');
+    await fact(p, 'matrix', 'length 5  ·  45° apart');
     await wait(600);
     await drag(p, await at(p, 3, 1), await at(p, 2, -1));
     await until(s => s.eq === '⟨1, 2⟩ + ⟨2, −1⟩', 'the arrow dragged is the vector on the stage');

@@ -25,6 +25,7 @@ import { asCurve, crossingOf, newtonStep, nextGuess } from '../engine/newton';
 import { slopeAlong, surfaceOf, tangentPlane, volumeUnder } from '../engine/surfaces';
 import { tangentLine, touchedBy } from '../engine/tangent';
 import { otherAxis } from '../engine/substitutions';
+import { otherOrder, polarFits, regionOf, toPolar } from '../engine/regions';
 import { waysFor, Way } from '../engine/ways';
 import { knownIntegral } from '../engine/knownint';
 import { backwardsStep } from '../engine/backwards';
@@ -175,14 +176,19 @@ export function calcTechniques(this: App): Tech[] {
     // the symmetry of a definite integral, tan(x/2), and the ones known by name
     const known = knownIntegral(eq, this.sel);
     if (known) add('Integrals', { lead: true, key: 'k', label: known.label, ok: true, move: known, run: () => { const m = knownIntegral(this.eq, this.sel); if (m) this.apply(m, 1.1); } });
-    const avg = averaged(eq, this.sel), refl = reflect(eq, this.sel);
-    if (!isErr(avg)) add('Integrals', { lead: !!avg.constant || !!avg.simpler, key: 'v', label: avg.label, ok: true, move: avg, run: () => this.apply(averaged(this.eq, this.sel), 1.1) });
-    if (!isErr(refl)) add('Integrals', { key: 'r', label: refl.label, ok: true, move: refl, run: () => this.apply(reflect(this.eq, this.sel), 1.05) });
+    // (its mirror image tells nothing new about a region: the two ways of cutting it do)
+    const over = regionOf(eq, this.sel), avg = averaged(eq, this.sel), refl = reflect(eq, this.sel);
+    if (!isErr(avg) && (!over || avg.constant || avg.simpler)) add('Integrals', { lead: !!avg.constant || !!avg.simpler, key: 'v', label: avg.label, ok: true, move: avg, run: () => this.apply(averaged(this.eq, this.sel), 1.1) });
+    if (!isErr(refl) && !over) add('Integrals', { key: 'r', label: refl.label, ok: true, move: refl, run: () => this.apply(reflect(this.eq, this.sel), 1.05) });
     // no rule for it as it stands: its answer read backwards, when it is made of its own pieces
     const whole = isErr(r) ? backwardsStep(eq, this.sel) : r;
     if (isErr(r) && !isErr(whole)) add('Integrals', { key: 'g', label: 'read backwards', ok: true, move: whole, run: () => this.apply(backwardsStep(this.eq, this.sel), 1.1) });
     // the same area with x and y changing places, when the inside can be undone
-    const turned = isErr(r) && T?.lo ? otherAxis(eq, T) : null;
+    // two integrals over a region: the other order, and polar where it helps
+    const swap = over && otherOrder(eq, this.sel), polar = over && toPolar(eq, this.sel);
+    if (swap && !isErr(swap)) add('Integrals', { lead: isErr(r), key: 'y', label: swap.label, ok: true, move: swap, run: () => this.apply(otherOrder(this.eq, this.sel), 1.1) });
+    if (polar && !isErr(polar) && polarFits(polar)) add('Integrals', { lead: true, key: has(eq, 'at') ? '' : 'p', label: 'polar: r and θ', ok: true, move: polar, run: () => this.apply(toPolar(this.eq, this.sel), 1.1) });
+    const turned = isErr(r) && T?.lo && !over ? otherAxis(eq, T) : null;
     if (turned && !isErr(turned)) add('Integrals', { key: 'y', label: 'read along the other axis', ok: true, move: turned, run: () => { const I = target(this.eq, this.sel); if (I) this.apply(otherAxis(this.eq, I), 1.1); } });
     if (T && !inD) this.addWays(T, w => add('Integrals', w));
     if (!inD) add('Integrals', { key: 'u', label: u ? `u-substitution: u = ${toText(u)}` : 'u-substitution', shortcut: true, ok: !!u, move: u ? uSub(eq, this.sel).move : undefined, why: u ? undefined : (() => { const m = uSub(eq, this.sel).move; return isErr(m) ? m.error : undefined; })(), run: () => this.uSubShortcut() });

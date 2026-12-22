@@ -122,9 +122,9 @@ export class Graph implements Ground {
     this.shape = null; this.traced = 1;
     const of = animate && was?.plan.kind === 'area' && !was.mat && !was.venn && this.area ? [numberPicture(was.main) as Int, this.area] as [Int, Int] : null, ends = of && reshape(...of);
     if (of && ends) {
-      this.shape = { of, ends, t: 0 };
+      const shape = this.shape = { of, ends, t: 0 };
       this.go(this.framed(next), RESHAPE);
-      return this.play(RESHAPE, t => { this.shape!.t = t * t * (3 - 2 * t); }, () => { this.shape = null; });
+      return this.play(RESHAPE, t => { shape.t = t * t * (3 - 2 * t); }, () => { if (this.shape === shape) this.shape = null; });
     }
     if (next.pair && (other || !was?.pair || key(was.pair.of) !== key(next.pair.of))) {
       this.fade = 1; this.at = null;

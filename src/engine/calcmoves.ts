@@ -11,6 +11,7 @@ import { finiteTerms, geometric, pSeries, writeOut } from './seriesmoves';
 import { Origin, cameBack, originOf } from './cameback';
 import { newD, restIn } from './halfway';
 import { tangent, trigRewrite, trigSub } from './trigint';
+import { otherOrder, polarFits, regionOf, toPolar } from './regions';
 import { quick as known, intStep, uSub, byParts, plugBounds, backSub } from './integrate';
 import { toText } from './print';
 import { brief, onlySome, timesOne } from './general';
@@ -288,7 +289,18 @@ export function finishCalc(e: Eq, subs: Record<string, Node> = {}): { steps: Che
   walk(e, n => { if (n.k === 'int') ints = true; });
   if (!ints || (!byRules.stuck && byRules.steps.length <= LONG)) return byRules;
   const other = work(e, subs, true);
-  return !other.stuck && (byRules.stuck || other.steps.length < byRules.steps.length / 2) ? other : byRules;
+  if (!other.stuck && (byRules.stuck || other.steps.length < byRules.steps.length / 2)) return other;
+  return (byRules.stuck && recut(e, subs)) || byRules;
+}
+/** ∫∫ that no rule finishes as it is written: in polar, or the other way round */
+function recut(e: Eq, subs: Record<string, Node>): { steps: Checked[] } | null {
+  if (!regionOf(e)) return null;
+  const polar = toPolar(e);
+  for (const r of [polarFits(polar) ? polar : null, otherOrder(e)]) {
+    const rest = r && !isErr(r) ? work(r.eq, subs, false) : null;
+    if (rest && !rest.stuck) return { steps: [r as Checked, ...rest.steps] };
+  }
+  return null;
 }
 
 /** ∫ from ∞ to 0 (a substitution turned it round) is minus the one from 0 to ∞ */
