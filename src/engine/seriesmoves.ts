@@ -124,11 +124,13 @@ export function ratioTest(e: Eq, sel: string | null): string {
 }
 
 /** C + t: the Taylor polynomial of degree k about a (0, else 1), as a new expression */
-export function taylor(e: Eq, v: string, k = 5): { poly: Eq; about: number } | { error: string } {
+export function taylor(e: Eq, v: string, k = 5, about?: Node): { poly: Eq; about: number } | { error: string } {
   const f = e.rel === 'expr' ? e.lhs : e.rel === 'def' ? e.rhs : null;
   if (!f) return { error: 'Taylor polynomials are for a function: type f(x) = … or an expression.' };
   if (symbols(f).some(s => s !== v)) return { error: `Only ${v} may vary here.` };
-  for (const a of [0, 1]) {
+  const at = about && evaluate(about, {});
+  if (at !== undefined && !Number.isFinite(at)) return { error: 'It is written about a number, like 0 or 1.' };
+  for (const a of at !== undefined ? [at] : [0, 1]) {
     let d: Node | null = f;
     const terms: Node[] = [];
     let ok = true;

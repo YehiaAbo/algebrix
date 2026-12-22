@@ -569,4 +569,13 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     on the stage as int_C and oint: a space after a curve's name goes on to what is under the ∫, since C has no upper bound.
   - s says what is left: "Shorter under Tab: trig: Pythagorean", or that the rest is calculus. C opens on the innermost thing
     that comes next (the d/dt inside an ∫). An integral read from its other end turns a d/dt inside round too.
+  - *C as open as f and Tab* (`engine/signs.ts`, `ui/calcsigns.ts`). The user, after the pictures: "why is the C calc menu still
+    dull empty and quite useless … it doesnt let you do what you want to do, it just shows you maybe 1-2 things you could do …
+    I wanted like the tabs the chips, submenus for like integrals derivatives sums, products". C had listed what Algebrix
+    found for a line. Now it opens as f does: a box that takes any sign (`int_0^1`, `d/dt`, 2π int_0^1 x, or your own u =),
+    examples as chips, and Derivatives, Integrals, Sums, Products and Limits always there. Every sign can go over every line:
+    the line itself, the rule of y = f(x), left less right of an equation, or what is under the sign already in it (∫ 1/n² dn
+    beside Σ 1/n²). A sign that is in the line has the choices in it that are yours: u, parts, where to cut, where to start.
+    A card too long for its line is drawn over f(x), as a book has it, and the box says it in full. The old keys are where
+    they were and work from every tab; a new card's key is its own tab's. The picture is a tile beside the cards now.
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").

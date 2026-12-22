@@ -2,7 +2,7 @@
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
 import { Card, Section, MenuSpec, MenuState, Effect, cardsOf, cardFor, menuKey, menuRelease, pickCard } from './menu/model';
 import { tabsEl, cardsEl, packed, rectsOf, cardAt } from './menu/view';
-import { find, symbols, relOf, DEFS, Eq, Node, key } from '../engine/ast';
+import { find, symbols, relOf, DEFS, Eq, Node, key, num, eq as mkEq } from '../engine/ast';
 import { unfold, fold } from '../engine/goals';
 import { applyMove, isErr, solvedFor } from '../engine/moves';
 import { formsFor } from '../engine/forms';
@@ -22,6 +22,7 @@ import { Lens } from './lens';
 import { sceneFor, Told } from '../story/pick';
 import { givensScene } from '../story/givens';
 import { calcVar } from '../engine/calcmoves';
+import { SIGNS, written } from './calcsigns';
 import { calcForms } from './calcforms';
 import type { App } from './app';
 import { mathLabel, cardMath, roomFor, stepShown, mathProse } from './mathlabel';
@@ -313,15 +314,20 @@ export function closeHub(this: App, animateBack: boolean) {
 
 export function calcKey(this: App, e: KeyboardEvent) {
   const h = this.hub!;
-  if (h.asking) return;
+  if (h.asking || h.typing) return;
   if (e.repeat && e.key !== 'Escape') return;
   const spec = hubSpec(this, h);
   const st = h.menu, sec = spec.sections[st.section];
   const nav = /^Arrow/.test(e.key) || e.key === 'Enter';
-  if (nav && !sec.rows.flat().length) return this.refuse(nothingHere(h));
+  if (e.key === '=' && !h.given && spec.sections.some(s => SIGNS.includes(s.name as never))) return this.calcType('');
+  if (/^Arrow(Up|Down)$|^Enter$/.test(e.key) && !sec.rows.flat().length) return this.refuse(sec.empty ?? nothingHere(h));
   // only what applies is shown: a key whose step doesn't apply here still says why
-  const off = !nav && !cardFor(spec, 0, e.key) ? h.techs.find(t => t.key === e.key && !t.ok) : undefined;
-  if (off) return this.refuse(off.why ?? `${off.label} doesn't apply here.`);
+  if (!nav && !cardFor(spec, st.section, e.key)) {
+    const off = h.techs.find(t => t.key === e.key && !t.ok);
+    if (off) return this.refuse(off.why ?? `${off.label} doesn't apply here.`);
+    const there = spec.sections.find(s => cardsOf(s).some(c => c.key === e.key));
+    if (there) return this.refuse(`${e.key} is “${cardsOf(there).find(c => c.key === e.key)!.label}”, in ${there.name}: ← → goes there.`);
+  }
   this.hubEffect(menuKey(spec, { ...st, chordUsed: this.chordUsed }, e.key, rectsOf($('forms'))), e);
 }
 
@@ -390,7 +396,7 @@ const FORM = new WeakMap<Card, Form>();
 const SPEC = new WeakMap<Hub, MenuSpec>();
 
 const techCard = (t: Tech): Card => {
-  const c: Card = { key: t.key, label: t.label, ok: t.ok, why: t.why, run: t.run, tag: t.shortcut ? 'chain' : undefined, ask: t.ask && { prompt: t.ask.prompt, hint: t.ask.hint, commit: t.ask.run } };
+  const c: Card = { key: t.key, label: t.label, ok: t.ok, why: t.why, near: t.near, run: t.run, tag: t.shortcut ? 'chain' : undefined, ask: t.ask && { prompt: t.ask.prompt, hint: t.ask.hint, commit: t.ask.run } };
   TECH.set(c, t);
   return c;
 };
@@ -400,21 +406,22 @@ const nothingHere = (h: Hub) => h.techs.find(t => t.lead && !t.ok && t.why)?.why
 
 /** C's topic: the first Σ, ∫, lim or d/dx in the aimed piece (or the equation) that comes next (or at least has a step here) */
 function calcTopic(app: App, h: Hub): string | undefined {
-  const TOPIC: Record<string, string> = { int: 'Integrals', sum: 'Series', lim: 'Limits', deriv: 'Derivatives' };
+  const TOPIC: Record<string, string> = { int: 'Integrals', sum: 'Sums', lim: 'Limits', deriv: 'Derivatives' }, topicOf = (m: Node) => (m.k === 'sum' && m.prod ? 'Products' : TOPIC[m.k]);
   let topic: string | undefined;
-  const look = (n: Node | Eq, lead: boolean) => { if (!topic) walk(n, m => { if (!topic && TOPIC[m.k] && h.techs.some(t => t.ok && (t.lead || !lead) && t.group === TOPIC[m.k])) topic = TOPIC[m.k]; }); };
+  const look = (n: Node | Eq, lead: boolean) => { if (!topic) walk(n as Node, m => { const g = topicOf(m); if (!topic && g && h.techs.some(t => t.ok && (t.lead || !lead) && t.group === g)) topic = g; }); };
   const aimed = app.sel && app.sel !== 'eq' ? find(app.eq, app.sel) : null;
   for (const n of [aimed, app.eq]) if (n) { look(n, true); look(n, false); }
   return topic ?? (h.techs.find(t => t.lead && t.ok) ?? h.techs.find(t => t.ok))?.group;
 }
 
-/** C as Tab, with sub menus (user 2026-11-28): a tab only for each section with something that
- *  applies here, and inside it the same even grid: steps with nothing to draw yet are slim chips on
- *  top, two steps that make the same thing are one card */
-function calcSections(h: Hub): Section[] {
-  const out = CALC_GROUPS.map(g => {
+/** C as f, with sub menus: the five signs of calculus are always there (user 2026-12-22), and a tab more for a
+ *  differential equation, a vector or a matrix. In each, the same even grid: steps with nothing to draw yet are
+ *  slim chips on top, two steps that make the same thing are one card */
+function calcSections(app: App, h: Hub): Section[] {
+  const all = CALC_GROUPS.map((g): Section => {
     const seen = new Set<string>();
     const ts = h.techs.filter(t => t.group === g.name && t.ok).filter(t => {
+      if (t.ask || t.near) return true;
       const s = techShows(t);
       if (!s) return true;
       const k = key(s.n as Eq) + s.note;
@@ -422,9 +429,14 @@ function calcSections(h: Hub): Section[] {
       seen.add(k);
       return true;
     });
-    return { name: g.name, live: true, rows: [ts.filter(t => !techShows(t) || t.ask).map(techCard), ts.filter(t => techShows(t) && !t.ask).map(techCard)] };
-  }).filter(sec => sec.rows.flat().length);
-  return out.length ? out : [{ name: 'Calculus', live: false, rows: [[], []] }];
+    ts.sort((a, b) => Number(!!b.lead) - Number(!!a.lead));
+    // (what is drawn is worked out for the tab you are on) many cards: the ones that ask are chips, so the rest have room
+    const card = (t: Tech) => (t.near ? !!t.face || !!t.makes || 'move' in t : !!t.face || !!techShows(t)), full = ts.filter(card).length > 9, chip = (t: Tech) => !card(t) || (full && !!t.here);
+    return { name: g.name, live: ts.length > 0, rows: [ts.filter(chip).map(techCard), ts.filter(t => !chip(t)).map(techCard)], empty: ts.length ? undefined : h.techs.find(t => t.group === g.name && !t.ok && t.why)?.why ?? app.noGround() };
+  }), sign = (s: Section) => SIGNS.includes(s.name as never);
+  // a matrix or an arrow has its own moves, and no curve for a sign to go over
+  const own = all.some(s => s.live && !sign(s)) && !all.some(s => s.live && sign(s));
+  return all.filter(s => s.live || (sign(s) && !own));
 }
 
 /** the menu as cards of the menu model. C: one section per group. Tab: one section, the forms
@@ -433,7 +445,7 @@ function hubSpec(app: App, h: Hub): MenuSpec {
   const had = SPEC.get(h);
   if (had) return had;
   const spec: MenuSpec = h.given ? { id: 'given', openKey: ';', sections: [{ name: 'Givens', live: true, rows: [h.techs.map(techCard)] }] } : h.calc
-    ? { id: 'calc', openKey: 'c', sections: calcSections(h) }
+    ? { id: 'calc', openKey: 'c', sections: calcSections(app, h) }
     : { id: 'tab', openKey: 'Tab', sections: [{ name: 'Tab', rows: [
       // what has no result to show yet (it asks first: solve for a letter, take out a factor) is a slim chip
       // on one line, as f's inverse and make a function; the cards are for what you can see (user 2026-11-28)
@@ -453,12 +465,15 @@ function hubSpec(app: App, h: Hub): MenuSpec {
 
 /** what a C card draws: the equation the step gives, or the new one it adds (worked out once) */
 const SHOWN = new WeakMap<Tech, { n: Node; note: string } | null>();
+const sideOf = (e: Eq): Node => (e.rel === 'expr' ? e.lhs : e);
 function techShows(t: Tech): { n: Node; note: string } | null {
   if (SHOWN.has(t)) return SHOWN.get(t)!;
   let out: { n: Node; note: string } | null = null;
-  if (t.move && !isErr(t.move)) out = { n: stepShown(t.move), note: '' };
+  const face = t.face?.();
+  if (face) out = { n: sideOf(face), note: t.here ? '' : 'as a new one' };
+  else if (t.move && !isErr(t.move)) out = { n: stepShown(t.move, 84), note: '' };
   else if (t.makes) {
-    try { const e = t.makes(); if (e && !('error' in e)) out = { n: (e as Eq).rel === 'expr' ? (e as Eq).lhs : e as Eq, note: 'as a new one' }; } catch { out = null; }
+    try { const e = t.makes(); if (e && !('error' in e)) out = { n: sideOf(e as Eq), note: 'as a new one' }; } catch { out = null; }
   }
   SHOWN.set(t, out);
   return out;
@@ -474,20 +489,33 @@ function toCalc(app: App, h: Hub): Tech[] {
   return own ? [{ key: 'c', label: `the moves of ${own}`, ok: true, run: () => app.openHub(true, true) }] : [];
 }
 
+const hasSign = (e: Eq) => SIGNS.some(t => written(e, t));
 /** the picture of this section, and of the card browsed or pointed at (typed: with what it was given so far) */
 function pictureOf(app: App, at: number | null, typed?: { text: string; eq: Eq }) {
   const h = app.hub!, sec = hubSpec(app, h).sections[h.menu.section], told = toldOf(sec, at);
-  return sceneFor(sec.name, app.eq, app.sel, calcVar(app.eq, null), told && typed ? { ...told, typed: typed.text, eq: typed.eq } : told, [...app.facts(), ...app.slots.flatMap(s => s.steps)].map(t => t.eq), app.steps[0]?.eq);
+  // a sign that isn't in the line yet: the picture is of what it would go over
+  const G = SIGNS.includes(sec.name as never) && !written(app.eq, sec.name) ? app.ground() : null, on = G && hasSign(app.eq) ? mkEq(G.f, num(0), 'expr') : app.eq;
+  // Σ and ∏ of a line without one: its first few, as many as they may be
+  const few = G && told?.key !== 't' && told?.key !== 'o' && (sec.name === 'Sums' || sec.name === 'Products') ? cardsOf(sec).map(c => TECH.get(c)!).find(t => t.key === (sec.name === 'Sums' ? 's' : 'p'))?.face?.() : undefined;
+  if (few) return sceneFor(sec.name, few, null, null, told, []);
+  return sceneFor(sec.name, on, on === app.eq ? app.sel : null, G?.v ?? calcVar(app.eq, null), told && typed ? { ...told, typed: typed.text, eq: typed.eq } : told, [...app.facts(), ...app.slots.flatMap(s => s.steps)].map(t => t.eq), app.steps[0]?.eq);
 }
 
 /** the mouse moved over C: the card under it plays in the picture; off the cards, the one browsed is back */
 export function hubHover(this: App, el: Element | null) {
   const h = this.hub;
-  if (!h?.calc || h.given || h.asking || !h.lens) return;
+  if (!h?.calc || h.given || h.asking || h.typing || !h.lens) return;
   const at = (el && cardAt(hubSpec(this, h), h.menu, el)?.at) ?? h.menu.at;
   if (at === (h.shown ?? null)) return;
   h.shown = at;
   h.lens.show(pictureOf(this, at));
+  showMade(this, at);
+}
+
+/** beside C's box: what the card you are on writes, in full */
+function showMade(app: App, at: number | null) {
+  const sec = hubSpec(app, app.hub!).sections[app.hub!.menu.section], c = at === null ? undefined : cardsOf(sec)[at];
+  document.querySelector('.forms.calc .hub-eg')?.replaceChildren(...app.calcEgs(sec.name, c && techShows(TECH.get(c)!)?.n));
 }
 
 /** a card in C, as its picture needs it told */
@@ -501,24 +529,28 @@ function toldOf(sec: Section, at: number | null): Told | null {
 /** the size a card's maths reads well at, px */
 const READ = 14;
 /** where each card goes in `cols` columns `colW` wide so that its maths is read: the place, and the room in it */
-function placed(ns: Node[], cols: number, colW: number): { at: string; line: number; room: number }[] {
+function placed(ns: Node[], cols: number, colW: number, full = false): { at: string; line: number; room: number }[] {
   const room = (span: number) => span * (colW + 6) - 33;
-  const need = ns.map(n => { const w = roomFor(n, READ); let s = 1; while (s < cols && room(s) < w) s++; return s === 3 && cols === 4 ? 4 : s; });
-  return packed(need, cols).map(([line, col, span]) => ({ at: `${line} / ${col} / auto / span ${span}`, line, room: room(span) }));
+  const need = ns.map(n => { const w = roomFor(n, READ); let s = 1; while (s < cols && room(s) < w) s++; return s; });
+  return packed(need, cols, full).map(([line, col, span]) => ({ at: `${line} / ${col} / auto / span ${span}`, line, room: room(span) }));
 }
 
+/** C's cards: three to a line beside the picture, or four to a line where they are many and it gives them its place; one
+ *  whose maths wouldn't be read in one column takes two, or the line. Each [columns, the room for one, px] */
+const BESIDE = [3, 131] as const, MANY = [4, 136] as const;
 function renderCalcHub(this: App, host: HTMLElement) {
   const h = this.hub!;
-  const spec = hubSpec(this, h), st = h.menu;
+  const spec = hubSpec(this, h), st = h.menu, sec = spec.sections[st.section];
   host.classList.add('pal', 'tabmenu', 'calc');
-  host.style.setProperty('--cards', String(spec.sections[st.section] ? cardsOf(spec.sections[st.section]).length : 2));
-  // the sub menus: only the sections with something here, each the same grid
+  if (spec.sections.some(s => SIGNS.includes(s.name as never))) host.append(this.calcBox(sec.name));
+  showMade(this, st.at);
   if (spec.sections.length > 1) host.append(tabsEl(spec, st));
-  const sec = spec.sections[st.section];
-  // cards whose maths wouldn't be read in one column take two, or the whole line
-  const made = cardsOf(sec).filter(c => { const t = TECH.get(c)!; return !t.ask && techShows(t); }), ns = made.map(c => techShows(TECH.get(c)!)!.n);
-  const two = placed(ns, 2, 135), roomy = cardsOf(sec).length <= 4 && ns.every(n => roomFor(n, READ) <= 249) && two.every(p => p.line <= 2);
-  const spots = new Map((roomy ? two : placed(ns, 4, 135)).map((p, i) => [made[i], p]));
+  const drawn = sec.rows[1].filter(c => techShows(TECH.get(c)!)), nodes = new Set(drawn);
+  // a sign over a long line is drawn as a book writes it, over f(x); on the card, the box says it in full
+  const math1 = (c: Card, colW: number): Node => { const t = TECH.get(c)!, n = techShows(t)!.n; return t.brief && roomFor(n, READ) > colW - 27 ? sideOf(t.brief) : n; };
+  const n = drawn.length, lay = ([most, colW]: readonly [number, number]) => { const cols = n === 1 || n === 2 || n === 4 ? 2 : most; return { cols, colW, at: placed(drawn.map(c => math1(c, colW)), cols, (colW + 6) * most / cols - 6, true) }; };
+  const beside = lay(BESIDE), many = Math.max(0, ...beside.at.map(p => p.line)) > 4, { cols, colW, at: places } = many ? lay(MANY) : beside;
+  const spots = new Map(places.map((p, i) => [drawn[i], p]));
   // the same cards as Tab: the key in the corner, what the step makes drawn as maths, its name under it
   const face = (c: Card) => {
     const t = TECH.get(c)!;
@@ -528,9 +560,9 @@ function renderCalcHub(this: App, host: HTMLElement) {
     if (t.key) card.innerHTML = `<kbd>${t.key}</kbd>`;
     const label = document.createElement('span');
     label.className = 'cname';
-    label.append(mathLabel(t.label + (t.ask ? ' …' : ''), 11));
+    label.append(mathLabel(t.label + (t.ask && !/→$/.test(t.label) ? ' …' : ''), 11));
     if (t.shortcut) label.insertAdjacentHTML('beforeend', '<span class="short" title="a chain of general moves, each one in the tree">chain</span>');
-    const shows = t.ask ? null : techShows(t);
+    const shows = nodes.has(c) ? techShows(t) : null;
     if (!shows) { card.classList.add('tech'); card.append(label); return card; }
     const name = document.createElement('span');
     name.className = 'pal-name';
@@ -539,36 +571,33 @@ function renderCalcHub(this: App, host: HTMLElement) {
     if (shows.note) card.insertAdjacentHTML('beforeend', '<span class="makes" title="added as a new equation">+</span>');
     const { at, room } = spots.get(c)!;
     card.style.gridArea = at;
-    const math = roomy ? cardMath(shows.n, 19, room + 4, 60) : cardMath(shows.n, room > 120 ? 16 : 14, room, 44, 11);
+    const math = cardMath(math1(c, colW), room > 150 ? 17 : 15, room, 40, 11);
     // the key keeps its corner to itself, as far as the maths leaves room for that
     // (and tall maths that leaves none stands under it)
-    if (!roomy) {
-      const spare = room + 20 - parseFloat(math.style.width);
-      math.style.marginLeft = `${Math.max(0, Math.min(20, spare))}px`;
-      if (t.key && spare < 16 && parseFloat(math.style.height) > 28) card.style.paddingTop = '24px';
-    }
+    const spare = room + 20 - parseFloat(math.style.width);
+    math.style.marginLeft = `${Math.max(0, Math.min(20, spare))}px`;
+    if (t.key && spare < 16 && parseFloat(math.style.height) > 28) card.style.paddingTop = '24px';
     card.append(math, name);
     return card;
   };
   const body = document.createElement('div');
-  body.className = `calc-body${roomy ? '' : ' many'}`;
-  // the picture of what you are working on; the card you are on plays what it does to it
+  body.className = 'calc-body';
+  // the picture of what you are working on, small beside them; the card you are on plays what it does to it
   h.lens ??= new Lens();
   h.shown = st.at;
   h.lens.show(h.given ? givensScene(this.facts().map(f => f.eq), this.eq, st.at !== null) : pictureOf(this, st.at));
-  body.append(h.lens.el);
+  if (!many) body.append(h.lens.el);
   host.append(body);
   if (cardsOf(sec).length) {
     const el = cardsEl(sec, st, face, 'pal-items');
-    const first = el.querySelector('.menu-line');
-    const c0 = first && cardsOf(sec)[Number(first.querySelector('[data-i]')?.getAttribute('data-i'))];
-    const t0 = c0 && TECH.get(c0);
-    if (t0 && (t0.ask || !techShows(t0))) first!.classList.add('tab-chips');
+    el.style.setProperty('--cols', String(cols));
+    if (sec.rows[0].length) el.querySelector('.menu-line')!.classList.add('tab-chips');
     body.append(el);
   } else {
     body.insertAdjacentHTML('beforeend', '<div class="calc-empty"></div>');
-    body.lastElementChild!.append(mathProse(nothingHere(h), 12));
+    body.lastElementChild!.append(mathProse(sec.empty ?? nothingHere(h), 12));
   }
+  if (h.typing) this.calcTypeReady();
   if (h.asking) {
     const ask = document.createElement('div');
     ask.className = 'pal-ask';

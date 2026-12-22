@@ -268,8 +268,8 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
     if (t === '(' && inSup && /^-1$/.test(w.block.latex().replace(/\s/g, ''))) leave(w.cmd);
     // the bottom of d/dx, dy/dx, d²y/dx² is done once something else comes
     { const lb = leibniz(); if (lb && atEnd() && /[ =+\-<>()]/.test(t)) { leave(lb); if (t === ' ') return; } }
-    // d²y: the y comes after the ², not in it
-    if (inSup && /[a-zA-Z]/.test(t) && /(?:^|[^a-zA-Z\\])d\^\{2$/.test(before())) leave(w.cmd);
+    // d²y and d²/dx²: what comes next is after the ², not in it
+    if (inSup && /[a-zA-Z/]/.test(t) && /(?:^|[^a-zA-Z\\])d\^\{2$/.test(before())) leave(w.cmd);
     // braces are how LaTeX groups bounds and powers; here the slots group them already
     if ((t === '{' || t === '}') && (big || inSub || inSup)) return;
     if (t === ' ') {

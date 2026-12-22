@@ -41,14 +41,14 @@ export function cardMath(n: Node, size = 15, maxW = 240, maxH = Infinity, least 
 /** what a card draws of a step: the whole equation, or only the piece it changed when that won't fit */
 export function stepShown(r: { eq: Node; select?: string | null }, maxW = 118): Node {
   const piece = r.select ? find(r.eq, r.select) : null;
-  return piece && layout(r.eq, SMALLEST).w > maxW ? piece : r.eq;
+  return piece && !(piece.k === 'sum' && piece.dots) && layout(r.eq, SMALLEST).w > maxW ? piece : r.eq; // (⋯ alone says nothing)
 }
 
 /** names that are maths though they are words */
 const FN = new Set([...OPERATORS, 'sqrt', 'lim', 'dx', 'dy', 'dt', 'du', 'dv']);
 // a hyphenated word (u-substitution) and a short form (doesn't) are words too, in brackets or not ("(for du)")
 const isWord = (s: string) => bareWord(s.replace(/^[(“]/, '').replace(/[)”]([:,;.…]?)$/, '$1'));
-const bareWord = (t: string) => (/^[A-Za-z]{2,}([’'](t|s|re|ll|ve|d))?[:,;.…]?$/.test(t) || /^[A-Za-z]+(-[A-Za-z]+)+[:,;.…]?$/.test(t)) && !isProduct(t.replace(/[:,;.…]$/, '')) && !FN.has(t.replace(/[:,;.…]$/, ''));
+const bareWord = (t: string) => (/^([A-Z][’'])?[A-Za-zÀ-ÿ]{2,}([’'](t|s|re|ll|ve|d))?[:,;.…]?$/.test(t) || /^[A-Za-z]+(-[A-Za-z]+)+[:,;.…]?$/.test(t)) && !isProduct(t.replace(/[:,;.…]$/, '')) && !FN.has(t.replace(/[:,;.…]$/, ''));
 /** letters side by side that are no word: xy, ab, xyz are products */
 const SHORT = new Set('of to in by at on as it is or no an be do go if so up we us my me he am vs ok'.split(' '));
 const isProduct = (t: string) => (/^[a-z]{2}$/.test(t) && !SHORT.has(t)) || /^(?:xyz|abc)$/.test(t);

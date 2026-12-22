@@ -9,6 +9,7 @@ import { alongPath, fieldIn, fieldTyped, overPath, pathTyped, potential } from '
 import { givenMoves } from '../engine/givens';
 import { isErr } from '../engine/moves';
 import { listed } from './calc';
+import { alongFace } from './calcsigns';
 import type { Tech } from './shared';
 import type { App } from './app';
 
@@ -66,14 +67,14 @@ export function pathLine(this: App, size: number): number {
 }
 
 /** a field, or a height, added up along the path of another line, or one typed */
-export function alongCard(this: App, size: number, on: () => { field: boolean; n: Node }, label: string): Pick<Tech, 'label' | 'ok' | 'run' | 'ask'> {
+export function alongCard(this: App, size: number, on: () => { field: boolean; n: Node }, label: string): Pick<Tech, 'label' | 'ok' | 'run' | 'ask' | 'face'> {
   const j = this.pathLine(size), made = (text: string): Makes => {
     const p = listed(text);
     if ('error' in p) return p;
     const at = j < 0 ? pathTyped(p, size) : p.length === 2 ? { C: curveOf(this.eqOf(j))!, a: p[0], b: p[1] } : { error: 'Two numbers here, like 0, 2π.' };
     return 'error' in at ? at : alongPath(on(), at.C, at.a, at.b);
   };
-  return { label: `${label} ${j < 0 ? 'a path' : `(${j + 1})`}`, ok: true, run: () => {}, ask: this.asks(j < 0 ? 'the path, from, to' : 'from, to', j < 0 ? `like cos t, sin t${size === 3 ? ', t' : ''}, 0, 2π` : 'like 0, 2π', made, j < 0 ? 'integral along the path' : `integral along equation ${j + 1}`) };
+  return { label: `${label} ${j < 0 ? 'a path' : `(${j + 1})`}`, ok: true, face: () => alongFace(on().field), run: () => {}, ask: this.asks(j < 0 ? 'the path, from, to' : 'from, to', j < 0 ? `like cos t, sin t${size === 3 ? ', t' : ''}, 0, 2π` : 'like 0, 2π', made, j < 0 ? 'integral along the path' : `integral along equation ${j + 1}`) };
 }
 
 /** ∫_C 𝐅·d𝐫 on the line: its path put in, from what the page and the other lines say, or typed */
@@ -111,10 +112,10 @@ function path(app: App, eq: Eq, n: Node, C: Curve, { add, work, asked }: { add: 
     work('s', 'speed', 'speed', () => speed(C));
     work('u', 'unit tangent', 'unit tangent', () => unitTangent(C));
     asked('a', 'arc length', 'arc length', 'from, to', 'like 0, 2π', ([a, b]) => arcLength(C, a, b), 2);
-    asked('t', 'the line that touches it', 'the line that touches it', `at ${v} =`, 'like 1', ([a]) => touchingLine(C, a), 1);
+    asked('t', 'tangent line', 'line that touches it', `at ${v} =`, 'like 1', ([a]) => touchingLine(C, a), 1);
     work('k', 'curvature', 'curvature', () => curvature(C));
   }
   work('i', 'antiderivative', 'antiderivative', () => lone(int(v, cloneFresh(n))));
-  asked('b', C.order === 1 ? 'how far it gets ∫' : 'integral ∫', 'integral', 'from, to', 'like 0, 1', ([a, b]) => between(C, n, a, b), 2);
+  asked('b', C.order === 1 ? 'how far it gets' : 'integral from a to b', 'integral', 'from, to', 'like 0, 1', ([a, b]) => between(C, n, a, b), 2);
   asked('l', `limit as ${v} →`, 'limit', `${v} →`, 'a number, or inf', ([a]) => lone(lim(v, a, cloneFresh(n))), 1);
 }

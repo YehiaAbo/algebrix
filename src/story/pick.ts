@@ -20,7 +20,7 @@ import { given, said } from './given';
 import { Scene, name, part } from './scene';
 import { Ride, curveScene } from './curve';
 import { Ask, arrowScene } from './arrows';
-import { entries } from '../engine/calcmoves';
+import { calcVars, entries, hasCalc } from '../engine/calcmoves';
 import { arrowIn, curveOf } from '../engine/curves';
 import { alongAt, alongIn, pathUnder, saidOf, summedAlong } from '../engine/along';
 import { fieldIn, fieldTyped, onPath, overPath, potential } from '../engine/fields';
@@ -40,11 +40,10 @@ export function sceneFor(section: string, eq: Eq, aim: string | null, v: string 
   if (m?.typed && m.eq && (section === 'Integrals' || section === 'Limits')) return sceneFor(section, m.eq, null, v, section === 'Limits' ? { key: 'p', label: m.label } : null);
   try {
     switch (section) {
-      case 'Integrals': return alongAt(eq, aim) ? curved(eq, aim, m, work) : integrals(eq, aim, v, m);
-      case 'Derivatives': return slopes(eq, aim, v, m, work);
+      case 'Integrals': return alongAt(eq, aim) ? curved(eq, aim, m, work) : several(eq) ? hills(eq, m, work) : integrals(eq, aim, v, m);
+      case 'Derivatives': return several(eq) ? hills(eq, m, work) : slopes(eq, aim, v, m, work);
       case 'Limits': return limits(eq, aim, v, m);
-      case 'Series': return series(eq, aim, v, m);
-      case 'Several variables': return hills(eq, m, work);
+      case 'Sums': case 'Products': return series(eq, aim, v, m);
       case 'Differential equations': return odes(eq, m);
       case 'Vectors': return vectors(eq, m, work, from);
       case 'Matrices': return matrices(eq, m);
@@ -52,6 +51,9 @@ export function sceneFor(section: string, eq: Eq, aim: string | null, v: string 
   } catch { /* a picture is never worth an error: C works without one */ }
   return null;
 }
+
+/** a height over a plane: z = f(x, y), or an expression in two letters */
+const several = (e: Eq) => !hasCalc(e) && !letters(e).some(s => /′$|″$/.test(s)) && (relOf(e) === '=' ? !!surfaceOf(e) : has(e, 'grad') || calcVars(e).length === 2);
 
 /** the piece of this kind the aim is on or in, else the first */
 function target<K extends Node['k']>(eq: Eq, aim: string | null, k: K): Extract<Node, { k: K }> | null {
@@ -216,7 +218,8 @@ function limits(eq: Eq, aim: string | null, v: string | null, m: Told | null): S
 /* ---------- Σ ---------- */
 
 function series(eq: Eq, aim: string | null, v: string | null, m: Told | null): Scene | null {
-  const S = target(eq, aim, 'sum') as Sum | null;
+  const S0 = target(eq, aim, 'sum') as Sum | null, S = S0?.prod ? { ...S0, prod: undefined } : S0; // (a ∏: its factors, side by side)
+  if (S && S0?.prod) m = null;
   if (!S) { const b = bodyOf(eq); return b && !has(b, 'mat') ? taylorScene(b, letterOf(b, v), Number.isFinite(asFn(b, letterOf(b, v))(0)) ? 0 : 1, m ? 'each new power holds on to the curve for longer' : '') : null; }
   // to n: drawn to 8
   const free = letters(S).filter(s => s !== S.v);

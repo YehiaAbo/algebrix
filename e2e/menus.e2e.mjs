@@ -38,11 +38,12 @@ const MENUS = [
 const read = p => p.evaluate(() => {
   const host = document.getElementById('forms');
   if (!host || host.hidden) return null;
-  const capped = host.scrollHeight > host.clientHeight + 1;
+  // (measured from the menu's own corner: it moves up when the card you are on makes the line taller)
+  const capped = host.scrollHeight > host.clientHeight + 1, from = host.getBoundingClientRect();
   const cards = [...host.querySelectorAll('button')].filter(b => !b.classList.contains('pal-tab') && !b.classList.contains('pal-eg') && b.offsetParent);
   return cards.map(b => {
     const r = b.getBoundingClientRect();
-    return { x: r.left, y: r.top, w: r.width, h: r.height, cut: b.scrollWidth > b.clientWidth + 1, on: b.classList.contains('on'), capped, text: (b.textContent ?? '').trim().slice(0, 40) };
+    return { x: r.left - from.left, y: r.top - from.top, w: r.width, h: r.height, cut: b.scrollWidth > b.clientWidth + 1, on: b.classList.contains('on'), capped, text: (b.textContent ?? '').trim().slice(0, 40) };
   });
 });
 

@@ -515,29 +515,20 @@ kbd.wide { padding: 0 7px; }
 .pal-lead { margin-left: auto; display: flex; gap: 5px; padding-bottom: 4px; }
 .pal-lead .chip { height: 26px; font-size: 12px; }
 .pal-lead .chip.off { display: none; }
-/* with sub menus it keeps one width as you go through them; with one, it is as wide as its cards */
-.forms.calc { min-width: 0; max-width: min(760px, calc(100% - 24px)); }
-.forms.calc { width: min(620px, 100% - 24px); }
-.forms.calc .pal-tabs { flex-wrap: wrap; }
-.forms.calc .pal-tab:not(.live) { opacity: .4; }
-.forms.calc .pal-tab.live::after { content: ''; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--sel); margin-left: 5px; vertical-align: 2px; }
-/* C: the picture of the calculus on the left, what you can do to it on the right */
-.calc-body { display: flex; gap: 8px; align-items: stretch; padding-top: 6px; min-width: 0; }
+/* C keeps one width as you go through its tabs */
+.forms.calc { min-width: 0; width: min(664px, 100% - 16px); max-width: calc(100% - 16px); }
+.forms.calc .pal-tab:not(.live) { opacity: .45; }
+/* the picture of the calculus on the left, small; what you can do on the right, three to a line */
+.calc-body { display: flex; gap: 8px; align-items: stretch; padding-top: 7px; min-width: 0; }
 .calc-body > .pal-items { flex: 1 1 0; min-width: 0; padding-top: 0; }
-.lens { flex: 0 0 min(300px, 50%); display: flex; flex-direction: column; min-height: 168px; border-radius: 9px; background: var(--bg); overflow: hidden; }
+.lens { flex: 0 0 150px; display: flex; flex-direction: column; min-height: 146px; border-radius: 9px; background: var(--bg); overflow: hidden; }
 /* the cards fill the height of the picture: a card left over takes the whole line */
-.forms.calc .calc-body .pal-items { gap: 6px; }
-.forms.calc .calc-body .menu-line:not(.tab-chips) { flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
+.forms.calc .pal-items { gap: 6px; }
+.forms.calc .menu-line:not(.tab-chips) { flex: 1; grid-auto-rows: 1fr; }
+.forms.calc .pal-items .chip:not(.tech) { min-height: 68px; padding: 14px 6px 5px; }
 /* longer than its card even at the smallest: it goes out softly */
 .mini.cut { overflow: hidden; mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
-/* many cards: the picture is a wide strip over them, four to a line */
-.calc-body.many { flex-direction: column; }
-.calc-body.many .lens { flex: 0 0 auto; height: 122px; min-height: 0; }
-.calc-body.many .lens-say { min-height: 21px; padding-bottom: 5px; }
-.forms.calc .calc-body.many .menu-line:not(.tab-chips) { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: auto; }
-.forms.calc .calc-body.many .chip:not(.tech) { min-height: 64px; padding: 12px 4px 5px; }
-.forms.tight .calc-body:not(.many) .lens { min-height: 112px; }
-.forms.tight .calc-body.many .lens { height: 96px; }
+.forms.tight .lens { min-height: 112px; }
 .lens[hidden] { display: none; }
 .lens canvas { flex: 1 1 0; min-height: 0; width: 100%; display: block; }
 .lens-say { min-height: 25px; padding: 0 10px 8px; font-size: 11.5px; line-height: 1.35; color: var(--muted); text-align: center; text-wrap: balance; }
@@ -1081,7 +1072,7 @@ body[data-mode="write"] .input-keys { display: flex; }
 .tabmenu .pal-items .tab-chips .chip.tech kbd { position: static; }
 .tabmenu.tight .pal-items { gap: 3px; }
 .tabmenu.tight .pal-items .chip:not(.tech) { min-height: 62px; padding: 8px 6px 4px; }
-.tabmenu.tight .pal-items .chip:not(.tech) .mini { margin-left: 16px; }
+.tabmenu.tight .pal-items .chip:not(.tech) > .mini { margin-left: 16px; }
 .tabmenu.tight .pal-items .tab-chips .chip.tech { height: 23px; }
 /* the examples that don't fit beside the words wrap out of sight, whole */
 .tabmenu .hub-eg { font: 14px var(--math-font); color: var(--faint); flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; height: 32px; }

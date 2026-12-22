@@ -570,13 +570,6 @@ export function calcVars(e: Eq): string[] {
 /** what is worked on: the expression, the function's rule, or the height of z = f(x, y) */
 const bodyOf = (e: Eq) => (relOf(e) === 'expr' ? e.lhs : relOf(e) === 'def' ? e.rhs : surfaceOf(e)?.f ?? null);
 
-/** C + d with two or more letters: ∂/∂v of it, as a new expression */
-export function partialOf(e: Eq, v: string): Eq | { error: string } {
-  const b = bodyOf(e);
-  if (!b) return { error: 'Partial derivatives are for a function: type an expression in x and y.' };
-  return eq(partial(v, fresh(b)), num(0), 'expr');
-}
-
 /** the innermost node of kind k, around the aim if there is one */
 function target(e: Eq, sel: string | null, ok: (n: Node) => boolean): Node | null {
   const path = sel && sel !== 'eq' ? findPath(e, sel) : null;

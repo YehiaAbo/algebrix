@@ -66,10 +66,10 @@ const PAGES: Page[] = [
     ], tries: ['x + y = 10'], tour: 'systems',
   },
   {
-    name: 'Calculus menu', say: 'Hold C, or tap it. On a derivative, a limit, an integral or a sum it has the rules that fit; on anything else, what you can make of it. e works all of it out.',
+    name: 'Calculus menu', say: 'Hold C, or tap it. It has a tab for each sign of calculus: put one over the line, or, when it is there, choose what to do with it. ← → go from tab to tab, and … on a card asks for your own numbers.',
     lines: [
-      ['[C]+[d]', 'the next derivative rule, or differentiate it'], ['[C]+[i] [u] [b]', 'integrate, u-substitution, by parts'], ['[C]+[p] [l]', 'plug in, L’Hôpital'], ['[C]+[h] [j] [q] [g]', 'in a limit: over the highest power, times the conjugate, as a fraction, power down'],
-      ['[C]+[l] [a]', 'its limit, or the area under it'], ['[C]+[k] [r] [t]', 'known sum, ratio test, Taylor'], ['[C]+[x]', 'write a sum out'], ['[C]+[m]', 'where the slope is 0'], ['[C]+[n] [y]', 'on an equation: Newton’s method from a guess, or the curve it crosses 0 on'],
+      ['[C] then [=]', 'type any sign over the line: int_0^1, d/dt, sum, lim x->0; or your own u = x^2 + 1'], ['[C]+[d]', 'the next derivative rule, or differentiate it'], ['[C]+[i] [u] [b]', 'integrate, u-substitution, by parts'], ['[C]+[p] [l]', 'plug in, L’Hôpital'], ['[C]+[h] [j] [q] [g]', 'in a limit: over the highest power, times the conjugate, as a fraction, power down'],
+      ['[C]+[l] [a]', 'its limit, or the area under it'], ['[C], Integrals', 'average height, length, volume, rectangles; on an ∫: your letter [s], your parts [w], cut it [m]'], ['[C], Sums', 'Σ of it, a power series, Taylor about a point; on a Σ: count from another number [a], cut it [q]'], ['[C]+[k] [r] [t]', 'known sum, ratio test, Taylor'], ['[C]+[x]', 'write a sum out'], ['[C]+[m]', 'where the slope is 0'], ['[C]+[n] [y]', 'on an equation: Newton’s method from a guess, or the curve it crosses 0 on'],
     ], tries: ['d/dx x^2 sin(x)', 'lim x->0 sin(x)/x', 'int x^2 ln(x) dx', 'sum_{n=1}^inf 1/n^2'], tour: 'derivatives',
   },
   {

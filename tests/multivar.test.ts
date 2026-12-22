@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { parseEquation, parseExpr } from '../src/engine/parse';
 import { toText } from '../src/engine/print';
 import { evaluate, eq as mkEq, num } from '../src/engine/ast';
-import { derivStep, finishCalc, gradStep, dotStep, components, partialOf, gradientZero, lagrange, calcVars } from '../src/engine/calcmoves';
+import { derivStep, finishCalc, gradStep, dotStep, components, gradientZero, lagrange, calcVars } from '../src/engine/calcmoves';
 import { isErr, MoveResult } from '../src/engine/moves';
 import { tidy } from '../src/engine/isolate';
 import { intStep } from '../src/engine/integrate';
@@ -47,7 +47,6 @@ describe('a rule at a time', () => {
 
 describe('new work', () => {
   it('finds the letters of a function of two', () => expect(calcVars(ex('x^2 y + y^3'))).toEqual(['x', 'y']));
-  it('∂f/∂y of an expression', () => expect(toText(partialOf(ex('x^2 y'), 'y') as never)).toBe('∂/∂y(x^2y)'));
   it('critical points: the gradient is zero', () => expect(toText(gradientZero(ex('x^2 + y^2 - 2x')) as never)).toBe('∇(x^2 + y^2 − 2x) = ⟨0, 0⟩'));
   it('Lagrange: ∇f = λ∇g', () => {
     const r = lagrange(ex('x y'), parseEquation('x + y = 4'));

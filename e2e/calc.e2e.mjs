@@ -167,14 +167,15 @@ export const tests = {
     await key('e'); await until(s => s.eq === '2x', 'and worked out', 10000);
   },
 
-  async 'C has sub menus only for what applies: ← → between them, ↓ into one; the limit and the area ask for what they need'({ load, p, key, until, assert, wait }) {
+  async 'C has the five signs always: ← → between them, ↓ into one; the limit and the area ask for what they need'({ load, p, key, until, assert, wait }) {
     await load('sin(x)/x');
     await key('c'); await wait(150);
     const tabs = () => p.evaluate(() => [...document.querySelectorAll('#forms .pal-tab')].map(t => t.textContent + (t.classList.contains('on') ? '*' : '')));
     const t0 = await tabs();
-    assert(t0[0] === 'Derivatives*' && t0.includes('Limits') && !t0.includes('Vector fields') && !t0.includes('Several variables'), `only the sections that apply, Derivatives open: ${t0}`);
+    assert(t0.join() === 'Derivatives*,Integrals,Sums,Products,Limits', `the five, Derivatives open: ${t0}`);
     await key('ArrowRight');
-    assert((await tabs()).includes('Limits*'), `→ moves to Limits: ${await tabs()}`);
+    assert((await tabs()).includes('Integrals*'), `→ moves to Integrals: ${await tabs()}`);
+    for (let i = 0; i < 3; i++) await key('ArrowRight');
     await key('l');
     const input = await p.evaluate(() => !!document.getElementById('calc-input'));
     assert(input, 'the limit asks where x goes');
@@ -187,6 +188,31 @@ export const tests = {
     await p.keyboard.type('0, pi'); await key('Enter');
     await until(s => s.eq === '∫_{0}^{π} sin(x) dx', 'the area between the bounds');
     await key('e'); await until(s => s.eq === '2', 'worked out', 10000);
+  },
+  async 'C puts any sign over the line: a card of a tab, or typed after =, drawn as it is typed'({ load, p, key, type, until, assert, wait, countRefusals, refusals }) {
+    const over = async (line, keys, text, want, why) => { await load(line); await key('c'); await wait(80); for (const k of keys) await key(k); if (text) { await wait(40); await type(text); await wait(80); await key('Enter'); } await until(s => s.eq === want, why); };
+    await over('x^2', ['ArrowRight', 'v'], '0, 2', '(1/2) ∫_{0}^{2} x^2 dx', 'the average height, its ends asked for');
+    await over('x^2', ['ArrowRight', 'ArrowRight', 's'], '1, n', 'Σ_{k=1}^{n} k^2', 'a sum of it, counted by k');
+    await over('x^2', ['ArrowRight', 'ArrowRight', 'ArrowRight', 'w'], '', '∏_{k=1}^{∞} k^2', 'a product of it');
+    await over('x^2 + 1', ['='], '2pi int_0^1 x', '2π ∫_{0}^{1} x(x^2 + 1) dx', 'an integral typed around it');
+    await over('x^2 + 1', ['='], 'sum', 'Σ_{n=1}^{∞} (n^2 + 1)', 'sum alone counts from 1, without end');
+    await over('x^2 + 1', ['='], 'd^2/dx^2', 'd/dx(d/dx(x^2 + 1))', 'd²/dx² typed');
+    await over('x^2 + y^2 = 25', ['='], 'd/dt', 'd/dt(x^2 + y^2) = d/dt(25)', 'both sides of an equation');
+    // a key of another tab says where it is, and what can't be read says why with the box still open
+    await load('x^2'); await key('c'); await wait(80); await countRefusals(); await key('r');
+    assert(await refusals() === 1 && await p.evaluate(() => !document.getElementById('forms').hidden), 'r is in Integrals: said, and C stays');
+    await key('='); await type('lim h->0'); await wait(80);
+    assert(await p.evaluate(() => document.getElementById('calc-note').classList.contains('bad')), 'there is no h in x²');
+    await key('Escape'); await key('Escape'); await until(s => s.mode === 'solve', 'Esc closes the box, then C');
+  },
+  async 'inside an ∫ or a Σ the choices are yours: your u, your parts, where it is cut, where it starts'({ load, key, type, until, wait, assert, state }) {
+    const own = async (line, keys, text, want, why) => { await load(line); await key('c'); await wait(80); for (const k of keys) await key(k); if (text) { await wait(40); await type(text); await wait(80); await key('Enter'); } await until(s => s.eq === want || s.all?.includes(want), why); };
+    await own('int x (x^2+1)^5 dx', ['s'], 'x^2+1', '∫ u^5/2 du', 'your own u');
+    await own('int_0^1 x (x^2+1)^5 dx', ['='], 'w = x^2+1', '∫_{1}^{2} w^5/2 dw', 'typed in the box, its ends too');
+    await own('int x^2 e^x dx', ['w'], 'x^2', 'x^2e^x − ∫ 2xe^x dx', 'by parts with your u');
+    await own('int_0^3 x^2 dx', ['m'], '1', '∫_{0}^{1} x^2 dx + ∫_{1}^{3} x^2 dx', 'cut in two');
+    await own('sum_{n=2}^∞ 1/n^2', ['a'], '1', 'Σ_{n=1}^{∞} 1/((n + 1)^2)', 'counted from 1');
+    await own('sum_{n=1}^∞ 1/n^2', ['q'], '3', 'Σ_{n=1}^{3} 1/(n^2) + Σ_{n=4}^{∞} 1/(n^2)', 'cut after 3');
   },
   async "aimed at y′, Tab opens it up as dy/dx and into differentials, and it integrates to y = C e^(x²/2)"({ load, key, aim, until, p }) {
     await load("y' = x y");

@@ -154,6 +154,7 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `definite.ts`, `symmetry.ts`, `substitutions.ts`, `knownint.ts`, `swaps.ts` | Definite integrals when no rule fits: split, by symmetry, by a substitution that isn't written, along the other axis, by name; Σ and ∫ trading places. |
 | `ways.ts` | The less common ways above that apply to one ∫, limit or Σ, by name: C's cards for them (`tests/ways.test.ts` checks that every such step of `e` is one). |
 | `ode.ts`, `leibniz.ts` | Differential equations (separable, linear, second order); dy/dx ↔ y′ ↔ differentials. |
+| `signs.ts` | d/dx, ∫, Σ, ∏ and lim put over any line (C's cards, and what is typed in its box: `int_0^1`, `d/dt`), and the choices inside one that are the person's: their u, their parts, where it is cut, where it starts. |
 | `sums.ts`, `series.ts`, `seriesmoves.ts` | Σ and ∏ by the general moves; written out with ⋯; known sums, tests and Taylor. |
 | `summation.ts`, `disguise.ts`, `powerseries.ts`, `waves.ts`, `zeta.ts` | Making a sum telescope, also when its term hides it; power series; sums of waves; Σ 1/(n + a)ʲ. |
 
@@ -223,6 +224,7 @@ A new move in C gets its picture in `pick.ts`: by its key or rule, one line that
 | `writein.ts` | Shift + I: the aimed piece (or the whole line) written another way where it stands. The layout leaves a `Hole` for it, the maths field sits in it on the line, `rewriteAs`/`nextLine` judge it, and `Transition.wrote` lands the letters from where they were typed. |
 | `ops.ts`, `general.ts` | The small box (both sides, a value, a factor …); b, p, sub in, multiply by 1, chains. |
 | `hub.ts`, `calc.ts`, `calcforms.ts`, `fnpal.ts`, `fntabs.ts` | What Tab, C and f offer (6.2); `lens.ts` plays C's picture. |
+| `calcsigns.ts` | C wide open: a card for every sign that can go over the line, for each choice inside one, and the box on top that takes any of them typed. |
 | `givens.ts` | What the page says, in hand under the equation (lit where it is written, ticked once used); `;` is C's menu over it. |
 | `again.ts` | The problem changed (a given or the first line on the page, or Alt ↑ ↓ on a number) and the work follows: its steps, its cases, the page's lines, in one undo. A step that can't be taken again stops it there and says why. |
 | `solving.ts`, `answers.ts` | e, cases, domains, inverses; all the answers of an equation that was split. |
@@ -351,7 +353,8 @@ than listed, the architecture is missing something: say so instead of patching a
   its line in `ui/manual.ts` and `ui/find.ts` (KEYS). The compiler refuses a move that skips the check.
 - **A new form (Tab, browse with preview):** a `push(name, next, hints)` in `engine/forms.ts formsFor`,
   and a chord in its `CHORDS` table if it gets a key.
-- **A new calculus technique (C):** an entry in `calcTechniques()` (`ui/calc.ts`) under its section.
+- **A new calculus technique (C):** an entry in `calcTechniques()` (`ui/calc.ts`) under its section; a new sign over the
+  line, or a choice inside one, in `engine/signs.ts` (its card is made from it). `near: true` keeps its key to its own tab.
 - **A new function family (f):** `FN_TABS` in `ui/fntabs.ts`, and its wrap in `engine/wrap.ts` if it is a new kind.
 - **A new way to do an integral or a sum:** the file of its idea in section 4, tried from `isolate.ts`'s
   chain; add the problem that failed to `playtest/problems/` first.

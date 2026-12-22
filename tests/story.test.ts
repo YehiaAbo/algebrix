@@ -74,10 +74,10 @@ const SECTIONS: [string, string, string[]][] = [
   ['Derivatives', 'x^3 - 3x', ['d', 'm', 'l']], ['Derivatives', 'y = x^2', ['d', 'l']], ['Derivatives', 'd/dx(x^2 sin(x))', ['d', 'h']], ['Derivatives', 'd/dx(1/x)', ['d']], ['Derivatives', 'ln(x)', ['d', 'm']], ['Derivatives', 'u = x^2 + 1', ['k']],
   ['Derivatives', 'x^2 + y^2 = 25', ['d', 't', 'k', 'l']], ['Derivatives', 'x^2 + y^2 = 1/100', ['d']], ['Derivatives', 'x^3 + y^3 = 6x y', ['d', 't', 'k']], ['Derivatives', 'V = π r^2 h', ['d', 't', 'k']], ['Derivatives', 'P V = n R T', ['d', 't', 'k']], ['Derivatives', 'x + y = 10', ['d', 't']], ['Derivatives', 'ln(x) + ln(y) = 3', ['d', 't', 'k']],
   ['Limits', 'lim x->0 sin(x)/x', ['p', 'l', 't']], ['Limits', 'lim x->∞ (3x^2+1)/(x^2+5x)', ['l', 'h', 't']], ['Limits', 'lim x->0 1/x', ['p']],
-  ['Series', 'sum_{n=1}^∞ 1/2^n', ['k', 'x', 'm']], ['Series', 'sum_{k=1}^{9} k', ['k', 'x']], ['Series', 'sum_{k=1}^{n} k', ['k', 'x']], ['Series', 'sum_{k=0}^{n} r^k', ['k']], ['Series', 'sin(x)', ['t']], ['Series', 'ln(x)', ['t']],
-  ['Several variables', 'x^2 y + y^3 - 3y', ['d', 'n', 'm', 'p', 'a']],
-  ['Several variables', 'z = 4 - x^2 - y^2', ['d', 'n', 'm', 'p', 'a']],
-  ['Several variables', 'z = ln(x) + 1/y', ['d', 'n', 'm', 'p', 'a']],
+  ['Sums', 'sum_{n=1}^∞ 1/2^n', ['k', 'x', 'm']], ['Sums', 'sum_{k=1}^{9} k', ['k', 'x']], ['Sums', 'sum_{k=1}^{n} k', ['k', 'x']], ['Sums', 'sum_{k=0}^{n} r^k', ['k']], ['Sums', 'sin(x)', ['t']], ['Sums', 'ln(x)', ['t']],
+  ['Derivatives', 'x^2 y + y^3 - 3y', ['d', 'n', 'm', 'p']], ['Integrals', 'x^2 y + y^3 - 3y', ['a']],
+  ['Derivatives', 'z = 4 - x^2 - y^2', ['d', 'n', 'm', 'p']], ['Integrals', 'z = 4 - x^2 - y^2', ['a']],
+  ['Derivatives', 'z = ln(x) + 1/y', ['d', 'n', 'm', 'p']], ['Integrals', 'z = ln(x) + 1/y', ['a']], ['Products', 'prod_{k=1}^{8} k/(k + 1)', ['k']],
   ['Differential equations', "y' = x y", ['s', 'f']], ['Differential equations', "y'' + y = 0", ['r', 'g']], ['Differential equations', "y'' + 2y' + 5y = 0", ['g']], ['Differential equations', 'dy/dx = x/y', ['s']], ['Differential equations', 'y dy = x dx', ['i']],
   ['Vectors', '(-y, x, 0)', ['v', 'w']], ['Vectors', '(x, y)', ['v', 'w']],
   ...['<cos(t), sin(t)>', '<cos(t), sin(t), t/3>', '<t, t^2>', '<t, t^2, t^3>', '<1, 3> + t<2, -1>', '<a cos(t), b sin(t)>', '<ln(t), 1/t>', 'r(t) = <e^t, t>'].map((s): [string, string, string[]] => ['Vectors', s, ['d', 's', 'u', 'a', 't', 'k', 'i', 'b', 'l']]),
@@ -110,7 +110,7 @@ describe('a picture for every section of C', () => {
     draws(sceneFor('Vectors', F, null, null, { key: 'a', label: 'work' }, [r]), /field/);
     draws(sceneFor('Vectors', r, null, null, { key: 'w', label: 'work' }, [F]), /field/);
     draws(sceneFor('Vectors', r, null, null, { key: 'w', label: 'added up' }, [f]), /wall/);
-    draws(sceneFor('Several variables', f, null, null, { key: 'w', label: 'added up' }, [r]), /wall/);
+    draws(sceneFor('Integrals', f, null, null, { key: 'w', label: 'added up' }, [r]), /wall/);
     draws(sceneFor('Vectors', F, null, null, { key: 'a', label: 'work', typed: 'cos(t), sin(t), 0, 2π', eq: T('int_0^{2π} <-sin(t), cos(t)>*d/dt(<cos(t), sin(t)>) dt') }, []), /field/);
     draws(sceneFor('Vectors', parseEquation('<2x y, x^2 + 1>'), null, null, { key: 'p', label: 'f' }, []), /heights/);
   });

@@ -3,7 +3,7 @@
 //   u = x ∓ 1/x, when the fraction reads the same from both ends (x² + 1 over x⁴ + 1)
 //   t = a root of anything that can be undone: √(tan x), √(eˣ − 1), √(1 + √x), √((1 − x)/(1 + x))
 //   u = A/B over a bottom A² + B² (or B²), the quotient rule in disguise
-import { Node, Eq, Int, Env, num, add, mul, neg, frac, pow, sqrt, sym, eq, int, key, replace, walk, evaluate, symbols, children, withChildren } from './ast';
+import { Node, Eq, Int, Env, num, add, mul, neg, frac, pow, sqrt, sym, eq, int, key, replace, CONSTS, walk, evaluate, symbols, children, withChildren } from './ast';
 import { CheckedResult, checked, isErr, solvedFor } from './moves';
 import { dependsOn, derivative, substitute } from './calculus';
 import { newHints } from './simplify';
@@ -176,6 +176,9 @@ export function rootSub(e: Eq, T: Int, taken: string[] = []): Sub {
 export function otherAxis(e: Eq, T: Int, as?: string): CheckedResult {
   if (!T.lo || !T.hi) return { error: 'Reading the area along the other axis needs two bounds.' };
   const v = T.v, y = as ?? (v === 'y' || symbols(e).includes('y') ? newLetter(e, [v]) : 'y');
+  // 0/0 at an end: v sits in both parts of it, and nothing undoes that (asked first, for it is quick to see)
+  const others = Object.fromEntries(symbols(T).filter(s => s !== v && !(s in CONSTS)).map((s, i) => [s, 1.37 + i * 0.61]));
+  if ([T.lo, T.hi].some(b => Number.isNaN(evaluate(T.arg, { ...others, [v]: evaluate(b!, others) })))) return { error: `${v} can’t be written as one function of the height.` };
   const steps = dependsOn(T.arg, v) ? isolate(eq(sym('⟦y⟧'), fresh(T.arg)), v) : [], end = Array.isArray(steps) ? steps[steps.length - 1]?.eq : null;
   if (!end || solvedFor(end) !== v || splitCases(end, v)) return { error: `${v} can’t be written as one function of the height.` };
   const X = substitute(end.lhs.k === 'sym' && end.lhs.name === v ? end.rhs : end.lhs, '⟦y⟧', sym(y)), at = (b: Node) => landing(T.arg, T, b, b === T.lo ? T.hi! : T.lo!);

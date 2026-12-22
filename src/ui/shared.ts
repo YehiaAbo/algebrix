@@ -63,6 +63,13 @@ export interface Tech {
   move?: MoveResult;
   /** a new equation it adds instead (a derivative, a gradient): drawn on its card */
   makes?: () => Eq | { error: string } | null;
+  /** what its card draws until it has been told what it asks for (worked out when it is drawn), and whether that changes this
+   *  line (else: a new one) */
+  face?: () => Eq | null; here?: boolean;
+  /** the same as a book writes it, over f(x): drawn instead when the real one is too long for a card */
+  brief?: Eq;
+  /** its key works in its own section only */
+  near?: boolean;
   /** it has a question first (solve for which letter?), so the menu stays open for the answer */
   asks?: boolean;
 }

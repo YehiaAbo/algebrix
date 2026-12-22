@@ -42,8 +42,8 @@ export function cardsEl(sec: Section, st: MenuState, face: (c: Card, i: number) 
 
 /** cards in a grid of `cols`, where some need more than one column for their maths to be read: each goes in
  *  the first line with room for it, and what a line has left goes to its widest card (cards that all need one
- *  column keep their even grid). Pure: [line, column, span] of each, from 1 */
-export function packed(need: number[], cols: number): [number, number, number][] {
+ *  column keep their even grid; full: there too the last line is filled). Pure: [line, column, span] of each, from 1 */
+export function packed(need: number[], cols: number, full = false): [number, number, number][] {
   const lines: number[][] = [], left: number[] = [];
   need.forEach((n, i) => {
     const w = Math.min(n, cols);
@@ -51,7 +51,7 @@ export function packed(need: number[], cols: number): [number, number, number][]
     if (l < 0) l = lines.push([]) && left.push(cols) - 1;
     lines[l].push(i); left[l] -= w;
   });
-  const out: [number, number, number][] = [], even = need.every(n => n <= 1) && cols > 2;
+  const out: [number, number, number][] = [], even = !full && need.every(n => n <= 1) && cols > 2;
   lines.forEach((line, l) => {
     const span = line.map(i => Math.min(need[i], cols)), most = Math.max(...span);
     if (!even) span[span.lastIndexOf(most)] += left[l];

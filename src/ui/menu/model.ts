@@ -23,12 +23,14 @@ export interface Card {
   shows?: () => Shown | null;
   ask?: Ask;
   run(): void;
+  /** its key is this section's own: pressed from another one, it isn't it */
+  near?: boolean;
   /** chain: a shortcut that plays general moves into the tree. suggested: what fits best here */
   tag?: 'chain' | 'suggested';
 }
 
 /** a section: C's Derivatives, Limits …; f's families. Tab has one. rows: forced line breaks in the drawing */
-export interface Section { name: string; rows: Card[][]; live?: boolean }
+export interface Section { name: string; rows: Card[][]; live?: boolean; /** what it says when it has no cards */ empty?: string }
 
 export interface MenuSpec { id: 'tab' | 'calc' | 'fn' | 'given'; openKey: string; sections: Section[] }
 
@@ -85,7 +87,7 @@ export function cardFor(spec: MenuSpec, section: number, key: string): { section
   const order = [section, ...spec.sections.map((_, i) => i).filter(i => i !== section)];
   let found: { section: number; at: number; card: Card } | null = null;
   for (const s of order) {
-    const cards = cardsOf(spec.sections[s]);
+    const cards = cardsOf(spec.sections[s]).map(c => (c.near && s !== section ? { ...c, key: undefined } : c));
     const at = cards.findIndex(c => c.key === key && c.ok);
     if (at >= 0) return { section: s, at, card: cards[at] };
     const off = cards.findIndex(c => c.key === key);
