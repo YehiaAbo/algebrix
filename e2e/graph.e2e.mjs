@@ -121,7 +121,7 @@ export const tests = {
     await until(s => s.eq === '⟨1, 2⟩ + ⟨2, −1⟩', 'the arrow dragged is the vector on the stage');
   },
 
-  async 'narrow, the list is a drawer over the picture'({ p, load, wait, assert }) {
+  async 'narrow, the list waits behind its button, and opens beside the picture'({ p, load, wait, assert }) {
     await p.locator('.graph-head button[data-at="right"]').click();
     await load('x^2 = 4');
     await wait(500);
@@ -130,5 +130,7 @@ export const tests = {
     assert(!(await shown()), 'closed at first');
     await p.locator('.gl-toggle').click(); await wait(350);
     assert(await shown(), 'opened');
+    const over = await p.evaluate(() => document.querySelector('#graph-list').getBoundingClientRect().right - document.querySelector('.side canvas').getBoundingClientRect().left);
+    assert(over < 2, `the picture is beside it, not under it: ${over}`);
   },
 };

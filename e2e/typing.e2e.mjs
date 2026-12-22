@@ -6,7 +6,7 @@ const SPELLINGS = [
   'sin^2 x', 'tan^-1(x)', '|2x-1|=5', 'x>=3', 'theta+alpha', 'pi r^2', 'x_1+x_2', '3!', 'f(x)=x^2+2x',
   "y''+y=0", 'dy/dx=x y', 'd/dx(sin x)', 'd^2y/dx^2+y=0', 'int x dx', 'int_0^pi sin x dx', 'int_1^inf 1/x^2 dx',
   'int_0^1 int_0^x xy dy dx', 'iint xy dx dy', 'sum_{n=1}^inf 1/n^2', 'prod_{k=1}^{5} k', 'lim x->0 sin(x)/x',
-  'lim x->0+ ln x', 'lim x->inf x/(x+1)', '(x^2-1)/(x-1)', 'e^(-x^2) + a_n', 'sqrt(x^2+1)=2', '1/(x^2+1)', 'e^(2(x+1))', 'x(12-2x)^2', '1/2 x + 1', 'I(t)=int_0^1 (x^t-1)/ln x dx',
+  'lim x->0+ ln x', 'lim x->inf x/(x+1)', '(x^2-1)/(x-1)', 'e^(-x^2) + a_n', 'sqrt(x^2+1)=2', '1/(x^2+1)', 'e^(2(x+1))', 'x(12-2x)^2', '1/2 x + 1', 'A union B inter C', 'A intersect B', 'A setminus B', 'I(t)=int_0^1 (x^t-1)/ln x dx',
 ];
 
 export const tests = {

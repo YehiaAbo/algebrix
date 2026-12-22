@@ -21,11 +21,12 @@ export function bind(this: App) {
   });
   input.el.addEventListener('focusout', () => this.closeNotation());
   // quick inserts under the box, for what's awkward to type: each types what you would type
-  const KEYS: [string, string, string][] = [['x²', '^2', 'power'], ['xₙ', '_', 'subscript'], ['√', 'sqrt', ''], ['a/b', '/', ''], ['|x|', '|', ''], ['≤', '<=', ''], ['≥', '>=', ''], ['π', 'pi', ''], ['f(x) =', 'f(x)=', ''], ['d/dx', 'd/dx(', ''], ['lim', 'lim', ''], ['∫', 'int', ''], ['Σ', 'sum', ''], ['∂', '∂/∂x(', ''], ['∇', 'nabla(', ''], ['⟨ ⟩', '⟨', 'vector'], ['[ ]', '[', 'matrix']];
-  for (const [label, ins, hint] of KEYS) {
+  const KEYS: [string, string, string][] = [['x²', '^2', 'power'], ['xₙ', '_', 'subscript'], ['√', 'sqrt', 'root'], ['a/b', '/', 'fraction'], ['|x|', '|', 'absolute value'], ['≤', '<=', 'at most'], ['≥', '>=', 'at least'], ['π', 'pi', 'pi'], ['f(x) =', 'f(x)=', 'a function'], ['d/dx', 'd/dx(', 'derivative'], ['lim', 'lim', 'limit'], ['∫', 'int', 'integral'], ['Σ', 'sum', 'sum'], ['∂', '∂/∂x(', 'partial derivative'], ['∇', 'nabla(', 'gradient'], ['⟨ ⟩', '⟨', 'vector'], ['[ ]', '[', 'matrix']];
+  for (const [label, ins, name] of KEYS) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.innerHTML = escapeHtml(label) + (hint ? `<small>${hint}</small>` : '');
+    b.textContent = label;
+    b.title = name;
     b.addEventListener('mousedown', ev => {
       ev.preventDefault();
       if (ins === '⟨') input.splice(input.before().length, input.before().length, '\\left\\langle $\\right\\rangle ');
@@ -53,6 +54,15 @@ export function bind(this: App) {
   $('lib-btn').addEventListener('click', () => this.library.open());
   $('settings-btn').addEventListener('click', () => this.settings.open());
   $('flash').addEventListener('click', () => this.toggleFlash());
+  // pasting with the stage in front goes where the box says it does, for Enter to start on
+  document.addEventListener('paste', e => {
+    const text = e.clipboardData?.getData('text/plain').trim().replace(/^(?:\$\$?|\\\[|\\\()\s*|\s*(?:\$\$?|\\\]|\\\))$/g, '');
+    if (this.mode !== 'solve' || e.defaultPrevented || !text || (e.target as HTMLElement).closest?.('input, textarea, [contenteditable], .page, .paper')) return;
+    e.preventDefault();
+    this.edit(false);
+    if (text.includes('\\')) input.setLatex(text); else input.value = text;
+    this.onType();
+  });
   window.addEventListener('keydown', e => { if (e.key === 'Control' || e.key === 'Meta') document.body.classList.add('ctrl'); this.key(e); });
   window.addEventListener('keyup', e => { if (e.key === 'Control' || e.key === 'Meta') document.body.classList.remove('ctrl'); });
   window.addEventListener('blur', () => document.body.classList.remove('ctrl'));

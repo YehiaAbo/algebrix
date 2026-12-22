@@ -95,7 +95,7 @@ const OPTIONS = {
   charsThatBreakOutOfSupSub: '+-=<>',
   autoSubscriptNumerals: true,
   typingAsteriskWritesTimesSymbol: true,
-  autoCommands: 'pi theta alpha beta gamma delta epsilon lambda sigma phi omega tau rho sqrt sum prod int infty partial nabla nthroot cup cap union intersect setminus emptyset Omega',
+  autoCommands: 'pi theta alpha beta gamma delta epsilon lambda sigma phi omega tau rho sqrt sum prod int infty partial nabla nthroot cup cap union setminus emptyset Omega',
   autoOperatorNames: [...OPERATORS, 'lim'].join(' '),
   maxDepth: 12,
 };
@@ -227,6 +227,9 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
     const OP = /^(?:[-+=<>,]|\\(?:le|ge|cdot|div|ne|to|times|pm))$/;
     // inf (or oo) then anything but a letter is ∞
     { const m = !/[a-zA-Z]/.test(t) && /(?:^|[^a-zA-Z\\])(inf|oo)$/.exec(before()); if (m) { for (let i = 0; i < m[1].length; i++) mq.keystroke('Backspace'); mq.cmd('\\infty'); } }
+    // inter, intersect: int was ∫ at once, and with er after it, it is ∩
+    if (t === 'r' && /\\int_\{e$/.test(before())) { while (/\\int\S*$/.test(before())) mq.keystroke('Backspace'); mq.cmd('\\cap'); return; }
+    if (t === 't' && /\\cap\s*\\?sec\s*$/.test(before())) { for (let i = 0; i < 3; i++) mq.keystroke('Backspace'); return; }
     // int typed inside the bounds of another (int_0^1int …) or as iint / iiint: ∫ after ∫, each in the body of the last
     if (t === 't') {
       const m = /(?:^|[^a-zA-Z\\])(i{0,2})in$/.exec(before());

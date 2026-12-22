@@ -73,7 +73,7 @@ export class GraphPane {
     });
     side.querySelectorAll<HTMLElement>('[data-zoom]').forEach(b => b.addEventListener('click', () => (b.dataset.zoom === 'fit' ? this.graph.reset() : this.graph.zoom(b.dataset.zoom === 'in' ? 0.7 : 1.4))));
     side.querySelector('.gl-toggle')!.addEventListener('click', () => side.classList.toggle(side.classList.contains('narrow') ? 'open' : 'shut'));
-    // narrow: the list would leave no room for the picture, so it opens over it instead
+    // narrow: the picture has the room until you ask for the list
     new ResizeObserver(es => { const w = es[es.length - 1].contentRect.width; if (w) requestAnimationFrame(() => side.classList.toggle('narrow', w < 430)); }).observe(side);
   }
 

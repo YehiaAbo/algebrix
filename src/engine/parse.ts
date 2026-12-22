@@ -60,7 +60,7 @@ const GREEK: Record<string, string> = {
 
 const SET_SIGNS: Record<string, string> = { '∪': '∪', '∩': '∩', '∖': '∖', '△': '△', 'ᶜ': 'ᶜ', '∁': 'ᶜ', '∅': EMPTY, 'Ω': ALL, '⦃': '⦃', '⦄': '⦄' };
 const SET_CMDS: Record<string, string> = {
-  cup: '∪', bigcup: '∪', union: '∪', cap: '∩', bigcap: '∩', setminus: '∖', smallsetminus: '∖', backslash: '∖', triangle: '△', bigtriangleup: '△',
+  cup: '∪', bigcup: '∪', union: '∪', cap: '∩', bigcap: '∩', inter: '∩', intersect: '∩', intersection: '∩', setminus: '∖', smallsetminus: '∖', backslash: '∖', triangle: '△', bigtriangleup: '△',
   emptyset: EMPTY, varnothing: EMPTY, Omega: ALL, '{': '⦃', '}': '⦄',
 };
 const SET_OPS = ['∪', '∩', '∖', '△'];
@@ -92,7 +92,7 @@ function tokenize(src: string): Tok[] {
     // sets: ∪ ∩ ∖ △ ᶜ ∅ Ω, as symbols, as LaTeX, or typed as words between their letters
     const setSign = SET_SIGNS[c] ?? (c === '\\' ? SET_CMDS[/^\\([a-zA-Z]+|[{}])/.exec(rest)?.[1] ?? ''] : undefined);
     if (setSign) { out.push({ t: setSign === EMPTY || setSign === ALL ? 'id' : 'op', v: setSign }); i += c === '\\' ? /^\\(?:[a-zA-Z]+|.)/.exec(rest)![0].length : 1; continue; }
-    const setWord = prevLetter ? null : /^(cup|cap|union|setminus|emptyset)(?![a-zA-Z])/.exec(rest);
+    const setWord = prevLetter ? null : /^(cup|cap|union|inter(?:sect(?:ion)?)?|setminus|emptyset)(?![a-zA-Z])/.exec(rest);
     if (setWord) { const v = SET_CMDS[setWord[1]]; out.push({ t: v === EMPTY ? 'id' : 'op', v }); i += setWord[0].length; continue; }
     // A \ B, typed plainly: without
     if (c === '\\' && /^\\\s*[A-Z({]/.test(rest) && /[A-Za-z)}\]′']\s*$/.test(s.slice(0, i)) && !/\\[a-zA-Z]/.test(s)) { out.push({ t: 'op', v: '∖' }); i++; continue; }

@@ -280,6 +280,7 @@ kbd {
 /* ---------- the graph's section: its list and its picture in one card (graph/pane.ts) ---------- */
 .side { position: relative; display: grid; grid-template-columns: clamp(168px, 36%, 250px) minmax(0, 1fr); min-height: 0; background: var(--desk); border-radius: 14px; box-shadow: 0 0 0 1px var(--line); overflow: hidden; }
 .side.shut, .side.narrow { grid-template-columns: minmax(0, 1fr); }
+.side.narrow.open { grid-template-columns: minmax(150px, 44%) minmax(0, 1fr); }
 .side.shut:not(.narrow) .gl, .side.narrow:not(.open) .gl { display: none; }
 .graph-wrap { position: relative; overflow: hidden; min-height: 0; min-width: 0; }
 #graph { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
@@ -295,8 +296,6 @@ kbd {
 .graph-wrap:hover > .gl-toggle, .graph-wrap:hover > .graph-zoom, .gl-toggle:focus-visible, .graph-zoom:focus-within, .side.shut .gl-toggle, .side.narrow .gl-toggle { opacity: 1; }
 /* a row: its colour, its maths, what the picture says about it */
 .gl { overflow: auto; min-height: 0; border-right: 1px solid var(--line); scrollbar-width: thin; padding: 6px 0; }
-.side.narrow .gl { position: absolute; z-index: 3; left: 0; top: 0; bottom: 0; width: min(230px, 78%); background: var(--desk); box-shadow: 0 0 0 1px var(--line), 0 10px 30px var(--shadow); padding-top: 42px; }
-.side.narrow.open .gl-toggle { z-index: 4; }
 .gl-row { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; column-gap: 2px; min-height: 38px; padding: 5px 6px 5px 4px; }
 .gl-row + .gl-row { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
 .gl-row:hover, .gl-row.lit { background: color-mix(in srgb, var(--sel-fill) 55%, transparent); }
@@ -843,11 +842,10 @@ body[data-mode="write"] .input-state { display: inline-flex; }
 /* a message gets a line of its own above the palette rather than a narrow column beside it */
 .input-under .input-error { margin: 0; flex: 1 1 320px; }
 .input-under .input-error:empty { flex-basis: 0; }
-.input-keys { display: none; gap: 4px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+.input-keys { display: none; gap: 3px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 body[data-mode="write"] .input-keys { display: flex; }
-.input-keys button { border: 0; background: var(--bg); color: var(--ink); border-radius: 6px; padding: 2px 8px; font: 14px var(--math-font); cursor: pointer; box-shadow: 0 0 0 1px var(--line) inset; }
+.input-keys button { border: 0; background: var(--bg); color: var(--ink); border-radius: 6px; padding: 2px 7px; font: 14px var(--math-font); cursor: pointer; box-shadow: 0 0 0 1px var(--line) inset; }
 .input-keys button:hover { box-shadow: 0 0 0 1px var(--sel) inset; }
-.input-keys button small { font: 10.5px var(--ui-font); color: var(--faint); margin-left: 4px; }
 
 .vars .var sub { font-size: .65em; font-style: normal; }
 #tours .panel-card { width: min(860px, calc(100% - 32px)); }

@@ -413,8 +413,9 @@ export class App {
     $('eqs-tip').hidden = this.slots.length > 1;
     vars.replaceChildren();
     if (!eq) { $('conds').replaceChildren(); return; }
-    // a hole, a constant of integration and y′ are not variables you choose
-    for (const v of symbols(eq).filter(v => v !== '□' && !(v === ALL && SETS.size) && !/^C(_\d+)?$/.test(v) && !/[′″]$/.test(v) && !isDiff(v) && !v.startsWith('d²'))) {
+    // a hole, a constant of integration (a C you didn't write) and y′ are not variables you choose
+    const added = (v: string) => /^C(_\d+)?$/.test(v) && !(v === 'C' && solvingPart.ownC(this));
+    for (const v of symbols(eq).filter(v => v !== '□' && !(v === ALL && SETS.size) && !added(v) && !/[′″]$/.test(v) && !isDiff(v) && !v.startsWith('d²'))) {
       const li = document.createElement('li');
       const conds = (this.step?.conditions ?? []).filter(c => new RegExp(`(^|[^a-zα-ω])${v}([^a-zα-ω]|$)`).test(c));
       const kind = kindOf(this, v);
@@ -500,7 +501,7 @@ export class App {
     if (document.querySelector<HTMLElement>('.app')!.dataset.at === 'page') return '<span class="hint">Writing on the page.</span><span class="hint"><kbd class="wide">Ctrl ↵</kbd> back to the stage</span>';
     if (!prefs.hints && this.mode === 'solve') return '';
     if (this.mode === 'write') {
-      return `<span class="hint"><kbd>Enter</kbd> ${this.writing === 'new' && this.slots.length ? 'add to the system' : 'start solving'}</span><span class="hint"><kbd>Esc</kbd> cancel</span><span class="aside">Type like <i>3x/7 + 2 = y</i>, <i>x^2</i>, <i>sqrt(x)</i>, <i>ln(x)</i>, <i>|x − 1|</i>, <i>e^x</i>, or paste LaTeX.</span>`;
+      return `<span class="hint"><kbd>Enter</kbd> ${this.writing === 'new' && this.slots.length ? 'add to the system' : 'start solving'}</span><span class="hint"><kbd>Esc</kbd> cancel</span><span class="aside">Words turn into signs: sqrt, int, sum, lim, union, pi. LaTeX can be pasted.</span>`;
     }
     if (this.mode === 'labels') return `<span class="aside">Press a letter to aim. <kbd>Esc</kbd> to cancel.</span>`;
     if (this.mode === 'find') return '<span class="hint"><kbd>↑</kbd><kbd>↓</kbd> try each one on the stage</span><span class="hint"><kbd class="wide">Enter</kbd> do it</span><span class="hint"><kbd>Esc</kbd> close</span>';

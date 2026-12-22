@@ -34,4 +34,34 @@ export const tests = {
     await key('Escape');
     await until(s => s.eq === 'x + 1 = 2', 'the equation is as it was');
   },
+
+  async 'pasting with the stage in front opens the box on it, LaTeX or plain, and Enter starts'({ load, key, until, p }) {
+    const paste = text => p.evaluate(text => { const d = new DataTransfer(); d.setData('text/plain', text); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, text);
+    await load('x + 1 = 2');
+    await paste('$$\\frac{x^2-1}{x-1} = 5$$');
+    await until(s => s.mode === 'write', 'the box is open');
+    await key('Enter');
+    await until(s => s.eq === '(x^2 − 1)/(x − 1) = 5' && s.mode === 'solve', 'read as LaTeX');
+    await paste('2x + 3 = 7');
+    await key('Escape');
+    await until(s => s.eq === '(x^2 − 1)/(x − 1) = 5' && s.mode === 'solve', 'Esc leaves the work as it was');
+  },
+
+  async 'the manual: ? opens it, / searches it, an example goes to the stage, Esc closes it'({ load, key, type, until, assert, p }) {
+    await load('x^2 = 4');
+    await key('?');
+    await p.waitForSelector('#help:not([hidden]) .man-body dl');
+    const heads = () => p.evaluate(() => [...document.querySelectorAll('.man-body h3')].map(h => h.textContent));
+    const [first] = await heads();
+    await key('ArrowDown');
+    assert((await heads())[0] !== first, 'the next page');
+    await key('/'); await type('determinant');
+    assert((await heads()).includes('Matrices'), `found by a word on it: ${await heads()}`);
+    await key('Escape');
+    await p.locator('.man-list button', { hasText: 'Matrices' }).click();
+    await p.locator('.man-try button').first().click();
+    await until(s => s.mode === 'solve' && s.eq.includes('[') && s.slots === 2, 'its example is on the stage, beside your work');
+    await key('?'); await key('Escape');
+    assert(await p.evaluate(() => document.getElementById('help').hidden), 'closed');
+  },
 };

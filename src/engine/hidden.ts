@@ -28,7 +28,7 @@ export function ratio(x: number, scale: number): { p: number; q: number } | null
 }
 
 /** the numbers a_k with f = Σ a_k g^k for the powers given, from sample values; null when there are none */
-export function fit(f: number[], g: number[], powers: number[]): number[] | null {
+export function fit(f: number[], g: number[], powers: number[], close = 1e-7): number[] | null {
   const n = powers.length;
   if (f.length < n + 2) return null;
   // spread the points used over the values g takes, so the system is well conditioned
@@ -44,22 +44,35 @@ export function fit(f: number[], g: number[], powers: number[]): number[] | null
   }
   const a = M.map((row, i) => row[n] / row[i]);
   if (!a.every(Number.isFinite)) return null;
-  const ok = f.every((y, i) => { const terms = powers.map((p, k) => a[k] * g[i] ** p); const s = terms.reduce((x, z) => x + z, 0); return Math.abs(s - y) <= 1e-7 * (1 + Math.abs(y) + terms.reduce((x, z) => x + Math.abs(z), 0)); });
+  const ok = f.every((y, i) => { const terms = powers.map((p, k) => a[k] * g[i] ** p); const s = terms.reduce((x, z) => x + z, 0); return Math.abs(s - y) <= close * (1 + Math.abs(y) + terms.reduce((x, z) => x + Math.abs(z), 0)); });
   return ok ? a : null;
 }
 
 const SHAPES = [[0, 1], [0, 2], [0, 1, 2], [0, -1], [0, -2], [-1, 0, 1], [-2, 0, 2], [0, 1, 2, 3], [0, 1, 2, 3, 4], [-2, -1, 0, 1, 2]];
+const WIDEST = [[0, 1, 2, 3, 4], [-2, -1, 0, 1, 2]];
+
+/** a piece's values at PTS, worked out once: every piece is tried against every other */
+const VALUES = new WeakMap<Node, { v: string; at: number[] }>();
+function valuesOf(n: Node, v: string): number[] {
+  const had = VALUES.get(n);
+  if (had?.v === v) return had.at;
+  const at = PTS.map(x => evaluate(n, { [v]: x }));
+  VALUES.set(n, { v, at });
+  return at;
+}
 
 /** n as a polynomial in t (with 1/t allowed) when it is one in g with fractions for coefficients */
 function whole(n: Node, g: Node, t: string, v: string): Node | null {
   if (symbols(n).some(s => s !== v && s !== 'e' && s !== 'π') || symbols(g).some(s => s !== v && s !== 'e' && s !== 'π')) return null;
-  const f: number[] = [], h: number[] = [];
-  for (const x of PTS) {
-    const a = evaluate(n, { [v]: x }), b = evaluate(g, { [v]: x });
-    if (Number.isFinite(a) && Number.isFinite(b) && Math.abs(b) > 1e-9 && Math.abs(b) < 1e6 && Math.abs(a) < 1e9) { f.push(a); h.push(b); }
-  }
+  const f: number[] = [], h: number[] = [], A = valuesOf(n, v);
+  valuesOf(g, v).forEach((b, i) => {
+    if (Number.isFinite(A[i]) && Number.isFinite(b) && Math.abs(b) > 1e-9 && Math.abs(b) < 1e6 && Math.abs(A[i]) < 1e9) { f.push(A[i]); h.push(b); }
+  });
   // enough different values of g to tell its powers apart
   if (new Set(h.map(y => y.toPrecision(8))).size < 5) return null;
+  // every shape is part of one of two: when neither fits, even loosely, none of them does
+  const sizes = h.map(Math.abs);
+  if (Math.max(...sizes) < 1e3 * Math.min(...sizes) && !WIDEST.some(shape => fit(f, h, shape, 1e-4))) return null;
   for (const shape of SHAPES) {
     const a = fit(f, h, shape);
     if (!a) continue;
@@ -85,7 +98,8 @@ function whole(n: Node, g: Node, t: string, v: string): Node | null {
 function logs(n: Node, g: Node, t: string, v: string): Node | null {
   if (n.k !== 'fn' || g.k !== 'fn' || n.name !== g.name || (n.name !== 'ln' && n.name !== 'log')) return null;
   const f: number[] = [], h: number[] = [];
-  for (const x of PTS) { const a = evaluate(n, { [v]: x }), b = evaluate(g, { [v]: x }); if (Number.isFinite(a) && Number.isFinite(b)) { f.push(a); h.push(b); } }
+  const A = valuesOf(n, v);
+  valuesOf(g, v).forEach((b, i) => { if (Number.isFinite(A[i]) && Number.isFinite(b)) { f.push(A[i]); h.push(b); } });
   const a = fit(f, h, [0, 1]);
   const k = a && ratio(a[1], 1);
   if (!a || !k || !k.p) return null;

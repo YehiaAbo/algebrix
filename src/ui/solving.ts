@@ -80,7 +80,7 @@ export function familiesOf(steps: { eq: Eq; label: string }[], answer: Eq, v: st
 }
 
 /** a C the person typed is theirs, not a constant of integration to rename */
-const ownC = (app: App) => symbols(app.slot?.origin ?? app.steps[0].eq).includes('C');
+export const ownC = (app: App) => symbols(app.slot?.origin ?? app.steps[0].eq).includes('C');
 
 /** after isolating: split into cases and solve each one, or say where it got stuck */
 export function afterSolve(this: App, v: string, why?: string) {
