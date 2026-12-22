@@ -1,6 +1,6 @@
 // Linear text form. `ascii` is what the input bar shows when you edit;
 // the pretty form is for labels like "÷ 7" and conditions like "x ≠ 0".
-import { Node, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, logBase } from './ast';
+import { Node, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, dotted, logBase } from './ast';
 import { isNeg, absOf } from './terms';
 import { letterAt } from './letters';
 
@@ -36,7 +36,7 @@ export function toText(n: Node, ascii = false): string {
         const s = p(f, wrap);
         // a number written after anything needs a dot: x·3 (x3 would read as x₃), 2·3!
         // and so does anything next to |x|, whose bars could otherwise be read the other way
-        const needsDot = i > 0 && out !== '' && out !== minus && (f.k === 'num' || /^[\d.|]/.test(s) || /\|$/.test(out) || (/(?:^|[^a-zA-Zα-ω])d$/.test(out) && /^[a-zA-Zα-ω]/.test(s)));
+        const needsDot = i > 0 && out !== '' && out !== minus && (f.k === 'num' || dotted(n.factors[i - 1], f) || /^[\d.|]/.test(s) || /\|$/.test(out) || (/(?:^|[^a-zA-Zα-ω])d$/.test(out) && /^[a-zA-Zα-ω]/.test(s)));
         const fnLike = (f.k === 'fn' && f.name !== 'abs' && f.name !== 'fact') || f.k === 'deriv' || f.k === 'lim' || f.k === 'int' || f.k === 'sum' || (f.k === 'pow' && f.base.k === 'fn' && f.base.name !== 'abs');
         // after a subscripted name (a_n) a space keeps the next letter out of the subscript
         // (and one after Δ keeps the two apart: Δx is one quantity)

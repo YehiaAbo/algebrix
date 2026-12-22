@@ -10,9 +10,9 @@
 import { writtenParts } from './series';
 import { ungroup } from './select';
 import { toText } from './print';
-import { Node, Eq, FN_TEXT, beside, dOf, isDiff2, isLeibniz2, logBase } from './ast';
+import { Node, Eq, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, dotted, logBase } from './ast';
 import { isNeg, absOf } from './terms';
-import { ACCENTS, GREEK, TAILS, alphabetLatex, inAlphabet, letterAt, nameParts } from './letters';
+import { ACCENTS, GREEK, TAILS, alphabetLatex, inAlphabet, letterAt, nameParts, wordUnder } from './letters';
 import { OPERATORS, parseEquation } from './parse';
 
 const FROM_GREEK = Object.fromEntries(Object.entries(GREEK).map(([g, w]) => [w, g]));
@@ -24,12 +24,20 @@ function name(s: string): string {
   if (s === '∅') return '\\varnothing ';
   if (s === 'Ω') return '\\Omega ';
   if (isDiff2(s)) return `d^{2}${name(s.slice(2))}`;
+  if (isDiff(s)) return `d${name(s.slice(1))}`;
   const p = nameParts(s);
   if (!p) return letters(s);
   const base = letters(p.base), b = (p.delta ? '\\Delta ' : '') + (p.accent ? `\\${ACCENTS[p.accent]}{${base}}` : base);
-  return (p.sub ? `${b}_{${name(p.sub)}}` : b) + [...p.tail].map(c => TAILS[c]).join('');
+  const under = !wordUnder(p.sub) ? name(p.sub) : /^(?:max|min|sup|inf|lim|det|ker|dim|deg|arg)$/.test(p.sub) ? `\\${p.sub}` : `\\mathrm{${p.sub}}`;
+  return (p.sub ? `${b}_{${under}}` : b) + [...p.tail].map(c => TAILS[c]).join('');
 }
 const letters = (s: string) => [...s].map(c => (GREEK[c] ? `\\${GREEK[c]} ` : alphabetLatex(c) ?? c)).join('').trimEnd();
+
+/** \mathbf{x_1} is \mathbf{x}_1: the alphabet is its letter's (null: \mathbb has nothing to give the text) */
+const inLetters = (command: string, text: string): string | null => {
+  const one = nameParts(text) && text.replace(/^(Δ?)(.)/u, (_, d: string, c: string) => d + (inAlphabet(command, c) ?? ''));
+  return one && letterAt(one) ? one : /^b|bf$/.test(command) ? text : null;
+};
 
 const paren = (s: string) => `\\left(${s}\\right)`;
 
@@ -82,7 +90,7 @@ export function toLatex(n: Node): string {
         // a number after anything takes a dot (x·3, never x3, which reads as x₃); so do a number and a
         // fraction of numbers (2·10/3, never 2 10/3, two and ten thirds), and anything next to |x|
         const mixed = i > 0 && n.factors[i - 1].k === 'num' && f.k === 'frac' && f.num.k === 'num' && f.den.k === 'num';
-        const dot = i > 0 && out !== '' && out !== '-' && (f.k === 'num' || mixed || /^\d/.test(s) || /\\right\|$/.test(out) || /^\\left\|/.test(s));
+        const dot = i > 0 && out !== '' && out !== '-' && (f.k === 'num' || mixed || dotted(n.factors[i - 1], f) || /^\d/.test(s) || /\\right\|$/.test(out) || /^\\left\|/.test(s));
         // letters run together fine in LaTeX, but a command needs a space before a letter
         const gap = i > 0 && !dot && /\\[a-zA-Z]+$/.test(out) && /^[a-zA-Z]/.test(s) ? ' ' : '';
         out += (dot ? '\\cdot ' : gap) + s;
@@ -186,13 +194,13 @@ const ENDS_IN_WORD = new RegExp(`(?:^|[^a-zA-Z])(?:${[...OPERATORS, 'lim', 'int'
 const CMD_TEXT: Record<string, string> = {
   cup: '∪', union: '∪', intersect: '∩', bigcup: '∪', cap: '∩', bigcap: '∩', setminus: '∖', smallsetminus: '∖', backslash: '∖', triangle: '△', bigtriangleup: '△', emptyset: '∅', varnothing: '∅', Omega: 'Ω', complement: 'ᶜ',
   infty: '∞', to: '->', rightarrow: '->', le: '<=', leq: '<=', ge: '>=', geq: '>=', ne: '!=', neq: '!=',
-  cdots: ' … ', ldots: ' … ', dots: ' … ', cdot: '*', times: '*', div: '/', partial: '∂', nabla: '∇', int: 'int', iint: 'int int', iiint: 'int int int', sum: 'sum', prod: 'prod',
+  cdots: ' … ', ldots: ' … ', dots: ' … ', cdot: '*', times: '×', div: '/', partial: '∂', nabla: '∇', int: 'int', iint: 'int int', iiint: 'int int int', sum: 'sum', prod: 'prod',
   langle: '⟨', rangle: '⟩', lt: '<', gt: '>', square: '□', '{': '⦃', '}': '⦄', '%': '%', '#': '#',
   prime: '′', ast: '⋆', star: '⋆', dagger: '†', '|': '|', lvert: '|', rvert: '|', vert: '|', lVert: '|', rVert: '|', Vert: '|',
   ' ': ' ', ',': ' ', ';': ' ', ':': ' ', '!': '', quad: ' ', qquad: ' ',
 };
 
-/** the body of \\begin{…} from ts[from], as rows of cells, and where its \\end{…} is */
+/** the body of \begin{…} from ts[from], as rows of cells, and where its \end{…} is */
 function cells(ts: Tok[], from: number): { rows: Tok[][][]; end: number } | null {
   const rows: Tok[][][] = [[[]]];
   let depth = 0;
@@ -218,7 +226,7 @@ function cells(ts: Tok[], from: number): { rows: Tok[][][]; end: number } | null
 const MATRIX_ENVS = /^(?:[bBpvV]?matrix|smallmatrix|array)$/;
 
 const ACCENT: Record<string, string> = { ...Object.fromEntries(Object.entries(ACCENTS).map(([mark, c]) => [c, mark])), overline: '\u0304', widehat: '\u0302', widetilde: '\u0303' };
-/** \\max and the like, which the parser has its own words for */
+/** \max and the like, which the parser has its own words for */
 const SAID = /^(?:max|min|sup|inf|gcd|lcm|mod|bmod|arg|deg|dim|ker|sgn|floor|ceil|grad|curl)$/;
 /** the text of a group: an empty one is a slot still to fill, □ */
 function slot(ts: Tok[]): string {
@@ -226,7 +234,7 @@ function slot(ts: Tok[]): string {
   return s === '' ? '□' : s;
 }
 
-const LEIB_TOP = /^(?:d|∂|d\^2|d[a-zA-Zα-ω]|d\^2[a-zA-Zα-ω])$/;
+const LEIB_TOP = { test: (s: string) => /^(?:d|∂|d\^2|d\^2[a-zA-Zα-ω])$/.test(s) || isDiff(s) };
 const LEIB_BOT = /^(?:d[a-zA-Zα-ω](?:\^2)?|∂ ?[a-zA-Zα-ω])$/;
 
 function conv(ts: Tok[]): string {
@@ -247,13 +255,13 @@ function conv(ts: Tok[]): string {
       if (t.ch === '^' || t.ch === '_') {
         const g = group(i + 1); i++;
         const s = slot(g);
-        // A^{\\mathsf{c}}, A^\\complement: the complement
+        // A^{\mathsf{c}}, A^\complement: the complement
         if (t.ch === '^' && (s === 'ᶜ' || (g.length === 2 && 'cmd' in g[0] && g[0].cmd === 'mathsf' && s.endsWith('c')))) { push('ᶜ'); continue; }
         // ∫ with both bounds empty (as the editor writes one before any are typed) has none
         const nx = ts[i + 1];
         if (t.ch === '_' && s === '□' && /(?:^|[^a-zA-Z])int$/.test(out) && nx && 'ch' in nx && nx.ch === '^' && slot(group(i + 2)) === '□') { i += 2; continue; }
         if (t.ch === '_') { push(`_{${s.replace(/\\([a-zA-Z]+)\s*/g, '$1')}}`); continue; }
-        // x^\\prime, x^*, A^\\dagger: part of the name; 90^\\circ: degrees
+        // x^\prime, x^*, A^\dagger: part of the name; 90^\circ: degrees
         if (/^[′″‴]+$/.test(s) || /^[*⋆†]$/.test(s) && /[^\s(*/+\-=]$/.test(out)) { push(s.replace('*', '⋆')); continue; }
         if (s === '\\circ') { push('°'); continue; }
         // a one-sided limit, x → 0⁺, is a ^{+} on where it goes
@@ -277,7 +285,7 @@ function conv(ts: Tok[]): string {
       push(`((${a})/(${b}))`);
       continue;
     }
-    // \\begin{bmatrix} a & b \\\\ c & d \\end{bmatrix}: [a, b; c, d], and |…| around one is its determinant
+    // \begin{bmatrix} a & b \\ c & d \end{bmatrix}: [a, b; c, d], and |…| around one is its determinant
     if (c === 'begin') {
       const g = ts[i + 1], env = g && 'group' in g ? g.group.map(x => ('ch' in x ? x.ch : '')).join('') : '';
       let from = i + 2, bar = 0;
@@ -291,7 +299,7 @@ function conv(ts: Tok[]): string {
       if (m) {
         const wide = Math.max(...m.rows.map(r => r.length));
         const body = `[${m.rows.map(r => Array.from({ length: wide }, (_, j) => (j ? (j === bar ? ' ¦ ' : ', ') : '') + (r[j] ? slot(r[j]) : '□')).join('')).join('; ')}${m.rows.length === 1 ? ';' : ''}]`;
-        // \\left[ … \\right] or ( … ) around the array is its own bracket, and | … | its determinant
+        // \left[ … \right] or ( … ) around the array is its own bracket, and | … | its determinant
         const open = /[[(|]$/.exec(out)?.[0], a = ts[m.end + 1], b = ts[m.end + 2];
         const shut = open && a && 'cmd' in a && a.cmd === 'right' && b && 'ch' in b && b.ch === ({ '[': ']', '(': ')', '|': '|' } as Record<string, string>)[open];
         i = m.end;
@@ -326,26 +334,29 @@ function conv(ts: Tok[]): string {
       else if (d && 'cmd' in d) { push(d.cmd === 'langle' ? '⟨' : d.cmd === 'rangle' ? '⟩' : /^(?:\||[lr]?[vV]ert)$/.test(d.cmd) ? '|' : d.cmd === '{' ? '⦃' : d.cmd === '}' ? '⦄' : ''); i++; }
       continue;
     }
-    if (c === 'operatorname' || c === 'mathrm' || c === 'text' || c === 'mathit' || c === 'rm' || c === 'mathbf' || c === 'boldsymbol' || c === 'bm' || c === 'mathsf' || c === 'mathnormal') {
+    if (c === 'operatorname' || c === 'mathrm' || c === 'text' || c === 'mathit' || c === 'rm' || c === 'mathsf' || c === 'mathnormal') {
       push(conv(group(i + 1)).replace(/\s+/g, '')); i++;
       continue;
     }
     if (c === 'displaystyle' || c === 'limits' || c === 'nolimits' || c === 'textstyle') continue;
-    // \\Delta x is one quantity, Δx (\\Delta alone, or before a bracket, a letter)
+    // \Delta x is one quantity, Δx (\Delta alone, or before a bracket, a letter)
     if (c === 'Delta') {
       const j = after(i), nx = ts[j];
       if (nx && ('ch' in nx ? /[a-zA-Z]/.test(nx.ch) : 'cmd' in nx && (FROM_GREEK[nx.cmd] || ACCENT[nx.cmd]))) i = j - 1;
       push('Δ');
       continue;
     }
+    // {\bf x}: all that is left of the group
+    if (c === 'bf' || c === 'bfseries') { const a = conv(ts.slice(i + 1)).trim(); push(inLetters('mathbf', a)!); break; }
     if (FROM_GREEK[c]) { push(FROM_GREEK[c]); continue; }
-    // \\bar{x} is a letter of its own, x̄ (and \\bar{x_1}, x̄_1), as are \\mathbb{R} and \\mathcal{L}
+    // \bar{x} is a letter of its own, x̄ (and \bar{x_1}, x̄_1), as are \mathbb{R} and \mathcal{L}
     if (ACCENT[c]) {
       const j = after(i), a = conv(group(j)).trim(), base = letterAt(a);
       if (base && nameParts(a.replace(/_\{(\w)\}/g, '_$1')) && !nameParts(base)!.accent) { push(base + ACCENT[c] + a.slice(base.length)); i = j; continue; }
     }
-    if (/^math(?:bb|cal|scr|frak)$/.test(c)) {
-      const j = after(i), a = inAlphabet(c, conv(group(j)).trim());
+    // (bold words, a bold 0 and a bold bracket are what they are without it)
+    if (/^(?:math(?:bb|cal|scr|frak|bf)|boldsymbol|bm)$/.test(c)) {
+      const j = after(i), a = inLetters(c, conv(group(j)).trim());
       if (a) { push(a); i = j; continue; }
     }
     if (c === 'varphi') { push('φ'); continue; }

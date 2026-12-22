@@ -16,10 +16,22 @@ const same = (latex: string) => { const e = fromLatex(latex); return e.rel === '
 describe('what a paper writes comes to the stage as itself, and goes back as it was', () => {
   it('accents, alphabets, capital Greek, a change, a star, any subscript', () => {
     for (const s of ['\\bar{x}=\\hat{\\theta}+\\tilde{y}_{1}', '\\dot{x}=\\ddot{\\theta}', '\\vec{F}=m\\vec{a}', '\\mathbb{R}=\\mathcal{L}+\\mathfrak{g}', '\\Phi=\\Gamma+\\Lambda', '\\Delta y=2\\Delta x', '\\Delta \\theta=1',
-      '\\ell=\\hbar\\omega', 'x_{n+1}=2x_{n}', 'a_{i,j}=a_{ij}', 'x_{max}=1', 'x^{*}=A^{\\dagger}', "\\bar{x}'=y_{1}'", 'n_{k_{1}}=\\sigma_{\\alpha}', '\\left(x^{*}\\right)^{2}=\\bar{x}^{2}', '\\vartheta=\\varrho']) expect(same(s)).toBe(s);
+      '\\ell=\\hbar\\omega', 'x_{n+1}=2x_{n}', 'a_{i,j}=a_{ij}', 'x_{\\max}=1', 'x^{*}=A^{\\dagger}', "\\bar{x}'=y_{1}'", 'n_{k_{1}}=\\sigma_{\\alpha}', '\\left(x^{*}\\right)^{2}=\\bar{x}^{2}', '\\vartheta=\\varrho']) expect(same(s)).toBe(s);
   });
   it('written other ways, the same quantity', () => {
-    for (const [a, b] of [['\\overline{z}', '\\bar{z}'], ['\\widehat p', '\\hat{p}'], ['x^\\ast', 'x^{*}'], ["f^\\prime(x)", "f'\\left(x\\right)"], ['x_{\\text{max}}', 'x_{max}'], ['\\mathscr{L}', '\\mathcal{L}'], ['\\Delta\\,x', '\\Delta x'], ['\\boldsymbol{\\beta}', '\\beta'], ['\\lvert x\\rvert', '\\left|x\\right|'], ['\\bar{x_1}', '\\bar{x}_{1}']]) expect(same(a)).toBe(b);
+    for (const [a, b] of [['\\overline{z}', '\\bar{z}'], ['\\widehat p', '\\hat{p}'], ['x^\\ast', 'x^{*}'], ["f^\\prime(x)", "f'\\left(x\\right)"], ['x_{\\text{max}}', 'x_{\\max}'], ['v_{\\text{rms}}', 'v_{\\mathrm{rms}}'], ['\\mathscr{L}', '\\mathcal{L}'], ['\\Delta\\,x', '\\Delta x'], ['\\lvert x\\rvert', '\\left|x\\right|'], ['\\bar{x_1}', '\\bar{x}_{1}']]) expect(same(a)).toBe(b);
+  });
+  it('bold is another letter: 𝐱 = x𝐢 + y𝐣 has x and 𝐱 in it, and two vectors keep the dot between them', () => {
+    expect(symbols(fromLatex('\\mathbf{x}=x\\mathbf{i}').rhs)).toEqual(['x', '𝐢']);
+    for (const s of ['\\mathbf{F}\\cdot \\mathbf{r}\'\\left(t\\right)', '\\boldsymbol{\\beta}_{0}=\\hat{\\mathbf{x}}', '\\frac{d\\mathbf{r}}{dt}=\\vec{v}', '\\frac{d\\vec{r}}{dt}=\\nabla f\\cdot \\mathbf{u}']) expect(same(s)).toBe(s);
+    for (const [a, b] of [['{\\bf F}=m{\\bf a}', '\\mathbf{F}=m\\mathbf{a}'], ['\\mathbf{F_1}', '\\mathbf{F}_{1}'], ['\\bm{y}', '\\boldsymbol{y}'], ['\\mathbf{0}', '0']]) expect(same(a)).toBe(b);
+    // at a letter or a point it is the vector there; a length of time in brackets is a product
+    expect(fromLatex('\\mathbf{F}(\\mathbf{r}(t))').lhs.k).toBe('call');
+    expect(fromLatex('\\mathbf{v}(t_2-t_1)').lhs.k).toBe('mul');
+    expect(toText(parseEquation('𝐫(t) = x(t)𝐢 + y(t)𝐣'))).toBe('𝐫(t) = x(t)𝐢 + y(t)𝐣');
+    expect(same('\\mathbf{A}\\mathbf{x}=\\mathbf{b}')).toBe('\\mathbf{A}\\mathbf{x}=\\mathbf{b}');
+    expect(() => fromLatex('\\mathbf{a}\\times\\mathbf{b}')).toThrow(/cross product/);
+    expect(same('2\\times 3x')).toBe('2\\cdot 3x');
   });
   it('each is one letter, not a product of the letters of its name', () => {
     expect(symbols(fromLatex('\\bar{x}+\\Delta t\\,\\Phi=\\mathbb{E}').lhs)).toEqual(['x̄', 'Δt', 'Φ'].sort());

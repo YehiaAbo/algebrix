@@ -541,6 +541,8 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
   - *The letters papers use, on the stage* (`engine/letters.ts`). Ctrl + Enter on a formula with 𝔼, ℝ, x̄, θ̂, Δx or x_{n+1}
     in it put the commands on the stage as letters (m a t h b b R). Each is one name now, in the tree, the text form, LaTeX
     both ways and drawn as LaTeX draws it (`scripts/stageletters.py`). A command it doesn't know is refused by its name.
+    Bold is a letter of its own too (𝐱 = x𝐢 + y𝐣 had one x in it): two vectors keep the dot between them, 𝐀𝐱 takes none, d𝐫/dt
+    is a slope, and 𝐚 × 𝐛 is refused rather than read as a number. x(t) is x at the time t, not x times t.
     A subscript of i, j, k, l, m or n is an index: Σ x_i written out is x₁ + x₂ + …, a_{i+1} − a_i telescopes, and the
     check gives x_n and x_6 one value where n is 6. Σ x_i up to n is a quantity like a letter, so C m then `e` on
     Σ (x_i − μ)² finds the mean. n counts, so it is never what is solved for or differentiated by while there is another.

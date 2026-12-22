@@ -6,7 +6,7 @@
 /** the letters every part of the engine knows */
 export const PLAIN = 'a-zA-Zα-ω';
 /** and those only names use (for a RegExp with the u flag) */
-const MORE = 'ϑϱΓΔΘΛΞΦΨℓℏℂℍℕℙℚℝℤℬℰℱℋℐℒℳℛℭℌℑℜℨ\\u{1D49C}-\\u{1D56B}';
+const MORE = 'ϑϱΓΔΘΛΞΦΨℓℏℂℍℕℙℚℝℤℬℰℱℋℐℒℳℛℭℌℑℜℨ\\u{1D400}-\\u{1D7C9}';
 /** accents, as the combining character after their letter, and their LaTeX */
 export const ACCENTS: Record<string, string> = { '\u0304': 'bar', '\u0302': 'hat', '\u0303': 'tilde', '\u0307': 'dot', '\u0308': 'ddot', '\u20d7': 'vec' };
 const MARK = `[${Object.keys(ACCENTS).join('')}]`;
@@ -20,6 +20,8 @@ export const GREEK: Record<string, string> = {
   ϑ: 'vartheta', ϱ: 'varrho', Γ: 'Gamma', Δ: 'Delta', Θ: 'Theta', Λ: 'Lambda', Ξ: 'Xi', Φ: 'Phi', Ψ: 'Psi', ℓ: 'ell', ℏ: 'hbar',
 };
 
+/** one letter with its accent, in a RegExp with the u flag */
+export const ONE = `[${PLAIN}${MORE}]${MARK}?`;
 const LETTER = `(?:(Δ)(?=[${PLAIN}${MORE}]))?([${PLAIN}${MORE}])(${MARK})?`;
 const STARTS = new RegExp(`^${LETTER}`, 'u'), NAME = new RegExp(`^${LETTER}(?:_(\\{.*\\}|[^′″‴⋆†⁻]+))?([′″‴⋆†]*)$`, 'u');
 /** the letter that starts a text, with its Δ and its accent */
@@ -34,26 +36,36 @@ export function nameParts(name: string): Name | null {
   return m && { delta: !!m[1], base: m[2], accent: m[3] ?? '', sub: (m[4] ?? '').replace(/^\{(.*)\}$/, '$1'), tail: m[5] };
 }
 
+const greekBold = (caps: number, small: number) => Object.fromEntries([...'αβγδεζηθικλμνξοπρςστυφχψω'].map((c, i) => [c, String.fromCodePoint(small + i)]).concat([...'ΓΔΘΛΞΠΣΦΨΩ'].map(c => [c, String.fromCodePoint(caps + c.charCodeAt(0) - 0x391)])));
 /** alphabets written with a command: the letters Unicode gives a place of their own, and where the others start */
 const ALPHABETS: Record<string, [own: Record<string, string>, caps: number, small: number]> = {
   mathbb: [{ C: 'ℂ', H: 'ℍ', N: 'ℕ', P: 'ℙ', Q: 'ℚ', R: 'ℝ', Z: 'ℤ' }, 0x1D538, 0],
   mathcal: [{ B: 'ℬ', E: 'ℰ', F: 'ℱ', H: 'ℋ', I: 'ℐ', L: 'ℒ', M: 'ℳ', R: 'ℛ' }, 0x1D49C, 0],
   mathfrak: [{ C: 'ℭ', H: 'ℌ', I: 'ℑ', R: 'ℜ', Z: 'ℨ' }, 0x1D504, 0x1D51E],
+  mathbf: [{}, 0x1D400, 0x1D41A],
+  boldsymbol: [greekBold(0x1D71C, 0x1D736), 0x1D468, 0x1D482],
 };
-ALPHABETS.mathscr = ALPHABETS.mathcal;
+Object.assign(ALPHABETS, { mathscr: ALPHABETS.mathcal, bm: ALPHABETS.boldsymbol });
 /** \mathbb{R} is ℝ (null: that alphabet has no such letter) */
 export function inAlphabet(command: string, letter: string): string | null {
   const a = ALPHABETS[command];
-  if (!a || !/^[a-zA-Z]$/.test(letter)) return null;
+  if (!a || !/^.$/u.test(letter)) return null;
+  if (!/[a-zA-Z]/.test(letter)) return a[0][letter] ?? null;
   const caps = letter < 'a', from = caps ? a[1] : a[2];
   return a[0][letter] ?? (from ? String.fromCodePoint(from + letter.charCodeAt(0) - (caps ? 65 : 97)) : null);
 }
-const BACK = new Map(['mathbb', 'mathcal', 'mathfrak'].flatMap(c => [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'].flatMap(l => { const x = inAlphabet(c, l); return x ? [[x, `\\${c}{${l}}`] as const] : []; })));
+const BACK = new Map(['mathbb', 'mathcal', 'mathfrak', 'mathbf', 'boldsymbol'].flatMap(c => [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzαβγδεζηθικλμνξοπρςστυφχψωΓΔΘΛΞΠΣΦΨΩ'].flatMap(l => { const x = inAlphabet(c, l); return x ? [[x, `\\${c}{${GREEK[l] ? `\\${GREEK[l]}` : l}}`] as const] : []; })));
 /** and back: ℝ is \mathbb{R} */
 export const alphabetLatex = (c: string): string | undefined => BACK.get(c);
 
+/** names papers give to vectors: 𝐫, r⃗ */
+export const vectorName = (name: string) => /\u20d7|[\u{1D400}-\u{1D433}\u{1D468}-\u{1D49B}\u{1D71C}-\u{1D755}]/u.test(name);
+
 /** letters LaTeX sets upright: capital Greek, and the other alphabets */
 export const upright = (c: string) => /^[ΓΔΘΛΞΦΨΩ∅∞]$/.test(c) || BACK.has(c);
+
+/** a word under a name (x_max, v_rms), which stands upright; a_ijk has three indices */
+export const wordUnder = (sub: string) => /^[a-zA-Z]{3,}$/.test(sub) && !/^[ijklmn]+$/.test(sub);
 
 /** what is written small under a name, as a name keeps it: letters and digits bare, anything longer in braces */
 export const subscript = (s: string): string => {

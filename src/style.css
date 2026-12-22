@@ -5,7 +5,7 @@
 @font-face { font-family: "Algebrix CM"; font-style: italic; src: url(./fonts/cm-math-italic.woff2) format("woff2"); }
 @font-face { font-family: "Algebrix CM"; font-style: italic; src: url(./fonts/cm-main.woff2) format("woff2"); unicode-range: U+2113, U+210F; }
 /* \mathbb, \mathcal, \mathfrak and \vec's arrow, whatever the maths font (scripts/stageletters.py) */
-@font-face { font-family: "Algebrix Letters"; src: url(./fonts/cm-letters.woff2) format("woff2"); unicode-range: U+2102, U+210B-210D, U+2110-2112, U+2115, U+2119-211D, U+2124, U+2128, U+212C-212D, U+2130-2131, U+2133, U+E0D7, U+1D49C-1D56B; }
+@font-face { font-family: "Algebrix Letters"; src: url(./fonts/cm-letters.woff2) format("woff2"); unicode-range: U+2102, U+210B-210D, U+2110-2112, U+2115, U+2119-211D, U+2124, U+2128, U+212C-212D, U+2130-2131, U+2133, U+E0D7, U+1D400-1D56B, U+1D71C-1D755; }
 @font-face { font-family: "Algebrix CM"; font-style: normal; src: url(./fonts/cm-size1.woff2) format("woff2"); unicode-range: U+2211, U+220F; }
 @font-face { font-family: "Algebrix CM"; font-style: italic; src: url(./fonts/cm-size1.woff2) format("woff2"); unicode-range: U+2211, U+220F; }
 

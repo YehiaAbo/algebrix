@@ -1,6 +1,6 @@
 // Expression tree with stable node ids. Ids survive moves so the renderer can
 // animate "the same 3x" from its old place to its new one.
-import { indexedValue, mentions } from './letters';
+import { indexedValue, letterAt, mentions, vectorName } from './letters';
 
 /** struck: crossed out, about to cancel with a partner (drawn with a line through; worth the same) */
 interface Base { id: string; from?: string; struck?: boolean }
@@ -112,8 +112,13 @@ export const at = (v: string, arg: Node, lo: Node, hi: Node, id = newId()): At =
 export const sum = (v: string, lo: Node, hi: Node, arg: Node, id = newId(), prod = false): Sum => (prod ? { k: 'sum', id, v, lo, hi, arg, prod } : { k: 'sum', id, v, lo, hi, arg });
 /** the name of a derivative: y → y′, y′ → y″, y″ → y‴ */
 export const primed = (name: string) => (name + '′').replace('″′', '‴').replace('′′', '″');
+/** a vector by its name or as a gradient: 𝐅, r⃗(t), ∇f */
+export const pointing = (n?: Node) => !!n && (n.k === 'grad' && !n.op || ((n.k === 'sym' || n.k === 'call') && vectorName(n.name)));
+/** two of them side by side keep the dot between them, 𝐅·𝐫′(t), but not 𝐀𝐱: a capital is a matrix, save the
+ *  fields E, F and G, and anything at a point */
+export const dotted = (a: Node | undefined, b: Node) => pointing(a) && pointing(b) && !(a!.k === 'sym' && /^[A-DH-Z]/.test((a as Sym).name.normalize('NFKD')));
 /** a differential: dx, dy, dt (a letter of its own, d + one letter; written with an upright d) */
-export const isDiff = (name: string) => /^d[a-zA-Zα-ω]$/.test(name);
+export const isDiff = (name: string) => name[0] === 'd' && name.length > 1 && (/^d[a-zA-Zα-ω]$/.test(name) || (letterAt(name.slice(1)) === name.slice(1) && name[1] !== 'Δ'));
 /** d²y: the top of a second derivative d²y/dx² */
 export const isDiff2 = (name: string) => /^d²[a-zA-Zα-ω]$/.test(name);
 /** d²y/dx²: the second derivative as a fraction, d²y over (dx)² */

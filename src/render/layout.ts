@@ -1,9 +1,9 @@
 // Math layout: turns a tree into positioned glyphs. Every glyph carries a stable
 // key derived from node ids, and the ids of all nodes that own it, so the stage
 // can animate glyphs between layouts and draw selection boxes.
-import { Node, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, logBase } from '../engine/ast';
+import { Node, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, dotted, logBase } from '../engine/ast';
 import { isNeg, absOf, signKey } from '../engine/terms';
-import { ACCENTS, nameParts, upright } from '../engine/letters';
+import { ACCENTS, nameParts, upright, wordUnder } from '../engine/letters';
 
 export type GlyphKind = 'text' | 'sign' | 'eq' | 'bar' | 'paren' | 'rad' | 'int' | 'sum' | 'prod';
 export interface Glyph {
@@ -142,8 +142,8 @@ function named(name: string, s: number, id: string, me: string[], from?: string,
   const p = nameParts(name), as = (k: string) => from && `${own}${from}${k}`;
   if (!p) return text(name, s, `${own}${id}`, me, true, as(''));
   const { delta, base, accent, sub, tail } = p, slanted = !upright(base), primes = tail.replace(/[⋆†]/g, ''), star = tail.slice(primes.length);
-  // (a letter and its primes are one glyph, as long as nothing comes between them)
-  const lone = sub || accent ? base : base + primes, letter = text(lone, s, `${own}${id}`, me, slanted, as(''));
+  // (a letter and its primes are one glyph, as long as nothing comes between them and they lean the same way)
+  const apart = sub || accent || !slanted, lone = apart ? base : base + primes, letter = text(lone, s, `${own}${id}`, me, slanted, as(''));
   if (accent) {
     const up = Math.max(0, rise(base, s, slanted) - X_HEIGHT * s), over = text(OVER[ACCENTS[accent]], s, `${own}${id}^`, me, false, as('^'));
     // (TeX leans the accent with the letter)
@@ -151,10 +151,10 @@ function named(name: string, s: number, id: string, me: string[], from?: string,
     letter.asc = Math.max(letter.asc, up + 0.72 * s);
   }
   const box = delta ? row([text('Δ', s, `${own}${id}Δ`, me, false, as('Δ')), letter]) : letter;
-  if (!sub && (!accent || !primes) && !star) return box;
+  if (!sub && (!apart || !primes) && !star) return box;
   const ss = 0.64 * s, drop = 0.24 * s, high = 0.36 * s;
-  const under = row((sub.match(/[0-9]+|[+\-]|[^0-9+\-]+/g) ?? []).map((t, i) => text(t === '-' ? '−' : t, ss, `${own}${id}_${i || ''}`, me, /^[^0-9+\-,]/.test(t), as(`_${i || ''}`))));
-  const after = row([primes && (sub || accent) ? text(primes, s, `${own}${id}'`, me, true, as("'")) : 0, star ? { ...shiftedUp(text(star === '⋆' ? '∗' : star, ss, `${own}${id}*`, me, false, as('*')), high) } : 0]);
+  const under = row((sub.match(/[0-9]+|[+\-]|[^0-9+\-]+/g) ?? []).map((t, i) => text(t === '-' ? '−' : t, ss, `${own}${id}_${i || ''}`, me, /^[^0-9+\-,]/.test(t) && !wordUnder(sub), as(`_${i || ''}`))));
+  const after = row([primes && apart ? text(primes, s, `${own}${id}'`, me, true, as("'")) : 0, star ? { ...shiftedUp(text(star === '⋆' ? '∗' : star, ss, `${own}${id}*`, me, false, as('*')), high) } : 0]);
   return {
     w: box.w + Math.max(under.w, after.w) + 0.02 * s, asc: Math.max(box.asc, after.asc), desc: Math.max(box.desc, sub ? drop + under.desc : 0),
     gs: [...box.gs, ...shift(under, box.w, drop), ...shift(after, box.w, 0)],
@@ -249,7 +249,7 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
         const up: Box = { w: two.w, asc: rise + two.asc, desc: 0, gs: shift(two, 0, -rise) };
         return row([d, 0.015 * s, up, 0.03 * s, text(n.name.slice(2), s, `s${n.id}`, me, true, from && `s${from}`)]);
       }
-      if (isDiff(n.name)) return row([text('d', s, `sd${n.id}`, me, false, from && `sd${from}`), 0.02 * s, text(n.name.slice(1), s, `s${n.id}`, me, true, from && `s${from}`)]);
+      if (isDiff(n.name)) return row([text('d', s, `sd${n.id}`, me, false, from && `sd${from}`), 0.02 * s, named(n.name.slice(1), s, n.id, me, from)]);
       return named(n.name, s, n.id, me, from);
     }
     case 'eq': {
@@ -302,7 +302,7 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
         if (drawn > 0) {
           // a thin space around a differential (x dx) and dy/dx, as in print
           const diff = (m?: Node) => !!m && ((m.k === 'sym' && isDiff(m.name)) || isLeibniz2(m) || (m.k === 'frac' && m.num.k === 'sym' && isDiff(m.num.name) && m.den.k === 'sym' && isDiff(m.den.name)));
-          const dot = f.k === 'num' || (f.k === 'frac' && prev?.k === 'frac') || (f.k === 'pow' && f.base.k === 'num');
+          const dot = f.k === 'num' || (f.k === 'frac' && prev?.k === 'frac') || dotted(prev, f) || (f.k === 'pow' && f.base.k === 'num');
           if (dot) parts.push(0.1 * s, text('·', s, `d${f.id}`, me, false), 0.1 * s);
           else parts.push(((f.k === 'fn' && f.name !== 'abs') || (f.k === 'pow' && f.base.k === 'fn' && f.base.name !== 'abs') || diff(f) || diff(prev) ? 0.16 : wrap || prev?.k === 'add' ? 0.02 : f.k === 'mat' && prev?.k === 'mat' ? 0.14 : 0.05) * s);
         }

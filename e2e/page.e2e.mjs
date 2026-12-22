@@ -397,7 +397,8 @@ See Appendix~\ref{p}.
     assert(loaded, 'the Computer Modern face is in the app (no network needed)');
     await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
     const dark = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--math-font'));
-    assert(/^\s*"STIX Two Text"/.test(dark), `dark: ${dark}`);
+    // (the letters of \mathbb and its like come from one small font in both)
+    assert(/^\s*"Algebrix Letters", "STIX Two Text"/.test(dark), `dark: ${dark}`);
   },
 
   async 'each work has its own document: File > New document, the title names the work, switching works switches pages, an Algebrix file brings both back'(h) {
@@ -1117,6 +1118,8 @@ See Appendix~\ref{p}.
 The mean is $\bar{x}=\frac{1}{n}\sum_{i=1}^{n}x_i$, and the distances from it add up to
 \[ S=\sum_{i=1}^{n}(x_i-\bar{x}) \]
 while $\frac{\Delta y}{\Delta x}=\hat{\theta}\ell$ on $\mathbb{R}$.
+
+The work is $W=\int_a^b\mathbf{F}(\mathbf{r}(t))\cdot\mathbf{r}'(t)\,dt$ along $\mathbf{r}(t)=x(t)\mathbf{i}+y(t)\mathbf{j}$.
 \end{document}`;
     await p.setInputFiles('.page-file', { name: 'mean.tex', mimeType: 'text/x-tex', buffer: Buffer.from(tex) });
     await wait(700);
@@ -1138,13 +1141,19 @@ while $\frac{\Delta y}{\Delta x}=\hat{\theta}\ell$ on $\mathbb{R}$.
     assert(t.includes('&=\\sum_{i=1}^{n}x_{i}-n\\bar{x} && \\text{$n$ equal terms}') || t.includes('&=\\sum_{i=1}^{n}x_{i}-n\\bar{x} && \\text{n equal terms}'), `the lines, in LaTeX: ${t}`);
     // the formula in the sentence: solved for Δy, letters by letters
     await key('Control+Enter'); await wait(200);
-    const last = await p.locator('.tx-pages .tx-m .katex-html').count() - 2;
-    await at(last); await key('Control+Enter');
+    const last = await p.locator('.tx-pages .tx-m .katex-html').count() - 1;
+    await at(last - 3); await key('Control+Enter');
     await until(s => s.eq === 'Δy/Δx = θ̂ℓ', 'a change is one letter');
     await key('e'); await wait(150); await key('ArrowRight', 'Enter');
     await until(s => /^Δ[xy] = /.test(s.eq), 'solved for a change');
     t = await out();
     assert(t.includes('$\\frac{\\Delta y}{\\Delta x}=\\hat{\\theta}\\ell$ on $\\mathbb{R}$'), `the sentence is as it was: ${t}`);
+    // bold is a letter of its own, with its dot, and x(t) is x at the time t
+    await key('Control+Enter'); await wait(200); await at(await p.locator('.tx-pages .tx-m .katex-html').count() - 2); await key('Control+Enter');
+    await until(s => s.eq === 'W = ∫_{a}^{b} 𝐅(𝐫(t))·𝐫′(t) dt', 'the work');
+    await key('Control+Enter'); await wait(200); await at(await p.locator('.tx-pages .tx-m .katex-html').count() - 2); await key('Control+Enter');
+    await until(s => s.eq === '𝐫(t) = x(t)𝐢 + y(t)𝐣', 'the path');
+    assert(await p.evaluate(() => document.fonts.check('20px "Algebrix Letters"', '𝐫')), 'in the font that has it');
   },
 
   async 'what the page says is in hand on the stage: ; writes the line with the givens and puts them in, each is ticked, and y writes the whole derivation'(h) {
@@ -1451,7 +1460,7 @@ The square commutes:
     const wide = await p.evaluate(() => { const pg = document.querySelector('.page-scroll .tx-page'); const r = pg.getBoundingClientRect(); const xs = [...pg.querySelectorAll('.tx-t')].map(e => e.getBoundingClientRect().right - r.left); return Math.max(...xs) / r.width; });
     assert(wide > 0.82, `the text runs 6.5in of the 8.5in page: ${wide}`);
     // a key in the long book is drawn quickly
-    await p.click('.page-scroll .tx-page .tx-t >> nth=5');
+    await p.locator('.page-scroll .tx-page .tx-t', { hasText: 'about' }).first().click();
     const t0 = Date.now();
     await p.keyboard.type('Z');
     await until(() => p.evaluate(() => JSON.stringify(window.algebrix.pagePort.page.doc.blocks).includes('Z')), 'the key is written');

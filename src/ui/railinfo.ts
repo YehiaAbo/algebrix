@@ -1,7 +1,8 @@
 // The rail's letters and functions open in place when clicked: what a letter can be, what it
 // equals so far, which equations use it and what it was named as; a function's definition, a
 // small graph of it, and where it is used. One open at a time; click again to close.
-import { Node, symbols, evaluate, DEFS, LETS, eq, call, sym } from '../engine/ast';
+import { Node, symbols, evaluate, DEFS, LETS, dotted, eq, call, sym } from '../engine/ast';
+import { vectorName } from '../engine/letters';
 import { SETS } from '../engine/parse';
 import { layout } from '../render/layout';
 import { Stage } from '../render/stage';
@@ -35,6 +36,8 @@ export function kindOf(app: Host, v: string): string | null {
     if (is?.k === 'mat') return `${is.rows.length} × ${is.rows[0].items.length} matrix`;
     if (is?.k === 'vec') return 'vector';
   }
+  // by its name: 𝐫 and v⃗ are vectors, 𝐀 a matrix, unless something says otherwise
+  if (vectorName(v)) return dotted(sym(v), sym(v)) ? 'vector' : 'matrix';
   return null;
 }
 

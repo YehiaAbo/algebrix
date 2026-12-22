@@ -4,7 +4,7 @@ import type { MenuState } from './menu/model';
 import { Eq } from '../engine/ast';
 import { Domain, Lean, MoveResult } from '../engine/moves';
 import { FNS, parseEquation } from '../engine/parse';
-import { ACCENTS, nameParts, upright } from '../engine/letters';
+import { ACCENTS, nameParts, upright, wordUnder } from '../engine/letters';
 import { OVER } from '../render/layout';
 import type { Aim } from '../engine/again';
 import { MoveName } from '../engine/moves';
@@ -135,7 +135,7 @@ export function varHtml(v: string) {
   const base = upright(p.base) ? up(p.base) : p.base, over = p.accent && `<i class="${/[A-Zbdfhklt\u0391-\u03a9βδζθλξψ]/.test(p.base) ? 'tall' : ''}">${OVER[ACCENTS[p.accent]]}</i>`;
   const star = p.tail.replace(/[′″‴]/g, '');
   return (p.delta ? up('Δ') : '') + (over ? `<span class="v-acc">${base}${over}</span>` : base) + p.tail.slice(0, p.tail.length - star.length)
-    + (p.sub ? `<sub>${escapeHtml(p.sub.replace(/-/g, '−')).replace(/\d+/g, up)}</sub>` : '') + (star ? `<sup>${star.replace('⋆', '∗')}</sup>` : '');
+    + (p.sub ? `<sub>${escapeHtml(p.sub.replace(/-/g, '−')).replace(wordUnder(p.sub) ? /.+/ : /\d+/g, up)}</sub>` : '') + (star ? `<sup>${star.replace('⋆', '∗')}</sup>` : '');
 }
 
 /** a text form as HTML that reads like math: √( for sqrt(, powers raised */

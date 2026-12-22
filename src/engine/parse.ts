@@ -2,19 +2,21 @@
 // ("\frac{x+1}{2}=3x^{2}") into the tree. Juxtaposition binds tighter than "/",
 // like Desmos: 1/2x is 1/(2x).
 import { fromDots } from './series';
-import { setOf, isSet, SetOp, EMPTY, ALL, mat, Mat, newId, Node, Eq, num, sym, add, mul, neg, frac, pow, sqrt, fn, eq, FnName, Rel, call, FUNC_NAMES, DEFS, deriv, lim, int, at, sum, symbols, partial, under, grad, vec, varOrder, fieldOp, key as keyOf, cloneFresh, children as childrenOf, withChildren as withKids } from './ast';
+import { setOf, isSet, SetOp, EMPTY, ALL, mat, Mat, newId, Node, Eq, num, sym, add, mul, neg, frac, pow, sqrt, fn, eq, FnName, Rel, call, FUNC_NAMES, DEFS, deriv, lim, int, at, sum, symbols, pointing, partial, under, grad, vec, varOrder, fieldOp, key as keyOf, cloneFresh, children as childrenOf, withChildren as withKids } from './ast';
 
 /** f, g, h, and any function you named (b, then I(t)) read as calls when a bracket follows */
 /** a letter this equation defines as a function (I in I(t) = …), while it is being read */
 let DEFINING: string | null = null;
+/** letters that a letter before them in brackets is a function of: x(t) is x at the time t, and so is a(s) in f(s) = … */
+let AT: string[] = ['t'];
 const isFnName = (name: string): boolean => FUNC_NAMES.includes(name) || DEFS.has(name) || name === DEFINING || (name.endsWith('⁻¹') && isFnName(name.slice(0, -2))) || ofFunctions(name);
 /** Φ(x), 𝔼(X), ℒ(f), f̂(ξ), g₁(x): letters papers write functions with (Δ aside: Δ(x + 1) is a product) */
-const ofFunctions = (name: string): boolean => { const p = nameParts(name); return !!p && !p.delta && (/^[ΓΘΛΞΦΨ]$/.test(p.base) || p.base !== 'Ω' && !!alphabetLatex(p.base) || (!!p.accent || !!p.sub) && FUNC_NAMES.includes(p.base)); };
+const ofFunctions = (name: string): boolean => { const p = nameParts(name); return !!p && !p.delta && (/^[ΓΘΛΞΦΨ]$/.test(p.base) || p.base !== 'Ω' && !!alphabetLatex(p.base) && !vectorName(p.base) || (!!p.accent || !!p.sub) && FUNC_NAMES.includes(p.base)); };
 import { negate, gcd, isNeg } from './terms';
-import { LETTERISH, alphabetLatex, letterAt, nameParts, subscript } from './letters';
+import { LETTERISH, alphabetLatex, ONE, letterAt, nameParts, subscript, vectorName } from './letters';
 import { simplify, newHints } from './simplify';
 
-type Tok = ({ t: 'num'; v: string } | { t: 'id'; v: string } | { t: 'op'; v: string } | { t: 'cmd'; v: string }) & { space?: boolean };
+type Tok = ({ t: 'num'; v: string } | { t: 'id'; v: string } | { t: 'op'; v: string } | { t: 'cmd'; v: string }) & { space?: boolean; /** a product written × */ cross?: boolean };
 
 /** functions written upright by name, the longer names first (sinh before sin) */
 export const OPERATORS = ['arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh', 'coth', 'sech', 'csch', 'sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'exp', 'ln', 'log', 'det'];
@@ -110,7 +112,7 @@ function tokenize(src: string): Tok[] {
     // d²y/dx² (or d^2y/dx^2, \frac{d^2y}{dx^2}): the second derivative, before d² could read as d squared
     const leib2 = prevLetter ? null : /^(?:d(?:\^\{?2\}?|²) ?([a-zA-Z]) ?\/ ?d([a-zA-Z])(?:\^\{?2\}?|²)|\\frac\{d(?:\^\{?2\}?|²) ?([a-zA-Z])\}\{d([a-zA-Z])(?:\^\{?2\}?|²)\})(?![a-zA-Z0-9])/.exec(rest);
     if (leib2) { out.push({ t: 'id', v: `leib2:${leib2[1] ?? leib2[3]}:${leib2[2] ?? leib2[4]}` }); i += leib2[0].length; continue; }
-    const leib = prevLetter ? null : /^(?:d([a-zA-Z])\/d([a-zA-Z])|\\frac\{d([a-zA-Z])\}\{d([a-zA-Z])\})(?![a-zA-Z])/.exec(rest);
+    const leib = prevLetter ? null : new RegExp(`^(?:d(${ONE})\\/d([a-zA-Z])|\\\\frac\\{d(${ONE})\\}\\{d([a-zA-Z])\\})(?![a-zA-Z])`, 'u').exec(rest);
     // dy/dx stays dy/dx (a fraction of two differentials); the methods read it as y′
     if (leib) { out.push({ t: 'id', v: `leib:${leib[1] ?? leib[3]}:${leib[2] ?? leib[4]}` }); i += leib[0].length; continue; }
     // dy = x y dx: outside an integral, d and one letter on its own is a differential
@@ -168,7 +170,7 @@ function tokenize(src: string): Tok[] {
       if (FNS.includes(name)) { i++; continue; }
       i = j === i + 1 ? i + 2 : j; // "\," "\;" etc. are spacing
       if (!name || name === 'left' || name === 'right') continue;
-      if (name === 'cdot' || name === 'times') out.push({ t: 'op', v: '*' });
+      if (name === 'cdot' || name === 'times') out.push({ t: 'op', v: '*', cross: name === 'times' });
       else if (name === 'le' || name === 'leq') out.push({ t: 'op', v: '≤' });
       else if (name === 'ge' || name === 'geq') out.push({ t: 'op', v: '≥' });
       else if (name === 'lt' || name === 'gt') out.push({ t: 'op', v: name === 'lt' ? '<' : '>' });
@@ -225,7 +227,7 @@ function tokenize(src: string): Tok[] {
     const map: Record<string, string> = { '−': '-', '×': '*', '·': '*', '÷': '/', '√': 'sqrt', '⩽': '≤', '⩾': '≥' };
     const v = map[c] ?? c;
     if (v === 'sqrt') out.push({ t: 'cmd', v });
-    else if ('+-*/^=(){}[]|<>≤≥!'.includes(v)) out.push({ t: 'op', v });
+    else if ('+-*/^=(){}[]|<>≤≥!'.includes(v)) out.push({ t: 'op', v, ...(c === '×' ? { cross: true } : {}) });
     else throw new ParseError(`I don't know the symbol “${c}”.`);
     i++;
   }
@@ -288,7 +290,7 @@ class Parser {
   term(): Node {
     let left = this.signed();
     while (this.isOp('*') || this.isOp('/')) {
-      const op = this.peek()!.v; this.i++;
+      const op = this.peek()!.v, cross = this.peek()!.cross; this.i++;
       // a number on the bottom with a space after it is the whole bottom: 1/2 x is x/2, 4/3 π r³
       const n = this.peek();
       const after = this.toks[this.i + 1];
@@ -300,6 +302,8 @@ class Parser {
         continue;
       }
       const right = this.signed();
+      // (𝐚 × 𝐛 is a vector, and 𝐛 × 𝐚 is minus it: never the number 𝐚·𝐛)
+      if (cross && [left, right].some(x => pointing(x.k === 'mul' ? x.factors.at(-1) : x))) throw new ParseError('A cross product isn’t supported yet.');
       left = op === '/' ? frac(left, right) : mulOf([left, right]);
     }
     // −x·y is −(xy), the same as −xy
@@ -354,6 +358,20 @@ class Parser {
     return b;
   }
 
+  /** x(t), and a vector at a letter or at a point, 𝐫(s) and 𝐅(𝐫(t)), is what it is there; 𝐯(t₂ − t₁) is a product */
+  moving(name: string): boolean {
+    if (!this.isOp('(')) return false;
+    const at1 = this.toks[this.i + 1], alone = this.toks[this.i + 2]?.v === ')';
+    if (alone && at1.t === 'id' && AT.includes(at1.v) && name !== at1.v && !/^[eπ∞∅]$/.test(name) && letterAt(name)) return true;
+    if (!vectorName(name)) return false;
+    const from = this.i;
+    this.i++;
+    const x = this.expr(), at = (n: Node) => n.k === 'sym' || n.k === 'call';
+    const yes = this.isOp(',') || (this.isOp(')') && at(x));
+    this.i = from;
+    return yes;
+  }
+
   atom(): Node {
     if (LABEL && this.isOp('d:(')) { this.i++; const g = this.expr(); this.eat(')'); return under(letterOf(g, null) ?? 'x', g); }
     const t = this.peek();
@@ -363,9 +381,7 @@ class Parser {
     if (t.t === 'id') {
       if (t.v.startsWith('leib2:')) { const [, y, x] = t.v.split(':'); return frac(sym('d²' + y), pow(sym('d' + x), num(2))); }
       if (t.v.startsWith('leib:')) { const [, y, x] = t.v.split(':'); return frac(sym('d' + y), sym('d' + x)); }
-      // (a vector with one letter in brackets, v⃗(t), is that vector at t; v⃗(t₂ − t₁) is a product)
-      const at = this.toks[this.i + 1], moving = t.v.includes('\u20d7') && at?.t === 'id' && this.toks[this.i + 2]?.v === ')';
-      if ((isFnName(t.v.replace(/[′″‴]+$/, '')) || moving) && this.isOp('(')) {
+      if ((isFnName(t.v.replace(/[′″‴]+$/, '')) || this.moving(t.v)) && this.isOp('(')) {
         // f(x, y): several inputs
         this.i++;
         const as = [this.expr()];
@@ -618,7 +634,7 @@ class Parser {
   /** ∫ f dx, ∫_a^b f dx */
   integral(): Node {
     let lo: Node | undefined, hi: Node | undefined;
-    if (this.isOp('_')) { this.i++; lo = this.bound().at; this.eat('^'); hi = this.bound().at; }
+    if (this.isOp('_')) { this.i++; lo = this.bound().at; if (!this.isOp('^')) throw new ParseError(`An integral over ${lo.k === 'sym' ? lo.name : 'a region'} isn’t supported yet: give it a start and an end.`); this.i++; hi = this.bound().at; }
     const isD = (t?: Tok) => !!t && t.t === 'op' && t.v.startsWith('d:');
     let r: Node;
     /** d(g): the integral of f against it */
@@ -811,7 +827,8 @@ export function parseEquation(src: string, allowExpr = false): Eq {
   const dps = dm ? dm[2].split(',').map(x => x.trim()) : [];
   if (dm && named && dm[1].replace(/_.*/, '') === named && !DEFINING && !dps.includes(dm[1]) && dm[1] !== 'e' && dps.some(x => usesLetter(dm[3], x))) {
     DEFINING = dm[1].replace(/[{}]/g, '');
-    try { return parseEquation(src.replace(/:=/, '='), allowExpr); } finally { DEFINING = null; }
+    AT = ['t', ...dps];
+    try { return parseEquation(src.replace(/:=/, '='), allowExpr); } finally { DEFINING = null; AT = ['t']; }
   }
   const toks = tokenize(src);
   let depth = 0;

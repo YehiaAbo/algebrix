@@ -1,5 +1,5 @@
 # Builds src/fonts/cm-letters.woff2 (run once; the output is committed):  python3 scripts/stageletters.py
-# The letters of \mathbb, \mathcal and \mathfrak from KaTeX's fonts, where Unicode has them (ℝ, ℒ, 𝔤), so the
+# The letters of \mathbb, \mathcal, \mathfrak, \mathbf and \boldsymbol from KaTeX's fonts, where Unicode has them (ℝ, ℒ, 𝔤), so the
 # stage's text can hold one as a letter like any other (src/engine/letters.ts); and \\vec's arrow, which Unicode only
 # has as a character of no width, at U+E0D7 with its own.
 import os
@@ -9,10 +9,15 @@ from fontTools.ttLib import TTFont
 
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 KATEX = os.path.join(ROOT, 'src', 'vendor', 'katex', 'fonts')
+# (\phi is the straight one, U+03D5, in KaTeX)
+GREEK = {c: chr(0x1D736 + i) for i, c in enumerate('αβγδεζηθικλμνξοπρςστυφχψω')}
+GREEK.update({c: chr(0x1D71C + ord(c) - 0x391) for c in 'ΓΔΘΛΞΠΣΦΨΩ'}); GREEK['\u03d5'] = GREEK.pop('φ')
 SETS = [
     ('KaTeX_AMS-Regular', 0x1D538, None, dict(zip('CHNPQRZ', 'ℂℍℕℙℚℝℤ'))),
     ('KaTeX_Caligraphic-Regular', 0x1D49C, None, dict(zip('BEFHILMR', 'ℬℰℱℋℐℒℳℛ'))),
     ('KaTeX_Fraktur-Regular', 0x1D504, 0x1D51E, dict(zip('CHIRZ', 'ℭℌℑℜℨ'))),
+    ('KaTeX_Main-Bold', 0x1D400, 0x1D41A, {}),
+    ('KaTeX_Math-BoldItalic', 0x1D468, 0x1D482, GREEK),
     ('KaTeX_Main-Regular', None, None, {'\u20d7': '\ue0d7'}),
 ]
 parts = []
@@ -20,7 +25,7 @@ for name, caps, small, own in SETS:
     font = TTFont(os.path.join(KATEX, name + '.woff2'))
     font.flavor = None
     had = font.getBestCmap()
-    letters = [chr(c) for c in range(65, 91) if caps] + [chr(c) for c in range(97, 123) if small] or list(own)
+    letters = [chr(c) for c in range(65, 91) if caps] + [chr(c) for c in range(97, 123) if small] + [c for c in own if not 'A' <= c <= 'Z']
     sub = Subsetter(); sub.populate(unicodes=[ord(c) for c in letters]); sub.subset(font)
     to = {ord(own.get(c) or chr((caps if c < 'a' else small) + ord(c) - (65 if c < 'a' else 97))): had[ord(c)] for c in letters if ord(c) in had}
     # (a table that reaches past U+FFFF)
