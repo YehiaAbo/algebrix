@@ -13,6 +13,8 @@ import { inverseOf, peel, wrapBoth } from './wrap';
 import { seeThrough, backIn } from './hidden';
 import { opening } from './openings';
 import { cubicSteps, angleCases } from './cubic';
+import { crossing } from './crossings';
+import { sharedFactor } from './commonpiece';
 import { has } from './small';
 
 const t = (n: Node) => toText(n);
@@ -399,6 +401,10 @@ export function isolate(e: Eq, v: string, depth = 0): Checked[] | { error: strin
   if (relOf(e) !== '=' || symbols(e).some(s => s !== v)) return r;
   const over = overOne(e, v), on = over && bySeeing(over.eq, v, depth);
   if (over && on) return withStuck([over, ...on], on);
+  // nothing frees the letter: count how often the sides can meet, and look where they do
+  const met = depth ? null : crossing(e, v);
+  // a polynomial says where itself, unless squaring made it and added places that don't count
+  if (met) return !Array.isArray(met) && /no nice factors/.test(failed) && !(Array.isArray(r) && r.some(s => /^square/.test(s.label))) ? r : met;
   // x + x/√(x² − 1) = 35/12: squared, the cross term is the same piece again
   const side = (['lhs', 'rhs'] as const).find(k => e[k].k === 'add' && has(e[k], v) && !has(e[k === 'lhs' ? 'rhs' : 'lhs'], v));
   let barred = false;
@@ -543,7 +549,7 @@ function isolateDirect(e: Eq, v: string): Checked[] | { error: string } {
     const cr = relOf(cur) === '=' ? cubeRoots(cur, v) : null;
     if (cr && push(cr)) continue;
     // √x ln x = ½x ln x: never ÷ by the ln x they share (it can be 0); everything on one side, factored
-    const shared = !poly && hl && hr ? sharedFactor(cur, v) : null;
+    const shared = !poly ? sharedFactor(cur, v) : null;
     if (shared) { shared.forEach(take); continue; }
     // xˡⁿˣ = e⁴: the letter below and above, so ln of both sides brings the power down
     const upDown = (n: Node) => n.k === 'pow' && has(n.base, v) && has(n.exp, v);
@@ -676,17 +682,6 @@ function isolateDirect(e: Eq, v: string): Checked[] | { error: string } {
     if (!ok) return stuck(`I can't isolate ${v} here yet. Try factoring or another form.`);
   }
   return stuck(`Gave up isolating ${v}.`);
-}
-
-/** A·F = B·F as F(A − B) = 0, when both sides have a factor F with the letter in it */
-function sharedFactor(e: Eq, v: string): Checked[] | null {
-  if (relOf(e) !== '=') return null;
-  const zero = checked(e, { eq: eq(simplify(add([fresh(e.lhs), negate(fresh(e.rhs))]), newHints()), num(0)), label: 'everything on one side', hints: newHints(), factor: one, select: null });
-  if (isErr(zero)) return null;
-  const h = newHints(), f = zero.eq.lhs.k === 'add' ? factorCommon(zero.eq.lhs, h) : null;
-  if (!f || f.k !== 'mul' || f.factors.filter(x => has(x, v)).length < 2) return null;
-  const out = checked(zero.eq, { eq: eq(f, num(0)), label: 'factor', hints: h, factor: one, select: null });
-  return isErr(out) ? null : [zero, out];
 }
 
 /** the terms that are roots on the left and everything else on the right, when both kinds have the
