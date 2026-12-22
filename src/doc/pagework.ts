@@ -261,6 +261,15 @@ export function landed(this: Page, work: string): Landing[] {
   return b ? this.paper.landings(b.id) : [];
 }
 
+/** play a derivation: this work's, or the one the caret is in; else the last one worked on, or the first there is */
+export function playDerivation(this: Page, work?: string) {
+  if (this.view !== 'visual') this.setView('visual');
+  const long = this.doc.blocks.filter((b): b is MBlock => b.k === 'math' && shownLines(b).length > 0);
+  if (!work && this.paper.playHere()) return;
+  if ([...long.filter(b => work && b.work === work), ...long.filter(b => b.id === this.lastAt), ...long].some(b => this.paper.play(b.id))) return;
+  this.note('No derivation on the page yet: y on the stage keeps your steps here');
+}
+
 export function release(this: Page) {
   (document.activeElement as HTMLElement | null)?.blur();
   this.where = null;

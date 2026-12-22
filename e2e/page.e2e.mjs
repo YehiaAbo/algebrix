@@ -1457,4 +1457,36 @@ The square commutes:
     await until(s => s.eq === 'x^2 = 9', 'there');
     assert(await clean() === 0, 'and seen');
   },
+
+  async 'a derivation plays on the page: Alt+P on the stage, ▶ beside it, any key shows all of it, pasted ones too'(h) {
+    const { p, assert, key, wait, load, until } = h;
+    const now = () => p.evaluate(() => { const el = document.querySelector('.tx-paper'), rows = new Map(); el.querySelectorAll('.tx-m[data-id]').forEach(e => { const k = e.dataset.id + '|' + (e.dataset.run ?? 0); rows.set(k, (rows.get(k) ?? false) || e.style.visibility !== 'hidden'); }); return { on: el.classList.contains('playing'), seen: [...rows.values()].filter(Boolean).length, all: rows.size }; });
+    const till = async (f, what) => { for (let i = 0; i < 100; i++) { const s = await now(); if (f(s)) return s; await wait(40); } assert(false, `${what}: ${JSON.stringify(await now())}`); };
+    await load('3(x + 2) = 2x + 11');
+    await key('e'); await until(s => s.eq === 'x = 5', 'solved', 9000);
+    await key('y'); const all = (await till(s => s.all >= 4 && s.seen === s.all, 'its lines are on the page')).all;
+    await wait(300);
+    await key('Alt+p');
+    await till(s => s.on && s.seen === 1, 'only the first line shows');
+    await till(s => s.on && s.seen === 2, 'the second came');
+    await till(s => s.on && s.seen === 3, 'and the third');
+    await key('ArrowLeft');
+    await till(s => !s.on && s.seen === all, 'a key: all of it at once');
+    // the line that is a matrix's or a vector's answer isn't written twice (once kept, once as where the stage is)
+    await load('[1 2 | 5; 3 4 | 6]');
+    await key('e'); await until(s => /^⟨x, y⟩ =/.test(s.eq), 'reduced', 9000);
+    await key('y'); await wait(500);
+    assert(await p.evaluate(() => !document.querySelector('.tx-live')), 'the kept answer is there once');
+    // pasted, with the pointer
+    await p.evaluate(() => window.algebrix.pagePort.fresh()); await wait(300);
+    const r = await p.locator('.tx-pages > .tx-page').first().boundingBox(); await p.mouse.click(r.x + r.width / 2, r.y + 320); await write(p, 'We get');
+    await p.evaluate(() => { const dt = new DataTransfer(); dt.setData('text/plain', 'So\n\\begin{align*}\n x+1&=3\\\\\n x&=3-1\\\\\n &=2\n\\end{align*}'); document.querySelector('.tx-input').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); });
+    await till(s => s.all === 3, 'pasted'); await wait(400);
+    assert(await p.locator('.tx-play').isHidden(), 'nothing beside it until it is pointed at');
+    await p.locator('.tx-m[data-id]').first().hover(); await wait(150);
+    await p.locator('.tx-play').click();
+    await till(s => s.on && s.seen === 1, 'it starts');
+    await till(s => s.on && s.seen === 3, 'every line came');
+    await till(s => !s.on, 'and it is over');
+  },
 };

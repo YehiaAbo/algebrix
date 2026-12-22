@@ -29,6 +29,8 @@ export interface WorkPort {
   /** is a claim the paper makes right: with rel, a rel b for every value (a link of a chain); with
    *  none, line b says what line a says (the same solutions). at: the values that show it isn't */
   check?(a: string, b: string, rel?: string): Checked;
+  /** a derivation is playing on the page: its n-th line came (last: the final one) */
+  played?(n: number, last: boolean): void;
   /** something was written on the page: what it says about the work on the stage may be different now */
   written(): void;
   /** the stage gives the keyboard back to the page */

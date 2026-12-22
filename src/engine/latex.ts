@@ -49,9 +49,10 @@ export function toLatex(n: Node): string {
     case 'sym': return name(n.name);
     case 'eq': {
       const rel = n.rel ?? '=';
-      if (rel === 'expr') return L(n.lhs);
+      // (a line ends at its last sign: the space after a \rangle is for a letter that isn't there)
+      if (rel === 'expr') return L(n.lhs).trimEnd();
       const r = ({ '≤': '\\le', '≥': '\\ge', '≟': '=', def: '=' } as Record<string, string>)[rel] ?? rel;
-      return cat(cat(L(n.lhs), r), L(n.rhs));
+      return cat(cat(L(n.lhs), r), L(n.rhs)).trimEnd();
     }
     case 'neg': return '-' + wrapIf(n.arg, loose(n.arg) || (n.arg.k === 'num' && n.arg.v < 0));
     case 'add': {

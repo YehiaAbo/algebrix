@@ -282,7 +282,8 @@ in place on each key; the full layout runs 450 ms after typing stops; only pages
 `Page` is the shell around it: `page.ts` (files, undo, the LaTeX view in `codeview.ts`, saving),
 `pagebar.ts` (the toolbar and its menus), `pagerefs.ts` (references, links, pictures), `givens.ts` (what the page says in the problem a piece of work belongs to: told, not asked; `Page.said`), `pagework.ts` (a
 formula to the stage and its work back, which of its lines show), `paperink.ts` (the paper moving with the work: a
-step goes there symbol by symbol, a kept line dries to ink), `pagetools.ts` (what they share).
+step goes there symbol by symbol, a kept line dries to ink), `paperplay.ts` (a derivation played on the
+paper, each row out of the one above: ▶ beside it, Alt+P), `pagetools.ts` (what they share).
 
 **The engine on the page.** `doc/steps.ts` (pure) reads what the rows of a display claim (a chain of
 =, or steps with the same solutions); `paper.ts` asks `port.check` in idle time, on drawn pages only.

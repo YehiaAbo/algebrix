@@ -58,6 +58,7 @@ export function key(this: Paper, e: KeyboardEvent) {
   // (while a pasted book's maths is being measured, the paper is not yet set: keys wait)
   if (this.priming) { e.preventDefault(); return; }
   if (this.h.keyFirst?.(e)) return;
+  if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyP') { e.preventDefault(); e.stopPropagation(); if (!this.playHere()) this.h.say?.('Alt+P plays the derivation the caret is in'); return; }
   // a picked derivation: Ctrl+Enter goes to its work, Esc lets it go; any other key writes on as usual
   if (this.picked) {
     const id = this.picked;

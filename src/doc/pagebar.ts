@@ -280,6 +280,7 @@ export function menus(this: Page): Record<string, Item[]> {
       { label: 'Paper', run: () => this.setView('visual'), on: this.view === 'visual' },
       { label: 'Blocks (every tool)', run: () => this.setView('blocks'), on: this.view === 'blocks' },
       { label: 'LaTeX code', run: () => this.setView('code'), on: this.view === 'code' },
+      'sep', { label: 'Play the derivation', keys: 'Alt+P', run: () => this.playDerivation() },
       'sep', ...this.zoomItems(),
     ],
     Insert: [

@@ -97,7 +97,7 @@ export class Page implements PageEvents {
     const paperHost = host.querySelector<HTMLElement>('.page-paper')!;
     paperHost.classList.add('on-paper');
     this.sheet.hidden = true;
-    this.paper = new Paper(paperHost, { doc: () => this.doc, changed: step => this.paperChanged(step), moved: () => this.paperMoved(), drawn: () => this.showPageNo(), work: (id, run) => this.workFromPaper(id, run), refer: () => this.openPicker(null), link: href => this.askLink(href), keyFirst: e => !!this.picker && this.pickerKey(e), live: id => this.liveLines.get(id) ?? null, here: id => this.stands.get(id), release: () => this.release(), undo: () => this.undo(-1), operators: OPERATORS, check: (a, b, rel) => this.port.check?.(a, b, rel) ?? { k: 'unknown' } });
+    this.paper = new Paper(paperHost, { played: (n, last) => this.port.played?.(n, last), say: why => this.note(why), doc: () => this.doc, changed: step => this.paperChanged(step), moved: () => this.paperMoved(), drawn: () => this.showPageNo(), work: (id, run) => this.workFromPaper(id, run), refer: () => this.openPicker(null), link: href => this.askLink(href), keyFirst: e => !!this.picker && this.pickerKey(e), live: id => this.liveLines.get(id) ?? null, here: id => this.stands.get(id), release: () => this.release(), undo: () => this.undo(-1), operators: OPERATORS, check: (a, b, rel) => this.port.check?.(a, b, rel) ?? { k: 'unknown' } });
     // keys typed on the page are the page's: the stage's single-letter moves must not see them
     host.addEventListener('keydown', e => { e.stopPropagation(); this.pageKey(e); });
     host.addEventListener('keyup', e => e.stopPropagation());

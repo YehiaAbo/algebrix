@@ -9,25 +9,48 @@ interface Piece { key: string; el: HTMLElement; x: number; y: number; w: number;
 /** a row: its maths, the move beside it (words and maths), and where its page starts */
 export interface Row { says: string; live: boolean; els: HTMLElement[]; names: HTMLElement[]; pieces: Piece[]; page: [number, number] }
 
-/** which old piece each new one was: the ones that kept their order, then the ones that changed places,
- *  then a second copy of one there already (never of a sign: a new minus is new); -1 for a new one. Pure */
-export function matchPieces(now: string[], was: string[]): { from: number; how: 'kept' | 'moved' | 'copy' | 'new' }[] {
-  const n = now.length, m = was.length, best = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) best[i][j] = now[i] === was[j] ? best[i + 1][j + 1] + 1 : Math.max(best[i + 1][j], best[i][j + 1]);
+/** where the = (or ≤, ⇒ …) of a row stands, when it has just the one */
+const relOf = (keys: string[]) => { const at = keys.flatMap((k, i) => (/^[=<>≤≥≠≈⇒⇔]$/.test(k) ? [i] : [])); return at.length === 1 ? at[0] : -1; };
+
+/** which old piece each new one was: the ones that kept their order (each side by itself, so what went over
+ *  the = is what moved), then the ones that changed places,
+ *  then a second copy of one there already (never of a sign: a new minus is new); -1 for a new one. near: how
+ *  close the two stand in their rows, 0 to 1, where the order alone leaves a choice. Pure */
+export function matchPieces(now: string[], was: string[], near: (i: number, j: number) => number = () => 0): { from: number; how: 'kept' | 'moved' | 'copy' | 'new' }[] {
   const out: ReturnType<typeof matchPieces> = now.map(() => ({ from: -1, how: 'new' })), used = new Set<number>();
-  for (let i = 0, j = 0; i < n && j < m;) {
-    if (now[i] === was[j]) { out[i] = { from: j, how: 'kept' }; used.add(j); i++; j++; }
-    else if (best[i + 1][j] >= best[i][j + 1]) i++; else j++;
-  }
+  const inOrder = (i0: number, n: number, j0: number, m: number) => {
+    const best = Array.from({ length: n - i0 + 1 }, () => new Float32Array(m - j0 + 1)), b = (i: number, j: number) => best[i - i0][j - j0];
+    for (let i = n - 1; i >= i0; i--) for (let j = m - 1; j >= j0; j--) best[i - i0][j - j0] = Math.max(now[i] === was[j] ? b(i + 1, j + 1) + 1 + near(i, j) / 8 : 0, b(i + 1, j), b(i, j + 1));
+    for (let i = i0, j = j0; i < n && j < m;) {
+      if (now[i] === was[j] && b(i, j) - b(i + 1, j + 1) - 1 - near(i, j) / 8 < 1e-3) { out[i] = { from: j, how: 'kept' }; used.add(j); i++; j++; }
+      else if (b(i + 1, j) >= b(i, j + 1)) i++; else j++;
+    }
+  };
+  const p = relOf(now), q = relOf(was), said = p === 0 ? Math.max(0, q) : 0;
+  if (p >= 0 && q >= 0) {
+    out[p] = { from: q, how: 'kept' }; used.add(q);
+    inOrder(0, p, 0, q); inOrder(p + 1, now.length, q + 1, was.length);
+  } else inOrder(0, now.length, 0, was.length);
   out.forEach((o, i) => {
     if (o.from >= 0) return;
-    const free = was.findIndex((k, j) => k === now[i] && !used.has(j)), any = free < 0 && !/^[-+−=·×(),|]$/.test(now[i]) ? was.indexOf(now[i]) : free;
+    // (a row that starts at its = goes on from the right side above: the left one is only not said again)
+    const free = was.findIndex((k, j) => j >= said && k === now[i] && !used.has(j)), any = free < 0 && !/^[-+−=·×(),|]$/.test(now[i]) ? was.indexOf(now[i], said) : free;
     if (any < 0) return;
     used.add(any);
     out[i] = { from: any, how: free < 0 ? 'copy' : 'moved' };
   });
   return out;
 }
+
+/** which piece of the row above each piece of a row was, by what it is and, for a choice, where it stands */
+const trace = (row: Row, from: Row) => {
+  const left = (r: Row) => Math.min(...r.pieces.map(p => p.x)), mid = (r: Row) => { const ys = r.pieces.map(p => p.y).sort((a, b) => a - b); return ys[ys.length >> 1]; };
+  const dx = left(row) - left(from), dy = mid(row) - mid(from);
+  return matchPieces(row.pieces.map(p => p.key), from.pieces.map(p => p.key), (i, j) => {
+    const a = row.pieces[i], b = from.pieces[j];
+    return (Math.abs(a.y - b.y - dy) < 2 ? 0.6 : 0) + (Math.abs(a.x - b.x - dx) < 14 ? 0.4 : 0);
+  });
+};
 
 const BARS = '.frac-line, .overline-line, .underline-line, svg';
 const piecesOf = (el: HTMLElement, k: number): Piece[] => {
@@ -96,9 +119,11 @@ export function landings(host: HTMLElement, id: string): Landing[] {
 
 /** a piece on its way. (A symbol inside a line can't be transformed: it is moved by its place) */
 function move(p: Piece, dx: number, dy: number, opts: KeyframeAnimationOptions, over = 0) {
-  if (getComputedStyle(p.el).position !== 'static') return;
+  const at = getComputedStyle(p.el).position;
+  if (at !== 'static' && at !== 'relative') return;
   p.el.style.position = 'relative';
-  p.el.animate([{ left: `${dx}px`, top: `${dy}px` }, { left: '0', top: '0' }], opts);
+  // (a large ∫ is set a little off its line: that stays, and the way is added to it)
+  p.el.animate([{ left: `${dx}px`, top: `${dy}px` }, { left: '0', top: '0' }], { ...opts, composite: at === 'relative' ? 'add' : 'replace' });
   if (over) p.el.animate([{ top: '0' }, { top: `${-over}px` }, { top: '0' }], { ...opts, composite: 'add', easing: 'ease-in-out' });
 }
 
@@ -106,7 +131,7 @@ function move(p: Piece, dx: number, dy: number, opts: KeyframeAnimationOptions, 
  *  row had and this one doesn't goes into the new pieces nearest to it (gone: that row is off the paper) */
 function travel(row: Row, from: Row, wait: number, gone: boolean) {
   if (row.pieces.length * from.pieces.length > 60000) return;
-  const how = matchPieces(row.pieces.map(p => p.key), from.pieces.map(p => p.key)), opts = { duration: ms(400), delay: wait, easing: SMOOTH, fill: 'backwards' as const };
+  const how = trace(row, from), opts = { duration: ms(400), delay: wait, easing: SMOOTH, fill: 'backwards' as const };
   row.pieces.forEach((p, i) => {
     const o = from.pieces[how[i].from];
     if (p.bar) p.el.animate([{ transformOrigin: '50% 50%', transform: o ? `translate(${o.x + o.w / 2 - p.x - p.w / 2}px, ${o.y - p.y}px) scaleX(${o.w / p.w})` : 'scaleX(0)' }, { transform: 'none' }], opts);
@@ -156,6 +181,21 @@ function dry(row: Row, wait: number) {
 /** its move's name rises into place beside it */
 function named(row: Row, wait: number) {
   for (const n of row.names) n.animate([{ transform: 'translateY(4px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: ms(260), delay: wait, easing: SMOOTH, fill: 'backwards' });
+}
+
+/** a row of a derivation played, in two beats: what the row above is about to lose lights up; then (come) the
+ *  row comes out of it, what is new or somewhere else in it standing out until it has been read */
+export function unfold(row: Row, above: Row): { come: () => void } {
+  const how = trace(row, above), stays = new Set(how.filter(h => h.how === 'kept').map(h => h.from));
+  const lit = (p: Piece, ...at: [string, number][]) => p.el.animate(at.map(([c, t]) => ({ color: `var(--${c})`, offset: t / at[at.length - 1][1] })), { duration: ms(at[at.length - 1][1]), fill: 'backwards' });
+  // a row that starts at its = goes on from the right side above: its left side isn't lost
+  const from = relOf(row.pieces.map(p => p.key)) === 0 ? relOf(above.pieces.map(p => p.key)) : 0;
+  above.pieces.forEach((p, i) => { if (i >= from && !stays.has(i)) lit(p, ['ink', 0], ['sel', 200], ['sel', 550], ['ink', 1000]); });
+  return { come: () => {
+    row.pieces.forEach((p, i) => { if (how[i].how !== 'kept') lit(p, ['sel', 0], ['sel', 950], ['ink', 1500]); });
+    travel(row, above, 0, false);
+    named(row, ms(260));
+  } };
 }
 
 /** the rows of a line of maths were set again. was: how they stood before. The ones new on the paper come

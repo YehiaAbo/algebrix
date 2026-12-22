@@ -40,6 +40,10 @@ export interface PaperHost {
   /** the engine's word on a claim the paper makes (port.check): a rel b for every value, or line b
    *  says what line a says */
   check?(a: string, b: string, rel?: string): Checked;
+  /** why a key did nothing */
+  say?(why: string): void;
+  /** a derivation is playing: its n-th row came (last: the final one) */
+  played?(n: number, last: boolean): void;
 }
 
 /** a formula being written: the paragraph's run, or a whole line of maths (run -1); cmd: a \name

@@ -191,6 +191,7 @@ export function key(this: App, e: KeyboardEvent) {
     return;
   }
   const handled = () => e.preventDefault();
+  if (e.altKey && e.code === 'KeyP') { handled(); return this.pagePort.play(); }
   if (this.matrixKey(e)) return handled();
   if (OP_KEYS[k]) { handled(); return this.openOp(OP_KEYS[k]); }
   // a number goes to that equation; with nowhere to go it is the start of one (3x + 5 = 20)

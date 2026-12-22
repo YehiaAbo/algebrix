@@ -102,7 +102,7 @@ const PAGES: Page[] = [
     name: 'The page', say: 'A LaTeX paper you write like a document, set as LaTeX sets it. Maths goes to the stage and its steps come back.',
     lines: [
       ['[$]', 'maths in a sentence'], ['[$] [$]', 'maths on a line of its own; Enter adds a row'], ['[#] and a space', 'a heading'], ['[-] or [1.] and a space', 'a list'], ['[@]', 'refer to an equation, a theorem or a figure'],
-      ['[Ctrl]+[Enter]', 'work on this maths on the stage, and on the stage, back to the page'], ['[y]', 'on the stage: your steps go on the page; on an earlier step, leave its line out, or put it back (the dots in the tree say which are there)'], ['[Esc]', 'the keys go back to the stage'], ['File', 'open or save .tex, print a PDF'],
+      ['[Ctrl]+[Enter]', 'work on this maths on the stage, and on the stage, back to the page'], ['[y]', 'on the stage: your steps go on the page; on an earlier step, leave its line out, or put it back (the dots in the tree say which are there)'], ['[Alt]+[P]', 'play a derivation: each line comes out of the one above it (▶ beside it does too)'], ['[Esc]', 'the keys go back to the stage'], ['File', 'open or save .tex, print a PDF'],
     ],
   },
   {

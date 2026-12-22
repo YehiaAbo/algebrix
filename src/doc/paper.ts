@@ -17,6 +17,7 @@ import { definitionsOf } from './latexin';
 import * as keysPart from './paperkeys';
 import * as mathPart from './papermath';
 import { flow, landings, rowsOf } from './paperink';
+import { PaperPlay } from './paperplay';
 import { PaperHost, sigOf, spots, Writing, said, handRows, SIGS, slide, claimKey, RANK, motion } from './papertools';
 
 export class Paper {
@@ -98,6 +99,7 @@ export class Paper {
     });
     this.el.append(this.pagesEl, this.selEl, this.pickEl, this.caretEl, this.sugEl, this.input);
     host.append(this.el);
+    this.playing = new PaperPlay(this.el, this.pagesEl, h.played);
     this.input.addEventListener('keydown', e => { this.keyAt = performance.now(); this.key(e); });
     this.input.addEventListener('input', () => { const s = this.input.value; this.input.value = ''; if (s && (this.pos || this.writing)) this.type(s); });
     this.input.addEventListener('blur', () => { this.caretEl.hidden = true; this.cdDrop(); });
@@ -380,6 +382,7 @@ export class Paper {
     for (const el of fresh) settle(el);
     // a step on the stage: its line goes there in its pieces, as on the stage, and its name rises into place
     for (const [id, rows] of works) flow(this.pagesEl, id, rows);
+    this.playing.redrawn();
     this.lightHere(set);
     this.placeholders(doc);
     if (!quick) this.checks(doc);
@@ -754,6 +757,14 @@ export class Paper {
     const l = Math.min(...rs.map(r => r.left)), t = Math.min(...rs.map(r => r.top)), r = Math.max(...rs.map(r => r.right)), b = Math.max(...rs.map(r => r.bottom));
     Object.assign(this.pickEl.style, { left: `${l - host.left - 8}px`, top: `${t - host.top - 6}px`, width: `${r - l + 16}px`, height: `${b - t + 12}px` });
   }
+
+  private playing: PaperPlay;
+  /** the derivation the caret is in, or that is picked, played from its first row; a call without one says no */
+  playHere(): boolean {
+    const id = this.picked ?? this.writing?.id ?? this.pos?.id;
+    return !!id && this.playing.play(id);
+  }
+  play(id: string) { return this.playing.play(id); }
 
   /** the rows of a line of maths, for a copy of each to fly to from the stage */
   landings(id: string) { return landings(this.pagesEl, id); }

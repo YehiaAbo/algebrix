@@ -292,6 +292,9 @@ export class PagePort implements WorkPort {
     return { from: got.from, to: got.to, items };
   }
 
+  /** Alt+P on the stage: the lines the page has of this work, played there */
+  play() { this.page.playDerivation(this.app.slot && homeOf(this.app, this.app.slot).uid); }
+
   /** Ctrl+Enter on the stage: back to the page, at the lines of the equation you are on */
   back() {
     const s = this.app.slot;
@@ -333,6 +336,8 @@ export class PagePort implements WorkPort {
     works.save<Slot>(made.id, { slots: w.slots, cur: w.cur ?? 0, domains: (w.domains ?? {}) as never });
     this.app.openWork(made.id);
   }
+
+  played(n: number, last: boolean) { if (last) sound.commit(); else sound.move(1 + 0.05 * n, { from: 0.6, to: 0.6 }); }
 
   check(a: string, b: string, rel?: string): Checked {
     const v = rel === '⇒' ? judge(a, b, true) : rel ? follows(a, rel, b) : judge(a, b);

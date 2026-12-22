@@ -1415,6 +1415,15 @@ body.printing-page .tx-unk { text-decoration: none; }
 .tx-chk .katex { font-size: 1.18em; color: var(--ink); }
 .tx-chk.off::before { content: ""; position: absolute; left: -.7em; top: .45em; width: .32em; height: .32em; border-radius: 50%; background: currentColor; }
 @keyframes tx-chk-in { from { transform: translateX(-4px) scale(.85); opacity: 0; } }
+.tx-play { position: absolute; z-index: 3; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-top: -12px; padding: 0; border: 0; border-radius: 50%; background: var(--panel); color: var(--muted); box-shadow: 0 0 0 1px var(--line), 0 1px 3px var(--shadow); cursor: pointer; animation: play-in .2s var(--ease); transition: color .12s, box-shadow .12s, transform .12s var(--ease); }
+.tx-play[hidden] { display: none; }
+.tx-play:hover, .playing .tx-play { color: var(--sel); box-shadow: 0 0 0 1px var(--sel), 0 1px 3px var(--shadow); }
+.tx-play:active { transform: scale(.92); }
+@keyframes play-in { from { transform: translateX(6px) scale(.7); opacity: 0; } }
+/* while a derivation plays, the marks beside its rows and the caret wait */
+.playing .tx-chk, .playing .tx-caret { visibility: hidden; }
+@media print { .tx-play { display: none; } }
+body.printing-page .tx-play { display: none !important; }
 .tx-ph { position: absolute; line-height: 1; transform: translateX(-50%); white-space: nowrap; color: var(--faint); font-family: "Alx cmr10", serif; pointer-events: none; }
 /* a pasted book's maths being measured: a note that stays at the top of the paper, its bar filling */
 .tx-busy { position: sticky; top: 14px; z-index: 6; height: 0; display: flex; justify-content: center; align-items: flex-start; pointer-events: none; }
