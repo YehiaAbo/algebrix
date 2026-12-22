@@ -4,6 +4,7 @@
 // finite differences in the tests), so a slip in one is caught by the other. Limits are
 // estimated numerically, and give NaN (can't check) when the estimate isn't clean.
 import { mat, Node, Deriv, Lim, Int, Sum, Env, num, sym, add, mul, neg, frac, pow, fn, sqrt, call, sum, vec, int, evaluate, CALC, DEFS, primed, children, withChildren, cloneFresh, walk, key, symbols } from './ast';
+import { compile } from './compile';
 
 /** does n change with v (directly, or through a variable that depends on v)? */
 export function dependsOn(n: Node, v: string, dep: string[] = []): boolean {
@@ -280,23 +281,28 @@ const fmtN = (x: number) => (Number.isInteger(x) ? (x < 0 ? `−${-x}` : String(
 
 /* ---------- integrals: double-exponential quadrature ---------- */
 
+/** the points and weights are the same for every integral, so each is worked out once */
+const tabled = (g: (t: number) => [number, number]) => {
+  const seen = new Map<number, [number, number]>();
+  return (t: number) => { let p = seen.get(t); if (!p) seen.set(t, (p = g(t))); return p; };
+};
+const swell = (t: number) => (Math.PI / 2) * Math.sinh(t), rate = (t: number) => (Math.PI / 2) * Math.cosh(t);
+const BETWEEN = tabled(t => [Math.tanh(swell(t)), rate(t) / Math.cosh(swell(t)) ** 2]);
+const ONE_END = tabled(t => { const e = Math.exp(swell(t)); return [e, rate(t) * e]; });
+const NO_END = tabled(t => [Math.sinh(swell(t)), rate(t) * Math.cosh(swell(t))]);
+
 /** ∫ f from a to b (either may be infinite): tanh-sinh, exp-sinh or sinh-sinh, halving the step
  *  until two levels agree. NaN when they don't, so a step on it can't be checked. */
 export function quad(f: (x: number) => number, a: number, b: number): number {
   if (a === b) return 0;
   if (a > b) return -quad(f, b, a);
-  let map: (t: number) => [number, number];
-  if (Number.isFinite(a) && Number.isFinite(b)) {
-    const c = (a + b) / 2, d = (b - a) / 2;
-    map = t => { const s = (Math.PI / 2) * Math.sinh(t), ch = Math.cosh(s); return [c + d * Math.tanh(s), (d * (Math.PI / 2) * Math.cosh(t)) / (ch * ch)]; };
-  } else if (Number.isFinite(a)) {
-    map = t => { const e = Math.exp((Math.PI / 2) * Math.sinh(t)); return [a + e, (Math.PI / 2) * Math.cosh(t) * e]; };
-  } else if (Number.isFinite(b)) {
-    map = t => { const e = Math.exp((Math.PI / 2) * Math.sinh(t)); return [b - e, (Math.PI / 2) * Math.cosh(t) * e]; };
-  } else {
-    map = t => { const s = (Math.PI / 2) * Math.sinh(t); return [Math.sinh(s), (Math.PI / 2) * Math.cosh(t) * Math.cosh(s)]; };
-  }
-  const T = Number.isFinite(a) && Number.isFinite(b) ? 3.2 : 4.5;
+  const finA = Number.isFinite(a), finB = Number.isFinite(b), c = (a + b) / 2, d = (b - a) / 2;
+  const map = (t: number): [number, number] => {
+    if (finA && finB) { const [x, w] = BETWEEN(t); return [c + d * x, d * w]; }
+    if (finA || finB) { const [x, w] = ONE_END(t); return [finA ? a + x : b - x, w]; }
+    return NO_END(t);
+  };
+  const T = finA && finB ? 3.2 : 4.5;
   const term = (t: number) => {
     const [x, w] = map(t);
     if (!Number.isFinite(w) || w === 0 || x === a || x === b) return 0;
@@ -329,7 +335,7 @@ function integral(n: Int, env: Env): number {
   return worth(n, env, () => {
     const a = evaluate(n.lo!, env), b = evaluate(n.hi!, env);
     if (Number.isNaN(a) || Number.isNaN(b)) return NaN;
-    const f = (x: number) => evaluate(n.arg, { ...env, [n.v]: x });
+    const f = compile(n.arg, [n.v], env);
     // a corner inside (|x − 1| at 1) slows the quadrature to a stop: integrate up to each corner
     const cuts = corners(n, env, a, b);
     return cuts.length ? [a, ...cuts, b].slice(1).reduce((s, hi, i, arr) => s + quad(f, i ? arr[i - 1] : a, hi), 0) : quad(f, a, b);
