@@ -4,7 +4,7 @@ import { Node, Eq, Int, walk } from './ast';
 import { Checked, CheckedResult, isErr } from './moves';
 import { averaged, flipped, fullTurn, halved } from './symmetry';
 import { knownIntegral } from './knownint';
-import { pairSplit, pairSub, quotientSub, rootSub, Sub } from './substitutions';
+import { pairSplit, pairSub, quotientSub, rootSub, sameArea, Sub } from './substitutions';
 import { bySeries, transformed } from './swaps';
 import { halfAngle } from './trigint';
 const first = (e: Eq): Int | null => { let T: Int | null = null; walk(e, n => { if (!T && n.k === 'int') T = n; }); return T; };
@@ -19,7 +19,7 @@ const halfTan = (e: Eq, T: Int) => !isErr(halfAngle(e, T.id).move);
 const halfKnown = (e: Eq, T: Int) => !!then(halved(e, T.id), [known]);
 
 /** the next step on the integral t, with the letter it brings in, if any */
-export function trick(e: Eq, t: Node): Sub | null {
+export function trick(e: Eq, t: Node, taken: string[] = []): Sub | null {
   if (t.k !== 'int') return null;
   const symmetric = (): Sub | null => {
     const r = averaged(e, t.id);
@@ -31,12 +31,13 @@ export function trick(e: Eq, t: Node): Sub | null {
   };
   const ways: (() => Sub | null)[] = [
     () => (t.lo && t.hi ? symmetric() : null),
-    () => pairSub(e, t),
+    () => { const move = t.lo && t.hi ? sameArea(e, t) : null; return move && { move }; },
+    () => pairSub(e, t, taken),
     () => ({ move: pairSplit(e, t) }),
-    () => quotientSub(e, t),
+    () => quotientSub(e, t, taken),
     () => (t.lo && t.hi ? { move: transformed(e, t) } : null),
     () => (t.lo && t.hi ? { move: bySeries(e, t) } : null),
-    () => rootSub(e, t),
+    () => rootSub(e, t, taken),
   ];
   for (const w of ways) { const s = w(); if (s && !isErr(s.move)) return s; }
   return null;

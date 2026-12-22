@@ -16,7 +16,8 @@ import { derivStep, finishCalc, hasCalc, calcVar, derivativeOf, criticalOf, both
 import { ratioTest, taylor } from '../engine/seriesmoves';
 import { halfAngle } from '../engine/trigint';
 import { intStep, uSub, uCandidate, byParts, plugBounds } from '../engine/integrate';
-import { averaged, reflect } from '../engine/symmetry';
+import { averaged, reflect, target } from '../engine/symmetry';
+import { otherAxis } from '../engine/substitutions';
 import { knownIntegral } from '../engine/knownint';
 import { backwardsStep } from '../engine/backwards';
 import { bothVar, differentialsBoth, integrateBoth } from '../engine/general';
@@ -126,6 +127,9 @@ export function calcTechniques(this: App): Tech[] {
     // no rule for it as it stands: its answer read backwards, when it is made of its own pieces
     const whole = isErr(r) ? backwardsStep(eq, this.sel) : r;
     if (isErr(r) && !isErr(whole)) add('Integrals', { key: 'g', label: 'read backwards', ok: true, move: whole, run: () => this.apply(backwardsStep(this.eq, this.sel), 1.1) });
+    // the same area with x and y changing places, when the inside can be undone
+    const turned = isErr(r) && T?.lo ? otherAxis(eq, T) : null;
+    if (turned && !isErr(turned)) add('Integrals', { key: 'y', label: 'read along the other axis', ok: true, move: turned, run: () => { const I = target(this.eq, this.sel); if (I) this.apply(otherAxis(this.eq, I), 1.1); } });
     // only with bounds: without them the new letter would need a name of its own to go back to x
     if (!isErr(half.move) && T?.lo) add('Integrals', { key: 'h', label: half.move.label.split(':')[0], ok: true, move: half.move, run: () => this.apply(halfAngle(this.eq, this.sel).move, 1.1) });
     add('Integrals', { key: 'u', label: u ? `u-substitution: u = ${toText(u)}` : 'u-substitution', shortcut: true, ok: !!u, why: u ? undefined : (() => { const m = uSub(eq, this.sel).move; return isErr(m) ? m.error : undefined; })(), run: () => this.uSubShortcut() });

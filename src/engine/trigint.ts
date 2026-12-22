@@ -4,7 +4,7 @@ import { CheckedResult, checked, isErr } from './moves';
 import { combineFractions, expandAll } from './rewrite';
 import { dependsOn, derivative } from './calculus';
 import { endOf, fresh, one, quadK, rootOf, slope, target, withKids } from './integrate';
-import { isNum, tidy } from './small';
+import { isNum, newLetter, tidy } from './small';
 import { newHints, simplify } from './simplify';
 import { times } from './calcmoves';
 import { toText } from './print';
@@ -22,7 +22,7 @@ function spread(x: Node): Node {
 /** √(k − m x²), √(k + m x²) or √(m x² − k) (or that to a half power): x = a sin θ, a tan θ or
  *  a sec θ, so the root is a cos θ, a sec θ or a tan θ, and dx comes along. One step that plays
  *  what b (x = 3 sin θ), C k and sub in do by hand. Returns θ and what it is in x, for going back. */
-export function trigSub(e: Eq, sel: string | null, bottoms = false): { move: CheckedResult; u?: string; g?: Node } {
+export function trigSub(e: Eq, sel: string | null, bottoms = false, taken: string[] = []): { move: CheckedResult; u?: string; g?: Node } {
   const T = target(e, sel, 'int');
   if (!T) return { move: { error: 'No integral here.' } };
   const v = T.v, f = T.arg;
@@ -41,7 +41,7 @@ export function trigSub(e: Eq, sel: string | null, bottoms = false): { move: Che
   const q = r.k === 'sqrt' ? r.arg : (r as Extract<Node, { k: 'pow' }>).base;
   const half = r.k === 'sqrt' ? 1 : ((r as Extract<Node, { k: 'pow' }>).exp as Extract<Node, { k: 'frac' }>).num as Extract<Node, { k: 'num' }>;
   const n = typeof half === 'number' ? 1 : half.v;
-  const th = ['θ', 'φ', 'ψ'].find(c => !symbols(e).includes(c))!;
+  const th = ['θ', 'φ', 'ψ'].find(c => !symbols(e).includes(c) && !taken.includes(c))!;
   const TH = () => sym(th), sin = () => fn('sin', TH()), cos = () => fn('cos', TH()), tan = () => fn('tan', TH());
   let kind: 'sin' | 'tan' | 'sec', k: number, m: number;
   if (quadK(q, v, -1)) { kind = 'sin'; ({ k, m } = quadK(q, v, -1)!); }
@@ -75,7 +75,7 @@ export function trigSub(e: Eq, sel: string | null, bottoms = false): { move: Che
 
 /** any fraction made of sin x and cos x: u = tan(x/2) makes it a fraction of polynomials in u, with
  *  sin x = 2u/(1 + u²), cos x = (1 − u²)/(1 + u²) and dx = 2/(1 + u²) du */
-export function halfAngle(e: Eq, sel: string | null): { move: CheckedResult; u?: string; g?: Node } {
+export function halfAngle(e: Eq, sel: string | null, taken: string[] = []): { move: CheckedResult; u?: string; g?: Node } {
   const T = target(e, sel, 'int');
   if (!T) return { move: { error: 'No integral here.' } };
   const v = T.v, f = T.arg;
@@ -92,7 +92,7 @@ export function halfAngle(e: Eq, sel: string | null): { move: CheckedResult; u?:
     const [a, b] = [T.lo, T.hi].map(x => evaluate(x, {}));
     if (!(Math.min(a, b) >= -Math.PI - 1e-12 && Math.max(a, b) <= Math.PI + 1e-12)) return { move: { error: 'tan(x/2) jumps at π, so the bounds must lie between −π and π. Split the integral first.' } };
   }
-  const u = ['u', 'w', 's', 'q'].find(c => !symbols(e).includes(c))!, U = () => sym(u);
+  const u = newLetter(e, taken), U = () => sym(u);
   const one_ = () => add([num(1), pow(U(), num(2))]);
   const put = (n: Node): Node => {
     if (n.k === 'fn' && dependsOn(n, v)) {

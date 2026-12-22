@@ -177,7 +177,8 @@ function run(kind, problem, answer) {
   }
   const want = parseExpr(tidy(answer.replace(/−/g, '-')));
   if (k === 'deriv' || k === 'same') return sameAt(w.node, want, false) ? null : `gave ${w.text}, book: ${answer}`;
-  if (k === 'antideriv') return sameAt(w.node, want, true) ? null : `gave ${w.text}, book: ${answer} (+ C)`;
+  // its constant may differ on the two sides of a gap (tan⁻¹(x − 1/x) at 0), so the slope decides
+  if (k === 'antideriv') return sameAt(w.node, want, true) || !byNumbers(k, problem, w) ? null : `gave ${w.text}, book: ${answer} (+ C)`;
   return `unknown kind ${kind}`;
 }
 

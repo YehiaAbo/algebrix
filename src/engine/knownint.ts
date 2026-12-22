@@ -1,5 +1,5 @@
 // Definite integrals known by name. Pure. Their antiderivatives aren't ordinary functions, so nothing
-// but the name does them: ln(sin x), sin x/x, e^(−x²), 1/(1 + xⁿ), xᵃ(ln x)ᵏ and xᵏe^(−ax).
+// but the name does them: ln(sin x), ln(a + b cos x), sin x/x, e^(−ax²) cos(bx), e^(−x²), 1/(1 + xⁿ), xᵃ(ln x)ᵏ and xᵏe^(−ax).
 import { Node, Eq, Int, Env, num, add, mul, neg, frac, pow, fn, sqrt, sym, evaluate, replace, symbols } from './ast';
 import { Checked, checked, isErr } from './moves';
 import { newHints } from './simplify';
@@ -73,6 +73,31 @@ function byPartsAllTheWay(e: Eq, T: Int): Checked | null {
   return isErr(r) ? null : r;
 }
 
+/** ∫₀^∞ e^(−ax²) cos(bx) dx = √(π/a)/2 · e^(−b²/(4a)), with letters too; twice that from −∞ */
+function gaussianWave(e: Eq, T: Int): Checked | null {
+  const lo = evaluate(T.lo!, {}), v = T.v;
+  if (evaluate(T.hi!, {}) !== Infinity || (lo !== 0 && lo !== -Infinity)) return null;
+  let a: Node | null = null, b: Node | null = null, ok = true;
+  const c: Node[] = [], over = (n: Node, k: number) => tidy(frac(fresh(n), pow(sym(v), num(k))));
+  const read = (n: Node, up: boolean): void => {
+    if (!dependsOn(n, v)) c.push(up ? fresh(n) : frac(num(1), fresh(n)));
+    else if (n.k === 'mul') n.factors.forEach(x => read(x, up));
+    else if (n.k === 'neg') { c.push(num(-1)); read(n.arg, up); }
+    else if (n.k === 'frac') { read(n.num, up); read(n.den, !up); }
+    else if (n.k === 'pow' && n.base.k === 'sym' && n.base.name === 'e' && !a) { a = over(up ? neg(fresh(n.exp)) : n.exp, 2); ok &&= !dependsOn(a, v); }
+    else if (up && n.k === 'fn' && n.name === 'cos' && !b) { b = over(n.arg, 1); ok &&= !dependsOn(b, v); }
+    else ok = false;
+  };
+  read(T.arg, true);
+  if (!ok || !a || !b) return null;
+  const A = a as Node, B = b as Node, letters = [...new Set([...symbols(A), ...symbols(B), ...c.flatMap(symbols)])].filter(w => !'πe'.includes(w));
+  if (!letters.length && !(evaluate(A, {}) > 0)) return null;
+  const value = mul([...c, sqrt(frac(sym('π'), A)), ...(lo === 0 ? [frac(num(1), num(2))] : []), pow(sym('e'), neg(frac(pow(fresh(B), num(2)), mul([num(4), fresh(A)]))))]);
+  const at = (x: number): Env => Object.fromEntries(letters.map((w, i) => [w, x + 0.4 * i]));
+  const r = checked(e, { eq: replace(e, T.id, tidy(value)), label: `known integral: ∫ e^(−a${v}²) cos(b${v}) is ${lo === 0 ? '½' : ''}√(π/a) e^(−b²/(4a))`, hints: newHints(), factor: one, select: null, rule: 'known integral', conditions: letters.length ? [`${toText(A)} > 0`] : [], check: () => [1, 1.7].map(x => [evaluate(T, at(x)), evaluate(value, at(x))]) });
+  return isErr(r) ? null : r;
+}
+
 /** Definite integrals known by name, whose antiderivatives aren't ordinary functions. f is compared by
  *  value, so any way of writing it counts. */
 export function knownIntegral(e: Eq, sel: string | null): Checked | null {
@@ -80,6 +105,8 @@ export function knownIntegral(e: Eq, sel: string | null): Checked | null {
   if (!T || !T.lo || !T.hi) return null;
   const parts = byPartsAllTheWay(e, T);
   if (parts) return parts;
+  const wave = gaussianWave(e, T);
+  if (wave) return wave;
   if (symbols(T).some(s => s !== T.v && !'πe∞'.includes(s))) return null;
   const lo = evaluate(T.lo, {}), hi = evaluate(T.hi, {}), f = (x: number) => evaluate(T.arg, { [T.v]: x });
   const at = (x: number, y: number) => Math.abs(x - y) < 1e-9 * (1 + Math.abs(y));
@@ -94,6 +121,16 @@ export function knownIntegral(e: Eq, sel: string | null): Checked | null {
   if (at(lo, 0) && at(hi, Math.PI / 2)) for (const [g, name] of [[Math.sin, 'sin'], [Math.cos, 'cos']] as const) {
     const c = like(x => Math.log(g(x)), [0.3, 0.7, 1.1, 1.4]);
     if (c) return done(neg(frac(mul([pi(), fn('ln', num(2))]), num(2))), c, `∫ ln(${name} ${v}) from 0 to π/2 is −π ln(2)/2`);
+  }
+  // ∫₀^π ln(a + b cos x), and round the whole turn: a and b read off the ends
+  const turns = Math.round(hi / Math.PI);
+  if (at(lo, 0) && at(hi, turns * Math.PI) && (turns === 1 || turns === 2)) {
+    const a = Math.exp(f(Math.PI / 2)), b = Math.exp(f(0)) - a;
+    const A = knownNumber(a), B = Math.abs(b) > 1e-9 ? knownNumber(b) : null;
+    if (A && B && a >= Math.abs(b) - 1e-12 && [0.4, 1, 2.2, 2.9].every(x => at(f(x), Math.log(a + b * Math.cos(x))))) {
+      const root = tidy(sqrt(add([pow(fresh(A), num(2)), neg(pow(fresh(B), num(2)))]))), mean = knownNumber((a + Math.sqrt(Math.max(0, a * a - b * b))) / 2) ?? tidy(frac(add([A, root]), num(2)));
+      return done(tidy(mul([num(turns), pi(), fn('ln', mean)])), 1, `∫ ln(a + b cos(${v})) from 0 to ${turns === 1 ? 'π' : '2π'} is ${turns === 1 ? 'π' : '2π'} ln((a + √(a² − b²))/2)`);
+    }
   }
   // ∫₀¹ (x² − 1)/ln x: each xᵏ/ln x diverges, together they are Σ c·ln(k + 1)
   if (at(lo, 0) && at(hi, 1) && T.arg.k === 'frac') {

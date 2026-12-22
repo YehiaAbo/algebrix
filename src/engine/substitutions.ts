@@ -14,11 +14,10 @@ import { ratNode, endOf } from './integrate';
 import { isolate, splitCases } from './isolate';
 import { hasAnyRoot } from './surds';
 import { toText } from './print';
-import { tidy } from './small';
+import { newLetter, tidy } from './small';
 
 export interface Sub { move: CheckedResult; side?: Eq; u?: string; g?: Node }
 const times = (a: Node, b: Node) => tidy(mul([a, b]));
-const letter = (e: Eq, v: string) => ['u', 'w', 's', 't'].find(n => n !== v && !symbols(e).includes(n)) ?? 'u';
 
 /** where g lands at an end: its value there, or ±∞ when it runs off (x − 1/x at 0) */
 function landing(g: Node, T: Int, b: Node, other: Node): Node {
@@ -85,13 +84,13 @@ function symmetricIn(n: Node, v: string, s: 1 | -1, u: string): Node | null {
 }
 
 /** ∫ (x² + 1)/(x⁴ + 1) dx is ∫ (1 + 1/x²)/((x − 1/x)² + 2) dx: with u = x − 1/x, ∫ 1/(u² + 2) du */
-export function pairSub(e: Eq, T: Int): Sub {
+export function pairSub(e: Eq, T: Int, taken: string[] = []): Sub {
   const v = T.v, no = { move: { error: `Needs an inside made of ${v} − 1/${v} or ${v} + 1/${v}.` } };
   if (T.lo && T.hi && !(evaluate(T.lo, {}) >= 0)) return no;
   for (const s of [-1, 1] as const) {
     // x + 1/x turns round at 1, so it is one letter only on one side of it
     if (s > 0 && T.lo && T.hi && evaluate(T.lo, {}) < 1 && evaluate(T.hi, {}) > 1) continue;
-    const u = letter(e, v), slope = frac(add([pow(sym(v), num(2)), num(-s)]), pow(sym(v), num(2)));
+    const u = newLetter(e, [v, ...taken]), slope = frac(add([pow(sym(v), num(2)), num(-s)]), pow(sym(v), num(2)));
     const parts = T.arg.k === 'mul' ? T.arg.factors : [T.arg], plain = parts.filter(p => reduced(p)), odd = parts.filter(p => !reduced(p));
     const rest = reduced(frac(plain.length > 1 ? mul(plain.map(fresh)) : plain[0] ? fresh(plain[0]) : num(1), slope));
     const qs = rest && [rest, ...odd].map(p => symmetricIn(p, v, s, u));
@@ -119,7 +118,7 @@ export function pairSplit(e: Eq, T: Int): CheckedResult {
 /* ---------- t = a root ---------- */
 
 /** ∫ √(tan x) dx: t = √(tan x) gives x = tan⁻¹(t²), so no root is left */
-export function rootSub(e: Eq, T: Int): Sub {
+export function rootSub(e: Eq, T: Int, taken: string[] = []): Sub {
   const v = T.v, roots: { G: Node; n: number }[] = [];
   walk(T.arg, n => {
     const r = n.k === 'sqrt' ? { G: n.arg, n: 2 } : n.k === 'pow' && n.exp.k === 'frac' && n.exp.den.k === 'num' && n.exp.num.k === 'num' ? { G: n.base, n: n.exp.den.v } : null;
@@ -127,7 +126,7 @@ export function rootSub(e: Eq, T: Int): Sub {
   });
   // the outermost first: √(1 + √x) takes √x with it
   for (const { G, n } of roots.sort((a, b) => toText(b.G).length - toText(a.G).length)) {
-    const t = letter(e, v), tn = pow(sym(t), num(n)), steps = isolate(eq(tn, fresh(G)), v);
+    const t = newLetter(e, [v, ...taken]), tn = pow(sym(t), num(n)), steps = isolate(eq(tn, fresh(G)), v);
     if (!Array.isArray(steps) || !steps.length) continue;
     const end = steps[steps.length - 1].eq;
     if (solvedFor(end) !== v || splitCases(end, v)) continue;
@@ -149,6 +148,37 @@ export function rootSub(e: Eq, T: Int): Sub {
   return { move: { error: 'No root here that opens this way.' } };
 }
 
+/* ---------- the area read along the other axis ---------- */
+
+/** ∫ₐᵇ y dx = [xy]ₐᵇ − ∫ x dy, with x as a function of y and dy from y(a) to y(b): ∫₀¹ (1 − x⁷)^(1/3) dx
+ *  is ∫₀¹ (1 − y³)^(1/7) dy. as: the letter for y */
+export function otherAxis(e: Eq, T: Int, as?: string): CheckedResult {
+  if (!T.lo || !T.hi) return { error: 'Reading the area along the other axis needs two bounds.' };
+  const v = T.v, y = as ?? (v === 'y' || symbols(e).includes('y') ? newLetter(e, [v]) : 'y');
+  const steps = dependsOn(T.arg, v) ? isolate(eq(sym('⟦y⟧'), fresh(T.arg)), v) : [], end = Array.isArray(steps) ? steps[steps.length - 1]?.eq : null;
+  if (!end || solvedFor(end) !== v || splitCases(end, v)) return { error: `${v} can’t be written as one function of the height.` };
+  const X = substitute(end.lhs.k === 'sym' && end.lhs.name === v ? end.rhs : end.lhs, '⟦y⟧', sym(y)), at = (b: Node) => landing(T.arg, T, b, b === T.lo ? T.hi! : T.lo!);
+  const [ya, yb] = [at(T.lo), at(T.hi)], corners = tidy(add([mul([fresh(T.hi), fresh(yb)]), neg(mul([fresh(T.lo), fresh(ya)]))]));
+  const down = evaluate(ya, {}) > evaluate(yb, {}), under = down ? int(y, tidy(X), yb, ya) : neg(int(y, tidy(X), ya, yb)), next = tidy(add([corners, under]));
+  return checked(e, { eq: replace(e, T.id, next), label: `read along the other axis: ${v} as a function of the height`, hints: newHints(), factor: () => 1, select: null, rule: 'other axis' });
+}
+
+/** two integrals that are one area read along two axes, so they cancel or add up */
+export function sameArea(e: Eq, T: Int): CheckedResult | null {
+  const others: Int[] = [];
+  walk(e, n => { if (n.k === 'int' && n.id !== T.id && n.lo && n.hi) others.push(n); });
+  for (const o of others) {
+    const r = otherAxis(e, T, o.v);
+    if (isErr(r)) continue;
+    // the minus in front, so the two can meet
+    const minus = tidy(neg(fresh(o.arg))), out = { ...fresh(o), arg: minus }, met = tidy(toText(minus).length < toText(o.arg).length ? replace(r.eq, o.id, neg(out)) : r.eq) as Eq;
+    let left = 0;
+    walk(met, n => { if (n.k === 'int') left++; });
+    if (left <= others.length) return checked(e, { eq: met, label: 'one area, read along two axes', hints: newHints(), factor: () => 1, select: null, rule: 'other axis' });
+  }
+  return null;
+}
+
 /* ---------- u = A/B ---------- */
 
 /** x for x², ln x for (ln x)², 2eˣ for 4e^(2x); null when it isn't a square */
@@ -161,14 +191,14 @@ function squareRoot(n: Node): Node | null {
 }
 
 /** ∫ (1 − ln x)/(x² + ln² x) dx: over x², the top is the derivative of ln x/x and the bottom 1 + (ln x/x)² */
-export function quotientSub(e: Eq, T: Int): Sub {
+export function quotientSub(e: Eq, T: Int, taken: string[] = []): Sub {
   const v = T.v, no = { move: { error: 'No bottom A² + B² whose A/B has the top as its derivative.' } };
   const D = T.arg.k === 'frac' ? T.arg.den : null, two = D?.k === 'add' && D.terms.length === 2 ? D.terms.map(squareRoot) : null;
   if (!two || !two.every(r => r && dependsOn(r, v))) return no;
   // either way up works; the one that starts from 1/(1 + u²) and has numbers for its ends reads better
   let best: Sub | null = null;
   for (const [A, B] of [two, [two[1], two[0]]] as [Node, Node][]) {
-    const g = frac(fresh(A), fresh(B)), dg = derivative(g, v), u = letter(e, v);
+    const g = frac(fresh(A), fresh(B)), dg = derivative(g, v), u = newLetter(e, [v, ...taken]);
     if (!dg) continue;
     const c = [0.7, 1.3, 2.9, 4.1].map(x => evaluate(T.arg, { [v]: x }) * (1 + evaluate(g, { [v]: x }) ** 2) / evaluate(dg, { [v]: x }));
     const C = Number.isFinite(c[0]) && c.every(x => Math.abs(x - c[0]) < 1e-9 * (1 + Math.abs(x))) ? ratNode(c[0]) : null;

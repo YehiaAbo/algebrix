@@ -126,7 +126,8 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `calcmoves.ts` | Derivative rules one at a time, kept apart from `calculus.ts` so each checks the other. |
 | `limits.ts`, `leading.ts` | The moves on lim (L'Hôpital, conjugates, squeezing); the leading term near a point or far out. |
 | `integrate.ts`, `trigint.ts` | Antiderivatives a rule at a time, u-sub, by parts, bounds; the ones with trig in them. |
-| `definite.ts`, `symmetry.ts`, `substitutions.ts`, `knownint.ts`, `swaps.ts` | Definite integrals when no rule fits: split, by symmetry, by a substitution that isn't written, by name; Σ and ∫ trading places. |
+| `backwards.ts` | An integral read backwards: an answer built from the integral's own pieces with unknown numbers, solved for. `e` turns to it when the rules get stuck or take the long way. |
+| `definite.ts`, `symmetry.ts`, `substitutions.ts`, `knownint.ts`, `swaps.ts` | Definite integrals when no rule fits: split, by symmetry, by a substitution that isn't written, along the other axis, by name; Σ and ∫ trading places. |
 | `ode.ts`, `leibniz.ts` | Differential equations (separable, linear, second order); dy/dx ↔ y′ ↔ differentials. |
 | `sums.ts`, `series.ts`, `seriesmoves.ts` | Σ and ∏ by the general moves; written out with ⋯; known sums, tests and Taylor. |
 | `summation.ts`, `disguise.ts`, `powerseries.ts`, `waves.ts`, `zeta.ts` | Making a sum telescope, also when its term hides it; power series; sums of waves; Σ 1/(n + a)ʲ. |

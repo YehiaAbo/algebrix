@@ -134,6 +134,8 @@ function rule(n: Node, h: Hints): Node | null {
           if (safe(v)) return p > 0 ? num(v, base.id) : frac(num(1), num(v, base.id), n.id);
         }
       }
+      // 0^(1/3) = 0
+      if (base.k === 'num' && base.v === 0 && pq && pq.p > 0 && exp.k !== 'neg') { h.absorbs.set(exp.id, base.id); return base; }
       // √3³ → 3√3: whole squares come out of a root's power
       if (base.k === 'sqrt' && exp.k === 'num' && Number.isInteger(exp.v) && exp.v > 2) {
         const k = Math.floor(exp.v / 2);

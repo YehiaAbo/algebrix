@@ -2,7 +2,7 @@
 // limits (plug in, L'Hôpital), differentiating both sides, and the definition of the
 // derivative. Every step goes through the same numeric check as an algebra move: the kernel
 // in calculus.ts says what a derivative or limit is worth.
-import { Node, Eq, Deriv, Lim, num, sym, add, mul, neg, frac, pow, sqrt, fn, call, deriv, lim, eq, int, sum, find, findPath, replace, walk, cloneFresh, evaluate, symbols, relOf, primed, Env, children, withChildren, partial, vec, grad, varOrder, isVector, vectorValue, Grad, key } from './ast';
+import { Node, Eq, Int, Deriv, Lim, num, sym, add, mul, neg, frac, pow, sqrt, fn, call, deriv, lim, eq, int, sum, find, findPath, replace, walk, cloneFresh, evaluate, symbols, relOf, primed, Env, children, withChildren, partial, vec, grad, varOrder, isVector, vectorValue, Grad, key } from './ast';
 import { dependsOn, derivative, substitute } from './calculus';
 import { checked, CheckedResult, Checked, isErr, indefiniteVars } from './moves';
 import { gcd } from './terms';
@@ -165,7 +165,9 @@ function rule(u: Node, c: Ctx): { d: Node; label: string } | { error: string } {
       return { d: times(fresh(u), inner(mul([fresh(exp), fn('ln', fresh(base))]), c)), label: 'logarithmic differentiation' };
     }
     case 'sqrt': return { d: frac(inner(u.arg, c), mul([num(2), fresh(u)])), label: 'chain rule (√)' };
-    case 'fn': return { d: times(outer(u.name, u.arg), inner(u.arg, c)), label: u.name === 'abs' ? 'derivative of |u|' : `chain rule (${FN_NAME[u.name] ?? u.name})` };
+    // ln|u| has the slope of ln u: u′/u
+    case 'fn': if (u.name === 'ln' && u.arg.k === 'fn' && u.arg.name === 'abs') return { d: frac(inner(u.arg.arg, c), fresh(u.arg.arg)), label: 'the slope of ln|u| is u′/u' };
+      return { d: times(outer(u.name, u.arg), inner(u.arg, c)), label: u.name === 'abs' ? 'derivative of |u|' : `chain rule (${FN_NAME[u.name] ?? u.name})` };
     case 'call': if (u.arg.k === 'vec') return { error: `Unfold ${u.name} first (Tab u): it takes several inputs.` };
       return { d: times(call(primed(u.name), fresh(u.arg)), inner(u.arg, c)), label: u.arg.k === 'sym' && u.arg.name === c.v ? `${u.name}′` : `chain rule (${u.name})` };
     case 'int': {
@@ -276,6 +278,13 @@ export function finishCalc(e: Eq, subs: Record<string, Node> = {}): { steps: Che
   return !other.stuck && (byRules.stuck || other.steps.length < byRules.steps.length / 2) ? other : byRules;
 }
 
+/** ∫ from ∞ to 0 (a substitution turned it round) is minus the one from 0 to ∞ */
+function endsInOrder(e: Eq, T: Int): Checked | null {
+  if (!T.lo || !T.hi || symbols(T.lo).concat(symbols(T.hi)).some(s => !'πe∞'.includes(s)) || !(evaluate(T.lo, {}) > evaluate(T.hi, {})) || known(T.arg, T.v)) return null;
+  const r = checked(e, { eq: replace(e, T.id, int(T.v, simplify(neg(cloneFresh(T.arg)), newHints()), cloneFresh(T.hi), cloneFresh(T.lo))), label: 'ends in order: turning them round is a minus', hints: newHints(), factor: () => 1, select: null, rule: 'bounds' });
+  return isErr(r) ? null : r;
+}
+
 function work(e: Eq, subs: Record<string, Node>, backwards: boolean): { steps: Checked[]; stuck?: string } {
   const steps: Checked[] = [];
   const active = { ...subs };
@@ -314,20 +323,27 @@ function work(e: Eq, subs: Record<string, Node>, backwards: boolean): { steps: C
     else if (t.k === 'grad') r = gradStep(cur, t.id);
     else if (t.k === 'mul') r = dotStep(cur, t.id);
     else {
-      const back = origin && t.k === 'int' ? cameBack(cur, origin, t) : null;
+      const turned = t.k === 'int' ? endsInOrder(cur, t) : null;
+      const back = turned ?? (origin && t.k === 'int' ? cameBack(cur, origin, t) : null);
       r = back ?? intStep(cur, t.id);
-      if (backwards && t.k === 'int' && !back && !known(t.arg, t.v)) { const F = backwardsStep(cur, t.id); if (!isErr(F)) r = F; }
+      if (backwards && t.k === 'int' && !back && !known(t.arg, t.v)) {
+        const F = backwardsStep(cur, t.id), half = isErr(F) ? halfAngle(cur, t.id, Object.keys(active)) : null;
+        if (!isErr(F)) r = F;
+        else if (half && !isErr(half.move)) { r = half.move; if (half.u && half.g && !t.lo) active[half.u] = half.g; }
+      }
       // an indefinite one inside a definite one: nothing else will fix that, it needs bounds
       if (isErr(r) && /has no bounds/.test(r.error)) return { steps, stuck: r.error };
       if (isErr(r) && t.k === 'int') { const k = knownIntegral(cur, t.id) ?? tanFirst(cur, t) ?? passed(bySeries(cur, t)); if (k) r = k; }
       if (isErr(r)) {
-        const s = uSub(cur, t.id);
-        let odd: Sub | null;
+        const taken = Object.keys(active), s = uSub(cur, t.id, taken);
+        // a substitution without bounds: its letter waits to be put back
+        const took = (s: Sub) => { if (s.u && s.g && !(t.k === 'int' && t.lo)) active[s.u] = s.g; return s.move; };
+        let odd: Sub | null, ts: Sub;
         if (!isErr(s.move) && s.u && s.g) { r = s.move; if (s.side) active[s.u] = s.g; }
-        else if ((odd = trick(cur, t))) { r = odd.move; if (odd.side && odd.u && odd.g) active[odd.u] = odd.g; }
+        else if ((odd = trick(cur, t, taken))) { r = odd.move; if (odd.side && odd.u && odd.g) active[odd.u] = odd.g; }
         else if (t.k === 'int' && expOver(cur, t)) r = expOver(cur, t)!;
         else if (!isErr(trigRewrite(cur, t.id)) && trigs++ < 4) r = trigRewrite(cur, t.id);
-        else if (t.k === 'int' && tsubs < 1 && !isErr(trigSub(cur, t.id).move)) { const ts = trigSub(cur, t.id); r = ts.move; tsubs++; if (ts.u && ts.g && !t.lo) active[ts.u] = ts.g; }
+        else if (t.k === 'int' && tsubs < 1 && !isErr((ts = trigSub(cur, t.id, false, taken)).move)) { r = took(ts); tsubs++; }
         // a polynomial inside: multiply it out, never by parts (that only goes round)
         else if (polyInside(t) && expandInside(cur, t, true)) r = expandInside(cur, t, true)!;
         else {
@@ -347,9 +363,9 @@ function work(e: Eq, subs: Record<string, Node>, backwards: boolean): { steps: C
             r = b;
           } else { const x = expandInside(cur, t); if (x) r = x; }
         }
-        if (isErr(r) && t.k === 'int') { const w = halfAngle(cur, t.id); if (!isErr(w.move)) { r = w.move; if (w.u && w.g && !t.lo) active[w.u] = w.g; } }
+        if (isErr(r) && t.k === 'int') { const w = halfAngle(cur, t.id, taken); if (!isErr(w.move)) r = took(w); }
         // stuck only because the sign of a letter decides where u ends up: say that, not "no rule"
-        if (isErr(r)) { const s2 = uSub(cur, t.id).move; if (isErr(s2) && /depending on the sign/.test(s2.error)) r = s2; }
+        if (isErr(r) && isErr(s.move) && /depending on the sign/.test(s.move.error)) r = s.move;
       }
     }
     if (isErr(r)) return { steps, stuck: r.error };

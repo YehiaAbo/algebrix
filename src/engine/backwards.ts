@@ -32,7 +32,7 @@ function ratio(a: Node, b: Node, v: string): number | null {
 export function backwardsStep(e: Eq, sel: string | null): CheckedResult {
   const T = target(e, sel, 'int');
   if (!T) return { error: 'No integral here.' };
-  const F = readBackwards(T.arg, T.v);
+  const f = readBackwards(T.arg, T.v), F = f && cloneFresh(f);
   if (!F) return { error: 'Its answer isn’t made of the pieces in it.' };
   return finish(e, T, T.lo && T.hi ? at(T.v, F, cloneFresh(T.lo), cloneFresh(T.hi)) : F, 'read backwards: this is what has that slope');
 }
@@ -267,8 +267,8 @@ type Frac = Extract<Node, { k: 'frac' }>;
 const rootOf = (n: Node, q: number) => (q === 2 ? sqrt(n) : pow(n, frac(num(1), num(q))));
 /** the polynomial that is one letter */
 const letter = (i: number, n: number): Poly => new Map([[Array.from({ length: n }, (_, j) => Number(i === j)).join(','), 1n]]);
-/** the order pieces are written in: x, roots of it, logs and arcs, eˣ, waves, square roots */
-const rank = (a: Atom) => (a.node.k === 'sym' ? 0 : a.node.k === 'sqrt' ? 5 : a.exp ? 3 : a.node.k !== 'fn' ? 1 : ['sin', 'cos'].includes(a.node.name) ? 4 : 2);
+/** the order pieces are written in: x, roots of it, eˣ, logs and arcs, waves, square roots */
+const rank = (a: Atom) => (a.node.k === 'sym' ? 0 : a.node.k === 'sqrt' ? 5 : a.exp ? 2 : a.node.k !== 'fn' ? 1 : ['sin', 'cos'].includes(a.node.name) ? 4 : 3);
 /** sin(nθ) and cos(nθ) out of sin θ and cos θ */
 function wave(name: string, k: number, s: Node, c: Node): Node {
   if (k < 0) return name === 'sin' ? neg(wave(name, -k, s, c)) : wave(name, -k, s, c);

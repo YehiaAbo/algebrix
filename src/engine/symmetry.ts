@@ -39,10 +39,10 @@ function mirrored(T: Int): Node {
 /** sin(π/2 − x) = cos x, cos(π − x) = −cos x, sin(−x) = −sin x: a turned angle written plainly */
 function turn(n: Node, v: string): Node {
   const go = (m: Node): Node => {
-    if (m.k === 'fn' && (m.name === 'sin' || m.name === 'cos' || m.name === 'tan') && m.arg.k === 'add') {
+    if (m.k === 'fn' && (m.name === 'sin' || m.name === 'cos' || m.name === 'tan') && (m.arg.k === 'add' || m.arg.k === 'neg')) {
       // angle c − u with c a multiple of π/2
-      const c = m.arg.terms.filter(t => !dependsOn(t, v)), u = m.arg.terms.filter(t => dependsOn(t, v));
-      const q = c.length && !symbols(add(c)).some(s => s !== 'π') ? (evaluate(add(c), {}) / Math.PI) * 2 : NaN;
+      const terms = m.arg.k === 'add' ? m.arg.terms : [m.arg], c = terms.filter(t => !dependsOn(t, v)), u = terms.filter(t => dependsOn(t, v));
+      const q = !c.length ? (m.arg.k === 'neg' ? 0 : NaN) : !symbols(add(c)).some(s => s !== 'π') ? (evaluate(add(c), {}) / Math.PI) * 2 : NaN;
       if (u.length && Math.abs(q - Math.round(q)) < 1e-9) {
         const w = tidy(neg(u.length === 1 ? u[0] : add(u))), k = ((Math.round(q) % 4) + 4) % 4;
         const f = (name: 'sin' | 'cos' | 'tan') => ({ k: 'fn', id: m.id, name, arg: w }) as Node;
@@ -67,14 +67,31 @@ export function reflect(e: Eq, sel: string | null): CheckedResult {
   return checked(e, { eq: replace(e, T.arg.id, f), label: `${T.v} → ${toText(mirror(T))}: the same area from the other end`, hints: newHints(), factor: one, select: T.id, rule: 'reflect' });
 }
 
+/** the factors that x → a + b − x leaves alone, and the others */
+function parted(T: Int): [Node | null, Node | null] {
+  const parts: Node[] = [], split = (n: Node, up: boolean): void => {
+    if (n.k === 'mul') n.factors.forEach(f => split(f, up));
+    else if (n.k === 'frac') { split(n.num, up); split(n.den, !up); }
+    else parts.push(up ? fresh(n) : frac(num(1), fresh(n)));
+  };
+  split(T.arg, true);
+  const even = parts.filter(p => key(mirrored({ ...T, arg: p })) === key(tidy(p))), rest = parts.filter(p => !even.includes(p));
+  const whole = (ps: Node[]) => (ps.length ? tidy(ps.length > 1 ? mul(ps) : ps[0]) : null);
+  return even.some(p => dependsOn(p, T.v)) ? [whole(even), whole(rest)] : [null, null];
+}
+
 /** what f(x) + f(a + b − x) comes to: a number when it is one, else the sum tidied */
-function paired(T: Int): { sum: Node; constant: boolean } | null {
+function paired(T: Int): { sum: Node; constant: boolean; simpler?: boolean } | null {
   if (!finite(T) || symbols(T).some(s => s !== T.v && s !== 'π' && s !== 'e')) return null;
   const a = evaluate(T.lo!, {}), b = evaluate(T.hi!, {});
   if (!Number.isFinite(a) || !Number.isFinite(b) || a === b) return null;
   const ys = [0.13, 0.27, 0.41, 0.58, 0.72, 0.89].map(s => { const x = a + (b - a) * s; return evaluate(T.arg, { [T.v]: x }) + evaluate(T.arg, { [T.v]: a + b - x }); });
   if (!ys.every(Number.isFinite)) return null;
   if (ys.every(y => Math.abs(y - ys[0]) < 1e-10 * (1 + Math.abs(ys[0])))) { const c = Math.abs(ys[0]) < 1e-12 ? num(0) : knownNumber(ys[0]); return c ? { sum: c, constant: true } : null; }
+  // what is the same from both ends waits outside: 1/((1 + eˣ)(1 + x²)) is 1/(1 + x²) times 1/(1 + eˣ),
+  // whose own two halves add up to 1
+  const [even, rest] = parted(T);
+  if (even && rest) { const p = paired({ ...T, arg: rest }); if (p?.constant) return { sum: tidy(mul([p.sum, even])), constant: false, simpler: true }; }
   const h = newHints(), both = add([fresh(T.arg), mirrored(T)]), log = asOneLog(both, T);
   if (log) return { sum: log, constant: false };
   const oneF = combineFractions(both, h) ?? both;
@@ -110,7 +127,7 @@ export function averaged(e: Eq, sel: string | null): CheckedResult & { constant?
   const label = p.constant ? `averaged with ${T.v} → ${m}: the two add up to ${toText(p.sum)}` : `averaged with ${T.v} → ${m}`;
   const r = checked(e, { eq: replace(e, T.id, next), label, hints: newHints(), factor: one, select: null, rule: 'average with its reflection' });
   if (isErr(r)) return r;
-  return Object.assign(r, { constant: p.constant, simpler: !p.constant && bare(T.arg, T.v) && !bare(p.sum, T.v) });
+  return Object.assign(r, { constant: p.constant, simpler: !p.constant && (p.simpler || (bare(T.arg, T.v) && !bare(p.sum, T.v))) });
 }
 /** the letter outside every function: the x in x sin x */
 function bare(n: Node, v: string): boolean {

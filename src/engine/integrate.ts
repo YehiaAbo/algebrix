@@ -11,7 +11,7 @@ import { knownNumber } from './limits';
 import { times, plus, prettyDerivative } from './calcmoves';
 import { partialFractions, longDivide, slopeSplit } from './polytools';
 import { expandAll } from './rewrite';
-import { isNum, tidy } from './small';
+import { isNum, newLetter, tidy } from './small';
 
 export const one = () => 1;
 /** a letter raised, for labels: eˣ, eʸ, eᵗ */
@@ -103,6 +103,12 @@ function lnRule(k: number, m: number, X: Node, shown: string): { F: Node; label:
   const c = (x: number) => (Number.isInteger(x) ? String(x) : toText(ratNode(x) ?? num(x)));
   return { F: tidy(F), label: `∫ 1/(${c(k)} − ${m === 1 ? '' : c(m)}${shown}²) = ln|(√k + u)/(√k − u)|/(2√k)` };
 }
+
+/** sin θ/cos θ is tan θ, cos θ/sin θ is cot θ */
+const overWave = (u: Node): ['tan' | 'cot' | '', Node?] => {
+  if (u.k !== 'frac' || u.num.k !== 'fn' || u.den.k !== 'fn' || key(u.num.arg) !== key(u.den.arg)) return [''];
+  return u.num.name === 'sin' && u.den.name === 'cos' ? ['tan', u.num.arg] : u.num.name === 'cos' && u.den.name === 'sin' ? ['cot', u.num.arg] : [''];
+};
 
 /** the antiderivatives you'd just write down: xⁿ, 1/x, eˣ, sin, cos, sec², 1/(1+x²)…, with a
  *  linear inside (reverse chain), constant multiples and sums of them */
@@ -200,11 +206,11 @@ export function quick(u: Node, v: string): { F: Node; label: string; conditions?
     if (a === null) return null;
     return u.name === 'sin' ? { F: over(times(num(-1), fn('cos', fresh(u.arg))), a), label: '∫ sin = −cos' } : { F: over(fn('sin', fresh(u.arg)), a), label: '∫ cos = sin' };
   }
-  // tan = sin/cos, and the top is minus the bottom's slope
-  if (u.k === 'fn' && u.name === 'tan') {
-    const a = slope(u.arg, v);
-    if (a === null) return null;
-    return { F: over(times(num(-1), fn('ln', fn('abs', fn('cos', fresh(u.arg))))), a), label: '∫ tan = −ln|cos|' };
+  // tan = sin/cos, and the top is minus the bottom's slope; cot = cos/sin
+  const [tan, turn] = u.k === 'fn' && u.name === 'tan' ? ['tan', u.arg] : overWave(u);
+  if (tan && turn) {
+    const a = slope(turn, v), under = tan === 'tan' ? 'cos' : 'sin', F = fn('ln', fn('abs', fn(under, fresh(turn))));
+    return a === null ? null : { F: over(tan === 'tan' ? times(num(-1), F) : F, a), label: tan === 'tan' ? '∫ tan = −ln|cos|' : '∫ cot = ln|sin|' };
   }
   return null;
 }
@@ -402,8 +408,7 @@ export function tiedIn(e: Eq, T: Int): { error: string } | null {
 /** how u and v are tied, for messages: u = x² */
 const letDef = (u: string, v: string) => (LETS.has(u) ? `${u} = ${toText(LETS.get(u)!)}` : LETS.has(v) ? `${v} = ${toText(LETS.get(v)!)}` : `${u} depends on ${v}`);
 
-/** replace the integral, add + C when it was the last indefinite one, and check */
-/** T replaced by its antiderivative (with + C when it has no bounds), checked */
+/** the integral replaced by its antiderivative, with + C when it was the last indefinite one, checked */
 export function finish(e: Eq, T: Int, next: Node, label: string, extra: Partial<MoveOk> = {}): CheckedResult {
   let out = replace(e, T.id, next);
   if (!(T.lo && T.hi) && !indefiniteVars(out).length && !symbols(out).includes('C')) {
@@ -419,14 +424,13 @@ export function finish(e: Eq, T: Int, next: Node, label: string, extra: Partial<
 
 /** C + u: find the inside g whose derivative is there too, and integrate in u = g instead.
  *  Aim at the inside to choose it. The side equation u = g comes back with the step. */
-export function uSub(e: Eq, sel: string | null): { move: CheckedResult; side?: Eq; u?: string; g?: Node } {
+export function uSub(e: Eq, sel: string | null, taken: string[] = []): { move: CheckedResult; side?: Eq; u?: string; g?: Node } {
   const T = target(e, sel, 'int');
   if (!T) return { move: { error: 'No integral here.' } };
   const tied = tiedIn(e, T);
   if (tied) return { move: tied };
   const v = T.v, f = T.arg;
-  const used = new Set(symbols(e));
-  const u = ['u', 'w', 's'].find(n => !used.has(n) && n !== v) ?? 'u';
+  const u = newLetter(e, [v, ...taken]);
   const aimed = sel && sel !== 'eq' ? findPath(e, sel)?.slice(-1)[0] : null;
   const cands: Node[] = [], exps: Node[] = [];
   const consider = (n: Node) => { if (dependsOn(n, v) && !(n.k === 'sym') && !cands.some(c => key(c) === key(n))) cands.push(n); };
@@ -469,7 +473,7 @@ export function uSub(e: Eq, sel: string | null): { move: CheckedResult; side?: E
     return { move, side: def ? undefined : eq(sym(u), fresh(g)), u, g };
   }
   // aimed at one that doesn't work: say which one would
-  const other = aimed ? uSub(e, null) : null;
+  const other = aimed ? uSub(e, null, taken) : null;
   const hint = other && !isErr(other.move) && other.g ? ` u = ${toText(other.g)} works: aim at it (or at nothing).` : ' Aim at another inside piece.';
   return { move: { error: aimed ? `Its derivative isn't there, so u = ${toText(aimed)} doesn't work.${hint}` : 'No inside function whose derivative is also there. Try by parts (C + b).' } };
 }
@@ -477,10 +481,15 @@ export function uSub(e: Eq, sel: string | null): { move: CheckedResult; side?: E
 /** where a new letter's end lands: g at the old end, and at ∞ the number it heads to (cos⁻¹(1/x) → π/2) */
 export function endOf(g: Node, v: string, b: Node): Node {
   const t = tidy(substitute(fresh(g), v, b));
+  // an ∞ in it, or the ln of 0, which is −∞ (√(−ln x) at 0)
   let inf = false;
-  walk(t, n => { if (n.k === 'sym' && n.name === '∞') inf = true; });
+  const grown = (n: Node): Node => {
+    const ln0 = n.k === 'fn' && n.name === 'ln' && evaluate(n.arg, {}) === 0;
+    if (ln0 || (n.k === 'sym' && n.name === '∞')) inf = true;
+    return ln0 ? neg(sym('∞')) : withKids(n, grown);
+  };
+  const x = evaluate(grown(t), {});
   if (!inf) return t;
-  const x = evaluate(t, {});
   if (x === Infinity) return sym('∞');
   if (x === -Infinity) return neg(sym('∞'));
   // other letters in it (a∞ with u = ax): the same infinity for every value they may take
@@ -614,10 +623,36 @@ const LIATE = (n: Node): number => {
   return 2;
 };
 
-/** no value, whatever its letters are */
-function blowsUp(n: Node): boolean {
-  const names = symbols(n);
-  return [0.7, 1.6, 2.9].every(x => !Number.isFinite(evaluate(n, Object.fromEntries(names.map((s, i) => [s, x + i / 3])))));
+/** F has no value between a and b, whatever its letters are, not even coming at an end from inside
+ *  (1/ln x at 1 runs off; x ln x at 0 goes to 0) */
+function blowsUp(F: Node, v: string, a: Node, b: Node): boolean {
+  const whole = at(v, F, a, b), names = symbols(whole);
+  return [0.7, 1.6, 2.9].every(x => {
+    const env: Env = Object.fromEntries(names.map((s, i) => [s, x + i / 3]));
+    if (Number.isFinite(evaluate(whole, env))) return false;
+    const [p, q] = [a, b].map(n => evaluate(n, env)), len = q - p;
+    if (!Number.isFinite(len)) return true;
+    return [p, q].some((end, i) => {
+      if (Number.isFinite(evaluate(F, { ...env, [v]: end }))) return false;
+      const [far, near] = [1e-4, 1e-8].map(d => Math.abs(evaluate(F, { ...env, [v]: end + (i ? -d : d) * len })));
+      return !(near <= far + 1e-3);
+    });
+  });
+}
+
+/** x² e^(−x²) as −x/2 times the slope of e^(−x²): u is what goes with the slope, v is e^g itself */
+function slopeOfExp(fs: Node[], v: string): { U: Node; V: Node } | null {
+  for (const E of fs) {
+    if (E.k !== 'pow' || E.base.k !== 'sym' || E.base.name !== 'e') continue;
+    const dg = tidy(derivative(E.exp, v) ?? num(0)), rest = fs.filter(f => f !== E);
+    if (!dependsOn(dg, v) || !rest.length) continue;
+    const U = tidy(frac(mul(rest.map(fresh)), dg));
+    // the letter left below means the slope wasn't there
+    let below = false;
+    walk(U, n => { if (n.k === 'frac' && dependsOn(n.den, v)) below = true; });
+    if (!below && dependsOn(U, v)) return { U, V: E };
+  }
+  return null;
 }
 
 /** C + b: ∫ u dv = uv − ∫ v du. u is the aimed factor, or the first by LIATE */
@@ -638,17 +673,19 @@ export function byParts(e: Eq, sel: string | null): CheckedResult {
   if (fs.length === 1 && LIATE(lone) > 1 && !(ofLn && lone.k === 'fn')) return { error: 'By parts needs a product (or a lone ln or inverse trig).' };
   const aimed = sel && sel !== 'eq' ? fs.find(f => f.id === sel) : undefined;
   const order = aimed ? [aimed] : [...fs].filter(f => dependsOn(f, v)).sort((a, b) => LIATE(a) - LIATE(b));
-  for (const U of order) {
-    const rest = fs.filter(f => f !== U);
-    const dv = rest.length === 0 ? num(1) : rest.length === 1 ? rest[0] : mul(rest);
-    const V = quick(dv, v) ?? quick(tidy(dv), v);
+  const slope = aimed ? null : slopeOfExp(fs, v);
+  const pairs = [...(slope ? [slope] : []), ...order.map(U => {
+    const rest = fs.filter(f => f !== U), dv = rest.length === 0 ? num(1) : rest.length === 1 ? rest[0] : mul(rest);
+    return { U, V: (quick(dv, v) ?? quick(tidy(dv), v))?.F };
+  })];
+  for (const { U, V } of pairs) {
     if (!V) continue;
     const du = fresh(prettyDerivative(U, v));
     const def = !!(T.lo && T.hi);
-    const uv = times(fresh(U), fresh(V.F));
-    const vdu = tidy(times(fresh(V.F), du));
-    // an end where uv blows up (1/ln x at 1): the whole answer can't be right, so don't work it out
-    if (def && blowsUp(at(v, uv, T.lo!, T.hi!))) continue;
+    const uv = times(fresh(U), fresh(V));
+    const vdu = tidy(times(fresh(V), du));
+    // an end where uv blows up: the whole answer can't be right, so don't work it out
+    if (def && blowsUp(uv, v, T.lo!, T.hi!)) continue;
     const next = def ? plus(at(v, uv, fresh(T.lo!), fresh(T.hi!)), times(num(-1), int(v, vdu, fresh(T.lo!), fresh(T.hi!)))) : plus(uv, times(num(-1), int(v, vdu)));
     const r = checked(e, { eq: replace(e, T.id, next), label: `by parts: ${v === 'u' ? 'f' : 'u'} = ${toText(U)}`, hints: newHints(), factor: one, select: null, rule: 'by parts' });
     if (!isErr(r)) return r;
