@@ -31,7 +31,7 @@ export function techniques(this: App): Tech[] {
   const vars = symbols(eq);
   const aimVar = aimed?.k === 'sym' && vars.includes(aimed.name) ? aimed.name : vars.length === 1 ? vars[0] : null;
   const out: Tech[] = relOf(eq) === 'expr' ? [] : [{
-    key: 'i', label: aimVar ? `solve for ${aimVar}` : 'solve for a letter', ok: vars.length > 0,
+    key: 'i', label: aimVar ? `solve for ${aimVar}` : 'solve for a letter', ok: vars.length > 0, asks: !aimVar,
     run: () => (aimVar ? this.solveFor(aimVar) : this.askVar()),
   }];
   out.push({ key: 'a', label: 'split into cases', ok: !!splitCases(eq), run: () => this.split() });
@@ -325,9 +325,7 @@ export function hubEffect(this: App, r: { state: MenuState; effect: Effect }, e?
       return form ? this.peekAt(form) : this.peekTech(f.card);
     }
     case 'run': {
-      // Tab's i with more to ask (solve for which letter?) keeps the menu for the question
-      const t = TECH.get(f.card);
-      if (!(t && !h.calc && t.key === 'i' && t.label.endsWith('…'))) this.closeHub(false);
+      if (!TECH.get(f.card)?.asks) this.closeHub(false);
       return f.card.run();
     }
     case 'ask': {

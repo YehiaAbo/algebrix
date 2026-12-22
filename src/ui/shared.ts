@@ -56,6 +56,8 @@ export interface Tech {
   move?: MoveResult;
   /** a new equation it adds instead (a derivative, a gradient): drawn on its card */
   makes?: () => Eq | { error: string } | null;
+  /** it has a question first (solve for which letter?), so the menu stays open for the answer */
+  asks?: boolean;
 }
 /** calc: the calculus hub (C) rather than the algebra hub (Tab); there, menu is where you are in it
  *  (ui/menu/model.ts) and asking the technique waiting for typed input */
