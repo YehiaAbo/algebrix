@@ -112,6 +112,7 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | File | Owns |
 |---|---|
 | `isolate.ts`, `openings.ts` | Solving for a letter as a chain of moves; the first step, when one thing about the equation decides it. |
+| `wavefactors.ts` | A sum of waves as a product of two, by its factors in tan(x/2): the last thing `trig.ts` tries. |
 | `commonpiece.ts`, `ranges.ts`, `crossings.ts` | What every term shares, taken out; the least and most a side can be (never equal, or only at the edge); how often two sides can meet, and where, when no move frees the letter. |
 | `solve.ts` | Solving completely, cases and checks included, the way `e` and `i` do in the app (the bank uses it). |
 | `cubic.ts`, `bars.ts`, `trig.ts`, `inequality.ts` | Cubics by hand; several \| \| at once; trig equations with more than one wave; sign charts. |

@@ -265,3 +265,13 @@ not check"): letters an outer definite ∫ runs over are left to it. **K58** Tab
 bigger piece holding an n it had already used (duplicate ids, refused): only untouched pieces are
 reused. **K59** the C hub's strokes stayed on a fraction bar element after undo: the class follows
 the glyph. Guards: tests/hardseries.test.ts, tests/series.test.ts, e2e/series.
+
+**Round v98 (12-21/22, random play and hard problems).** **K60** a copied equation took a new id, so the aim
+on the whole line stopped meaning "the whole line" and Shift + ↓ crashed: a copy of an equation keeps `eq`.
+**K61** `e` left cases half worked (|x + 9| = √61) and could stand on the one that fails: every case is worked
+to its end, and the landing looks through its splits. **K62** answers were not said together when the first
+case was solved the moment it was split: the line under the maths is drawn again when the cases change.
+**K63** "doesn't" next to maths was set as maths: short forms are words. **K64** a wave that comes round only
+in part of an equation (x⁴ + x² + 1 = cos x) claimed "every solution": the whole equation has to come round.
+**K65** letters like π were dropped from a range, so sides "never met": constants are part of it. Guards:
+tests/nav.test.ts, tests/crossings.test.ts, tests/hidden.test.ts, e2e/general.

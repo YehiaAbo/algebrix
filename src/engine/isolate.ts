@@ -99,39 +99,61 @@ export function clearFractions(e: Eq, v?: string): Checked | null {
   return isErr(r) ? null : r;
 }
 
-/** 1/(x − 1) + 1/(x + 1) = 1: × every bottom with the letter in it, so what is left has no fractions.
+const inOrder = (n: Node) => key(standardOrder(n) ?? n);
+const negated = (n: Node) => inOrder(simplify(expandAll(negate(fresh(n)), newHints()), newHints()));
+/** a bottom as a whole number times powers of pieces: 6x²(x − 1) is 6, x twice and x − 1 once */
+interface Bottom { den: Node; c: number; parts: { b: Node; n: number }[] }
+function bottomOf(den: Node): Bottom {
+  const out: Bottom = { den, c: 1, parts: [] };
+  const put = (f: Node, n: number) => {
+    if (f.k === 'mul') f.factors.forEach(x => put(x, n));
+    else if (f.k === 'pow' && f.exp.k === 'num' && Number.isInteger(f.exp.v) && f.exp.v > 0) put(f.base, n * f.exp.v);
+    else if (f.k === 'num' && Number.isInteger(f.v) && f.v) out.c *= f.v ** n;
+    else { const was = out.parts.find(p => key(p.b) === key(f)); if (was) was.n += n; else out.parts.push({ b: f, n }); }
+  };
+  put(den.k === 'add' ? factorFully(fresh(den), newHints()) ?? den : den, 1);
+  return out;
+}
+
+/** 1/(x − 1) + 1/(x² − 1) = 1: × the least that clears every bottom with the letter in it, (x − 1)(x + 1).
  *  Each bottom can't be 0, which is noted; an answer that makes one 0 is caught by the check. */
 export function clearLetterFractions(e: Eq, v: string): Checked | null {
   if (relOf(e) !== '=') return null;
-  const dens: Node[] = [];
-  walk(e, n => { if (n.k === 'frac' && has(n.den, v) && !dens.some(d => key(d) === key(n.den))) dens.push(n.den); });
+  const dens: Bottom[] = [];
+  walk(e, n => { if (n.k === 'frac' && has(n.den, v) && !dens.some(d => key(d.den) === key(n.den))) dens.push(bottomOf(n.den)); });
   if (!dens.length) return null;
-  dens.sort((a, b) => toText(a).length - toText(b).length);
+  dens.sort((p, q) => toText(p.den).length - toText(q.den).length);
   // number bottoms too (1/x + 1/(x + 1) = 5/6 clears with 6x(x + 1)), so nothing is left over
-  let L = 1;
+  let L = dens.reduce((l, d) => (l * Math.abs(d.c)) / gcd(l, d.c), 1);
   walk(e, n => { if (n.k === 'frac' && n.den.k === 'num' && Number.isInteger(n.den.v) && n.den.v > 1) L = (L * n.den.v) / gcd(L, n.den.v); });
   if (L > 1e6) return null;
-  const lead = (k: number) => (k === 1 ? [] : [num(k)]);
-  const D = mul([...lead(L), ...dens.map(fresh)]);
-  const shown = dens.length === 1 && L === 1 ? fresh(dens[0]) : D;
+  // each piece as often as the bottom that has it most
+  const most: Bottom['parts'] = [];
+  for (const d of dens) for (const p of d.parts) {
+    // 1 − x is −(x − 1): one piece, not two
+    const turned = most.find(q => inOrder(q.b) === negated(p.b));
+    if (turned) { p.b = turned.b; if (p.n % 2) d.c = -d.c; }
+    const was = most.find(q => key(q.b) === key(p.b));
+    if (was) was.n = Math.max(was.n, p.n); else most.push({ ...p });
+  }
+  /** the number and the pieces left of it over this bottom */
+  const left = (c: number, parts: Bottom['parts'] = []): Node[] => {
+    const fs = most.flatMap(({ b, n }) => { const k = n - (parts.find(p => key(p.b) === key(b))?.n ?? 0); return k ? [k === 1 ? fresh(b) : pow(fresh(b), num(k))] : []; });
+    return L === c ? fs : [num(L / c), ...fs];
+  };
+  const product = (fs: Node[]) => (fs.length === 1 ? fs[0] : mul(fs));
+  // one bottom as it was written; several from their pieces
+  const D = dens.length === 1 && L === Math.abs(dens[0].c) ? fresh(dens[0].den) : product(left(1));
   const h = newHints();
   // each term's own bottom cancels against its copy in D before anything is multiplied out
-  const others = (i: number) => dens.filter((_, j) => j !== i).map(fresh);
   const over = (t: Node): Node => {
     if (t.k === 'neg') return negate(over(t.arg));
-    if (t.k === 'frac') {
-      const i = dens.findIndex(d => key(d) === key(t.den));
-      if (i >= 0) return mul([...lead(L), ...others(i), fresh(t.num)]);
-      if (t.den.k === 'num' && L % t.den.v === 0) return mul([...lead(L / t.den.v), ...dens.map(fresh), fresh(t.num)]);
-    }
-    if (t.k === 'mul') {
-      const fi = t.factors.findIndex(f => f.k === 'frac' && dens.some(d => key(d) === key(f.den)));
-      if (fi >= 0) {
-        const f = t.factors[fi] as Extract<Node, { k: 'frac' }>, i = dens.findIndex(d => key(d) === key(f.den));
-        return mul([...lead(L), ...others(i), ...t.factors.filter((_, j) => j !== fi).map(fresh), fresh(f.num)]);
-      }
-    }
-    return mul([fresh(D), fresh(t)]);
+    const fs = t.k === 'mul' ? t.factors : [t], sign = dens.length === 1 && L === -dens[0].c ? -1 : 1;
+    const i = fs.findIndex(f => f.k === 'frac' && (dens.some(d => key(d.den) === key(f.den)) || (f.den.k === 'num' && L % f.den.v === 0)));
+    if (i < 0) return mul([fresh(D), fresh(t)]);
+    const f = fs[i] as Extract<Node, { k: 'frac' }>, d = dens.find(x => key(x.den) === key(f.den));
+    const rest = [...(d ? left(d.c * sign, d.parts) : left((f.den as Extract<Node, { k: 'num' }>).v * sign)), ...fs.filter((_, j) => j !== i).map(fresh), fresh(f.num)];
+    return product(rest);
   };
   const clear = (side: Node) => simplify(expandAll(side.k === 'add' ? add(side.terms.map(over)) : over(side), h), h);
   const next = eq(clear(e.lhs), clear(e.rhs));
@@ -139,8 +161,8 @@ export function clearLetterFractions(e: Eq, v: string): Checked | null {
   walk(next, n => { if (n.k === 'frac' && has(n.den, v)) still = true; });
   if (still) return null;
   const r = checked(e, {
-    eq: next, label: `× ${toText(shown)} to clear fractions`, hints: h, factor: env => evaluate(D, env), select: null,
-    conditions: dens.map(d => `${toText(d)} ≠ 0`),
+    eq: next, label: `× ${toText(D)} to clear fractions`, hints: h, factor: env => evaluate(D, env), select: null,
+    conditions: dens.map(d => `${toText(d.den)} ≠ 0`),
   });
   return isErr(r) ? null : r;
 }
@@ -299,6 +321,11 @@ function noNiceFactors(cur: Eq, v: string, c: Rat[]): string {
 
 type Isolated = Checked[] | { error: string };
 const failure = (r: Isolated) => (Array.isArray(r) ? (r as { stuck?: string }).stuck : r.error);
+/** the same, and moves that ran out with the letter still tied up: they are no answer either */
+function unfinished(r: Isolated, v: string): string | undefined {
+  const last = Array.isArray(r) ? r[r.length - 1] : undefined;
+  return failure(r) ?? (last && !last.answer && has(last.eq, v) && solvedFor(last.eq) !== v && !splitCases(last.eq, v) ? `I can't isolate ${v} here yet.` : undefined);
+}
 /** these steps, and then the letter alone from where they end */
 function thenIsolate(first: Checked[], v: string, depth: number): Checked[] {
   const last = first[first.length - 1], end = last.eq;
@@ -309,10 +336,10 @@ function thenIsolate(first: Checked[], v: string, depth: number): Checked[] {
 /** the letter alone on one side, or as far as it goes. When no move frees it: where the sides can meet at
  *  all, both sides squared, and at the end the places they meet by value */
 export function isolate(e: Eq, v: string, depth = 0): Isolated {
-  const r = byMoves(e, v, depth), failed = failure(r);
+  const r = byMoves(e, v, depth), failed = unfinished(r, v), end = Array.isArray(r) && r.length ? r[r.length - 1].eq : e;
   if (depth || relOf(e) !== '=' || symbols(e).some(s => s !== v)) return r;
   // x² = cos x as |x| = √(cos x): the letter is on both sides still, and there it stays
-  const end = Array.isArray(r) && r.length ? r[r.length - 1].eq : e, round = failed ? /in circles/.test(failed) : mixed(e, v) && has(end.lhs, v) && has(end.rhs, v) && end.lhs.k === 'fn' && end.lhs.name === 'abs';
+  const round = failed ? /in circles/.test(failed) : mixed(e, v) && has(end.lhs, v) && has(end.rhs, v) && end.lhs.k === 'fn' && end.lhs.name === 'abs';
   if (!round && (!failed || /no real|cancel|Already solved|There is no/.test(failed))) return r;
   const edge = touching(e, v), met = Array.isArray(edge) ? thenIsolate(edge, v, depth) : edge ?? crossing(e, v);
   // a polynomial says where itself, unless squaring made it and added places that don't count
@@ -321,8 +348,8 @@ export function isolate(e: Eq, v: string, depth = 0): Isolated {
   if (sq) return sq;
   const at = round || /can't isolate/.test(failed!) ? meeting(e, v) : null;
   if (!at) return r;
-  const last = `I can't free ${v} here. ${at}`;
-  return round || !Array.isArray(r) ? { error: last } : Object.assign(r, { stuck: last });
+  const why = `I can't free ${v} here. ${at}`;
+  return round || !Array.isArray(r) ? { error: why } : Object.assign(r, { stuck: why });
 }
 
 /** moves alone. A letter that shows up many times and won't come loose may be hiding in one piece
@@ -330,12 +357,16 @@ export function isolate(e: Eq, v: string, depth = 0): Isolated {
 function byMoves(e: Eq, v: string, depth: number): Isolated {
   const first = depth < 3 ? opening(e, v) : null;
   if (first) return thenIsolate(first, v, depth);
-  const r = isolateDirect(e, v), failed = failure(r);
+  const r = isolateDirect(e, v), failed = unfinished(r, v);
   if (!failed || depth > 1 || /no real|cancel|Already solved|There is no/.test(failed)) return r;
   const seen = bySeeing(e, v, depth);
   if (seen || relOf(e) !== '=' || symbols(e).some(s => s !== v)) return seen ?? r;
-  const over = overOne(e, v), on = over && bySeeing(over.eq, v, depth);
-  return over && on ? withStuck([over, ...on], on) : r;
+  // with the bottoms cleared, or all of it over one power, the hidden piece may show
+  for (const first of [overOne(e, v), clearLetterFractions(e, v)]) {
+    const on = first && bySeeing(first.eq, v, depth);
+    if (first && on) return withStuck([first, ...on], on);
+  }
+  return r;
 }
 
 /** x + x/√(x² − 1) = 35/12: squared, the cross term is the same piece again */
@@ -347,7 +378,9 @@ function squared(e: Eq, v: string, depth: number): Checked[] | null {
   const h = newHints(), sq = (n: Node) => simplify(expandAll(simplify(pow(fresh(n), num(2)), h), h), h);
   const s = checked(e, { eq: eq(sq(e.lhs), sq(e.rhs)), label: 'square both sides', hints: h, factor: env => evaluate(e.lhs, env) + evaluate(e.rhs, env), select: null, implies: true, conditions: ['squaring can add solutions: check the answers'] });
   const next = isErr(s) ? null : bySeeing(s.eq, v, depth);
-  return !isErr(s) && next ? withStuck([s, ...next], next) : null;
+  // A = c again, or |A| = c, is where it began
+  const back = next?.[next.length - 1].eq, round = back && (key(back) === key(e) || (back.lhs.k === 'fn' && back.lhs.name === 'abs' && key(back.lhs.arg) === key(e[side])));
+  return !isErr(s) && next && !round ? withStuck([s, ...next], next) : null;
 }
 
 /** cos⁻¹(x/2) = 2π/9: one function of the letter against a number, so undoing it comes before × 18 */
@@ -374,6 +407,14 @@ function bySeeing(e: Eq, v: string, depth: number): Checked[] | null {
     return Object.assign(steps, { stuck: more.error });
   }
   return never;
+}
+
+/** −2√3 sin x is sin x with a number in front: what is left without it */
+function numberApart(t: Node, v: string): Node {
+  if (t.k === 'neg') return numberApart(t.arg, v);
+  if (t.k === 'frac' && !has(t.den, v)) return numberApart(t.num, v);
+  const fs = t.k === 'mul' ? t.factors.filter(f => has(f, v)) : [t];
+  return fs.length === 1 ? fs[0] : { ...(t as Extract<Node, { k: 'mul' }>), factors: fs };
 }
 
 function isolateDirect(e: Eq, v: string): Checked[] | { error: string } {
@@ -535,11 +576,13 @@ function isolateDirect(e: Eq, v: string): Checked[] | { error: string } {
           continue;
         }
       }
+      // 1 + tan x = √2 tan x is one piece throughout: it is gathered like a letter, not undone
+      const pieces = [cur.lhs, cur.rhs].flatMap(S => (S.k === 'add' ? S.terms : [S])).filter(t => has(t, v)).map(t => key(numberApart(t, v))), onePiece = new Set(pieces).size === 1;
       // 3∛(5x³ − 5x) = 3x: the number in front goes first, so the root can be undone
-      const led = (['lhs', 'rhs'] as const).map(k => { const S = cur[k]; if (S.k !== 'mul') return null; const c = S.factors.filter(f => !has(f, v)), r = S.factors.filter(f => has(f, v)); return c.length === 1 && r.length === 1 && inverseOf(r[0]) && r[0].k !== 'frac' && !(r[0].k === 'pow' && r[0].exp.k === 'num') ? c[0] : null; }).find(Boolean);
+      const led = onePiece ? null : (['lhs', 'rhs'] as const).map(k => { const S = cur[k]; if (S.k !== 'mul') return null; const c = S.factors.filter(f => !has(f, v)), r = S.factors.filter(f => has(f, v)); return c.length === 1 && r.length === 1 && inverseOf(r[0]) && r[0].k !== 'frac' && !(r[0].k === 'pow' && r[0].exp.k === 'num') ? c[0] : null; }).find(Boolean);
       if (led && push(divideBoth(cur, led.id))) continue;
       // undo an outer function first (√(x + 1) = x − 1 → square), else gather the v terms on the left
-      const wrapped = (['lhs', 'rhs'] as const).find(k => inverseOf(cur[k]) && cur[k].k !== 'frac');
+      const wrapped = onePiece ? undefined : (['lhs', 'rhs'] as const).find(k => inverseOf(cur[k]) && cur[k].k !== 'frac');
       if (wrapped && push(peel(cur, cur[wrapped].id))) {
         if (hasExpandable(cur)) push({ eq: eq(expandAll(cur.lhs, newHints()), expandAll(cur.rhs, newHints())), label: 'expand', hints: newHints(), factor: one, select: null });
         continue;
@@ -586,10 +629,9 @@ function isolateDirect(e: Eq, v: string): Checked[] | { error: string } {
       else if (hasExpandable(side)) { const h = newHints(); ok = push({ eq: replace(cur, side.id, expandAll(side, h)), label: 'expand', hints: h, factor: one, select: null }); }
       else {
         const h = newHints();
-        const f = factorCommon(side, h);
-        if (f && f.k === 'mul' && f.factors.filter(x => has(x, v)).length === 1 && key(f.factors.find(x => has(x, v))!) === v) {
-          ok = push({ eq: replace(cur, side.id, f), label: `factor out ${v}`, hints: h, factor: one, select: null });
-        }
+        // 2x − √3 x, and 2 sin x − √3 sin x the same way
+        const f = factorCommon(side, h), lone = f?.k === 'mul' ? f.factors.filter(x => has(x, v)) : [];
+        if (f && lone.length === 1 && lone[0].k !== 'add') ok = push({ eq: replace(cur, side.id, f), label: `factor out ${toText(lone[0])}`, hints: h, factor: one, select: null });
       }
     } else if (side.k === 'mul') {
       const withV = side.factors.filter(x => has(x, v));

@@ -140,6 +140,11 @@ export function inTermsOf(n: Node, g: Node, t: string, v: string): Node | null {
     const rest = whole(add(left), g, t, v);
     return rest ? { ...n, terms: [...(parts.filter(Boolean) as Node[]), ...(rest.k === 'add' ? rest.terms : [rest])] } : null;
   }
+  if (n.k === 'mul') {
+    // 2√2 sin x cos x: the numbers stand aside, and sin x cos x is (t² − 1)/2 for t = sin x + cos x
+    const still = n.factors.filter(f => !has(f, v)), moving = n.factors.filter(f => has(f, v)), w2 = still.length && moving.length > 1 ? whole(mul(moving), g, t, v) : null;
+    if (w2) return mul([...still, w2]);
+  }
   const ks: Node[] = [];
   for (const c of children(n)) { const k = inTermsOf(c, g, t, v); if (!k) return null; ks.push(k); }
   return withChildren(n, ks);

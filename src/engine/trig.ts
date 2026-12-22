@@ -13,6 +13,7 @@ import { expandAll } from './rewrite';
 import { newHints } from './simplify';
 import { negate, fresh, gcd } from './terms';
 import { has, tidy } from './small';
+import { Waves, waveProduct } from './wavefactors';
 
 type Wave = 'sin' | 'cos';
 const WAVES = ['sin', 'cos', 'tan'];
@@ -30,16 +31,22 @@ function exact(x: number): Node | null {
   }
   return null;
 }
-/** m·v + b as an angle, b a part of π */
+/** an angle's number as p/q: angles are worked out closely, so sevenths and fifteenths are told apart too */
+function fraction(x: number): { p: number; q: number } | null {
+  for (let q = 1; q <= 90; q++) { const p = Math.round(x * q); if (Math.abs(x * q - p) < 1e-9 * q && Math.abs(p) < 1e6) return { p, q }; }
+  return null;
+}
+/** m·v + b as an angle: b a part of π, and m a fraction or a part of π too (sin πx) */
 interface Angle { m: number; b: number }
+const turnsWith = (m: number) => (fraction(m) ? 1 : fraction(m / Math.PI) ? Math.PI : 0);
 function angleOf(n: Node, v: string): Angle | null {
   if (symbols(n).some(s => s !== v && s !== 'π')) return null;
   const at = (x: number) => evaluate(n, { [v]: x }), b = at(0), m = at(1) - b;
-  return [m, b].every(Number.isFinite) && Math.abs(at(2.3) - 2.3 * m - b) < 1e-9 && ratio(m, 1) && ratio(b / Math.PI, 1) ? { m, b } : null;
+  return [m, b].every(Number.isFinite) && Math.abs(at(2.3) - 2.3 * m - b) < 1e-9 && turnsWith(m) && fraction(b / Math.PI) ? { m, b } : null;
 }
 function angle({ m, b }: Angle, v: string): Node {
-  const part = (x: number, of: Node): Node | null => { const r = ratio(x, 1)!; if (!r.p) return null; const top = Math.abs(r.p) === 1 ? of : mul([num(Math.abs(r.p)), of]), q = r.q === 1 ? top : frac(top, num(r.q)); return r.p < 0 ? negate(q) : q; };
-  const ts = [part(m, sym(v)), part(b / Math.PI, sym('π'))].filter((t): t is Node => !!t);
+  const part = (x: number, ...of: Node[]): Node | null => { const r = fraction(x)!; if (!r.p) return null; const fs = Math.abs(r.p) === 1 ? of : [num(Math.abs(r.p)), ...of], top = fs.length > 1 ? mul(fs) : fs[0], q = r.q === 1 ? top : frac(top, num(r.q)); return r.p < 0 ? negate(q) : q; };
+  const ts = [turnsWith(m) === Math.PI ? part(m / Math.PI, sym('π'), sym(v)) : part(m, sym(v)), part(b / Math.PI, sym('π'))].filter((t): t is Node => !!t);
   return ts.length === 2 ? add(ts) : ts[0] ?? num(0);
 }
 
@@ -202,6 +209,39 @@ const times = (c: number, t: Term, v: string) => { const k = exact(c); return k 
 /** the bottom of c: 2 cos x + 1 reads better than cos x + 1/2 */
 const whole = (c: number) => ratio(c, 1)?.q ?? 1;
 
+/** sin x + √3 cos x = 2 sin 4x: a sine and a cosine of the same angle are one wave turned by a part of π, and
+ *  then two waves of the same size are left, which sum to a product */
+function turned(e: Eq, v: string): Way[] {
+  const zero = tidy(expandAll(add([fresh(e.lhs), negate(fresh(e.rhs))]), newHints())), ts = (zero.k === 'add' ? zero.terms : [zero]).map(n => termOf(n, v));
+  if (ts.length < 3 || ts.length > 4 || ts.some(t => !t || t.a.b)) return [];
+  const T = ts as Term[], said: string[] = [], by = [...new Set(T.map(t => t.a.m))].map(m => {
+    const s = T.find(t => t.a.m === m && t.name === 'sin'), c = T.find(t => t.a.m === m && t.name === 'cos'), only = s ?? c!;
+    if (!s || !c) return only;
+    const one: Term = { c: Math.sign(s.c) * Math.hypot(s.c, c.c), name: 'sin', a: { m, b: Math.atan(c.c / s.c) } };
+    if (fraction(one.a.b / Math.PI)) said.push(`${nice(tidy(add([mul([exact(s.c) ?? num(NaN), wave(s, v)]), mul([exact(c.c) ?? num(NaN), wave(c, v)])])))} = ${nice(tidy(mul([exact(one.c) ?? num(NaN), wave(one, v)])))}`);
+    return fraction(one.a.b / Math.PI) ? one : only;
+  });
+  const [p, q] = by, size = exact(Math.abs(p.c));
+  if (by.length !== 2 || !said.length || !size || Math.abs(Math.abs(p.c) - Math.abs(q.c)) > 1e-9) return [];
+  const to = eq(wave(p, v), p.c * q.c < 0 ? wave(q, v) : negate(wave(q, v)));
+  return [{ to, label: `one wave: ${said.join(' and ')}`, k: () => 1 / p.c, cost: 2.4 }];
+}
+
+/** waves on both sides that no one pair opens: the whole sum as a product, found by its factors in tan(x/2) */
+function factored(e: Eq, v: string, base: number): Way | null {
+  const f = (x: number) => evaluate(e.lhs, { [v]: x }) - evaluate(e.rhs, { [v]: x }), W = waveProduct(at => f(at / base));
+  if (!W) return null;
+  const said = (w: Waves) => {
+    // from the fastest wave down, sines first
+    const ts = w.cos.flatMap((c, k) => [{ c, k, name: 'cos' as Wave }, { c: w.sin[k], k, name: 'sin' as Wave }]).reverse().filter(t => t.c), top = scale(ts.map(t => t.c)) * Math.sign(scale(ts.map(t => t.c)) * ts[0].c);
+    const node = add(ts.map(t => (t.k ? mul([num(Math.abs(t.c * top)), fn(t.name, angle({ m: t.k * base, b: 0 }, v))]) : num(Math.abs(t.c * top)))).map((n, i) => (ts[i].c * top < 0 ? negate(n) : n)));
+    return tidy(ts.length > 1 ? node : node.terms[0]);
+  };
+  const [a, b] = W.map(said).sort((p, q) => Number(q.k !== 'add') - Number(p.k !== 'add')), to = key(a) === key(b) ? pow(a, num(2)) : mul([a, b]);
+  const x = PTS.find(p => Math.abs(f(p)) > 0.1);
+  return x === undefined ? null : { to: eq(to, num(0)), label: 'the waves factored', k: () => evaluate(to, { [v]: x }) / f(x), cost: 6 };
+}
+
 /* ---------- which one ---------- */
 
 /** the rewriting that brings a trig equation closest to its answers, or null when it is in one wave already */
@@ -212,11 +252,14 @@ export function trigStep(e: Eq, v: string): Checked | null {
   const V = valuesOf(e, v);
   if (V.xs.length < 20) return null;
   // the slowest wave everything is made of: 2x and 3x turn with x
-  const q = ws.reduce((l, w) => { const r = ratio(w.angle.m, 1)!; return l * r.q / gcd(l, r.q); }, 1), base = ws.reduce((g, w) => gcd(g, Math.round(Math.abs(w.angle.m) * q)), 0) / q;
+  const unit = turnsWith(ws[0].angle.m), rs = ws.map(w => fraction(w.angle.m / unit));
+  if (rs.some(r => !r)) return null;
+  const q = rs.reduce((l, r) => l * r!.q / gcd(l, r!.q), 1), base = rs.reduce((g, r) => gcd(g, Math.round(Math.abs(r!.p / r!.q) * q)), 0) / q * unit;
   const ms = [1, 2, 3, 4, 5, 6, 8].map(k => k * base);
-  const ways = [...oneFunction(V, v, ms), ...toProduct(e, v), ...oneWave(V, v, ms), ...waveTimes(V, v, ms)].sort((a, b) => a.cost - b.cost);
+  const ways = [...oneFunction(V, v, ms), ...toProduct(e, v), ...turned(e, v), ...oneWave(V, v, ms), ...waveTimes(V, v, ms)].sort((a, b) => a.cost - b.cost);
   for (const w of ways) { const r = take(e, w, v); if (r) return r; }
-  return null;
+  const last = factored(e, v, base);
+  return last && take(e, last, v);
 }
 
 function take(e: Eq, w: Way, v: string): Checked | null {
@@ -237,32 +280,32 @@ export function tansApart(e: Eq, v: string): Checked | null {
 
 /* ---------- every solution ---------- */
 
-/** angles that repeat: at + k·turn·π, for every whole number k */
-export interface Family { at: Node; turn: number }
+/** angles that repeat: at + k·turn·unit, for every whole number k. The unit is π, or 1 when the wave is in πx */
+export interface Family { at: Node; turn: number; unit: number }
 /** the same, written out: at may start with ±; a turn of 0 is one answer on its own */
-export interface Rule { at: string; turn: number }
+export interface Rule { at: string; turn: number; unit: number }
 
 /** sin x = 1/2 has more than π/6. From the step that took sin⁻¹ (peeled: L = sin⁻¹ B, L linear in v)
  *  and the answer v = A: every solution, as one family or two */
 export function families(peeled: Eq, answer: Eq, v: string): Family[] | null {
   const inverse = (n: Node) => n.k === 'fn' && /^a(sin|cos|tan)$/.test(n.name), [L, R] = inverse(peeled.rhs) ? [peeled.lhs, peeled.rhs] : [peeled.rhs, peeled.lhs];
   if (R.k !== 'fn' || !inverse(R) || solvedFor(answer) !== v || symbols(L).some(s => s !== v && s !== 'π')) return null;
-  const f = (x: number) => evaluate(L, { [v]: x }), b = f(0), m = f(1) - b, r = ratio(m, 1);
-  if (!r || Math.abs(f(2.3) - 2.3 * m - b) > 1e-9) return null;
+  const f = (x: number) => evaluate(L, { [v]: x }), b = f(0), m = f(1) - b, unit = turnsWith(m) === Math.PI ? 1 : Math.PI;
+  if (!turnsWith(m) || Math.abs(f(2.3) - 2.3 * m - b) > 1e-9) return null;
   const A = answer.lhs.k === 'sym' && answer.lhs.name === v ? answer.rhs : answer.lhs, name = R.name.slice(1);
   if (symbols(A).some(s => s !== 'π')) return null;
-  const turn = (name === 'tan' ? 1 : 2) / Math.abs(m);
+  const turn = (name === 'tan' ? 1 : 2) * Math.PI / unit / Math.abs(m), r = fraction(m * unit / Math.PI)!, front = tidy(frac(unit === 1 ? mul([num(r.p), sym('π')]) : num(r.p), num(r.q)));
   // the second family: L = π − sin⁻¹ B, or L = −cos⁻¹ B, solved for v the same way
   const other = name === 'sin' ? add([sym('π'), negate(fresh(R))]) : name === 'cos' ? negate(fresh(R)) : null;
-  const plain = tidy(add([fresh(L), tidy(negate(mul([exact(m)!, sym(v)])))]));
-  const second = other && tidy(expandAll(tidy(frac(add([other, negate(plain)]), exact(m)!)), newHints()));
-  const same = (x: number, y: number) => { const d = (x - y) / (turn * Math.PI); return Math.abs(d - Math.round(d)) < 1e-9; };
-  return [{ at: A, turn }, ...(second && !same(evaluate(second, {}), evaluate(A, {})) ? [{ at: second, turn }] : [])];
+  const plain = tidy(add([fresh(L), tidy(negate(mul([fresh(front), sym(v)])))]));
+  const second = other && tidy(expandAll(tidy(frac(add([other, negate(plain)]), front)), newHints()));
+  const same = (x: number, y: number) => { const d = (x - y) / (turn * unit); return Math.abs(d - Math.round(d)) < 1e-9; };
+  return [{ at: A, turn, unit }, ...(second && !same(evaluate(second, {}), evaluate(A, {})) ? [{ at: second, turn, unit }] : [])];
 }
 
-const step = (turn: number) => { const r = ratio(turn, 1)!; return `${r.p === 1 ? '' : r.p}kπ${r.q === 1 ? '' : `/${r.q}`}`; };
+const step = ({ turn, unit }: Rule) => { const r = fraction(turn)!; return `${r.p === 1 ? '' : r.p}k${unit === 1 ? '' : 'π'}${r.q === 1 ? '' : `/${r.q}`}`; };
 /** x = π/6 + 2kπ */
-export const ruleText = (v: string, f: Rule) => `${v} = ${!f.turn ? f.at : f.at === '0' ? step(f.turn) : `${f.at} + ${step(f.turn)}`}`;
+export const ruleText = (v: string, f: Rule) => `${v} = ${!f.turn ? f.at : f.at === '0' ? step(f) : `${f.at} + ${step(f)}`}`;
 const spoken = (fs: Rule[], v: string) => `every solution: ${fs.map(f => ruleText(v, f)).join(' or ')}, for any whole number k`;
 
 /** the families of all cases as the fewest rules, without the angles where the equation as given has no
@@ -271,17 +314,17 @@ const spoken = (fs: Rule[], v: string) => `every solution: ${fs.map(f => ruleTex
 export function everySolution(origin: Eq, v: string, fams: Family[], alone: Node[] = []): { text: string; rules: Rule[] } | null {
   const repeating = joined(origin, v, fams);
   if (!repeating) return null;
-  const once = alone.map(n => ({ at: toText(n), x: evaluate(n, {}) })).filter((a, i, all) => all.findIndex(b => Math.abs(a.x - b.x) < 1e-9) === i && !fams.some(f => Math.abs(remainder((a.x - evaluate(f.at, {})) / Math.PI, f.turn)) < 1e-9));
-  const rules = [...once.map(a => ({ at: a.at, turn: 0 })), ...repeating];
+  const once = alone.map(n => ({ at: toText(n), x: evaluate(n, {}) })).filter((a, i, all) => all.findIndex(b => Math.abs(a.x - b.x) < 1e-9) === i && !fams.some(f => Math.abs(remainder((a.x - evaluate(f.at, {})) / f.unit, f.turn)) < 1e-9));
+  const rules = [...once.map(a => ({ at: a.at, turn: 0, unit: 1 })), ...repeating];
   return { text: spoken(rules, v), rules };
 }
 
-/** how long each wave in it takes to come round, as parts of π: sin(x/5) has 10 */
-function periods(e: Eq, v: string): { p: number; q: number }[] {
+/** how long each wave in it takes to come round, in this unit: sin(x/5) has 10 parts of π */
+function periods(e: Eq, v: string, unit: number): { p: number; q: number }[] {
   const out: { p: number; q: number }[] = [];
   walk(e, n => {
     if (n.k !== 'fn' || !WAVES.includes(n.name) || !has(n.arg, v)) return;
-    const f = (x: number) => evaluate(n.arg, { [v]: x }), m = f(1) - f(0), r = Math.abs(f(2.3) - f(0) - 2.3 * m) < 1e-9 ? ratio((n.name === 'tan' ? 1 : 2) / Math.abs(m), 1) : null;
+    const f = (x: number) => evaluate(n.arg, { [v]: x }), m = f(1) - f(0), r = Math.abs(f(2.3) - f(0) - 2.3 * m) < 1e-9 ? fraction((n.name === 'tan' ? 1 : 2) * Math.PI / unit / Math.abs(m)) : null;
     if (r) out.push(r);
   });
   return out;
@@ -290,36 +333,38 @@ function periods(e: Eq, v: string): { p: number; q: number }[] {
 /** the families as the fewest rules that hold in the equation as given; null when it doesn't repeat
  *  itself (x² + 1 = cos x holds at 0 and at no other 2kπ) */
 function joined(origin: Eq, v: string, fams: Family[]): Rule[] | null {
+  const unit = fams[0].unit;
+  if (fams.some(f => f.unit !== unit)) return null;
   const holds = (x: number) => { const L = evaluate(origin.lhs, { [v]: x }), R = evaluate(origin.rhs, { [v]: x }), size = 1 + Math.abs(L) + Math.abs(R); return size < 1e9 && Math.abs(L - R) <= 1e-7 * size; };
   const none = (x: number) => !Number.isFinite(evaluate(origin.lhs, { [v]: x }) - evaluate(origin.rhs, { [v]: x }));
-  const again = (x: number, turn: number) => [1, 2, -1].every(k => holds(x + k * turn * Math.PI) || none(x + k * turn * Math.PI));
-  const parts = fams.map(f => ratio(evaluate(f.at, {}) / Math.PI, 1)), turns = fams.map(f => ratio(f.turn, 1)!);
+  const again = (x: number, turn: number) => [1, 2, -1].every(k => holds(x + k * turn * unit) || none(x + k * turn * unit));
+  const parts = fams.map(f => fraction(evaluate(f.at, {}) / unit)), turns = fams.map(f => fraction(f.turn)!);
   if (parts.some(p => !p)) {
     // angles with no part of π for a name (sin⁻¹(1/3)) stay the families they are
-    const seen: Family[] = fams.filter((f, i) => holds(evaluate(f.at, {})) && again(evaluate(f.at, {}), f.turn) && fams.findIndex(g => g.turn === f.turn && Math.abs(remainder((evaluate(g.at, {}) - evaluate(f.at, {})) / Math.PI, f.turn)) < 1e-9) === i);
-    return seen.length ? seen.map(f => ({ at: toText(f.at), turn: f.turn })) : null;
+    const seen: Family[] = fams.filter((f, i) => holds(evaluate(f.at, {})) && again(evaluate(f.at, {}), f.turn) && fams.findIndex(g => g.turn === f.turn && Math.abs(remainder((evaluate(g.at, {}) - evaluate(f.at, {})) / unit, f.turn)) < 1e-9) === i);
+    return seen.length ? seen.map(f => ({ at: toText(f.at), turn: f.turn, unit })) : null;
   }
   // all of them in steps of π/D round one full turn of N steps
   const lcm = (a: number, b: number) => a * b / gcd(a, b);
   const round = (all: { p: number; q: number }[]) => { const D = [...parts, ...all].reduce((l, r) => lcm(l, r!.q), 1); return { D, N: all.reduce((l, r) => lcm(l, r.p * D / r.q), 2 * D) }; };
   // sin x + sin(x/5) = 2 holds at 5π/2 and not at π/2: far enough for every wave in it to come round
-  const wide = round([...turns, ...periods(origin, v)]), { D, N } = wide.N > 5000 ? round(turns) : wide;
+  const wide = round([...turns, ...periods(origin, v, unit)]), { D, N } = wide.N > 5000 ? round(turns) : wide;
   if (N > 5000) return null;
   const on = new Set<number>();
-  fams.forEach((_, i) => { const d = turns[i].p * D / turns[i].q; for (let a = parts[i]!.p * D / parts[i]!.q, k = 0; k < N / d; k++, a += d) { const n = ((Math.round(a) % N) + N) % N; if (holds(n * Math.PI / D)) on.add(n); } });
-  if (!on.size || ![...on].some(n => again(n * Math.PI / D, N / D))) return null;
+  fams.forEach((_, i) => { const d = turns[i].p * D / turns[i].q; for (let a = parts[i]!.p * D / parts[i]!.q, k = 0; k < N / d; k++, a += d) { const n = ((Math.round(a) % N) + N) % N; if (holds(n * unit / D)) on.add(n); } });
+  if (!on.size || ![...on].some(n => again(n * unit / D, N / D))) return null;
   const rules: { a: number; d: number }[] = [], covered = new Set<number>();
   for (let d = 1; d <= N; d++) if (N % d === 0) for (let a = 0; a < d; a++) {
     const all = Array.from({ length: N / d }, (_, k) => a + k * d);
     if (all.every(n => on.has(n)) && all.some(n => !covered.has(n))) { rules.push({ a, d }); all.forEach(n => covered.add(n)); }
   }
-  const at = (a: number) => toText(tidy(frac(mul([num(a), sym('π')]), num(D)))), out: Rule[] = [], done = new Set<number>();
+  const at = (a: number) => toText(tidy(frac(unit === 1 ? num(a) : mul([num(a), sym('π')]), num(D)))), out: Rule[] = [], done = new Set<number>();
   rules.forEach(({ a, d }, i) => {
     if (done.has(i)) return;
     // 2π/3 and 4π/3 over a full turn are ±2π/3
     const j = rules.findIndex((r, k) => k > i && r.d === d && r.a === d - a);
     if (a && j > 0 && 2 * a !== d) done.add(j);
-    out.push({ at: a && j > 0 ? `±${at(a)}` : at(a), turn: d / D });
+    out.push({ at: a && j > 0 ? `±${at(a)}` : at(a), turn: d / D, unit });
   });
   return out;
 }

@@ -131,13 +131,13 @@ function byNumbers(k, problem, got) {
   return `no plain-number check for ${k} here`;
 }
 
-/** "x = ±π/3 + 2kπ" as the angles from 0 up to 2π */
+/** "x = ±π/3 + 2kπ" as the answers from 0 up to 2π */
 function overOneTurn(rules) {
   const T = 2 * Math.PI, out = [];
-  for (const { at, turn } of rules) for (const a of at.startsWith('±') ? [at.slice(1), `-(${at.slice(1)})`] : [at]) {
+  for (const { at, turn, unit } of rules) for (const a of at.startsWith('±') ? [at.slice(1), `-(${at.slice(1)})`] : [at]) {
     const from = evaluate(parseExpr(a.replace(/−/g, '-')), {});
     if (!turn) { out.push(from); continue; }
-    for (let k = -200; k <= 200; k++) { const x = from + k * turn * Math.PI; if (x > -1e-9 && x < T - 1e-9 && !out.some(y => Math.abs(x - y) < 1e-9)) out.push(x); }
+    for (let k = -200; k <= 200; k++) { const x = from + k * turn * unit; if (x > -1e-9 && x < T - 1e-9 && !out.some(y => Math.abs(x - y) < 1e-9)) out.push(x); }
   }
   return out;
 }

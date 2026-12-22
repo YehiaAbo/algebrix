@@ -441,10 +441,18 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
   engine and the menus, "as much competition problems", linear algebra with animations "being really
   nice", maybe sets; then "keep clean code" and problems picked "intentionally" to make Algebrix fail;
   then "really finish up the ui/ux make it a proper proffesional product … final integration".
-  - *Engine:* 245 competition problems in three sets (`playtest/problems/comp*.txt`), each batch chosen to
-    fail. Added by idea, never by problem: sums that telescope once rewritten (Gosper), symmetry and
-    unwritten substitutions in integrals, every cubic, roots inside roots, leading terms for limits,
-    power series, Σ 1/(n + a)ʲ. Matrices by row operations, sets by regions and named laws.
+  - *Engine:* 431 competition problems in six sets (`playtest/problems/comp*.txt`, `hard1.txt`), each batch
+    chosen to fail; with the book sets, all 739 of the bank are solved by `e`. Added by idea, never by
+    problem: sums that telescope once rewritten (Gosper), symmetry and unwritten substitutions in
+    integrals, integrals read backwards from their own pieces, every cubic, roots inside roots, leading
+    terms for limits, power series, Σ 1/(n + a)ʲ. Matrices by row operations, sets by regions and named laws.
+  - *Equations no move frees* (cos x = x, 3ˣ + 4ˣ = 5ˣ): count how often the sides can meet (which way each
+    runs, the slopes, sign changes), find where, and say why there are no more. A decimal says ≈ and stays
+    under the line. Sides that only touch, or never meet, say that.
+  - *Waves:* sums of sines and cosines on both sides factor (by whole-number factors in tan(x/2)), a sine and
+    a cosine of one angle become one wave, and waves in πx have every solution (t = 1 + 12k).
+  - *Cases:* `e` works every case to its end, lands on one that fits the original, says all the answers
+    together and crosses out the ones that fail.
   - *Graph:* the caption "each row is a plane" and the empty card around it went ("try to have something
     useful/editable in that graph section"). One card: the picture, and a list that can be typed over.
     Matrices as arrows you drag, sums as bars, sets as a Venn diagram.
