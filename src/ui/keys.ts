@@ -9,6 +9,7 @@ import { openKeyOf } from './hub';
 import { $, MOVE_KEYS, OP_KEYS, escapeHtml } from './shared';
 import type { App } from './app';
 import { notationAt, noteTex } from './notation';
+import { mathMark, upgradeMath } from './mathlabel';
 import { mathField, field } from './mathfield';
 
 export function bind(this: App) {
@@ -322,8 +323,9 @@ export function renderNotation(this: App) {
   const N = this.nota;
   host.hidden = !N;
   if (!N) return;
-  host.innerHTML = N.items.map((n, i) => `<button type="button" class="nota${i === N.i ? ' on' : ''}" data-i="${i}"><b>${escapeHtml(n.look)}</b><span>${escapeHtml(n.name)}</span></button>`).join('')
+  host.innerHTML = N.items.map((n, i) => `<button type="button" class="nota${i === N.i ? ' on' : ''}" data-i="${i}"><b>${n.insert[0] === '\\' ? mathMark(n.look) : escapeHtml(n.look)}</b><span>${escapeHtml(n.name)}</span></button>`).join('')
     + '<span class="nota-tip"><kbd>↓</kbd><kbd>↑</kbd> pick <kbd>Tab</kbd> take</span>';
+  upgradeMath(host, 21);
   host.querySelectorAll<HTMLButtonElement>('.nota').forEach(b => b.addEventListener('mousedown', ev => { ev.preventDefault(); this.takeNotation(Number(b.dataset.i)); }));
   // under the word being typed: where the cursor is
   const box = $('input'), caret = box.querySelector('.mq-cursor') ?? box;

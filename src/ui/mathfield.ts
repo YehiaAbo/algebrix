@@ -11,12 +11,14 @@
 //   lim  lim with the cursor under it: lim x->0 sin x / x
 //   d/dx a ( or space after the dx of d/dx, dy/dx, ∂/∂x leaves the fraction: d/dx(x^2)
 //   ->   →, and in a subscript - and + stay there (x → 0⁺) instead of leaving it
+//   xbar x̄, vec u, bold u, u dot v (ui/letterfield.ts)
 //   space leaves a power, a subscript or a bound; elsewhere it types nothing (spacing is the math's)
 import '../vendor/mathquill/mathquill.js';
 import '../vendor/mathquill/mathquill.css';
 import { latexToText } from '../engine/latex';
 import { OPERATORS } from '../engine/parse';
-import { matrixTyping, Cell, Grid } from './matrixfield';
+import { matrixTyping, Cell, Editor, Grid } from './matrixfield';
+import { letterTyping } from './letterfield';
 
 /** MathQuill's editable field, as far as this file uses it */
 interface MQField {
@@ -88,6 +90,7 @@ declare global { interface Window { MathQuill: { getInterface(v: 3): { MathField
 /** a matrix, cases or aligned grid (vendor/mathquill: Algebrix additions): its cells row by row */
 interface MQMatrix extends MQNode { env: string; spec: string; rows: number; cols: number; blocks: MQNode[] }
 
+
 const OPTIONS = {
   spaceBehavesLikeTab: false,
   restrictMismatchedBrackets: true,
@@ -131,6 +134,7 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
       const own = mx ? (k === 'Backspace' && edit(() => mx.back())) || (k === 'Shift-Enter' && edit(() => mx.type(';'))) : (k === 'Enter' && grid('row')) || (k === 'Backspace' && grid('del'));
       if (own) { e.preventDefault(); changed(); return; }
       if (opts.onKey?.(e)) { e.preventDefault(); return; }
+      if (k === 'Ctrl-B' || k === 'Meta-B') { e.preventDefault(); edit(() => { letters.bold(); return true; }); changed(); return; }
       mq.keystroke(k, e);
       // Tab steps out of a slot inside the box, never out of the box: focus leaving it would strand the keys
       if (k === 'Tab' || k === 'Shift-Tab') e.preventDefault();
@@ -197,10 +201,14 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
 
   /** several editor steps that the box hears of as one */
   const edit = (f: () => boolean) => { const was = quiet; quiet = true; try { return f(); } finally { quiet = was; } };
-  const mx = opts.matrices ? matrixTyping({
+  const editor: Editor = {
     cursor: cur as never, isGrid: (n): n is Grid => n instanceof window.MathQuill.Matrix, keystroke: k => mq.keystroke(k), write: s => mq.write(s),
     type: t => type(t), leave: n => leave(n as never), swallowed: (n: Cell) => ownBracket.has(n as never),
-  }) : null;
+  };
+  const mx = opts.matrices ? matrixTyping(editor) : null;
+  const letters = letterTyping({ ...editor, before: () => before(), cmd: s => mq.cmd(s) });
+  /** text put in whole is no longer being said: its letters stay letters */
+  let given = false;
 
   /** a typed key may take several editor steps (int, then into its bound): the box hears of it once */
   function typeOnce(t: string) {
@@ -216,6 +224,7 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
     { const sel = mq.selection(); if (sel.endIndex > sel.startIndex && sel.startIndex === 0 && sel.endIndex >= sel.latex.length) mq.keystroke('Backspace'); }
     if (t === '&' && grid('col')) return;
     if (mx?.type(t)) return;
+    if (!given && letters.type(t)) return;
     const w = where();
     const big = w && (w.seq === '\\int' || w.seq === '\\sum' || w.seq === '\\prod');
     const inSub = w && w.cmd.sub === w.block;
@@ -377,10 +386,10 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
     set value(text: string) {
       // typed in key by key, as you would type it: the text keeps its shape (I(5) stays a call of I
       // even before I means anything, and a start like f( stays open)
-      quiet = true;
+      quiet = given = true;
       mq.latex('');
       for (const ch of text) type(ch);
-      quiet = false;
+      quiet = given = false;
       host.classList.toggle('mf-empty', mq.latex() === '');
     },
     before,

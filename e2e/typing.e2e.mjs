@@ -24,6 +24,26 @@ export const tests = {
     }
   },
 
+  async 'a letter that wears something is typed as it is said: xbar, muhat, vec u, bold u, u dot v; Ctrl+B; the cards offer them'({ p, key, load, assert }) {
+    await load('x = 1');
+    const tex = () => p.evaluate(() => window.field('input').latex());
+    for (const [said, want] of [['xbar+1', '\\bar{x}+1'], ['muhat=3', '\\hat{\\mu}=3'], ['thetahat=2', '\\hat{\\theta}=2'], ['xdot+yddot', '\\dot{x}+\\ddot{y}'], ['hat theta+1', '\\hat{\\theta}+1'],
+      ['m vec a', 'm\\vec{a}'], ['u dot v=3', 'u\\cdot v=3'], ['|bold u+bold v|^2', '\\left|\\mathbf{u}+\\mathbf{v}\\right|^{2}'], ['xbar1+xbar23', '\\bar{x}_{1}+\\bar{x}_{23}'], ['cbar/2+1', '\\frac{\\bar{c}}{2}+1'], ['x bar', 'xbar']]) {
+      await key('n'); await p.keyboard.type(said, { delay: 8 });
+      assert(await tex() === want, `${said}: ${await tex()} (meant ${want})`);
+      await key('Escape', 'Escape');
+    }
+    await key('n'); await p.keyboard.type('F'); await key('Control+b'); await p.keyboard.type('=ma'); await key('Control+b');
+    assert(await tex() === '\\mathbf{F}=m\\mathbf{a}', `Ctrl+B on the letter before: ${await tex()}`);
+    await key('Control+b');
+    assert(await tex() === '\\mathbf{F}=ma', `and off: ${await tex()}`);
+    await key('Escape', 'Escape', 'n'); await p.keyboard.type('vec');
+    assert(await p.evaluate(() => [...document.querySelectorAll('.nota > span')].map(b => b.textContent).join()) === 'vector,bold,arrow', 'vec offers the three');
+    await key('ArrowDown', 'Tab'); await p.keyboard.type('u=0'); await key('Enter');
+    const eq = await p.evaluate(() => window.toText(window.algebrix.eq));
+    assert(eq === '𝐮 = 0', `a card taken, then its letter: ${eq}`);
+  },
+
   async 'int turns into ∫ at once, and the cursor walks its bounds: _ low, ^ high, space on'({ p, key, assert }) {
     await key('i'); await key('Control+a', 'Backspace');
     await p.keyboard.type('int');

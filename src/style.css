@@ -962,7 +962,7 @@ body[data-mode="write"] .input-keys { display: flex; }
 .notation { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 30; display: flex; gap: 6px; align-items: stretch; padding: 6px; border-radius: 12px; background: var(--desk, var(--bg)); box-shadow: 0 0 0 1px var(--line), 0 10px 28px rgba(0, 0, 0, .14); animation: nota-in .12s var(--ease, ease-out); }
 .nota { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 74px; padding: 8px 10px 6px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); cursor: pointer; box-shadow: 0 0 0 1px var(--line) inset; transition: box-shadow .1s, background .1s, transform .1s; }
 .nota b { font: 22px/1.1 var(--math-font); font-weight: 400; white-space: nowrap; }
-.nota span { font: 11px var(--ui-font); color: var(--muted); white-space: nowrap; }
+.nota > span { font: 11px var(--ui-font); color: var(--muted); white-space: nowrap; }
 .nota:hover { box-shadow: 0 0 0 1px var(--sel) inset; }
 .nota.on { background: var(--sel-fill); box-shadow: 0 0 0 1.5px var(--sel) inset; transform: translateY(-1px); }
 .nota-tip { align-self: center; padding: 0 6px; font: 11px var(--ui-font); color: var(--faint); white-space: nowrap; }

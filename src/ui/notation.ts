@@ -31,6 +31,12 @@ export const NOTATION: Notation[] = [
   { look: 'y′', name: 'y prime', words: 'prime ode diff yprime', insert: "y'$" },
   { look: 'y″', name: 'y double prime', words: 'prime ode second ypp', insert: "y''$" },
   { look: '⟨a, b⟩', name: 'vector', words: 'vec vector', insert: '⟨$⟩' },
+  { look: '𝐯', name: 'bold', words: 'bold bf vec vector', insert: '\\mathbf{$}' },
+  { look: 'v⃗', name: 'arrow', words: 'arrow vec vector', insert: '\\vec{$}' },
+  { look: 'x̄', name: 'bar', words: 'bar mean average conjugate', insert: '\\bar{$}' },
+  { look: 'x̂', name: 'hat', words: 'hat estimate unit', insert: '\\hat{$}' },
+  { look: 'x̃', name: 'tilde', words: 'tilde', insert: '\\tilde{$}' },
+  { look: 'ẋ', name: 'dot', words: 'dot rate', insert: '\\dot{$}' },
   // algebra
   { look: '√x', name: 'square root', words: 'sqrt root', insert: 'sqrt($)' },
   { look: '∛x', name: 'cube root', words: 'cbrt cube root', insert: 'cbrt($)' },
@@ -74,6 +80,7 @@ export function insertNotation(src: string, at: { from: number; to: number }, n:
 export function noteTex(n: Notation): string {
   const FRAGMENTS: Record<string, string> = { '^($)': '^{$}', '_$': '_{$}', '!$': '!$', '<= $': '\\le $', '>= $': '\\ge $' };
   if (FRAGMENTS[n.insert]) return FRAGMENTS[n.insert];
+  if (n.insert[0] === '\\') return n.insert;
   try { return toLatex(parseEquation(n.insert.replace('$', '□'), true)).replace('□', '$'); } catch { return n.insert; }
 }
 

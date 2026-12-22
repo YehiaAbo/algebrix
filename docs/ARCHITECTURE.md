@@ -218,7 +218,7 @@ A new move in C gets its picture in `pick.ts`: by its key or rule, one line that
 | `givens.ts` | What the page says, in hand under the equation (lit where it is written, ticked once used); `;` is C's menu over it. |
 | `again.ts` | The problem changed (a given or the first line on the page, or Alt ↑ ↓ on a number) and the work follows: its steps, its cases, the page's lines, in one undo. A step that can't be taken again stops it there and says why. |
 | `solving.ts`, `answers.ts` | e, cases, domains, inverses; all the answers of an equation that was split. |
-| `matrixkeys.ts`, `matrixfield.ts`, `setkeys.ts` | Matrices on the stage and in a typing box; the sets part. |
+| `matrixkeys.ts`, `matrixfield.ts`, `letterfield.ts`, `setkeys.ts` | Matrices on the stage and in a typing box; letters that wear something as they are typed (xbar, vec u); the sets part. |
 | `graphwork.ts` | What the graph is told to draw, what a change made in it does to the equations, and the keys while you stand on it. |
 | `persist.ts`, `replay.ts` | Saving and loading; playing the steps back, and looking at one, of any equation, without going there (`lookAt`). |
 | `rest.ts` | The pointer resting on something small (a step in the tree, an equation in the list) to see it large. |

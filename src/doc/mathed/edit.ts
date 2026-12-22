@@ -60,6 +60,9 @@ const STOPS = new Set(['+', '-', '=', '<', '>', ',', ';', ':', '|', '!', '\\cdot
 /** a sign and the key after it that make one sign (<= is ≤) */
 /** accents over one letter (\\overline, \\widehat stretch over more and keep what follows) */
 const ACCENTED = new Set(['hat', 'bar', 'vec', 'tilde', 'dot', 'ddot', 'check', 'breve', 'acute', 'grave']);
+/** what a letter can wear, said right after it: xbar, uvec */
+const WORN = new Set([...ACCENTED, 'widehat', 'widetilde', 'overline', 'mathbf']);
+const isLetter = (a: Atom | undefined) => a?.k === 'sym' && /^(?:[a-zA-Z]|\\(?:var)?(?:alpha|beta|gamma|delta|epsilon|zeta|eta|theta|iota|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|upsilon|phi|chi|psi|omega|ell|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega))$/.test(a.t);
 
 /** the delimiters \\left and \\right take, each with its partner */
 const DELIMS: Record<string, string> = { '(': ')', '[': ']', '|': '|', '.': '.', '\\{': '\\}', '\\langle': '\\rangle', '\\|': '\\|', '\\lvert': '\\rvert', '\\lVert': '\\rVert', '\\lfloor': '\\rfloor', '\\lceil': '\\rceil', ')': '(', ']': '[', '\\}': '\\{', '\\rangle': '\\langle', '\\rvert': '\\lvert', '\\rVert': '\\lVert', '\\rfloor': '\\lfloor', '\\rceil': '\\lceil' };
@@ -206,8 +209,17 @@ export class MathEdit {
     if (this.inText()) { if (n) return; while (this.inText()) this.nextSlot(); }
     const row = this.row();
     this.caret.i -= n;
-    row.splice(this.caret.i, n);
+    const [first] = row.splice(this.caret.i, n) as (Atom & { gap?: true })[];
+    // xbar: a word said right after a letter goes on it (x bar, with a space, waits for the next one)
+    const on = /^\\([a-z]+)\{\}$/.exec(src)?.[1], over = row[this.caret.i - 1];
+    if (first && !first.gap && on && WORN.has(on) && isLetter(over)) {
+      row[this.caret.i - 1] = { k: 'cmd', cmd: on, args: [[over]] };
+      // (x_i - xbar: a mean is no index)
+      return this.signEnds();
+    }
     const atoms = parse(src).map((a): Atom => a.k === 'text' && !a.s ? { k: 'cmd', cmd: a.cmd, args: [[]] } : a);
+    // (bold u, vec v: a word's bold or arrow is for one letter, \\mathbf{…} written as LaTeX for as many as its braces hold)
+    if (n && atoms.length === 1 && atoms[0].k === 'cmd' && (ACCENTED.has(atoms[0].cmd) || /^math(bf|bb|cal|frak)$/.test(atoms[0].cmd))) (atoms[0] as { one?: true }).one = true;
     const at = this.caret.i;
     for (const a of atoms) this.insert(a);
     const path = this.caret.path;
@@ -234,11 +246,29 @@ export class MathEdit {
     this.caret.i++;
   }
 
+  /** the subscript the caret ends was over at its last sign: what stands from there on comes out of it */
+  private signEnds() {
+    const par = this.parent();
+    if (par?.atom.k !== 'scr' || par.slot !== 'sub' || this.held(par) || this.caret.i !== this.row().length) return;
+    const row = this.row(), base = par.row[par.at - 1];
+    let s = row.length - 1;
+    const sign = (a: Atom | undefined) => a?.k === 'sym' && /^([+\-,=]|\\dots|\\ldots|\\cdots)$/.test(a.t);
+    while (s >= 0 && !sign(row[s])) s--;
+    while (s > 0 && sign(row[s - 1])) s--;
+    if (s < 0 || (base?.k === 'sym' && BIG.has(base.t))) return;
+    const moved = row.splice(s);
+    this.out(true);
+    for (const a of moved) this.insert(a);
+  }
+
   /** one typed key (a character, or Backspace/Arrow…/Tab) */
   key(k: string): void {
     const spaced = this.spaced;
     this.spaced = false;
     if (this.delimKey(k.length === 1 ? k : '')) return;
+    // |bold u|, bb R^n: any key but a letter goes on after it
+    const e = /^[^a-zA-Z\s]$/.test(k) ? this.ending() : null;
+    if (e?.par.atom.k === 'cmd' && (e.par.atom as { one?: true }).one) this.out(true);
     // words inside maths (\text{…}): every key is the character, } leaves
     if (this.inText()) {
       if (this.anchor && (k.length === 1 || k === 'Backspace' || k === 'Delete')) { this.cut(); if (k.length !== 1) return; }
@@ -263,18 +293,7 @@ export class MathEdit {
         const par = this.parent(), key = k === '^' ? 'sup' : 'sub';
         if (par?.atom.k === 'scr' && par.slot === key && !this.row().length) return;
         // _ after a sign in a subscript (a_n+a_1, x_1,\dots,x_n): the sign ended that subscript
-        if (k === '_' && par?.atom.k === 'scr' && par.slot === 'sub' && !this.held(par) && this.caret.i === this.row().length) {
-          const row = this.row(), base = par.row[par.at - 1];
-          let s = row.length - 1;
-          const sign = (a: Atom | undefined) => a?.k === 'sym' && /^([+\-,=]|\\dots|\\ldots|\\cdots)$/.test(a.t);
-          while (s >= 0 && !sign(row[s])) s--;
-          while (s > 0 && sign(row[s - 1])) s--;
-          if (s >= 0 && !(base?.k === 'sym' && BIG.has(base.t))) {
-            const moved = row.splice(s);
-            this.out(true);
-            for (const a of moved) this.insert(a);
-          }
-        }
+        if (k === '_') this.signEnds();
         return this.script(key);
       }
       case '&': return this.cell();
@@ -469,7 +488,7 @@ export class MathEdit {
     const e = this.ending();
     if (!e) return;
     // an accent holds one letter: \hat x + … goes on after it
-    if (e.par.atom.k === 'cmd' && ACCENTED.has(e.par.atom.cmd)) return this.out(true);
+    if (this.single(e.par.atom)) return this.out(true);
     if (e.par.atom.k !== 'scr' || e.big || this.held(e.par)) return;
     // x_{n+1}, a_{i,j}: a letter's subscript holds + - , ; one of digits ends there (x_1, x_2; a_1+a_2)
     if (e.par.slot === 'sub' && (k === '+' || k === '-' || k === ',') && !this.row().every(a => a.k === 'sym' && /^[0-9]$/.test(a.t))) return;
@@ -485,6 +504,13 @@ export class MathEdit {
   }
 
   private space() {
+    // u dot v: the dot between two things, not over the next one
+    const p = this.parent(), left = p?.row[p.at - 1];
+    if (p?.atom.k === 'cmd' && p.atom.cmd === 'dot' && !this.row().length && left && !(left.k === 'sym' && !isLetter(left) && !/^[\d)\]|]$/.test(left.t))) {
+      this.out(false);
+      this.row()[this.caret.i++] = { k: 'sym', t: '\\cdot' };
+      return;
+    }
     const e = this.ending();
     if (!e) return;
     const { par, big } = e;
@@ -506,8 +532,11 @@ export class MathEdit {
     }
     // the bound's empty pair goes with it (\sum_i a_i, not \sum_i^{} a_i)
     if (par.atom.k === 'scr' && par.slot === 'sub' && par.atom.sup && !par.atom.sup.length) delete par.atom.sup;
-    if (par.atom.k === 'scr' || (par.atom.k === 'frac' && par.slot === 'b') || (par.atom.k === 'cmd' && ACCENTED.has(par.atom.cmd))) this.out(true);
+    if (par.atom.k === 'scr' || (par.atom.k === 'frac' && par.slot === 'b') || this.single(par.atom)) this.out(true);
   }
+
+  /** it holds one letter, so what is no letter goes on after it */
+  private single(a: Atom) { return a.k === 'cmd' && (ACCENTED.has(a.cmd) || !!(a as { one?: true }).one); }
 
   private script(key: 'sup' | 'sub') {
     const par = this.parent();

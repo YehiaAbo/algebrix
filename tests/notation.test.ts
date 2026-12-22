@@ -1,6 +1,7 @@
 // The notation picker: type part of a word (int, lim, alpha, \sum…) and cards offer the notation.
 import { describe, it, expect } from 'vitest';
 import { NOTATION, notationFor, insertNotation } from '../src/ui/notation';
+import { fromLatex } from '../src/engine/latex';
 import { parseEquation } from '../src/engine/parse';
 
 const names = (src: string) => notationFor(src, src.length)?.items.map(n => n.name) ?? [];
@@ -32,6 +33,7 @@ describe('every card makes something the parser reads', () => {
   it.each(NOTATION.map(n => [n.name, n.insert] as const))('%s', (_, ins) => {
     const filled = ins.replace('$', ins.includes('dx') || ins.includes('dy') || /^(sum|prod)/.test(ins) ? 'x' : ins.startsWith('_') ? '1' : ins.startsWith('^') ? '2' : 'x');
     const src = /^[_^!']/.test(filled) ? 'y' + filled : filled.startsWith('<') || filled.startsWith('>') ? 'x ' + filled + ' 1' : filled;
-    expect(() => parseEquation(src, true)).not.toThrow();
+    // (a letter that wears something is put in as LaTeX: \\bar{x})
+    expect(() => (src[0] === '\\' ? fromLatex(src) : parseEquation(src, true))).not.toThrow();
   });
 });
