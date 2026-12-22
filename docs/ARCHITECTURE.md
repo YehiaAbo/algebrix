@@ -278,7 +278,8 @@ pdflatex does (class and size from the preamble: article/amsart, 10-12pt, geomet
 list and page builder); `para.ts` breaks paragraphs (Knuth-Plass, TeX's badness and demerits);
 `hyphen.ts` (Liang, TeX's patterns); `metrics.ts` (TFM widths from TeX Live, built by
 `scripts/texfonts.py`; Utopia/fourier by `scripts/utopiafonts.py`, chosen by `paperFont`). Maths is
-KaTeX (patched in `vite.config.ts` for TeX's own sizes and fonts), measured in the DOM by the caller.
+KaTeX (patched in `vite.config.ts` for TeX's own sizes and fonts; letters from `scripts/katexfonts.py` and
+`scripts/katexink.py`), measured in the DOM by the caller.
 `render.ts` draws pages at a scale; `caret.ts` says where a caret can stand.
 
 **Writing on it.** `Paper` owns the set pages: `paper.ts` lays them out and draws the caret,

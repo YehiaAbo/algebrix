@@ -519,5 +519,8 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     Sizes were dropped: `{\Large Homework 3}` was drawn as any other words. Now `\tiny` to `\Huge` are set in their own
     fonts, lines and maths, in a group, over a paragraph or as a switch in centred lines, and `\bf` or `\em` alone in
     centred words works too. The abstract's maths is in cmmi9 and cmsy9 (9pt fonts built like the others).
-    Twenty-three documents now hold it there (`e2e/pdflatex.e2e.mjs`): each word within a tenth of a point.
+    Laid over the PDF at four times the size, our maths was still bolder than the words round it: KaTeX's fonts carry a
+    third more ink than the Type 1 fonts pdflatex embeds. The page's are written again with Computer Modern's own
+    outlines, in KaTeX's places (`scripts/katexink.py`); the ink is the same to half a percent. The stage keeps KaTeX's.
+    Twenty-four documents now hold it there (`e2e/pdflatex.e2e.mjs`): each word within a tenth of a point.
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").
