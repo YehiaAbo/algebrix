@@ -119,7 +119,9 @@ function judge(P, text) {
     const side = answerSide(P, e);
     if (P.answer === '?' || /∈|none|all/.test(P.answer)) return null;
     const want = P.answer.split(/\s*[,;]\s*/).map(num), got = evaluate(side, {});
-    return want.some(w => close(got, w)) ? null : `gave ${P.v} = ${got}, book: ${P.answer}`;
+    // an angle may be a full turn from the book's
+    const turned = w => /\b(sin|cos|tan)\(/.test(P.start) && close(Math.cos(got - w), 1) && close(Math.sin(got - w), 0);
+    return want.some(w => close(got, w) || turned(w)) ? null : `gave ${P.v} = ${got}, book: ${P.answer}`;
   }
   if (P.kind === 'value') {
     if (P.answer === '?') return null;
@@ -200,7 +202,7 @@ const PAGE = () => {
       const h = a.hub;
       if (h) {
         h.forms.forEach((f, i) => out.push([`Tab ${f.name}`, path, f.chord ? ['Tab', 'up:Tab', f.chord] : ['Tab', 'up:Tab', ...Array(i + 1).fill('ArrowRight'), 'Tab']]));
-        for (const t of h.techs) if (t.ok && !['q', '=', 'm', 'k'].includes(t.key) && !/^[1-9]$/.test(t.key) && !t.label.endsWith('…')) out.push([`Tab ${t.label}`, path, ['Tab', 'up:Tab', t.key]]);
+        for (const t of h.techs) if (t.ok && !t.ask && !['q', '=', 'm', 'k'].includes(t.key) && !/^[1-9]$/.test(t.key) && !(hands && /^solve for/.test(t.label))) out.push([`Tab ${t.label}`, path, ['Tab', 'up:Tab', t.key]]);
         tap('Escape');
       }
       // C, tapped: what applies here, nothing typed; chains only with shortcuts
