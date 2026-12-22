@@ -12,7 +12,8 @@ import { formsFor } from '../engine/forms';
 import { asPrime, hasDifferentials, integrateDifferentials, toDifferentials, letters, slopeVar } from '../engine/leibniz';
 import { tidy } from '../engine/isolate';
 import { asQuotient, conjugateLim, divideHighest, expLog, lhopital, limTarget, plugIn } from '../engine/limits';
-import { derivStep, finishCalc, hasCalc, calcVar, derivativeOf, criticalOf, bothSides, heldStill, levelsOff, definitionForm, calcVars, partialOf, gradStep, dotStep, gradientZero, lagrange, components } from '../engine/calcmoves';
+import { criticalOf, levelsOff, valueThere } from '../engine/extremes';
+import { derivStep, finishCalc, hasCalc, calcVar, derivativeOf, bothSides, heldStill, definitionForm, calcVars, partialOf, gradStep, dotStep, gradientZero, lagrange, components } from '../engine/calcmoves';
 import { dependsOn } from '../engine/calculus';
 import { ratioTest, taylor } from '../engine/seriesmoves';
 import { intStep, uSub, uCandidate, byParts, plugBounds } from '../engine/integrate';
@@ -99,6 +100,10 @@ export function calcTechniques(this: App): Tech[] {
   // A′ = 100 − 4x: where A peaks or bottoms out, as an equation of its own
   const L0 = isEq && !hasCalc(eq) ? levelsOff(eq) : null;
   if (L0) add('Derivatives', { lead: true, key: 'm', label: `critical points (${L0.y}′ = 0)`, ok: true, makes: () => L0.eq, run: () => { const l = levelsOff(this.eq); if (l) this.addWork(l.eq, `critical points of ${l.y}`); } });
+  // V = x(12 − 2x)²: the same in one go; and on x = 2, what V is there and whether it is a peak
+  const run = isEq && rel === '=' && !hasCalc(eq) && bv ? criticalOf(eq, bv) : { error: '' }, there = isEq && !hasCalc(eq) ? valueThere(eq, this.slots.flatMap(s => s.steps.map(t => t.eq))) : null;
+  if (!('error' in run)) add('Derivatives', { key: 'm', label: `critical points (slope = 0)`, shortcut: true, ok: true, makes: () => run, run: () => this.addWork(criticalOf(this.eq, bv!), 'critical points') });
+  if (there) add('Derivatives', { lead: true, key: 'v', label: there.kind ? `${there.name} at this ${there.kind}` : `${there.name} there`, ok: true, makes: () => there.eq, run: () => this.addWork(there.eq, `value of ${there.name} there${there.kind ? `, a ${there.kind}` : ''}`) });
   if (fresh) add('Derivatives', { key: 'm', label: 'critical points (f′ = 0)', shortcut: true, ok: true, makes: () => criticalOf(eq, v!), run: () => this.addWork(criticalOf(this.eq, v!), 'critical points') });
 
   // Limits

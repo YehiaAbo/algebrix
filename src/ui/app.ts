@@ -614,9 +614,11 @@ export class App {
     else if (this.slots.length > 1) this.say(`Equation ${this.cur + 1}. Press 1–${this.slots.length} to switch between them.`);
   }
 
+  /** a new line comes up in a wave, as quickly for a long one as for a short one. (Each piece ends as faint
+   *  or as dark as it is drawn: a matrix's 0 doesn't flash first) */
   entrance() {
-    const els = [...$('stage').querySelectorAll('.g')];
-    els.forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 14, easing: SMOOTH, fill: 'backwards' }));
+    const els = [...$('stage').querySelectorAll('.g')], step = Math.min(14, 220 / els.length);
+    els.forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { transform: 'none' }], { duration: ms(300), delay: ms(i * step), easing: SMOOTH, fill: 'backwards' }));
   }
 
   apply(r: CheckedResult, pitch = 1, opts: { quietLabel?: boolean; typed?: string; wrote?: Transition['wrote']; /** the line shows it already (a piece put down): nothing flies in again */ held?: boolean } = {}) {
@@ -856,7 +858,7 @@ export class App {
         // (an svg glyph, like ∫ or a bracket, has no offsetLeft)
         const r = el.getBoundingClientRect(), gx = r.left - host.left, gy = r.top - host.top;
         const sx = from.left - host.left + (gx - to.x) * k, sy = from.top - host.top + (gy - to.y) * k;
-        el.animate([{ transform: `translate(${sx - gx}px, ${sy - gy}px) scale(${k})`, opacity: 0.6 }, { transform: 'none', opacity: 1 }], { duration: ms(340), easing: SMOOTH });
+        el.animate([{ transform: `translate(${sx - gx}px, ${sy - gy}px) scale(${k})`, opacity: 0.6 }, { transform: 'none' }], { duration: ms(340), easing: SMOOTH });
       });
     } else this.entrance();
     // and the equation you left shrinks into its step in the tree

@@ -2,10 +2,10 @@
 // ↑ ↓ swaps rows, and e pivots, reduces, or finds the determinant, inverse or solution one row
 // operation at a time. The rules are in engine/matrix.ts; this is which key plays which.
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
-import { Eq, Mat, Node, find, relOf, MATS, matrixLetters, isMatrix, isVector, symbols, key, walk, num, fn, pow, sym, mat, eq as mkEq, cloneFresh, neg, add } from '../engine/ast';
+import { Eq, Mat, Node, find, relOf, MATS, matrixLetters, isMatrix, isVector, symbols, key, walk, num, fn, pow, sym, mat, eq as mkEq, cloneFresh } from '../engine/ast';
 import { parseExpr } from '../engine/parse';
 import { toText } from '../engine/print';
-import { checked, isErr, Checked, CheckedResult } from '../engine/moves';
+import { checked, isErr, solvedFor, Checked, CheckedResult } from '../engine/moves';
 import { simplify, newHints } from '../engine/simplify';
 import * as MX from '../engine/matrix';
 import { field } from './mathfield';
@@ -219,7 +219,12 @@ export function matrixTechniques(this: App, put: (group: string, t: Omit<Tech, '
   const e = this.eq, at = MX.matAt(e, this.sel), S = MX.system(e), G = 'Matrices';
   const A = at?.M ?? null;
   if (S) put(G, { lead: true, key: 'm', label: 'as an augmented matrix', ok: true, move: checked(e, MX.augment(e)), run: () => this.apply(checked(this.eq, MX.augment(this.eq)), 1.1) });
-  if (!A) return;
+  if (!A) {
+    // on λ = 3, back to the matrix it came from
+    const l = eigenvalueSaid(e), on = l && this.slots.map((_, i) => squareOf(this.eqOf(i))).find(M => M && !('error' in MX.eigenSystem(M, l)));
+    if (l && on) eigenTile(this, put, on, l);
+    return;
+  }
   const n = A.rows.length, m = A.rows[0].items.length, square = n === m && !A.bar, W = () => cloneFresh(A) as Mat;
   const make = (key: string, label: string, node: () => Node, why: string, lead = false) => put(G, { lead, key, label, ok: true, makes: () => lone(node()), run: () => this.addWork(lone(node()), why) });
   const step = MX.reduceStep(e, this.sel);
@@ -229,7 +234,12 @@ export function matrixTechniques(this: App, put: (group: string, t: Omit<Tech, '
     make('d', 'determinant', () => fn('det', W()), 'determinant', true);
     make('i', 'inverse', () => pow(W(), num(-1)), 'inverse');
     put(G, { key: 'v', label: 'eigenvalues', ok: true, makes: () => MX.characteristic(A), run: () => this.addWork(MX.characteristic(A), 'equation its eigenvalues solve') });
-    put(G, { key: 'w', label: 'eigenvectors for λ =', ok: true, run: () => {}, ask: { prompt: 'λ =', hint: 'an eigenvalue', run: text => this.eigenvectors(A, text) } });
+    // an eigenvalue you have found and not used yet, else one you type
+    const have = new Set(this.slots.map((_, i) => key(this.slots[i].steps[0].eq))), values = this.slots.map((_, i) => eigenvalueSaid(this.eqOf(i))).filter((l): l is Node => !!l && !('error' in MX.eigenSystem(A, l))), found = values.find(l => !have.has(key(MX.eigenSystem(A, l) as Eq)));
+    const D = MX.diagonalised(A, this.slots.flatMap((s, i) => { const l = values.find(l => key(MX.eigenSystem(A, l) as Eq) === key(s.steps[0].eq)); return l ? MX.eigenvectorsSaid(this.eqOf(i)).map(v => ({ l, v })) : []; }));
+    if (D) put(G, { lead: true, key: 'p', label: 'A = P D P⁻¹', ok: true, makes: () => D, run: () => this.addWork(D, 'matrix as its eigenvectors, its eigenvalues, and back') });
+    if (found) eigenTile(this, put, A, found);
+    else put(G, { key: 'w', label: 'eigenvectors for λ =', ok: true, run: () => {}, ask: { prompt: 'λ =', hint: 'an eigenvalue', run: text => this.eigenvectors(A, text) } });
   }
   if (!A.bar) {
     make('t', 'transpose', () => pow(W(), sym('T')), 'transpose');
@@ -253,11 +263,14 @@ export function sayRank(this: App, A: Mat) {
 export function eigenvectors(this: App, A: Mat, text: string) {
   let l: Node;
   try { l = parseExpr(text.replace(/^\s*(λ|lambda)\s*=/, '')); } catch (err) { this.refuse((err as Error).message); return; }
-  const B = mat(A.rows.map((r, i) => r.items.map((x, j) => (i === j ? MX.tidyEntry(add([cloneFresh(x), neg(cloneFresh(l))])) : cloneFresh(x)))));
-  const d = MX.detValue(B);
-  if (d && !MX.isZero(d)) { this.refuse(`${toText(l)} is not an eigenvalue: det(A − λI) is ${toText(d)} there, not 0.`); return; }
-  this.addWork(lone(mat(B.rows.map(r => [...r.items, num(0)]), { bar: B.rows.length })), `system (A − ${toText(l)}I)v = 0; its solutions are the eigenvectors`);
+  const s = MX.eigenSystem(A, l);
+  if ('error' in s) { this.refuse(s.error); return; }
+  this.addWork(s, `system ${MX.lessI(l) === 'A' ? 'A' : `(${MX.lessI(l)})`}v = 0; its solutions are the eigenvectors`);
 }
+/** λ = 3 on a line by itself: the 3 */
+const eigenvalueSaid = (e: Eq): Node | null => { const v = solvedFor(e), side = v && (e.lhs.k === 'sym' && e.lhs.name === v ? e.rhs : e.lhs); return v === 'λ' && side && !symbols(side).length ? side : null; };
+const squareOf = (e: Eq): Mat | null => (relOf(e) === 'expr' && e.lhs.k === 'mat' && !e.lhs.bar && e.lhs.rows.length === e.lhs.rows[0].items.length ? e.lhs : null);
+const eigenTile = (app: App, put: (group: string, t: Omit<Tech, 'group'>) => void, A: Mat, l: Node) => put('Matrices', { lead: true, key: 'w', label: `eigenvectors for λ = ${toText(l)}`, ok: true, makes: () => MX.eigenSystem(A, l), run: () => app.eigenvectors(A, toText(l)) });
 
 /** equations in the same letters, all linear, as one augmented matrix; e then solves them together */
 export function systemAsMatrix(this: App): { eq: Eq; from: number[] } | null {

@@ -627,4 +627,39 @@ export const tests = {
     await key('c'); await wait(250); await key('k');
     await until(s => s.eq === '∫_{1}^{4} (u − 1) sqrt(u) du', 'the ends are in u, and no x is left');
   },
+
+  async 'by parts twice by hand: the integral that comes back is solved for with C o'(h) {
+    const { load, hold, until } = h;
+    await load('int e^x sin(x) dx');
+    await hold('c', 'b'); await until(s => s.eq === 'e^x sin(x) − ∫ e^x cos(x) dx', 'by parts');
+    await hold('c', 'b'); await until(s => /∫ e\^x sin\(x\) dx/.test(s.eq), 'and again: it is back');
+    await hold('c', 'o'); await until(s => s.eq === '(e^x sin(x) − e^x cos(x))/2 + C', 'solved for');
+  },
+
+  async 'a box as big as it can be: C m sets the slope to 0, C v says what V is there and that it is a peak'(h) {
+    const { load, key, hold, until, p, assert } = h;
+    await load('V = x(12 - 2x)^2');
+    await hold('c', 'm'); await until(s => s.eq === 'd/dx(x(12 − 2x)^2) = 0', 'the slope is 0');
+    await key('e'); await until(s => s.eq === 'x = 2', 'worked out', 12000);
+    await hold('c', 'v'); await until(s => s.eq === 'V = 2(12 − 2·2)^2', 'the value there');
+    assert(/a peak/.test(await p.evaluate(() => window.algebrix.message?.text ?? '')), 'and it says it is a peak');
+    await key('s'); await until(s => s.eq === 'V = 128', 'and its number');
+  },
+
+  async 'eigenvalues all the way: C w has the vectors of each value you found, C p writes A as P D P⁻¹'(h) {
+    const { load, key, hold, until } = h;
+    await load('[2 1;1 2]');
+    await hold('c', 'v'); await key('e'); await until(s => s.eq === 'λ = 1', 'the eigenvalues', 12000);
+    await hold('c', 'w'); await until(s => s.eq === '[1, 1 ¦ 0; 1, 1 ¦ 0]', 'from λ = 1, back in the matrix');
+    await key('e'); await until(s => s.eq === '⟨x, y⟩ = ⟨−t, t⟩', 'its vectors', 9000);
+    await key('1'); await hold('c', 'w'); await until(s => s.eq === '[−1, 1 ¦ 0; 1, −1 ¦ 0]', 'the next one, not the same again');
+    await key('e'); await until(s => s.eq === '⟨x, y⟩ = ⟨t, t⟩', 'its vectors', 9000);
+    await key('1'); await hold('c', 'p'); await until(s => s.eq === '[2, 1; 1, 2] = [−1, 1; 1, 1][1, 0; 0, 3][−1, 1; 1, 1]^(−1)', 'A = P D P⁻¹');
+  },
+
+  async 'rates by hand: C t lets every letter change with t'(h) {
+    const { load, hold, until } = h;
+    await load('x^2 + y^2 = 25');
+    await hold('c', 't'); await until(s => s.eq === '2x dx/dt + 2y dy/dt = 0' || /d[xy]\/dt/.test(s.eq), 'each with its rate');
+  },
 };

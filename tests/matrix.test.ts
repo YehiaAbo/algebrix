@@ -106,6 +106,20 @@ describe('all the way', () => {
     expect(toText(last(r).eq)).toBe('(b − a)(a − c)(b − c)');
     expect(worked('det[1 2 3 4;2 3 4 1;3 4 1 2;4 1 2 3]')).toBe('160');
   });
+  it('eigenvectors: (A − λI)v = 0 for a value that is one, what its answer says, and A = P D P⁻¹', () => {
+    const A = M('[2 1;1 2]').lhs as Mat, sys = (l: string) => { const e = X.eigenSystem(A, M(l).lhs); return 'error' in e ? e.error : toText(e); };
+    expect(sys('3')).toBe('[−1, 1 ¦ 0; 1, −1 ¦ 0]');
+    expect(sys('2')).toMatch(/not an eigenvalue/);
+    const said = (s: string) => X.eigenvectorsSaid(M(s)).map(v => v.map(x => toText(x)).join());
+    expect(said('<x,y> = <-t,t>')).toEqual(['−1,1']);
+    expect(said('<x,y,z> = <s-t,s,2t>')).toEqual(['1,1,0', '−1,0,2']);
+    expect(said('<x,y> = <1,2>')).toEqual([]);
+    const at = (l: string, v: string) => ({ l: M(l).lhs, v: X.eigenvectorsSaid(M(v))[0] });
+    expect(toText(X.diagonalised(A, [at('1', '<x,y> = <-t,t>'), at('3', '<x,y> = <t,t>')])!)).toBe('[2, 1; 1, 2] = [−1, 1; 1, 1][1, 0; 0, 3][−1, 1; 1, 1]^(−1)');
+    expect(X.diagonalised(A, [at('1', '<x,y> = <-t,t>')])).toBeNull();
+    expect(X.diagonalised(A, [at('1', '<x,y> = <-t,t>'), at('1', '<x,y> = <2t,-2t>')])).toBeNull();
+    expect(['3', '-2', '1', '-1', '0'].map(l => X.lessI(M(l).lhs))).toEqual(['A − 3I', 'A + 2I', 'A − I', 'A + I', 'A']);
+  });
   it('eigenvalues: det(A − λI) = 0, and rank', () => {
     const c = X.characteristic(M('[2 1;1 2]').lhs as Mat) as Eq;
     expect(toText(c)).toBe('det[2 − λ, 1; 1, 2 − λ] = 0');

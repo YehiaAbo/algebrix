@@ -3,7 +3,7 @@
 // they lie along the axes and the answer can be read off. A square matrix by itself is where it sends
 // the unit arrows, and vectors are arrows too (arrows.ts draws those). Pure geometry (matrixPicture,
 // blend, planeFaces) and the lines; graph.ts owns the canvas and the view, space.ts the box.
-import { Eq, Node, Vec, evaluate, isMatrix, key, symbols, relOf, walk } from '../engine/ast';
+import { Eq, Node, Vec, evaluate, isMatrix, key, matrixValue, symbols, relOf, timesMatrix, walk } from '../engine/ast';
 import { system } from '../engine/matrix';
 import { det3, eigen } from './arrows';
 import type { Frame, Pt } from './frame';
@@ -64,6 +64,8 @@ export function matrixPicture(e: Eq): MatPic | null {
     const rows = M.rows.map(r => nums(r.items));
     return rows.every(Boolean) ? { kind: cols === 2 ? 'map' : 'solid', rows: rows as number[][], names: XYZ.slice(0, cols), at: null, none: false } : null;
   }
+  // A = P D P⁻¹: into the eigenvectors' axes, stretched along them, and back
+  if (rel === '=' && isMatrix(e.lhs) && isMatrix(e.rhs) && !symbols(e).length) { const whole = [e.rhs, e.lhs].find(n => n.k === 'mul'), P = whole && workedOut(whole); if (P) return P; }
   const S = system(e);
   if (S) {
     const n = S.A.rows[0].items.length, B = S.B.k === 'mat' ? S.B.rows.map(r => r.items) : S.B.items.map(x => [x]);
@@ -93,18 +95,8 @@ export function matrixPicture(e: Eq): MatPic | null {
   return null;
 }
 
-/** an expression of square matrices of numbers, worked out: a sum, a product, a whole power, an inverse */
-export function valueOf(n: Node): number[][] | null {
-  if (n.k === 'mat') { const rows = n.bar ? [] : n.rows.map(r => nums(r.items)); return rows.length && rows.every((r): r is number[] => r?.length === rows.length) ? rows : null; }
-  if (n.k === 'neg') { const a = valueOf(n.arg); return a && scaled(a, -1); }
-  if (n.k === 'add') { const ts = n.terms.map(valueOf); return ts.every((t): t is number[][] => t?.length === ts[0]?.length) ? ts.reduce((a, b) => a.map((r, i) => r.map((x, j) => x + b[i][j]))) : null; }
-  if (n.k === 'mul') { const by = acting(n.factors); return by && by.reduce((m, f) => times(f, m)); }
-  if (n.k === 'pow' && n.exp.k !== 'sym') {
-    const a = valueOf(n.base), k = nums([n.exp])?.[0] ?? NaN, b = a && k < 0 ? inverse(a) : a;
-    return b && Number.isInteger(k) && k && Math.abs(k) <= 12 ? Array.from({ length: Math.abs(k) - 1 }).reduce<number[][]>(m => times(m, b), b) : null;
-  }
-  return null;
-}
+/** a square matrix of numbers, however it is written: a sum, a product, a whole power, an inverse */
+const valueOf = (n: Node): number[][] | null => { const m = isMatrix(n) && !symbols(n).length && !(n.k === 'mat' && n.bar) ? matrixValue(n, {}) : null; return m && m.length === m[0].length && m.flat().every(Number.isFinite) ? m : null; };
 export const unit = (n: number) => Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)));
 /** part of the way (0 to 1) through what m does to P. In the plane it turns while it stretches, so a
  *  quarter turn goes round and never through the middle */
@@ -114,11 +106,8 @@ export function swing(m: number[][], t: number, P: number[][]): number[][] {
   return times(a ? times(turn(a * t), part) : part, P);
 }
 const scaled = (a: number[][], k: number) => a.map(r => r.map(x => k * x));
-export const times = (a: number[][], b: number[][]) => a.map(r => b[0].map((_, j) => r.reduce((s, x, i) => s + x * b[i][j], 0)));
-function inverse(a: number[][]): number[][] | null {
-  const n = a.length, cols = a.map((_, j) => meet(a.map((r, i) => [...r, i === j ? 1 : 0]), n).at);
-  return cols.every((c): c is number[] => !!c) ? a.map((_, i) => cols.map(c => c[i])) : null;
-}
+/** a after b: what b does, then what a does */
+export const times = (a: number[][], b: number[][]) => timesMatrix(a, b)!;
 /** the factors in the order they act on a vector, the last one first. A number among them scales the end of it */
 function acting(factors: Node[]): number[][][] | null {
   const out: number[][][] = [];

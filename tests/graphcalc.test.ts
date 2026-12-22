@@ -88,3 +88,15 @@ describe('matrices one after the other', () => {
     expect(swing([[2, 1], [0, 3]], 1, [[1, 0], [0, 1]]).flat().map(x => +x.toFixed(9))).toEqual([2, 1, 0, 3]);
   });
 });
+
+describe('what a picture frames and says', () => {
+  it('an end at ∞ shows enough of the tail; a bell curve is worth √π', async () => {
+    const { spotsToFit } = await import('../src/graph/framing');
+    const { planFor } = await import('../src/graph/scene');
+    const { say } = await import('../src/graph/numbers');
+    const see = (s: string) => { const main = eq(s), xs = spotsToFit({ main, lines: [{ id: 'main', eq: main, hue: 0, main: true }], plan: planFor(main), values: {}, mat: null }, 400, 260).map(p => p[0]); return [Math.min(...xs), Math.max(...xs)]; };
+    expect(see('int_1^inf 1/x^2 dx')).toEqual([1, 7]);
+    expect(see('int_(-inf)^inf e^(-x^2) dx')).toEqual([-3, 3]);
+    expect(say(evaluate(eq('int_(-inf)^inf e^(-x^2) dx').lhs, {}))).toBe('√π');
+  });
+});

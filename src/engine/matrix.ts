@@ -13,6 +13,7 @@ import { expandAll, standardOrder } from './rewrite';
 import { negate, isNeg, absOf, gcd } from './terms';
 import { reduced, factorMany } from './multipoly';
 import { toText } from './print';
+import { substitute } from './calculus';
 import { MoveResult, CheckedResult, Checked, checked, isErr, neverZero, sampleIn } from './moves';
 
 export type RowOp =
@@ -922,6 +923,31 @@ export function characteristic(A: Mat): Eq | { error: string } {
   const l = ['λ', 'μ', 't', 's'].find(v => !symbols(A).includes(v))!;
   return eq(fn('det', mat(A.rows.map((r, i) => r.items.map((x, j) => { const c = cloneFresh(x); return i !== j ? c : isZero(c) ? neg(sym(l)) : add([...(c.k === 'add' ? c.terms : [c]), neg(sym(l))]); })))), num(0));
 }
+/** (A − λI)v = 0 for one eigenvalue, as an augmented matrix ready to reduce */
+export function eigenSystem(A: Mat, l: Node): Eq | { error: string } {
+  const B = mat(A.rows.map((r, i) => r.items.map((x, j) => (i === j ? tidyEntry(add([cloneFresh(x), neg(cloneFresh(l))])) : cloneFresh(x))))), d = detValue(B);
+  if (d && !isZero(d)) return { error: `${toText(l)} is not an eigenvalue: det(A − λI) is ${toText(d)} there, not 0.` };
+  return eq(mat(B.rows.map(r => [...r.items, num(0)]), { bar: B.rows.length }), num(0), 'expr');
+}
+
+/** A − 3I, A + 2I, A − I, A: A less λ of the identity, as one writes it */
+export const lessI = (l: Node): string => { const t = toText(l), back = t.startsWith('−') ? t.slice(1) : null; return t === '0' ? 'A' : back === null ? `A − ${t === '1' ? '' : t}I` : `A + ${back === '1' ? '' : back}I`; };
+
+/** the eigenvectors a solved (A − λI)v = 0 says, ⟨x, y⟩ = ⟨−t, t⟩: one for each free letter, the others 0 */
+export function eigenvectorsSaid(e: Eq): Node[][] {
+  if (relOf(e) !== '=' || e.lhs.k !== 'vec' || e.rhs.k !== 'vec' || !e.lhs.items.every(x => x.k === 'sym')) return [];
+  const own = symbols(e.lhs), free = symbols(e.rhs), { items } = e.rhs;
+  return free.some(v => own.includes(v)) ? [] : free.map(t => items.map(x => tidyEntry(free.reduce((n, v) => substitute(n, v, num(v === t ? 1 : 0)), cloneFresh(x)))));
+}
+/** A = P D P⁻¹: the eigenvectors as columns, their eigenvalues down the diagonal in the same order. Null
+ *  until there are as many independent ones as A has columns */
+export function diagonalised(A: Mat, found: { l: Node; v: Node[] }[]): Eq | null {
+  const n = A.rows.length;
+  if (found.length !== n || found.some(f => f.v.length !== n)) return null;
+  const P = mat(A.rows.map((_, i) => found.map(f => cloneFresh(f.v[i])))), D = mat(A.rows.map((_, i) => found.map((f, j) => (i === j ? cloneFresh(f.l) : num(0))))), d = detValue(P);
+  return !d || isZero(d) ? null : eq(cloneFresh(A), mul([P, D, pow(cloneFresh(P), num(-1))]));
+}
+
 /** how many rows are left once it is reduced */
 export function rankOf(M: Mat): number {
   let cur: Mat = M;

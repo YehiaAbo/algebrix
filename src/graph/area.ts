@@ -70,9 +70,12 @@ export function drawReshaped(pen: Pen, [was, now]: [Int, Int], ends: [Outline, O
 /** the number an area is worth, in the middle of the larger of its two parts (above the axis or below) */
 function nameArea(pen: Pen, xs: number[], ys: number[], text: string) {
   const { F } = pen, w = xs.map((x, i) => Math.abs((xs[i + 1] ?? x) - x)), mass = (s: number) => ys.reduce((m, y, i) => m + Math.max(0, s * y) * w[i], 0), s = mass(1) >= mass(-1) ? 1 : -1;
-  const at = ys.reduce((m, y, i) => m + Math.max(0, s * y) * w[i] * xs[i], 0) / (mass(s) || 1), i = xs.reduce((b, x, j) => (Math.abs(x - at) < Math.abs(xs[b] - at) ? j : b), 0), y = F.Y(ys[i] / 2), ends = [F.X(xs[0]), F.X(xs[xs.length - 1])];
-  const wide = xs.filter((_, j) => s * ys[j] > 0.6 * s * ys[i]).map(F.X), room = Math.max(...wide) - Math.min(...wide) > 34 + 7 * text.length && Math.abs(F.Y(0) - y) > 14;
-  pen.name(room ? [[F.X(xs[i]), y]] : [[F.X(xs[i]), y], [Math.max(...ends) + 26, y], [Math.min(...ends) - 26, y]], text);
+  const at = ys.reduce((m, y, i) => m + Math.max(0, s * y) * w[i] * xs[i], 0) / (mass(s) || 1), i = xs.reduce((b, x, j) => (Math.abs(x - at) < Math.abs(xs[b] - at) ? j : b), 0), y = F.Y(ys[i] / 2);
+  // inside when it fits, else just off either side of that part
+  const long = 8 * text.length, part = xs.filter((_, j) => s * ys[j] > 0.5 * s * ys[i]).map(F.X), l = Math.min(...part), r = Math.max(...part), room = r - l > long + 16 && Math.abs(F.Y(0) - y) > 14;
+  // clear of the numbers up the axis
+  const X = F.X(xs[i]), off = Math.abs(X - F.X(0)) < long / 2 + 6 ? F.X(0) + long / 2 + 12 : X;
+  pen.name(room ? [[off < r ? off : X, y]] : [[r + 14 + long / 2, y], [l - 14 - long / 2, y], [F.X(xs[i]), y]], text);
 }
 
 /** hot: the end the pointer is on or holds (0 the lower bound, 1 the upper) */

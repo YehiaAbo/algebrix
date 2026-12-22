@@ -111,7 +111,8 @@ export function pieces(text: string, prose: boolean): Piece[] {
     // a single letter before a word ("a factor") is English, not maths
     const article = /^(a|A)$/.test(t) && isWord(toks[i + 2] ?? '');
     if (/^\s+$/.test(t) || t === '') run += t;
-    else if (isWord(t) || article) { flush(); out.push(t); }
+    // (nor is the arrow of a one-way step)
+    else if (isWord(t) || article || t === '⇒' || t === '⇔') { flush(); out.push(t); }
     else run += t;
   });
   flush();

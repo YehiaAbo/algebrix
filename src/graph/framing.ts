@@ -24,8 +24,10 @@ export function spotsToFit(s: ToFrame, W: number, H: number): Pt[] {
   if (!line) return [];
   const pic = numberPicture(s.main);
   if (plan.kind === 'area' && pic?.k === 'int') {
-    const a = evaluate(pic.lo!, {}), b = evaluate(pic.hi!, {}), f = compile(pic.arg, [pic.v]);
-    if (![a, b].every(Number.isFinite)) return [];
+    // an end that is out at ∞: enough of the tail to see it go
+    const ends = [evaluate(pic.lo!, {}), evaluate(pic.hi!, {})], f = compile(pic.arg, [pic.v]), far = ends.every(x => !Number.isFinite(x)) ? 3 : 6;
+    if (ends.some(Number.isNaN)) return [];
+    const [a, b] = ends.map((x, i) => (Number.isFinite(x) ? x : (Number.isFinite(ends[1 - i]) ? ends[1 - i] : 0) + Math.sign(x) * far));
     // the area fills the view: small ones are not lost in the usual 10 by 10
     return Array.from({ length: 41 }, (_, i): Pt => { const x = a + (b - a) * i / 40; return [x, f(x)]; }).filter(p => Math.abs(p[1]) < 1e4);
   }

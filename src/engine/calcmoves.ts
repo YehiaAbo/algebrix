@@ -486,25 +486,6 @@ export function derivativeOf(e: Eq, v: string): Eq | { error: string } {
   return { error: 'Differentiate both sides instead.' };
 }
 
-/** C + c: where the slope is 0 */
-export function criticalOf(e: Eq, v: string): Eq | { error: string } {
-  const body = relOf(e) === 'expr' ? e.lhs : relOf(e) === 'def' ? e.rhs : null;
-  if (!body) return { error: 'Critical points are for a function: type f(x) = … or an expression.' };
-  return eq(deriv(v, fresh(body)), num(0));
-}
-
-/** A′ = 100 − 4x: 100 − 4x = 0, where A levels off. Null when A itself is in it (that is a differential
- *  equation, not a slope to set to 0) */
-export function levelsOff(e: Eq): { y: string; eq: Eq } | null {
-  if (relOf(e) !== '=') return null;
-  for (const [a, f] of [[e.lhs, e.rhs], [e.rhs, e.lhs]] as const) {
-    if (a.k !== 'sym' || !/^[a-zA-Zα-ω]′$/.test(a.name)) continue;
-    const y = a.name.slice(0, -1), vs = symbols(f);
-    return vs.length && !vs.includes(y) && !vs.includes(a.name) ? { y, eq: eq(fresh(f), num(0)) } : null;
-  }
-  return null;
-}
-
 /** the letters a course means as constants beside v: the a and b of x²/a² + y²/b² = 1. None when that
  *  would leave nothing to change with v (a² + b² = c²), and never one whose slope is written here (a′) */
 export function heldStill(e: Eq, v: string): string[] {
