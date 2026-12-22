@@ -1,32 +1,17 @@
 // Definite integrals known by name. Pure. Their antiderivatives aren't ordinary functions, so nothing
-// but the name does them: ln(sin x), ln(a + b cos x), sin x/x, e^(−ax²) cos(bx), e^(−x²), 1/(1 + xⁿ), xᵃ(ln x)ᵏ and xᵏe^(−ax).
+// but the name does them: ln(sin x), ln(a + b cos x), sin x/x, e^(−ax²) cos(bx), cos(bx)/(x² + a²), e^(−x²), 1/(1 + xⁿ), xᵃ(ln x)ᵏ and xᵏe^(−ax).
 import { Node, Eq, Int, Env, num, add, mul, neg, frac, pow, fn, sqrt, sym, evaluate, replace, symbols } from './ast';
 import { Checked, checked, isErr } from './moves';
 import { newHints } from './simplify';
-import { expandAll, polyOf } from './rewrite';
+import { coeffsIn, expandAll, polyOf } from './rewrite';
 import { knownNumber } from './limits';
 import { dependsOn } from './calculus';
 import { target } from './symmetry';
 import { fresh } from './terms';
 import { toText } from './print';
-import { tidy } from './small';
+import { isNum, tidy } from './small';
 
 const one = () => 1;
-
-/** ∫₀^∞ of something that swings forever: its waves (0 to π, π to 2π, …) summed, averaging the partial
- *  sums again and again so they settle */
-function waves(f: (x: number) => number): number {
-  const N = 24, S: number[] = [];
-  let total = 0;
-  for (let k = 0; k < N; k++) {
-    const a = k * Math.PI, n = 200, h = Math.PI / n;
-    for (let i = 0; i <= n; i++) { const x = a + i * h, y = x === 0 ? f(1e-9) : f(x); total += (y * h / 3) * (i === 0 || i === n ? 1 : i % 2 ? 4 : 2); }
-    S.push(total);
-  }
-  let row = S.slice(4);
-  while (row.length > 1) row = row.slice(1).map((y, i) => (y + row[i]) / 2);
-  return row[0];
-}
 
 /** c·xᵃ(ln x)ᵏ·e^(−bx), each part read off; null when anything else is there */
 function powerLogExp(f: Node, v: string): { c: Node[]; a: Node[]; k: number; b: Node | null } | null {
@@ -98,6 +83,34 @@ function gaussianWave(e: Eq, T: Int): Checked | null {
   return isErr(r) ? null : r;
 }
 
+/** ∫₀^∞ cos(bx)/(x² + a²) dx = π/(2a) · e^(−ab), and with x sin(bx) on top π/2 · e^(−ab) (its slope in b);
+ *  with letters too, and twice that from −∞, where (x + h)² + a² below only turns the wave by bh.
+ *  A cos² or sin² on top is half of 1 ± cos(2bx) first */
+function waveOverSquare(e: Eq, T: Int): Checked | null {
+  const lo = evaluate(T.lo!, {}), v = T.v, F = T.arg, half = lo === 0;
+  if (evaluate(T.hi!, {}) !== Infinity || (!half && lo !== -Infinity) || F.k !== 'frac') return null;
+  const parts = F.num.k === 'mul' ? F.num.factors : [F.num], c = parts.filter(p => !dependsOn(p, v)).map(fresh), mine = parts.filter(p => dependsOn(p, v));
+  const [q0, q1, q2, more] = coeffsIn(F.den, v) ?? [];
+  if (!q2 || more) return null;
+  const S = mine.length === 1 && mine[0].k === 'pow' && isNum(mine[0].exp, 2) && mine[0].base.k === 'fn' ? mine[0].base : null;
+  if (S && (S.name === 'cos' || S.name === 'sin')) {
+    const twice = fn('cos', tidy(mul([num(2), fresh(S.arg)]))), over = (top: Node) => tidy(frac(mul([...c.map(fresh), top]), mul([num(2), fresh(F.den)])));
+    const r = checked(e, { eq: replace(e, F.id, add([over(num(1)), over(S.name === 'cos' ? twice : neg(twice))])), label: `${S.name}² = (1 ${S.name === 'cos' ? '+' : '−'} cos 2${v})/2`, hints: newHints(), factor: one, select: null, rule: 'trig identity' });
+    return isErr(r) ? null : r;
+  }
+  const wave = mine.find(p => p.k === 'fn' && (p.name === 'cos' || p.name === 'sin')) as Extract<Node, { k: 'fn' }> | undefined, rest = mine.filter(p => p !== wave);
+  if (!wave) return null;
+  const b = tidy(frac(fresh(wave.arg), sym(v))), h = tidy(frac(q1, mul([num(2), fresh(q2)]))), still = isNum(h, 0), sloped = wave.name === 'sin' && still;
+  if (dependsOn(b, v) || (half && !still) || (sloped ? rest.length !== 1 || rest[0].k !== 'sym' : rest.length)) return null;
+  const a = tidy(sqrt(tidy(add([frac(q0, fresh(q2)), neg(pow(fresh(h), num(2)))])))), turn = mul([fresh(b), fresh(h)]);
+  const letters = symbols(T).filter(w => w !== v && !'πe∞'.includes(w)), at = (x: number): Env => Object.fromEntries(letters.map((w, i) => [w, x + 0.4 * i]));
+  if (!(evaluate(a, at(1)) > 0 && evaluate(b, at(1)) > 0)) return null;
+  const value = tidy(mul([...c, frac(num(1), mul([fresh(q2), ...(sloped ? [] : [a]), ...(half ? [num(2)] : [])])), sym('π'), pow(sym('e'), neg(mul([fresh(a), b]))), ...(still ? [] : [wave.name === 'cos' ? fn('cos', turn) : neg(fn('sin', turn))])]));
+  const label = sloped ? `∫ ${v} sin(b${v})/(${v}² + a²) from ${half ? '0' : '−∞'} to ∞ is π e^(−ab)${half ? '/2' : ''}` : still ? `∫ cos(b${v})/(${v}² + a²) from ${half ? '0' : '−∞'} to ∞ is π e^(−ab)/${half ? '(2a)' : 'a'}` : `∫ ${wave.name}(b${v})/((${v} + h)² + a²) from −∞ to ∞ is ${wave.name === 'cos' ? '' : '−'}π e^(−ab) ${wave.name}(bh)/a`;
+  const r = checked(e, { eq: replace(e, T.id, value), label: `known integral: ${label}`, hints: newHints(), factor: one, select: null, rule: 'known integral', conditions: letters.map(w => `${w} > 0`), check: () => (letters.length ? [1, 1.7] : [1]).map(x => [evaluate(T, at(x)), evaluate(value, at(x))]) });
+  return isErr(r) ? null : r;
+}
+
 /** Definite integrals known by name, whose antiderivatives aren't ordinary functions. f is compared by
  *  value, so any way of writing it counts. */
 export function knownIntegral(e: Eq, sel: string | null): Checked | null {
@@ -105,16 +118,16 @@ export function knownIntegral(e: Eq, sel: string | null): Checked | null {
   if (!T || !T.lo || !T.hi) return null;
   const parts = byPartsAllTheWay(e, T);
   if (parts) return parts;
-  const wave = gaussianWave(e, T);
+  const wave = gaussianWave(e, T) ?? waveOverSquare(e, T);
   if (wave) return wave;
   if (symbols(T).some(s => s !== T.v && !'πe∞'.includes(s))) return null;
   const lo = evaluate(T.lo, {}), hi = evaluate(T.hi, {}), f = (x: number) => evaluate(T.arg, { [T.v]: x });
   const at = (x: number, y: number) => Math.abs(x - y) < 1e-9 * (1 + Math.abs(y));
   const like = (g: (x: number) => number, xs: number[]) => { const c = f(xs[0]) / g(xs[0]); return Number.isFinite(c) && c !== 0 && xs.every(x => at(f(x), c * g(x))) ? c : null; };
-  const done = (value: Node, c: number, name: string, by?: number): Checked | null => {
+  const done = (value: Node, c: number, name: string): Checked | null => {
     const k = Math.abs(c - 1) < 1e-9 ? null : knownNumber(c);
     if (!k && Math.abs(c - 1) >= 1e-9) return null;
-    const r = checked(e, { eq: replace(e, T.id, k ? tidy(mul([k, value])) : value), label: `known integral: ${name}`, hints: newHints(), factor: one, select: null, rule: 'known integral', ...(by === undefined ? {} : { check: () => [[c * evaluate(value, {}), by]] as [number, number][] }) });
+    const r = checked(e, { eq: replace(e, T.id, k ? tidy(mul([k, value])) : value), label: `known integral: ${name}`, hints: newHints(), factor: one, select: null, rule: 'known integral' });
     return isErr(r) ? null : r;
   };
   const pi = () => sym('π'), v = T.v;
@@ -146,7 +159,7 @@ export function knownIntegral(e: Eq, sel: string | null): Checked | null {
     if (A && c) { const root = tidy(sqrt(frac(pi(), A))); return done(half ? frac(root, num(2)) : root, c, `e^(−a${v}²) from ${half ? '0' : '−∞'} to ∞ is ${half ? '√(π/a)/2' : '√(π/a)'}`); }
     if (half) {
       const s = like(x => Math.sin(x) / x, [0.4, 1, 1.7, 2.2]);
-      if (s) return done(frac(pi(), num(2)), s, `∫ sin(${v})/${v} from 0 to ∞ is π/2`, waves(f));
+      if (s) return done(frac(pi(), num(2)), s, `∫ sin(${v})/${v} from 0 to ∞ is π/2`);
       for (const n of [3, 4, 5, 6, 8]) { const c = like(x => 1 / (1 + x ** n), [0.4, 1, 1.7, 2.2]); if (c) return done(tidy(frac(pi(), mul([num(n), fn('sin', frac(pi(), num(n)))]))), c, `∫ 1/(1 + ${v}ⁿ) from 0 to ∞ is (π/n)/sin(π/n), n = ${n}`); }
     }
   }

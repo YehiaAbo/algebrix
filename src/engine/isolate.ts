@@ -4,7 +4,7 @@ import { Node, Eq, logBase, children, withChildren, findPath, num, sym, add, mul
 import { parseExpr } from './parse';
 import { Rat, negate, isNeg, coefOf, gcd, rat, rmul, rdiv, radd, fresh } from './terms';
 import { simplify, newHints, nonneg as isNonneg } from './simplify';
-import { oneRoot, expandAll, hasExpandable, findExpandable, factorCommon, factorize, polyOf, standardOrder } from './rewrite';
+import { oneRoot, expandAll, hasExpandable, findExpandable, factorCommon, factorize, polyOf, coeffsIn, standardOrder } from './rewrite';
 import { toText } from './print';
 import { MoveOk, MoveResult, Checked, isErr, moveAcross, divideBoth, multiplyBoth, swapSides, checked, solvedFor } from './moves';
 import { factorFully, factorQuartic, polyText } from './polytools';
@@ -852,27 +852,6 @@ export function quadraticFormula(e: Eq, v: string): Cases | { error: string } {
   const ok = checked(e, first);
   if (isErr(ok)) return ok;
   return { first: ok, rest: one_ ? [] : [E2], why: 'two cases' };
-}
-
-/** a polynomial in v of degree up to 2, its coefficients whatever the rest is: x² + xy − 2y² has −2y², y and
- *  1, and (x + 1)/ln 2 has 1/ln 2 twice. Null when v sits anywhere else */
-function coeffsIn(n: Node, v: string): Node[] | null {
-  const at = (cs: Node[][], k: number) => cs[k] ?? [], size = (...ps: Node[][][]) => Array.from({ length: Math.max(...ps.map(p => p.length)) });
-  const times = (a: Node[][], b: Node[][]) => { const out: Node[][] = Array.from({ length: a.length + b.length - 1 }, () => []); a.forEach((p, i) => b.forEach((q, j) => p.forEach(x => q.forEach(y => out[i + j].push(mul([fresh(x), fresh(y)])))))); return out; };
-  const read = (m: Node): Node[][] | null => {
-    if (!has(m, v)) return [[m]];
-    if (m.k === 'sym') return [[], [num(1)]];
-    if (m.k === 'neg') return read(m.arg)?.map(c => c.map(x => negate(fresh(x)))) ?? null;
-    if (m.k === 'frac') return has(m.den, v) ? null : read(m.num)?.map(c => c.map(x => frac(fresh(x), fresh(m.den)))) ?? null;
-    if (m.k === 'pow' && m.exp.k === 'num' && Number.isInteger(m.exp.v) && m.exp.v > 0 && m.exp.v < 4) { const b = read(m.base); return b && Array.from({ length: m.exp.v - 1 }).reduce<Node[][]>(p => times(p, b), b); }
-    if (m.k !== 'add' && m.k !== 'mul') return null;
-    const parts = (m.k === 'add' ? m.terms : m.factors).map(read);
-    if (parts.some(p => !p)) return null;
-    return (parts as Node[][][]).reduce(m.k === 'mul' ? times : (a, b) => size(a, b).map((_, k) => [...at(a, k), ...at(b, k)]));
-  };
-  const h = newHints(), C = read(n)?.map(ts => (ts.length ? simplify(expandAll(simplify(ts.length === 1 ? ts[0] : add(ts), h), h), h) : num(0)));
-  while (C && C.length > 1 && C[C.length - 1].k === 'num' && (C[C.length - 1] as { v: number }).v === 0) C.pop();
-  return C && C.length <= 3 ? C : null;
 }
 
 /** The formula with letters in a, b, c: the same two cases, each checked like any move. */

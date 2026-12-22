@@ -331,6 +331,40 @@ export function quad(f: (x: number) => number, a: number, b: number): number {
   return NaN;
 }
 
+/** ten-point Gauss on [0, 1]: a wave with up to a few turns in it, to rounding */
+const GAUSS: [number, number][] = [[0.14887433898163122, 0.29552422471475287], [0.4333953941292472, 0.26926671930999635], [0.6794095682990244, 0.21908636251598204], [0.8650633666889845, 0.1494513491505806], [0.9739065285171717, 0.06667134430868814]]
+  .flatMap(([x, w]) => [[(1 - x) / 2, w / 2], [(1 + x) / 2, w / 2]]);
+/** 1 up to t = 1, 0 from t = 2, and so smooth between that a wave cut off by it adds nothing */
+const cutoff = (t: number) => { const z = 12 * Math.abs(t - 1.5), s = 1 / (1 + z / 2), tail = 0.5 * s * Math.exp(-z * z - 1.26551223 + s * (1.00002368 + s * (0.37409196 + s * (0.09678418 + s * (-0.18628806 + s * (0.27886807 + s * (-1.13520398 + s * (1.48851587 + s * (-0.82215223 + s * 0.17087277))))))))); return t < 1.5 ? 1 - tail : tail; };
+
+/** ∫ from a to ∞ of something that swings for good (cos x/(1 + x²), sin x/x): cut off smoothly at four
+ *  lengths, each twice the last, so the waves drop out and what is left goes like 1/length. NaN when
+ *  the lengths don't agree, or the swings don't die down (cos x on its own) */
+function swinging(f: (x: number) => number, a: number): number {
+  const R = 100, far = [1, 2, 4, 8].map(k => k * R), sums = far.map(() => 0);
+  let near = 0, out = 0;
+  for (let p = 0; p < 16 * R; p++) for (const [x, w] of GAUSS) {
+    const t = p + x, y = f(a + 1 + t);
+    if (!Number.isFinite(y)) return NaN;
+    if (p >= R && p < 2 * R) near = Math.max(near, Math.abs(y));
+    if (p >= 8 * R) out = Math.max(out, Math.abs(y));
+    far.forEach((r, i) => { if (t < 2 * r) sums[i] += w * y * (t <= r ? 1 : cutoff(t / r)); });
+  }
+  if (!(out <= 0.6 * near)) return NaN;
+  const settle = ([x, y, z]: number[]) => { const u = 2 * y - x, v = 2 * z - y; return (4 * v - u) / 3; };
+  const one = settle(sums.slice(0, 3)), two = settle(sums.slice(1));
+  return Math.abs(one - two) <= 1e-7 * (1 + Math.abs(two)) ? quad(f, a, a + 1) + two : NaN;
+}
+
+/** quad, and for waves out to ∞ (where halving the step never settles) the cut-off sum */
+function outTo(f: (x: number) => number, a: number, b: number, wavy: boolean): number {
+  const v = quad(f, a, b);
+  if (!wavy || !Number.isNaN(v) || (Number.isFinite(a) && Number.isFinite(b)) || a >= b) return v;
+  if (Number.isFinite(a)) return swinging(f, a);
+  const back = (x: number) => f(-x);
+  return Number.isFinite(b) ? swinging(back, -b) : swinging(f, 0) + swinging(back, 0);
+}
+
 function integral(n: Int, env: Env): number {
   return worth(n, env, () => {
     const a = evaluate(n.lo!, env), b = evaluate(n.hi!, env);
@@ -338,7 +372,10 @@ function integral(n: Int, env: Env): number {
     const f = compile(n.arg, [n.v], env);
     // a corner inside (|x − 1| at 1) slows the quadrature to a stop: integrate up to each corner
     const cuts = corners(n, env, a, b);
-    return cuts.length ? [a, ...cuts, b].slice(1).reduce((s, hi, i, arr) => s + quad(f, i ? arr[i - 1] : a, hi), 0) : quad(f, a, b);
+    if (cuts.length) return [a, ...cuts, b].slice(1).reduce((s, hi, i, arr) => s + quad(f, i ? arr[i - 1] : a, hi), 0);
+    let wavy = false;
+    walk(n.arg, m => { if (m.k === 'fn' && (m.name === 'sin' || m.name === 'cos') && symbols(m.arg).includes(n.v)) wavy = true; });
+    return outTo(f, a, b, wavy);
   });
 }
 /** where an |…| inside an integral turns, strictly between finite bounds a < b */

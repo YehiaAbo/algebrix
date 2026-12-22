@@ -3,7 +3,7 @@
 //   u = x ∓ 1/x, when the fraction reads the same from both ends (x² + 1 over x⁴ + 1)
 //   t = a root of anything that can be undone: √(tan x), √(eˣ − 1), √(1 + √x), √((1 − x)/(1 + x))
 //   u = A/B over a bottom A² + B² (or B²), the quotient rule in disguise
-import { Node, Eq, Int, Env, num, add, mul, neg, frac, pow, sym, eq, int, key, replace, walk, evaluate, symbols, children, withChildren } from './ast';
+import { Node, Eq, Int, Env, num, add, mul, neg, frac, pow, sqrt, sym, eq, int, key, replace, walk, evaluate, symbols, children, withChildren } from './ast';
 import { CheckedResult, checked, isErr, solvedFor } from './moves';
 import { dependsOn, derivative, substitute } from './calculus';
 import { newHints } from './simplify';
@@ -28,15 +28,15 @@ function landing(g: Node, T: Int, b: Node, other: Node): Node {
   return endOf(g, T.v, b);
 }
 
-/** the integral T in u, where u = g(x) and f(x) dx = Q(u) du */
-function inNew(e: Eq, T: Int, u: string, g: Node, Q: Node, label: string, rule: string): Sub {
+/** the integral T in u, where u = g(x) and f(x) dx = Q(u) du; above0 when that holds for x > 0 only */
+function inNew(e: Eq, T: Int, u: string, g: Node, Q: Node, label: string, rule: string, above0 = false): Sub {
   const dg = derivative(g, T.v);
   if (!dg || dependsOn(Q, T.v)) return { move: { error: `Some ${T.v} is left over.` } };
   const def = !!(T.lo && T.hi), next = def ? int(u, Q, landing(g, T, T.lo!, T.hi!), landing(g, T, T.hi!, T.lo!)) : int(u, Q);
-  const inside = (env: Env): [number, number][] => [[evaluate(Q, { ...env, [u]: evaluate(g, env) }) * evaluate(dg, env), evaluate(T.arg, env)]];
+  const inside = (env: Env): [number, number][] => above0 && !(env[T.v] > 0) ? [] : [[evaluate(Q, { ...env, [u]: evaluate(g, env) }) * evaluate(dg, env), evaluate(T.arg, env)]];
   // between two ends the ends are g(a) and g(b), so the insides matching across the range is the check
   const across = (env: Env) => within(T, env).flatMap(x => inside({ ...env, [T.v]: x }));
-  const move = checked(e, { eq: replace(e, T.id, next), label, hints: newHints(), factor: () => 1, select: null, rule, check: def ? across : inside });
+  const move = checked(e, { eq: replace(e, T.id, next), label, hints: newHints(), factor: () => 1, select: null, rule, check: def ? across : inside, conditions: above0 && !def ? [`${T.v} > 0`] : [] });
   return isErr(move) ? { move } : { move, side: def ? undefined : eq(sym(u), fresh(g)), u, g };
 }
 /** three places between the ends */
@@ -83,6 +83,26 @@ function symmetricIn(n: Node, v: string, s: 1 | -1, u: string): Node | null {
   return n.k !== 'sym' && ks.length && ks.every(k => k) ? withChildren(n, ks as Node[]) : null;
 }
 
+/** √(x⁴ + 1) is x√(u² + 2) with u = x − 1/x: every root of such a polynomial that multiplies or divides f,
+ *  in u, and the f that is left with the powers of x they gave back (where x > 0) */
+function rootsInPair(f: Node, v: string, s: 1 | -1, u: string): { rest: Node; roots: Node[] } | null {
+  const [top, low] = (f.k === 'frac' ? [f.num, f.den] : [f, num(1)]).map(n => (n.k === 'mul' ? n.factors : [n]));
+  const roots: Node[] = [];
+  let power = 0;
+  const keep = (ps: Node[], up: boolean) => ps.filter(p => {
+    const P = p.k === 'sqrt' ? polyOf(expandAll(p.arg, newHints())) : null, q = P?.v === v ? inPair(P.c, s) : null;
+    if (!q || q.mid % 2) return true;
+    const w = sqrt(polyNode(q.of, u));
+    roots.push(up ? w : frac(num(1), w));
+    power += (up ? 1 : -1) * (q.mid / 2);
+    return false;
+  });
+  const a = keep(top, true).map(fresh), b = keep(low, false).map(fresh);
+  if (!roots.length) return null;
+  (power > 0 ? a : b).push(pow(sym(v), num(Math.abs(power))));
+  return { rest: frac(mul([num(1), ...a]), mul([num(1), ...b])), roots };
+}
+
 /** ∫ (x² + 1)/(x⁴ + 1) dx is ∫ (1 + 1/x²)/((x − 1/x)² + 2) dx: with u = x − 1/x, ∫ 1/(u² + 2) du */
 export function pairSub(e: Eq, T: Int, taken: string[] = []): Sub {
   const v = T.v, no = { move: { error: `Needs an inside made of ${v} − 1/${v} or ${v} + 1/${v}.` } };
@@ -91,12 +111,13 @@ export function pairSub(e: Eq, T: Int, taken: string[] = []): Sub {
     // x + 1/x turns round at 1, so it is one letter only on one side of it
     if (s > 0 && T.lo && T.hi && evaluate(T.lo, {}) < 1 && evaluate(T.hi, {}) > 1) continue;
     const u = newLetter(e, [v, ...taken]), slope = frac(add([pow(sym(v), num(2)), num(-s)]), pow(sym(v), num(2)));
-    const parts = T.arg.k === 'mul' ? T.arg.factors : [T.arg], plain = parts.filter(p => reduced(p)), odd = parts.filter(p => !reduced(p));
+    const out = rootsInPair(T.arg, v, s, u), f = out?.rest ?? T.arg;
+    const parts = f.k === 'mul' ? f.factors : [f], plain = parts.filter(p => reduced(p)), odd = parts.filter(p => !reduced(p));
     const rest = reduced(frac(plain.length > 1 ? mul(plain.map(fresh)) : plain[0] ? fresh(plain[0]) : num(1), slope));
     const qs = rest && [rest, ...odd].map(p => symmetricIn(p, v, s, u));
     if (!qs || !qs.every(q => q)) continue;
-    const Q = tidy(qs.length === 1 ? qs[0]! : mul(qs as Node[])), sign = s < 0 ? '−' : '+';
-    const r = inNew(e, T, u, add([sym(v), s < 0 ? neg(frac(num(1), sym(v))) : frac(num(1), sym(v))]), Q, `${u} = ${v} ${sign} 1/${v}: ${v}² + 1/${v}² = ${u}² ${s < 0 ? '+' : '−'} 2`, 'u-substitution');
+    const all = [...qs, ...(out?.roots ?? [])] as Node[], Q = tidy(all.length === 1 ? all[0] : mul(all)), sign = s < 0 ? '−' : '+';
+    const r = inNew(e, T, u, add([sym(v), s < 0 ? neg(frac(num(1), sym(v))) : frac(num(1), sym(v))]), Q, `${u} = ${v} ${sign} 1/${v}: ${v}² + 1/${v}² = ${u}² ${s < 0 ? '+' : '−'} 2`, 'u-substitution', !!out);
     if (!isErr(r.move)) return r;
   }
   return no;

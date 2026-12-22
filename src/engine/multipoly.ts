@@ -12,7 +12,7 @@ type P = Poly;
 export interface Space { names: string[]; atoms: Map<string, Node> }
 
 const abs = (a: bigint) => (a < 0n ? -a : a);
-const gcdInt = (a: bigint, b: bigint): bigint => (b ? gcdInt(b, a % b) : abs(a));
+export const gcdInt = (a: bigint, b: bigint): bigint => (b ? gcdInt(b, a % b) : abs(a));
 export const exps = (k: string) => (k === '' ? [] : k.split(',').map(Number));
 const zeroKey = (n: number) => Array(n).fill(0).join(',');
 const constant = (c: bigint, n: number): P => (c ? new Map([[zeroKey(n), c]]) : new Map());

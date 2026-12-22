@@ -14,6 +14,7 @@ import { summandForms } from './summation';
 import { waveSeries } from './waves';
 import { Known, binomialSum, centralSum, dilogSum, exponentialSum } from './powerseries';
 import { pairedEnds } from './symmetry';
+import { addedUp } from './addup';
 import { fresh, isInf, isNum, tidy } from './small';
 
 const one = () => 1;
@@ -181,6 +182,8 @@ export function knownSum(e: Eq, sel: string | null): CheckedResult {
     if (a.k === 'sym' && a.name === v && isNum(S.lo, 1) && !isInf(S.hi)) return done(fn('fact', fresh(S.hi)), `∏ ${v} = n!`);
     const paired = pairedEnds(S);
     if (paired) return done(paired.value, paired.label);
+    const all = addedUp(S);
+    if (all) return done(all.value, `multiply all ${all.terms} factors`);
     return { error: 'No known product fits. Split it, take a factor out, or write it out (x).' };
   }
   if (!dependsOn(a, v) && !isInf(S.hi)) return done(tidy(mul([fresh(a), count(S)])), `Σ c = c·(number of terms)`);
@@ -203,6 +206,8 @@ export function knownSum(e: Eq, sel: string | null): CheckedResult {
   }
   const q = isInf(S.hi) ? pSeries(e, S.id) : null;
   if (q && !isErr(q)) return q;
+  const all = addedUp(S);
+  if (all) return done(all.value, `add up all ${all.terms} terms`);
   return { error: 'No known sum fits. Split it (Tab), take terms out, shift it, or see if it telescopes after partial fractions.' };
 }
 
