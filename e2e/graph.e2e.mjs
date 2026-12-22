@@ -71,6 +71,8 @@ export const tests = {
     assert(await at() === 'hidden', 'hidden');
     await p.locator('#graph-btn').click(); await wait(100);
     assert(await at() === 'below', 'back under the work');
+    await p.keyboard.press(' '); await wait(150);
+    assert(await at() === 'below' && await p.evaluate(() => window.algebrix.mode) === 'labels', 'Space still aims after a click on it');
   },
 
   async 'Shift Y adds a curve of your own, from a hidden graph too; Backspace on an empty one removes it'({ p, load, key, wait, type, assert }) {
