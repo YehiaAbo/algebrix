@@ -4,7 +4,7 @@
 // preamble is kept as it is, so the file's own commands still work when the page goes back out as
 // LaTeX; simple \newcommand macros are expanded in the maths so the page can draw them.
 // Pure: no DOM (tests/latexin.test.ts).
-import { FontTag, SIZES, TextSize, BREAK, CTRL, FILL, QUAD, THIN, TIE, Doc, Block, Run, TextRun, blockId, tidyRuns, relAt } from './model';
+import { FontTag, SIZES, TextSize, BREAK, CTRL, DOTTED, FILL, QUAD, RULED, THIN, TIE, Doc, Block, Run, TextRun, blockId, tidyRuns, relAt } from './model';
 import { group } from './braces';
 
 /** a file's macros: how many arguments, the first one's default when it is optional ([2][x]) */
@@ -203,7 +203,7 @@ let CITES = new Map<string, string>();
 
 const MATH_ENVS = /^(equation|align|eqnarray|gather|multline|displaymath|flalign|alignat)\*?$/;
 const LIST_ENVS: Record<string, 'ul' | 'ol' | 'dl' | 'bib'> = { itemize: 'ul', enumerate: 'ol', description: 'dl' };
-const PLAIN_ENVS = /^(center|flushleft|flushright|minipage|quote|quotation|small|footnotesize|document)$/;
+const PLAIN_ENVS = new RegExp(`^(center|flushleft|flushright|minipage|quote|quotation|document|${SIZES.join('|')})$`);
 const DROP = new Set(['label', 'noindent', 'medskip', 'bigskip', 'smallskip', 'newline', 'par', 'maketitle', 'centering', 'vspace', 'index', 'newpage', 'clearpage', 'tableofcontents', 'nonumber', 'notag', 'indent', 'vfill', 'linebreak', 'pagebreak', 'qedhere',
   // what steers TeX's setting and draws nothing of its own (an upright family or shape: no mark to take off)
   'xspace', 'protect', 'rmfamily', 'upshape', 'mdseries', 'selectfont',
@@ -219,7 +219,7 @@ const DROP = new Set(['label', 'noindent', 'medskip', 'bigskip', 'smallskip', 'n
 const DROP_ARGS: Record<string, number> = { lean: 1, uses: 1, discussion: 1, proves: 1, alsoIn: 1, label: 1, vspace: 1, index: 1, enlargethispage: 1, pagenumbering: 1, markright: 1, markboth: 2, addcontentsline: 3, setlength: 2, addtolength: 2, linespread: 1, hypersetup: 1, bibliographystyle: 1, bibliography: 1, nocite: 1, addbibresource: 1 };
 const TEXT_CHARS: Record<string, string> = { '%': '%', '&': '&', '$': '$', '#': '#', '_': '_', '{': '{', '}': '}', ',': THIN, ';': THIN, ':': THIN, ' ': CTRL, '\n': CTRL, '/': '', '-': '', '@': '', '!': '' };
 const ACCENTS: Record<string, string> = { "'": '\u0301', '`': '\u0300', '^': '\u0302', '"': '\u0308', '~': '\u0303', '=': '\u0304', '.': '\u0307' };
-const TEXT_WORDS: Record<string, string> = { ldots: '…', dots: '…', LaTeX: 'LaTeX', TeX: 'TeX', LaTeXe: 'LaTeX2ε', BibTeX: 'BibTeX', S: '§', P: '¶', textbackslash: '\\', quad: QUAD, qquad: QUAD + QUAD, thinspace: THIN, nobreakspace: TIE, hfill: FILL, hfil: FILL, hss: FILL, dotfill: FILL, hrulefill: FILL,
+const TEXT_WORDS: Record<string, string> = { ldots: '…', dots: '…', LaTeX: 'LaTeX', TeX: 'TeX', LaTeXe: 'LaTeX2ε', BibTeX: 'BibTeX', S: '§', P: '¶', textbackslash: '\\', quad: QUAD, qquad: QUAD + QUAD, thinspace: THIN, nobreakspace: TIE, hfill: FILL, hfil: FILL, hss: FILL, dotfill: DOTTED, hrulefill: RULED,
   ss: 'ß', o: 'ø', O: 'Ø', aa: 'å', AA: 'Å', ae: 'æ', AE: 'Æ', oe: 'œ', OE: 'Œ', l: 'ł', L: 'Ł', i: 'ı', j: 'ȷ', dag: '†', ddag: '‡',
   copyright: '©', textcopyright: '©', pounds: '£', textregistered: '®', texttrademark: '™', textdegree: '°', textemdash: '—', textendash: '–',
   textbullet: '•', textperiodcentered: '·', textless: '<', textgreater: '>', textasciitilde: '~', textasciicircum: '^', textunderscore: '_',
@@ -245,7 +245,7 @@ const STRUCTURE = new Set(['begin', 'end', 'part', 'chapter', 'section', 'subsec
   'thanks', 'address', 'email', 'curraddr', 'urladdr', 'keywords', 'subjclass', 'institute', 'affiliation', 'documentclass', 'usepackage', 'RequirePackage', 'appendix', 'bibitem', 'hline', 'input', 'include', 'today', 'verb', 'Verb',
   'lstinline', 'texorpdfstring', 'ensuremath', 'and', 'newcommand', 'renewcommand', 'providecommand', 'def', 'gdef', 'edef', 'let', 'DeclareMathOperator', 'DeclarePairedDelimiter', 'newtheorem', 'theoremstyle',
   'newenvironment', 'renewenvironment', 'numberwithin', 'newif', 'lipsum', 'alph', 'Alph', 'arabic', 'roman', 'Roman', 'fnsymbol', 'setcounter', 'addtocounter', 'stepcounter', 'pagestyle', 'thispagestyle', 'graphicspath', 'tableofcontents',
-  'multicolumn', 'toprule', 'midrule', 'bottomrule', 'cline', 'cmidrule', 'centering', 'textwidth', 'linewidth', 'columnwidth', 'fill']);
+  'rule', 'hrule', 'multicolumn', 'toprule', 'midrule', 'bottomrule', 'cline', 'cmidrule', 'centering', 'textwidth', 'linewidth', 'columnwidth', 'fill']);
 export const textKnown = (name: string) => STRUCTURE.has(name) || DROP.has(name) || TEXT_WORDS[name] !== undefined || TEXT_MARKS[name] !== undefined || SWITCH[name] !== undefined || (name.length === 1 && LETTER_ACCENTS[name] !== undefined);
 
 /** the word a book writes before a \ref (Theorem~\ref{…}): the page's reference says it itself */
@@ -360,6 +360,14 @@ function inline(s: string, macros: Macros, marks: Marks = {}, nested = false): R
         else if (name === 'hskip') { const l = /^\s*(-?[\d.]+\s*[a-z]{2})(?:\s*(?:plus|minus)\s*[\d.]+\s*[a-z]{2,5})*/.exec(s.slice(j, j + 60)); by = l?.[1] ?? '0pt'; j += l?.[0].length ?? 0; }
         if (/\\(?:fill|stretch)/.test(by)) text += FILL; else { push(); out.push({ t: 'text', s: QUAD, ...marks, gap: star + by.trim() }); }
         i = j; continue;
+      }
+      // \today: the day it is set, a word the page fills in as it does a reference
+      if (name === 'today') { push(); out.push({ t: 'ref', to: '\\today' }); i = j; while (/\s/.test(s[i] ?? '')) i++; continue; }
+      // \rule[raise]{width}{height}
+      if (name === 'rule') {
+        const [up, a] = optional(s, j), at = (k: number) => { while (/\s/.test(s[k] ?? '')) k++; return s[k] === '{' ? group(s, k) : null; };
+        const w = at(a), h = w && at(w[1]);
+        if (w && h) { math(`\\rule${up !== undefined ? `[${up}]` : ''}{${w[0].trim()}}{${h[0].trim()}}`); i = h[1]; continue; }
       }
       if (/^(?:ref|eqref|autoref|cref|Cref|zcref|vref|Vref|labelcref|nameref)$/.test(name)) {
         if (s[j] === '*') j++;
@@ -584,21 +592,35 @@ function nextStart(s: string, i: number): RegExpExecArray | null {
 }
 
 /** what steers the page between two paragraphs: room (\bigskip, \vspace{1cm}, \vfill) or a new page */
-const STEER = String.raw`\\(?:(?:(?:small|med|big)skip|(?:new|clear|cleardouble)page|vfill|pagebreak(?:\s*\[\d\])?)(?![a-zA-Z])|vspace\*?\s*\{[^{}]*\}|vskip\s*-?[\d.]+\s*[a-z]{2}(?:\s*(?:plus|minus)\s*[\d.]+\s*[a-z]{2})*)`;
+const STEER = String.raw`\\(?:(?:(?:small|med|big)skip|(?:new|clear|cleardouble)page|vfill|pagebreak(?:\s*\[\d\])?|hrule(?:\s*(?:height|width|depth)\s*[\d.]+\s*[a-z]{2})*)(?![a-zA-Z])|(?:this)?pagestyle\s*\{[^{}]*\}|vspace\*?\s*\{[^{}]*\}|vskip\s*-?[\d.]+\s*[a-z]{2}(?:\s*(?:plus|minus)\s*[\d.]+\s*[a-z]{2})*)`;
 const STEER_FIRST = new RegExp(`^\\s*(?:(${STEER})|\\\\(noindent|indent|par|leavevmode|maketitle|tableofcontents)(?![a-zA-Z@]))\\s*`);
 const STEER_LAST = new RegExp(`\\s*(${STEER})\\s*$`);
 /** what of it still waits for the block it stands above */
 let above = '';
 /** the first command, outside any {…}, that ends the paragraph it stands in */
 function paraEnd(s: string): number {
-  for (const m of s.matchAll(/\\(?:par|(?:new|clear|cleardouble)page|vfill|vskip)(?![a-zA-Z@])/g)) {
+  for (const m of s.matchAll(/\\(?:par|(?:new|clear|cleardouble)page|vfill|vskip|hrule)(?![a-zA-Z@])/g)) {
     const pre = s.slice(0, m.index).replace(/\\[\s\S]/g, '');
     if (!/\\$/.test(s.slice(0, m.index)) && pre.split('{').length === pre.split('}').length && pre.split('$').length % 2) return m.index;
   }
   return -1;
 }
 
-function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib'; depth?: number; center?: true; quote?: 'quote' | 'quotation'; apart?: true; /** inside an item of ctx.list (a quote, a centre in it) */ inItem?: true }, macros: Macros, out: Block[]) {
+/** {\small …} round several paragraphs (or a list) as \begin{small} … \end{small}, which is the same */
+function sizedGroups(s: string): string {
+  const re = new RegExp(`(?:^|\\n[ \\t]*\\n|\\\\end\\{[a-zA-Z]+\\*?\\})\\s*(?=\\{\\s*\\\\(${SIZES.join('|')})(?![a-zA-Z]))`, 'g');
+  for (let m; (m = re.exec(s));) {
+    const at = re.lastIndex, [inside, e] = group(s, at);
+    if (!/\n[ \t]*\n\s*\S|\\begin\s*\{/.test(inside)) { re.lastIndex = Math.max(at + 1, m.index + 1); continue; }
+    s = `${s.slice(0, at)}\\begin{${m[1]}}${inside.replace(SIZED, '')}\\end{${m[1]}}${s.slice(e)}`;
+    re.lastIndex = at + 1;
+  }
+  return s;
+}
+
+/** (two centred environments, one right after the other, are not one) */
+const centred = (b: Block | undefined) => b?.k === 'p' && !!b.center;
+function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib'; depth?: number; center?: true | 'left' | 'right'; size?: string; quote?: 'quote' | 'quotation'; apart?: true; /** inside an item of ctx.list (a quote, a centre in it) */ inItem?: true }, macros: Macros, out: Block[]) {
   // gap: a blank line since the last block; before: one stood before the \begin or \[ being read
   // on: an environment ended here and no blank line since (the words after it are not indented)
   // first: an item of this list has come (what follows it is in it); start: where this environment's blocks start
@@ -611,11 +633,11 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
     if (ctx.quote) b.quote = ctx.quote;
     if (b.list) first = true; else if (ctx.list && first && b.k !== 'h' && b.k !== 'box') b.within = ctx.depth ?? 1;
     const prev = out[out.length - 1], begins = out.length === start && ctx.apart;
-    if (begins || (b.k === 'math' ? before && prev?.k === 'p' && !prev.center : gap && b.k === 'p' && !b.list && !b.center && prev?.k === 'math')) b.apart = true;
+    if (begins || (b.k === 'math' ? before && !!prev && /^(?:p|math)$/.test(prev.k) : gap && b.k === 'p' && !b.list && !b.center && prev?.k === 'math')) b.apart = true;
     gap = false;
     out.push(b);
   };
-  const para = (raw: string) => {
+  const para = (raw: string, ends = true) => {
     for (let cut = 0; cut >= 0;) {
       let flush = on, after = '';
       for (let m; (m = STEER_FIRST.exec(raw)); raw = raw.slice(m[0].length)) {
@@ -626,7 +648,8 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
       cut = paraEnd(raw);
       let line = cut < 0 ? raw : raw.slice(0, cut);
       for (let m; (m = STEER_LAST.exec(line)); line = line.slice(0, m.index)) after = m[1] + (after && '\n') + after;
-      words(line, flush);
+      // (\begin{small}: each paragraph in it, those that end inside with their lines that far apart)
+      words(ctx.size && line.trim() ? `{\\${ctx.size} ${line}${ends || cut >= 0 ? '\\par' : ''}}` : line, flush);
       if (after) above += (above && '\n') + after;
       if (line.trim()) on = false;
       raw = raw.slice(cut);
@@ -639,10 +662,10 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
     const last = runs[runs.length - 1];
     if (ctx.center && last?.t === 'text' && last.s.endsWith(BREAK)) { last.s = last.s.slice(0, -1); if (!last.s) runs.pop(); }
     const size = endSize(raw);
-    add({ id: blockId(), k: 'p', runs, ...(size ? { size } : {}), ...(/\\qedhere(?![a-zA-Z])/.test(raw) ? { qed: true as const } : {}), ...(flush && !item && !ctx.center ? { flush: true as const } : {}), ...(ctx.box ? { box: ctx.box } : {}), ...(ctx.center && !ctx.list ? { center: true as const } : {}), ...(ctx.list && item ? { list: ctx.list, ...(label ? { label } : {}), ...((ctx.depth ?? 1) > 1 ? { depth: Math.min(4, ctx.depth!) as 2 | 3 | 4 } : {}) } : {}) });
+    add({ id: blockId(), k: 'p', runs, ...(size ? { size } : {}), ...(/\\qedhere(?![a-zA-Z])/.test(raw) ? { qed: true as const } : {}), ...(flush && !item && !ctx.center ? { flush: true as const } : {}), ...(ctx.box ? { box: ctx.box } : {}), ...(ctx.center && !ctx.list ? { center: ctx.center } : {}), ...(ctx.list && item ? { list: ctx.list, ...(label ? { label } : {}), ...((ctx.depth ?? 1) > 1 ? { depth: Math.min(4, ctx.depth!) as 2 | 3 | 4 } : {}) } : {}) });
     item = false; label = undefined;
   };
-  const math = (list: { latex: string; rule: string; off?: true; label?: string; tag?: string }[], num?: { label?: string; tag?: string; each?: boolean }) => {
+  const math = (list: { latex: string; rule: string; off?: true; label?: string; tag?: string }[], num?: { label?: string; tag?: string; each?: boolean }, long = false) => {
     if (!list.length) return;
     // align: each row numbered on its own (the first row's number on the block, the others' on their lines)
     if (num?.each && list.length > 1) {
@@ -651,14 +674,14 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
       return;
     }
     list = list.map(({ latex, rule }) => ({ latex, rule }));
-    add({ id: blockId(), k: 'math', latex: list[0].latex, lines: list.slice(1), ...(ctx.box ? { box: ctx.box } : {}), ...(num ? { num: true as const, ...(num.label ? { label: num.label } : {}), ...(num.tag ? { tag: num.tag } : {}) } : {}) });
+    add({ id: blockId(), k: 'math', latex: list[0].latex, lines: list.slice(1), ...(long ? { long: true as const } : {}), ...(ctx.box ? { box: ctx.box } : {}), ...(num ? { num: true as const, ...(num.label ? { label: num.label } : {}), ...(num.tag ? { tag: num.tag } : {}) } : {}) });
   };
   let i = 0;
   BLOCK_START.lastIndex = 0;
   while (i < s.length) {
     const m = nextStart(s, i);
     const at = m ? m.index : s.length;
-    if (at > i) para(s.slice(i, at));
+    if (at > i) para(s.slice(i, at), at < s.length || !!(ctx.list || ctx.center || ctx.quote));
     if (!m) break;
     const tok = m[0];
     if (/^\n/.test(tok)) { gap = true; on = false; i = at + tok.length; continue; }
@@ -694,7 +717,7 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
         const starred = !tag && (env.endsWith('*') || env === 'displaymath' || off >= rowsN);
         // (multline is one long equation broken over lines: one formula)
         const list = rows(inner, macros, !/^eqnarray/.test(env));
-        math(/^multline/.test(env) && list.length > 1 ? [{ latex: list.map(r => r.latex).join(' '), rule: '' }] : list, starred ? undefined : { label: labelIn(inner), tag, each: /^(?:align|gather|flalign|alignat|eqnarray)$/.test(env) });
+        math(/^multline/.test(env) && list.length > 1 ? [{ latex: list.map(r => r.latex).join(' '), rule: '' }] : list, starred ? undefined : { label: labelIn(inner), tag, each: /^(?:align|gather|flalign|alignat|eqnarray)$/.test(env) }, list.length < 2 ? /^(?:align|gather|flalign|eqnarray)/.test(env) : /\\begin\{split\}/.test(inner));
         i = after; continue;
       }
       if (/^(?:figure|marginfigure|wrapfigure|SCfigure|floatingfigure)\*?$/.test(env)) {
@@ -768,7 +791,7 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
         if (!/^(figure|table|tikzpicture)/.test(env)) {
           if (item) para('');
           const inside = ctx.list && first ? { ...ctx, inItem: true as const } : ctx;
-          blocks(s.slice(inner0, end), env === 'center' ? { ...inside, ...apart, center: true } : /^quot/.test(env) ? { ...inside, ...apart, quote: env as 'quote' | 'quotation' } : inside, macros, out);
+          blocks(s.slice(inner0, end), /^(?:center|flush)/.test(env) ? { ...inside, ...apart, ...(centred(out[out.length - 1]) ? { apart: true as const } : {}), center: env === 'center' ? true : env === 'flushleft' ? 'left' : 'right' } : SIZES.some(z => z === env) ? { ...inside, size: env } : /^quot/.test(env) ? { ...inside, ...apart, quote: env as 'quote' | 'quotation' } : inside, macros, out);
         }
         i = after; on = /^(?:center|flush|quot)/.test(env); continue;
       }
@@ -813,6 +836,8 @@ function blocks(s: string, ctx: { box?: string; list?: 'ul' | 'ol' | 'dl' | 'bib
   }
 }
 
+/** a setting at the start of the body: \setlength{\parindent}{0pt}, \doublespacing, \pagestyle{fancy}, \lhead{…} */
+const SET_UP = /^\s*\\(?:(?:setlength|addtolength)\s*\{?\s*\\(?:parindent|parskip)\s*\}?\s*\{[^{}]*\}|(?:parindent|parskip)\s*=?\s*[\d.]+\s*[a-z]{2}|(?:linespread|setstretch|pagestyle)\s*\{[^{}]*\}|(?:onehalf|double)spacing(?![a-zA-Z])|([lcr](?:head|foot)|fancy(?:head|foot|hf))\s*(?:\[[^\]]*\])?\s*\{)/;
 /** definitions written in the body (\newcommand, \def, \newtheorem…): cut out, to go with the preamble
  *  (drawn as nothing, as TeX draws them, and written out there again) */
 const DEF_CMD = /\\(?:(?:re|provide)?newcommand|(?:g|e|x)?def|let|DeclareMathOperator|DeclarePairedDelimiter|newtheorem|theoremstyle|(?:re)?newenvironment|numberwithin|newif|newcounter|newlength|makeatletter|makeatother)(?![a-zA-Z@])\*?/g;
@@ -960,6 +985,11 @@ export function readLatex(src: string, name = 'Untitled'): Doc {
   // with the preamble: read from there, and written out there again
   let front = '';
   if (b >= 0) {
+    // (and how its paragraphs and pages are set, said before anything is)
+    for (let m; (m = SET_UP.exec(body));) {
+      const e = m[1] ? group(body, m[0].length - 1)[1] : m[0].length;
+      front += body.slice(0, e).trim() + '\n'; body = body.slice(e);
+    }
     const stop = body.search(/\\maketitle\b|\\(?:sub)*section\*?\s*[[{]|\\chapter\b|\\begin\{abstract\}/);
     let head = stop < 0 ? '' : body.slice(0, stop);
     const FRONT = /\\(title|author|date|address|curraddr|email|urladdr|thanks|dedicatory|subjclass|keywords|translator|institute|affiliation|affil|orcid|authorrunning|titlerunning)\b\*?/g;
@@ -974,8 +1004,7 @@ export function readLatex(src: string, name = 'Untitled'): Doc {
       front += head.slice(m.index, e2) + '\n';
       from = e2; FRONT.lastIndex = e2;
     }
-    head = cut + head.slice(from);
-    if (front) body = head + body.slice(stop);
+    if (from) body = cut + head.slice(from) + body.slice(stop);
   }
   front += bodyDefs.map(d => d + '\n').join('');
   const pre = (b >= 0 ? clean.slice(0, b) : '') + '\n' + front;
@@ -991,6 +1020,7 @@ export function readLatex(src: string, name = 'Untitled'): Doc {
   const paper = dc ? { cls: dc[2] as 'article' | 'amsart', pt: (size ? +size : 10) as 10 | 11 | 12 } : undefined;
   CITES = new Map([...body.matchAll(/\\bibitem\s*(?:\[([^\]]*)\])?\s*\{([^}]*)\}/g)].map((m, n) => [m[2].trim(), m[1]?.trim() || String(n + 1)]));
   const out: Block[] = [];
+  body = sizedGroups(body);
   // \appendix: the sections after it are lettered A, B, …
   const ax = /\\appendix\b/.exec(body);
   blocks(ax ? body.slice(0, ax.index) : body, {}, macros, out);

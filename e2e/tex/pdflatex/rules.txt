@@ -1,0 +1,20 @@
+1 135.27  134.27 Name:  310.59 Date:
+1 159.27  149.27 Words  180.47 one.
+1 171.27  149.27 Words  180.47 two  256.70 and  276.15 three,  304.51 with  335.63 rule  415.85 and  435.30 one  453.64 raised
+1 183.27  206.60 here.
+1 202.61  149.27 Words  180.47 four.
+1 221.94  149.27 Words  180.47 five.
+1 235.94  149.27 Larger  186.65 words  220.33 here.
+1 249.94  149.27 Another  196.51 paragraph  253.90 of  268.50 them  299.75 that  326.44 is  339.47 long  366.16 enough  407.86 to  423.45 go  440.34 on  457.89 to
+1 263.94  134.27 second  172.19 line,  197.65 and  220.50 then  257.07 little  285.13 more.
+1 287.94  159.27 one
+1 308.94  149.27 Smaller  182.35 words  208.53 that  228.24 are  243.32 here  263.04 to  273.99 fill  294.37 line  311.50 and  329.14 go  341.12 on  353.62 to  364.58 the  380.16 next  400.62 one,  419.87 as  430.88 long  450.57 as  461.58 they
+1 319.94  134.27 are,  152.29 and  170.27 they  191.09 are  206.52 long,  229.15 so.
+1 331.94  149.27 Smaller  182.35 words  208.53 that  228.24 are  243.32 here  263.04 to  273.99 fill  294.37 line  311.50 and  329.14 go  341.12 on  353.62 to  364.58 the  380.16 next  400.62 one,  419.87 as  430.88 long  450.57 as  461.58 they
+1 343.94  134.27 are,  152.29 and  170.27 they  191.09 are  206.52 long,  229.15 too.
+1 355.94  149.27 Words  180.47 six.  458.42 right
+1 375.94  430.63 October
+1 395.94  134.27 Words  165.47 seven
+1 419.94  134.27 words  162.97 eight.
+1 431.94  149.27 Answer:
+1 465.01  158.58 One

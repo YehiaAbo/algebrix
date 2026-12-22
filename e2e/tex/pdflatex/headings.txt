@@ -1,0 +1,144 @@
+1 177.27  263.31 Homework
+1 206.27  271.93 Jordan  311.27 Miller
+1 229.80  278.21 October
+1 272.87  134.27 Problem
+1 294.78  134.27 Let  217.88 We  234.74 want  258.83 the  275.70 largest  307.65 value  333.13 of  353.11 on  366.65 the  383.52 half  402.89 line  451.29 and  470.39 to
+1 306.78  134.27 say  151.55 where  180.46 it  190.46 is  200.52 taken,  230.52 so  242.80 we  257.51 look  279.18 for  294.50 the  311.72 points  341.78 where  370.70 the  387.92 derivative  433.79 vanishes.
+1 318.78  149.27 The  169.82 derivative  215.69 is
+1 340.78  262.82 xe
+1 362.78  134.27 which  162.89 is  172.94 zero  194.07 at  233.68 and  253.13 at
+1 374.78  149.27 Now  172.05 we  186.76 compare  226.79 the  244.01 values  273.79 there.
+1 394.78  159.27 At  172.83 the  189.16 end  207.17 of  217.67 the  234.01 interval  311.74 and  330.30 nothing  366.10 smaller  399.73 is  408.90 possible  445.62 because
+1 406.78  159.27 both  182.89 factors  215.47 are  232.17 never  258.86 negative  298.31 on  312.20 the  329.42 half  349.16 line.
+1 426.78  159.27 At  201.10 we  215.82 have
+1 446.78  134.27 So  148.16 the  165.39 largest  197.69 value  223.53 is
+1 474.77  148.97 remark
+1 493.23  134.27 The  154.82 same  179.87 idea  200.98 works  229.40 for  244.71 any  263.61 power.
+1 513.23  134.27 Theorem  197.05 Let  246.31 Then  303.05 is  313.79 largest  345.35 at
+1 533.23  134.27 Proof.  165.60 Differentiate  224.13 once,  250.77 and  271.08 use  289.22 that  311.76 the  329.85 exponential  384.33 is  395.25 never  422.81 zero,  447.81 so  460.95 that
+1 545.23  134.27 only  156.22 the  173.45 other  199.59 factor  228.23 can  246.57 vanish.
+1 557.23  149.27 The  169.82 sign  190.44 changes  227.43 there  253.02 from  276.66 plus  297.83 to  310.06 minus.
+1 590.30  158.58 Second  213.67 part
+1 612.20  273.57 line  292.47 in  304.14 the  321.36 middle
+1 634.20  134.27 Some  160.93 words  189.63 follow  218.52 it,  231.31 with  262.42 note  289.12 and  308.57 more.
+1 651.83  159.03 note  178.19 at  188.83 the  203.74 foot  221.47 of  231.42 the  246.31 page,  268.83 long  287.51 enough  317.03 that  335.71 it  344.47 does  363.91 not  379.27 fit  390.40 on  409.81 single  433.73 line  450.04 and  466.83 has
+1 661.33  134.27 to  144.65 go  155.98 on  167.78 to  178.17 the  192.81 next  211.93 one.
+2 100.27  149.27 SECOND  195.11 PART
+2 135.27  169.07 quotation,  216.32 set  230.89 in  241.53 from  264.14 both  286.73 sides,  312.68 which  340.26 should  370.96 also  389.98 be  402.56 long  423.20 enough
+2 147.27  159.27 to  171.49 be  185.10 broken  217.92 over  239.34 two  258.22 lines.
+2 220.58  159.27 one
+2 240.58  159.27 two
+2 260.58  181.27 deeper,  216.02 one
+2 276.58  181.27 deeper,  216.02 two
+2 296.58  159.27 three
+2 350.72  134.27 The  154.55 last  173.21 words.  205.71 Some  232.09 words  260.51 that  281.91 go  294.96 on  308.58 for  331.67 while  357.51 so  369.50 that  390.90 the  407.85 page  430.90 fills  449.02 up  463.19 and
+2 362.72  134.27 another  170.97 one  189.31 is  199.36 needed,  235.47 number  280.23 of  291.62 many.
+2 374.72  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+2 386.72  134.27 is  144.32 needed,  180.44 number  225.20 of  236.59 many.
+2 398.72  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+2 410.72  134.27 is  144.32 needed,  180.44 number  225.20 of  236.59 many.
+2 422.72  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+2 434.72  134.27 is  144.32 needed,  180.44 number  225.20 of  236.59 many.
+2 446.72  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+2 458.72  134.27 is  144.32 needed,  180.44 number  225.20 of  236.59 many.
+2 470.72  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+2 482.72  134.27 is  144.32 needed,  180.44 number  225.20 of  236.59 many.
+2 494.72  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+2 506.72  134.27 is  144.32 needed,  180.44 number  225.20 of  236.59 many.
+2 518.72  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+2 530.72  134.27 is  144.32 needed,  180.44 number  225.20 of  236.59 many.
+2 542.72  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+2 554.72  134.27 is  144.32 needed,  180.44 number  225.20 of  236.59 many.
+2 566.72  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+2 578.72  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+2 590.72  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+2 602.72  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+2 614.72  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+2 626.72  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+2 638.72  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+2 650.72  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+2 662.72  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+2 674.72  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+3 100.27  149.27 SECOND  195.11 PART
+3 135.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+3 147.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+3 159.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+3 171.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+3 183.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+3 195.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+3 207.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+3 219.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+3 231.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+3 243.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+3 255.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+3 267.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+3 279.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+3 291.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+3 303.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+3 315.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+3 327.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+3 339.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+3 351.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+3 363.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+3 375.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+3 387.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+3 399.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+3 411.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+3 423.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+3 435.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+3 463.26  179.74 third  213.77 thing
+3 481.72  134.27 Some  161.08 words  189.92 that  211.74 go  225.22 on  239.26 for  263.19 while  289.45 so  301.87 that  323.69 the  341.06 page  364.54 fills  383.07 up  397.67 and  417.27 another  454.12 one  472.60 is
+3 493.72  134.27 needed,  170.38 number  215.14 of  226.53 many.
+3 505.72  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+3 517.72  134.27 is  144.32 needed,  180.44 number  225.20 of  236.59 many.
+3 529.72  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+3 541.72  134.27 is  144.32 needed,  180.44 number  225.20 of  236.59 many.
+3 553.72  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+3 565.72  134.27 is  144.32 needed,  180.44 number  225.20 of  236.59 many.
+3 577.72  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+3 589.72  134.27 is  144.32 needed,  180.44 number  225.20 of  236.59 many.
+3 601.72  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+3 613.72  134.27 is  144.32 needed,  180.44 number  225.20 of  236.59 many.
+3 625.72  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+3 637.72  134.27 is  144.32 needed,  180.44 number  225.20 of  236.59 many.
+3 649.72  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+3 661.72  134.27 is  144.32 needed,  180.44 number  225.20 of  236.59 many.
+4 100.27  149.27 SECOND  195.11 PART
+4 135.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+4 147.27  134.27 is  144.32 needed,  180.44 number  225.20 of  236.59 many.
+4 159.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+4 171.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+4 183.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+4 195.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+4 207.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+4 219.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+4 231.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+4 243.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+4 255.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+4 267.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+4 279.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+4 291.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+4 303.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+4 315.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+4 327.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+4 339.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+4 351.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+4 363.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+4 375.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+4 387.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+4 399.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+4 411.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+4 423.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+4 435.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+4 447.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+4 459.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+4 471.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+4 483.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+4 495.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+4 507.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+4 519.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+4 531.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+4 543.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+4 555.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.
+4 567.27  149.27 Some  175.78 words  204.32 that  225.84 go  239.02 on  252.76 for  276.09 while  302.05 so  314.17 that  335.69 the  352.76 page  375.94 fills  394.18 up  408.47 and  427.77 another  464.32 one
+4 579.27  134.27 is  144.32 needed,  180.44 number  230.20 of  241.59 many.

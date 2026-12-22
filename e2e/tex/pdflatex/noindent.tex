@@ -1,0 +1,64 @@
+\documentclass{article}
+\usepackage{amsmath,amsthm}
+\pdfpagewidth=8.5in \pdfpageheight=11in
+\newtheorem{theorem}{Theorem}
+\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
+\title{Homework 4}\author{Jordan Miller}\date{October 14}
+\begin{document}
+\maketitle
+
+\section*{Problem 1}
+Let $f(x) = x^2 e^{-x}$. We want the largest value of $f$ on the half line $x \geq 0$, and to say where it is taken, so we look for the points where the derivative vanishes.
+
+The derivative is
+\[ f'(x) = 2x e^{-x} - x^2 e^{-x} = x(2 - x)e^{-x}, \]
+which is zero at $x = 0$ and at $x = 2$.
+
+Now we compare the values there.
+\begin{enumerate}
+\item At the end of the interval $f(0) = 0$, and nothing smaller is possible because both factors are never negative on the half line.
+\item At $x = 2$ we have $f(2) = 4e^{-2}$.
+\end{enumerate}
+So the largest value is $4/e^2$.
+
+\subsection*{A remark}
+The same idea works for any power.
+
+\begin{theorem}
+Let $n \geq 1$. Then $x^n e^{-x}$ is largest at $x = n$.
+\end{theorem}
+\begin{proof}
+Differentiate once, and use that the exponential is never zero, so that only the other factor can vanish.
+
+The sign changes there from plus to minus.
+\end{proof}
+\section{Second part}
+\begin{center}
+A line in the middle
+\end{center}
+Some words follow it, with a note\footnote{A note at the foot of the page, long enough that it does not fit on a single line and has to go on to the next one.} and more.
+\begin{quote}
+A quotation, set in from both sides, which should also be long enough to be broken over two lines.
+\end{quote}
+\begin{align}
+a &= b + c \\
+  &= \frac{d}{e}
+\end{align}
+\begin{itemize}
+\item one
+\item two
+\begin{itemize}
+\item deeper, one
+\item deeper, two
+\end{itemize}
+\item three
+\end{itemize}
+\begin{center}
+\begin{tabular}{|c|c|}
+\hline
+a & b \\ \hline
+c & d \\ \hline
+\end{tabular}
+\end{center}
+The last words.
+\end{document}

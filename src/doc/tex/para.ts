@@ -4,12 +4,12 @@
 // Pure: no DOM. Lengths in TeX points.
 import { dimen, Face, measure, spaceGlue, sfcode } from './metrics';
 import { hyphenPoints } from './hyphen';
-import { BREAK, CTRL, FILL, QUAD, THIN, TIE } from '../model';
+import { BREAK, CTRL, DOTTED, FILL, QUAD, RULED, THIN, TIE } from '../model';
 
 /** items of a formula carry `seg`, the index of the MathSeg they came from; its glue is never a breakpoint */
 export type Item =
   | { t: 'box'; w: number; h: number; d: number; from: number; to: number; seg?: number }
-  | { t: 'glue'; w: number; st: number; sh: number; fil?: boolean; /** \hfill: over any other stretch on its line */ fill?: true; from: number; to: number; seg?: number }
+  | { t: 'glue'; w: number; st: number; sh: number; fil?: boolean; /** \hfill: over any other stretch on its line */ fill?: true; /** what fills it (\hrulefill, \dotfill) */ lead?: 'rule' | 'dots'; from: number; to: number; seg?: number }
   | { t: 'pen'; w: number; p: number; flag: boolean; from: number; to: number; seg?: number };
 
 /** an inline formula as TeX's mlist_to_hlist leaves it: pieces of its top level (`base`: which of the
@@ -104,6 +104,8 @@ function space(out: Item[], c: string, at: number, pc: Extract<Piece, { t: 'text
   else if (c === CTRL) out.push({ t: 'glue', ...spaceGlue(pc.face, 1000), ...here });
   else if (c === THIN) out.push(nobreak, { t: 'glue', w: dimen(pc.face, 'QUAD') / 6, st: 0, sh: 0, ...here });
   else if (c === FILL) out.push({ t: 'glue', w: 0, st: 1, sh: 0, fil: true, fill: true, ...here });
+  // (\leaders and a \kern0pt, so it stays at the end of a paragraph)
+  else if (c === RULED || c === DOTTED) out.push({ t: 'glue', w: 0, st: 1, sh: 0, fil: true, fill: true, lead: c === RULED ? 'rule' : 'dots', ...here }, { t: 'box', w: 0, h: 0, d: 0, from: here.to, to: here.to });
   else if (c === QUAD) {
     if (pc.kept) out.push({ t: 'box', w: 0, h: 0, d: 0, ...none }, nobreak);
     out.push({ t: 'glue', w: pc.room ?? dimen(pc.face, 'QUAD'), st: 0, sh: 0, ...here });

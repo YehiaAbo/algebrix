@@ -316,7 +316,7 @@ export class Paper {
     if (!this.ready) return;
     const doc = this.h.doc(), cls = doc.paper ?? DEFAULT_CLASS;
     setPaperFont(paperFont(doc.preamble));
-    setPaperPt(...mathSize(cls));
+    setPaperPt(...mathSize(cls, doc.preamble));
     // (the preamble's own macros, for KaTeX to expand: what was set with others is set again)
     if (setDocMacros(definitionsOf(doc.preamble))) forgetPages();
     const set = this.withLive(this.withHeld(this.withWriting(doc)));

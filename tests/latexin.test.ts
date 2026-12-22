@@ -515,4 +515,31 @@ describe('lines ended by hand, room and new pages, as pdflatex reads them', () =
     const lines = '\\begin{center}\n{\\Large \\textbf{Homework}}\\\\[4pt]\n{\\small by me\\par}\n\\end{center}';
     expect(again(lines)).toBe(lines);
   });
+  it('a size round several paragraphs, or a list, is each one\'s', () => {
+    const b = body('{\\small One.\n\nTwo.}\n\nThree.') as PBlock[];
+    expect(b.map(x => [words(x), (x.runs[0] as { size?: string }).size, x.size])).toEqual([['One.', 'small', 'small'], ['Two.', 'small', undefined], ['Three.', undefined, undefined]]);
+    expect((body('\\begin{footnotesize}\n\\begin{itemize}\n\\item a\n\\end{itemize}\n\\end{footnotesize}')[0] as PBlock).runs[0]).toMatchObject({ size: 'footnotesize' });
+  });
+  it('rules, dots and flushed lines come back as written', () => {
+    for (const src of [String.raw`Name: \hrulefill`, String.raw`One\dotfill 12`, String.raw`A \rule[2pt]{0.5\textwidth}{0.4pt} b`, 'One.\n\n\\hrule\n\nTwo.', '\\begin{flushright}\nMe\\\\\nMath 101\n\\end{flushright}', '\\begin{flushleft}\nMe\n\\end{flushleft}', String.raw`On \today{} and \today.`, 'One.\n\n\\thispagestyle{empty}\n\nTwo.']) expect(again(src).trim()).toBe(src);
+  });
+  it('an align of one row, and split in an equation, are not \\[ and aligned', () => {
+    const align = '\\begin{align*}\n  x &= 1\n\\end{align*}', split = '\\begin{equation}\n\\begin{split}\n  x &= 1 \\\\\n  &= 2\n\\end{split}\n\\end{equation}';
+    expect(again(align)).toBe(align);
+    expect(again(split)).toBe(split);
+    expect(again(split.replace(/split/g, 'aligned'))).toBe(split.replace(/split/g, 'aligned'));
+  });
+  it('centred paragraphs of one environment stay in it, and two environments stay two', () => {
+    for (const src of ['\\begin{center}\nOne\n\nTwo\n\\end{center}', '\\begin{center}\nOne\n\\end{center}\n\n\\begin{center}\nTwo\n\\end{center}']) expect(again(src)).toBe(src);
+  });
+  it('a display right after a list is told from one after a blank line', () => {
+    const list = '\\begin{itemize}\n\\item a\n\\end{itemize}', d = '\\[\n  x = 1\n\\]';
+    for (const src of [`${list}\n${d}`, `${list}\n\n${d}`, `${d}\n\n${d}`]) expect(again(src)).toBe(src);
+  });
+  it('how paragraphs and pages are set, said at the start of the body, goes with the preamble', () => {
+    const src = '\\documentclass{article}\n\\begin{document}\n\\setlength{\\parindent}{0pt}\n\\pagestyle{fancy}\\lhead{\\textbf{Me}}\n\nWords.\n\\end{document}';
+    const d = readLatex(src);
+    expect(d.preamble).toContain('\\setlength{\\parindent}{0pt}\n\\pagestyle{fancy}\n\\lhead{\\textbf{Me}}');
+    expect(words(d.blocks[0])).toBe('Words.');
+  });
 });

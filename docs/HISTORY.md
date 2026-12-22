@@ -522,5 +522,11 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     Laid over the PDF at four times the size, our maths was still bolder than the words round it: KaTeX's fonts carry a
     third more ink than the Type 1 fonts pdflatex embeds. The page's are written again with Computer Modern's own
     outlines, in KaTeX's places (`scripts/katexink.py`); the ink is the same to half a percent. The stage keeps KaTeX's.
-    Twenty-four documents now hold it there (`e2e/pdflatex.e2e.mjs`): each word within a tenth of a point.
+    What a homework's preamble asks for: `\parindent`, `\parskip`, the parskip package, `\linespread`, setspace; fancyhdr's
+    heads and feet, `\pagestyle`, `\thispagestyle` (`tex/folio.ts`); `\rule`, `\hrule`, `\hrulefill`, `\dotfill`, `\today`,
+    flushleft and flushright, a size round several paragraphs. An `align` of one row is not `\[`: its room is never the
+    short one. A display right after a list or centred lines starts no line of its own.
+    A 12pt paper opened over a 10pt one was drawn with 10pt formulas (the page's element kept its old size).
+    Set by pdflatex again from what the page writes out, 34 of the 35 are the same to the tenth of a point.
+    Thirty-five documents now hold it there (`e2e/pdflatex.e2e.mjs`): each word within a tenth of a point.
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").

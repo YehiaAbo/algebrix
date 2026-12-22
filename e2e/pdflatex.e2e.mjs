@@ -58,6 +58,7 @@ export const tests = Object.fromEntries(names.map(name => [`${name}: every word 
   let bad = ['nothing drawn'];
   for (let t = 0; t < 40 && bad.length; t++) { await wait(150); bad = astray(await ours(p), theirs(name)); }
   assert(!bad.length, `${bad.length} astray:\n${bad.slice(0, 12).join('\n')}`);
-  const wide = await stretched(p);
+  let wide = ['not looked at'];
+  for (let t = 0; t < 10 && wide.length; t++) { if (t) await wait(300); wide = await stretched(p); }
   assert(!wide.length, `formulas wider or narrower on the page than they were set:\n${wide.slice(0, 12).join('\n')}`);
 }]));

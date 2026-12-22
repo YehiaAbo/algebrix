@@ -7,8 +7,9 @@
 import { readCD } from '../diagram';
 import { wordsOf } from '../latexin';
 import { setCD } from './cd';
+import { Folio, foliosOf, PageStyle } from './folio';
 import { Plot, plotMaths, readPlot, setPlot } from './plot';
-import { FontTag, SIZES, TextSize, QUAD, withinList, Doc, PaperClass, DEFAULT_CLASS, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, titled, boxName, boxNumbered, italicKind, remarkKind, shownLines, fullRow, bareRows, relAt, kept, refText, pictureSize } from '../model';
+import { FontTag, SIZES, TextSize, QUAD, withinList, Doc, PaperClass, DEFAULT_CLASS, Block, Run, MBlock, BoxBlock, ImgBlock, numbering, titled, boxName, boxNumbered, italicKind, remarkKind, shownLines, fullRow, bareRows, relAt, kept, refText, pictureSize, texTitle } from '../model';
 import { Face, measure, dimen, italicCorrection } from './metrics';
 import { breakLines, ARTICLE, Piece, glueWidth, Item, MathSeg } from './para';
 import { badness } from './para';
@@ -20,6 +21,7 @@ export { DEFAULT_CLASS };
 
 interface G { w: number; st: number; sh: number }
 const g = (w: number, st = 0, sh = 0): G => ({ w, st, sh });
+const plus = (a: G, b: G) => g(a.w + b.w, a.st + b.st, a.sh + b.sh);
 /** a list's room at one depth (\@listi, \@listii, \@listiii; deeper ones keep the third's) */
 interface ListRoom { topsep: G; parsep: G; itemsep: G; partopsep: G }
 const LISTS: Record<10 | 11 | 12, [ListRoom, ListRoom]> = {
@@ -71,7 +73,7 @@ interface Note {
 }
 
 /** the page's text block (set for the paper's class by layout()) */
-export const TEXT = { left: 0, top: 0, width: 345, height: 550, footskip: 30, headsep: 25, topm: 0 };
+export const TEXT = { left: 0, top: 0, width: 345, height: 550, footskip: 30, headheight: 12, headsep: 25, topm: 0 };
 /** the paper's text fonts: Computer Modern, or Utopia when the preamble loads fourier (its T1 futs
  *  family, scripts/utopiafonts.py). Utopia is one design scaled, so each CM size maps to one face */
 export const paperFont = (preamble = '') => /\\usepackage(\[[^\]]*\])?\{[^}]*\bfourier\b/.test(preamble) ? 'fut' : 'cm';
@@ -118,13 +120,13 @@ function article(pt: 10 | 11 | 12) {
     note,
     small: SMALL[pt],
     sizes: scaleOf(ARTICLE_SCALE[pt]),
-    ams: false, flush: false, pt, F, ex, em, bs: +z.bs, parindent: +z.pi, topskip: +z.topskip, titleTopskip: +z.topskip, maxdepth: +z.topskip / 2,
-    text: { left: 72.27 + z.odd, top: 72.27 + z.top + 12 + 25, width: +z.tw, height: +z.th, footskip: 30, headsep: 25, topm: +z.top },
+    ams: false, flush: false, pt, F, ex, em, bs: +z.bs, single: +z.bs, parindent: +z.pi, topskip: +z.topskip, titleTopskip: +z.topskip, maxdepth: +z.topskip / 2,
+    text: { left: 72.27 + z.odd, top: 72.27 + z.top + 12 + 25, width: +z.tw, height: +z.th, footskip: 30, headheight: 12, headsep: 25, topm: +z.top },
     titleBs: +z.LARGE[2], largeBs: +z.large[2], secBs: +z.sec[2], subsecBs: +z.subsec[2], fnBs: +z.bs, fnsep: 0,
     disp: z.disp, dispShortAbove: g(0, 3), dispShortBelow: z.dispShortBelow, jot: 3, leqno: false,
     topsep: z.topsep, partopsep: z.partopsep, list: (d: number): ListRoom => (d > 1 ? LISTS[pt][Math.min(d, 3) - 2] : { topsep: z.topsep, parsep: z.parsep, itemsep: z.parsep, partopsep: z.partopsep }), listindent: false, lm: +z.lm, margins: [1, 0.88, 0.748, 0.68].map(k => k * z.lm), ls: +z.ls, intext: z.intext,
     // \parskip 0pt plus 1pt; \lineskiplimit 0pt; \clubpenalty, \widowpenalty 150
-    parskipSt: 1, lsl: 0, club: 150, widow: 150,
+    parskip: g(0, 1), parskipPkg: false, lsl: 0, club: 150, widow: 150,
     // amsthm: a theorem is set off by \topsep (a remark by half of it)
     thm: thmKinds(z.topsep, true),
     // enumerate's labels at each depth: 1. (a) i. A.
@@ -156,14 +158,14 @@ function amsart(pt: 10 | 11 | 12) {
     sizes: scaleOf(AMS_STEPS.slice(pt - 10)),
     // amsart leaves LaTeX's \flushbottom on (article's oneside sets \raggedbottom)
     small: SMALL[pt],
-    ams: true, flush: true, pt, F, ex, em, bs, parindent: 12, topskip: 10, titleTopskip: 42, maxdepth: 4,
+    ams: true, flush: true, pt, F, ex, em, bs, single: bs, parindent: 12, topskip: 10, titleTopskip: 42, maxdepth: 4,
     // \textwidth 30pc, \textheight 584pt, centred on letter paper; \headheight 8pt, \headsep 14pt, \footskip 12pt
-    text: { left: 72.27 + 54.8775, top: 72.27 + 22.215 + 8 + 14, width: 360, height: 584, footskip: 12, headsep: 14, topm: 22.215 },
+    text: { left: 72.27 + 54.8775, top: 72.27 + 22.215 + 8 + 14, width: 360, height: 584, footskip: 12, headheight: 8, headsep: 14, topm: 22.215 },
     titleBs: 14, largeBs: bs, secBs: bs, subsecBs: bs, fnBs: +z.fn[2], fnsep: +z.fnsep,
     disp: med, dispShortAbove: g(0, med.st), dispShortBelow: g(small.w, med.st), jot: bs / 4, leqno: true,
     topsep: small, partopsep: g(0), list: (d: number): ListRoom => ({ topsep: d > 1 ? g(0) : small, parsep: g(0), itemsep: g(0), partopsep: g(0) }), listindent: true, lm: +z.lm, margins: [+z.lm, ...['(m)', '(xiii)', '(M)'].map(s => measure(F.rm, s).w + 5)], ls: 5, intext: g(12, 6, 4),
     // \parskip 0pt; \lineskip and \lineskiplimit 1pt; no club or widow lines at all
-    parskipSt: 0, lsl: 1, club: 10000, widow: 10000,
+    parskip: g(0), parskipPkg: false, lsl: 1, club: 10000, widow: 10000,
     // every theorem kind: .5\baselineskip plus .2 minus .2 of it, before and after
     thm: thmKinds(g(0.5 * bs, 0.2 * bs, 0.2 * bs), false),
     olLabel: (n: number, d = 1) => [`(${n})`, `(${alpha(n)})`, `(${roman(n)})`, `(${alpha(n).toUpperCase()})`][d - 1],
@@ -171,7 +173,13 @@ function amsart(pt: 10 | 11 | 12) {
 }
 
 /** \parskip, before a paragraph (twice: \par then \everypar, as LaTeX's lists leave it) */
-const parskip = (v: VList) => { v.glue(0, C.parskipSt); v.glue(0); };
+const parskip = (v: VList) => { v.glue(C.parskip.w, C.parskip.st, C.parskip.sh); v.glue(0); };
+
+/** \addvspace{-\parskip}, which a list's first line and a theorem's have in front (a \parskip of no height takes
+ *  nothing off) */
+const unskip = (v: VList) => { if (C.parskip.w > 0) v.less(C.parskip); };
+/** the room a \trivlist opens with */
+const listRoom = (v: VList, r: G) => { const a = plus(r, C.parskip); v.addv(a.w, a.st, a.sh); unskip(v); };
 
 /** something drawn on a page; y is the baseline (a rule's or picture's y is its top) */
 export type Draw =
@@ -194,7 +202,7 @@ const mathAt = (base: Face): MathPt | undefined => { const pt = Math.round(base.
 export interface MathPart { b0: number; b1: number; spaces: Record<number, number> }
 /** a formula's box; an inline one also comes as segments (para.ts MathSeg) so it can stretch and break */
 export type Measure = (latex: string, display: boolean, pt?: MathPt) => { w: number; h: number; d: number; segs?: MathSeg[] };
-export interface Page { draws: Draw[]; blocks: { id: string; top: number; bottom: number }[] }
+export interface Page { draws: Draw[]; blocks: { id: string; top: number; bottom: number }[]; /** \pagestyle and \thispagestyle (once) read on it */ styles?: { style: PageStyle; once: boolean }[] }
 export interface Head { title: string; author: string; date: string }
 
 /* ---------- the vertical list ---------- */
@@ -204,9 +212,12 @@ type V =
   /** own: a paragraph's (\\[2pt]), not the space between its lines */
   /** fill: \vfill, which takes up the page's room to spare */
   | { t: 'glue'; w: number; st: number; sh: number; own?: true; fill?: true }
-  | { t: 'pen'; p: number }
+  /** flat: \addpenalty's before a skip, which takes the depth of the line over it back out too */
+  | { t: 'pen'; p: number; flat?: true }
   /** a \mark: nothing on the page, but \addvspace doesn't reach past it */
-  | { t: 'mark' };
+  | { t: 'mark' }
+  /** \pagestyle, or \thispagestyle (once) */
+  | { t: 'style'; style: PageStyle; once: boolean };
 
 class VList {
   items: V[] = [];
@@ -229,7 +240,7 @@ class VList {
   /** \addpenalty: the penalty goes before the skip that is already there */
   addpen(p: number) {
     const last = this.items[this.items.length - 1];
-    if (last?.t === 'glue') { this.items.splice(this.items.length - 1, 0, { t: 'pen', p }); return; }
+    if (last?.t === 'glue') { this.items.splice(this.items.length - 1, 0, { t: 'pen', p, ...(last.w ? { flat: true as const } : {}) }); return; }
     this.pen(p);
   }
   /** a box (a line, a display): the interline glue in front of it, as TeX appends it (§679) */
@@ -265,7 +276,7 @@ const faceAt = (r: { b?: true; i?: true; f?: FontTag }, base: Face): Face =>
   r.f === 'sf' ? { name: r.b ? 'cmssbx10' : 'cmss10', size: base.size } : r.f === 'sl' ? { name: 'cmsl10', size: base.size } :
   /^cmti/.test(base.name) || base.name === 'futri' ? (r.b ? F.bfit : r.i ? F.rm : F.it) : r.b && r.i ? F.bfit : r.b ? F.bf : r.i ? F.it : base;
 
-interface ParOpts { indent: boolean; afterHead?: boolean; beforeDisplay?: boolean; leadId?: string; leadText?: number; base?: Face; lead?: Piece[]; leadDraw?: (x: number) => Draw[]; width?: number; left?: number; center?: boolean; sloppy?: boolean }
+interface ParOpts { indent: boolean; afterHead?: boolean; beforeDisplay?: boolean; leadId?: string; leadText?: number; base?: Face; lead?: Piece[]; leadDraw?: (x: number) => Draw[]; width?: number; left?: number; center?: true | 'left' | 'right'; sloppy?: boolean }
 
 const BREAKS = new Map<string, ReturnType<typeof breakLines>>();
 
@@ -372,7 +383,7 @@ function paragraphSet(v: VList, id: string, runs: Run[], refs: Map<string, { tex
   const rk = JSON.stringify(runs);
   const hasNote = runs.some(r => r.t === 'note');
   const refsK = runs.map(r => (r.t === 'ref' ? refs.get(r.to)?.text ?? '?' : '')).join('|');
-  const key = `${C.pt}${C.ams}${TEXT.width}|${C.parindent}|${id}|${hasNote ? noteNo : ''}|${o.indent}${o.afterHead ?? ''}${o.beforeDisplay ?? ''}${o.center ? 'c' : ''}${o.sloppy ? 's' : ''}|${o.leadId ?? ''}|${o.leadText ?? ''}|${o.base ? o.base.name + o.base.size : ''}|${o.width ?? ''}|${o.left ?? ''}|${o.lead ? JSON.stringify(o.lead) : ''}|${o.leadDraw ? JSON.stringify(o.leadDraw(o.left ?? 0)) : ''}|${refsK}|${rk}`;
+  const key = `${C.pt}${C.ams}${TEXT.width}|${C.parindent}|${id}|${hasNote ? noteNo : ''}|${o.indent}${o.afterHead ?? ''}${o.beforeDisplay ?? ''}${o.center ?? ''}${o.sloppy ? 's' : ''}|${o.leadId ?? ''}|${o.leadText ?? ''}|${o.base ? o.base.name + o.base.size : ''}|${o.width ?? ''}|${o.left ?? ''}|${o.lead ? JSON.stringify(o.lead) : ''}|${o.leadDraw ? JSON.stringify(o.leadDraw(o.left ?? 0)) : ''}|${refsK}|${rk}`;
   const had = PARS.get(key);
   if (had) {
     for (const op of had.ops) {
@@ -392,8 +403,18 @@ function paragraphSet(v: VList, id: string, runs: Run[], refs: Map<string, { tex
   return w;
 }
 
+/** what stands in an \hrulefill (a rule on the line) or a \dotfill (a full stop every .44em, those that fit in the
+ *  middle of the room) */
+function leaders(kind: 'rule' | 'dots', x: number, w: number, face: Face): Draw[] {
+  if (kind === 'rule') return w > 0 ? [{ k: 'rule', x, y: -0.4, w, h: 0.4 }] : [];
+  const each = 0.44 * dimen(face, 'QUAD'), n = Math.floor(w / each), from = x + (w - n * each) / 2 + (each - measure(face, '.').w) / 2;
+  return Array.from({ length: Math.max(0, n) }, (_, k) => ({ k: 'text', x: from + k * each, y: 0, s: '.', face }));
+}
+
 function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { text: string }>, m: Measure, o: ParOpts): number {
-  const base = o.base ?? F.rm, pt = mathAt(base);
+  const base = o.base ?? F.rm, pt = mathAt(base), width = o.width ?? TEXT.width;
+  /** a \rule as long as the line, in points */
+  const tex = (s: string) => (s.includes('\\rule') ? s.replace(/([\d.]*)\s*\\(?:text|line|column)width\b/g, (_, n: string) => `${Number(n || 1) * width}pt`) : s);
   const at = (r: Extract<Run, { t: 'math' }>) => { const z = r.size ? mathAt(sized(r)) : pt; return z ? { pt: z } : {}; };
   const pieces: Piece[] = [...(o.lead ?? [])];
   const src: ({ run: number; at: number } | null)[] = [];
@@ -406,7 +427,7 @@ function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { tex
   const sized = (r: Run) => ((r.t === 'text' || r.t === 'math') && r.size ? faceIn(base, C.sizes[r.size][0]) : base);
   runs.forEach((r, ri) => {
     if (r.t === 'text') { pieces.push({ t: 'text', s: r.s.replace(/\n/g, ' '), face: faceOf(r, sized(r)), ...(r.gap && r.s === QUAD ? { room: len(r.gap.replace('*', '')) ?? 0, ...(r.gap[0] === '*' ? { kept: true as const } : {}) } : {}) }); src.push({ run: ri, at: 0 }); marks.push(r); }
-    else if (r.t === 'math') { const x = m(r.latex, false, r.size ? mathAt(sized(r)) : pt); pieces.push({ t: 'atom', ...x }); src.push({ run: ri, at: 0 }); marks.push(r); }
+    else if (r.t === 'math') { const x = m(tex(r.latex), false, r.size ? mathAt(sized(r)) : pt); pieces.push({ t: 'atom', ...x }); src.push({ run: ri, at: 0 }); marks.push(r); }
     else if (r.t === 'note') {
       const n = ++noteNo, mk = measure(C.note.mark, String(n));
       pieces.push({ t: 'atom', w: mk.w + C.note.after, h: mk.h + C.note.raise, d: 0, keepSf: true }); src.push({ run: ri, at: 0 }); marks.push(r);
@@ -423,7 +444,7 @@ function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { tex
     if (next.t === 'text' ? next.face === p.face || dimen(next.face, 'SLANT') || /^[.,]/.test(next.s) : p.face === base) return;
     p.ic = measure(p.face, w[1]).ic;
   });
-  const width = o.width ?? TEXT.width, left = o.left ?? 0;
+  const left = o.left ?? 0;
   // the same words at the same width break the same way: a key in one paragraph re-breaks only that one
   const bk = `${C.pt}${C.ams}|${width}|${C.parindent}|${o.indent}${o.sloppy ? 's' : ''}|${JSON.stringify(pieces)}`;
   // (a centred line keeps its spaces as they are: \leftskip and \rightskip take what is left over)
@@ -450,7 +471,7 @@ function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { tex
         const pk = pieceAt(it.from), pc = pieces[pk] as Extract<Piece, { t: 'atom' }>, g = pc.segs![it.seg];
         if (!fm || fm.pk !== pk) {
           const r = runs[src[pk]!.run] as Extract<Run, { t: 'math' }>;
-          fm = { pk, draw: { k: 'math', x, y: 0, latex: r.latex, display: false, w: 0, h: 0, d: 0, id, from: src[pk]!.run, part: { b0: Infinity, b1: -1, spaces: {} }, ...at(r) } };
+          fm = { pk, draw: { k: 'math', x, y: 0, latex: tex(r.latex), display: false, w: 0, h: 0, d: 0, id, from: src[pk]!.run, part: { b0: Infinity, b1: -1, spaces: {} }, ...at(r) } };
           draws.push(fm.draw);
         }
         const dr = fm.draw, part = dr.part!;
@@ -463,7 +484,11 @@ function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { tex
         dr.w = x - dr.x;
         continue;
       }
-      if (it.t === 'glue') { x += glueWidth(it, o.center ? 0 : ln.r, ln.fill); continue; }
+      if (it.t === 'glue') {
+        const w = glueWidth(it, o.center ? 0 : ln.r, ln.fill), pc = it.lead && pieces[pieceAt(it.from)];
+        if (pc && pc.t === 'text') { draws.push(...leaders(it.lead!, x, w, pc.face)); if (it.lead === 'rule') h = Math.max(h, 0.4); }
+        x += w; continue;
+      }
       if (it.t === 'pen') continue;
       if (it.from === it.to) { x += it.w; continue; }
       const pk = pieceAt(it.from), pc = pieces[pk];
@@ -480,7 +505,7 @@ function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { tex
         lineNotes.push(footnote(nn, (runs[src[pk]!.run] as Extract<Run, { t: 'note' }>).runs, refs, m));
       } else if (pc.t === 'atom') {
         const r = runs[src[pk]!.run] as Extract<Run, { t: 'math' }>;
-        draws.push({ k: 'math', x, y: 0, latex: r.latex, display: false, w: it.w, h: it.h, d: it.d, id, from: src[pk]!.run, ...at(r) });
+        draws.push({ k: 'math', x, y: 0, latex: tex(r.latex), display: false, w: it.w, h: it.h, d: it.d, id, from: src[pk]!.run, ...at(r) });
       } else if (pc.t === 'text') {
         const mk = marks[pk] as Run;
         draws.push({ k: 'text', x, y: 0, s: pc.s.slice(it.from - starts[pk], it.to - starts[pk]), face: pc.face, id, from: src[pk]!.run, at: it.from - starts[pk], ...(mk.t === 'text' && mk.href ? { href: mk.href } : {}) });
@@ -513,7 +538,7 @@ function setParagraph(v: VList, id: string, runs: Run[], refs: Map<string, { tex
     }
     // an empty paragraph still has a place to write: where its first word would start
     if (!runs.length && li === 0 && id !== o.leadId) draws.push({ k: 'text', x, y: 0, s: '', face: base, id, from: 0, at: 0 });
-    if (o.center) { const sh = (left + width - x) / 2; if (sh > 0) for (const dr of draws) dr.x += sh; }
+    if (o.center) { const sh = (left + width - x) / (o.center === true ? 2 : o.center === 'right' ? 1 : Infinity); if (sh > 0) for (const dr of draws) dr.x += sh; }
     // the \\ that ends this line, if one does; centred, it ends a paragraph, whose lines are as far apart as the size there says
     const by = brk.t === 'pen' && brk.p <= -10000 && li < lines.length - 1 ? marks[pieceAt(brk.from)] : null, hand = by?.t === 'text' ? by : null;
     if (o.center) v.bs = !hand ? own : hand.size ? C.sizes[hand.size][1] : C.bs;
@@ -617,9 +642,22 @@ function steer(v: VList, tex: string): boolean {
     v.glue(0);
   };
   const [bw, bst, bsh] = C.ams ? [0.7 * C.bs, 0.7 * C.bs, 0] : [12, 4, 4];
-  for (const m of tex.matchAll(/\\([a-zA-Z]+)(\*?)\s*(?:\[(\d)\]|\{([^{}]*)\}|(-?[\d.]+[^\n\\]*))?/g)) {
+  for (const m of tex.matchAll(/\\([a-zA-Z]+)(\*?)\s*(?:\[(\d)\]|\{([^{}]*)\}|(-?[\d.]+[^\n\\]*|(?:height|width|depth)[^\n\\]*))?/g)) {
     const [, name, star, n, arg, bare] = m;
-    if (/page$/.test(name)) { v.pen(-10000); page = true; }
+    if (/pagestyle$/.test(name)) {
+      // (nothing of it on the list: the skips round it still meet)
+      let k = v.items.length;
+      while (k && v.items[k - 1].t === 'glue') k--;
+      const style = /^(?:plain|empty|headings|fancy)$/.exec(arg ?? '')?.[0] as PageStyle | undefined;
+      if (style) v.items.splice(k, 0, { t: 'style', style, once: name[0] === 't' });
+    }
+    else if (/page$/.test(name)) { v.pen(-10000); page = true; }
+    else if (name === 'hrule') {
+      // (nothing between it and the lines over and under it)
+      const size = (k: string) => { const p = new RegExp(`${k}(.*)`).exec(bare ?? ''); return p ? len(p[1]) : null; }, h = size('height') ?? 0.4, d = size('depth') ?? 0;
+      v.items.push({ t: 'box', h, d, draws: [{ k: 'rule', x: 0, y: -h, w: size('width') ?? TEXT.width, h: h + d }] });
+      v.prev = -1000;
+    }
     else if (name === 'pagebreak') v.pen(-[0, 51, 151, 301, 10000][Number(n ?? 4)]);
     else if (/skip$/.test(name) && name !== 'vskip') { const k = { smallskip: 0.25, medskip: 0.5 }[name] ?? 1; skip(k * bw, k * bst, k * bsh); }
     else {
@@ -639,9 +677,9 @@ function steer(v: VList, tex: string): boolean {
  *  \usepackage[margin=1in]{geometry}; on letter paper (8.5in × 11in), \hoffset and \voffset 0 */
 function geometry(pre: string) {
   pre = pre.replace(/(^|[^\\])%.*$/gm, '$1');
-  const PW = 8.5 * 72.27, PH = 11 * 72.27, hd = TEXT.top - 72.27 - TEXT.topm;
-  const g = { textwidth: TEXT.width, textheight: TEXT.height, oddsidemargin: TEXT.left - 72.27, topmargin: TEXT.topm, hoffset: 0, voffset: 0 };
-  const re = /\\(setlength|addtolength)\s*\{?\s*\\(textwidth|textheight|oddsidemargin|topmargin|hoffset|voffset)\s*\}?\s*\{([^{}]*)\}|\\(textwidth|textheight|oddsidemargin|topmargin|hoffset|voffset)\s*=?\s*([+-]?\s*[\d.]+\s*[a-z]{2})/g;
+  const PW = 8.5 * 72.27, PH = 11 * 72.27, hd = TEXT.headheight + TEXT.headsep;
+  const g = { textwidth: TEXT.width, textheight: TEXT.height, oddsidemargin: TEXT.left - 72.27, topmargin: TEXT.topm, hoffset: 0, voffset: 0, headheight: TEXT.headheight, headsep: TEXT.headsep, footskip: TEXT.footskip };
+  const re = /\\(setlength|addtolength)\s*\{?\s*\\(textwidth|textheight|oddsidemargin|topmargin|hoffset|voffset|headheight|headsep|footskip)\s*\}?\s*\{([^{}]*)\}|\\(textwidth|textheight|oddsidemargin|topmargin|hoffset|voffset|headheight|headsep|footskip)\s*=?\s*([+-]?\s*[\d.]+\s*[a-z]{2})/g;
   for (const m of pre.matchAll(re)) {
     const k = (m[2] ?? m[4]) as keyof typeof g, x = len(m[3] ?? m[5]);
     if (x !== null) g[k] = m[1] === 'addtolength' ? g[k] + x : x;
@@ -662,7 +700,55 @@ function geometry(pre: string) {
   if (g.textwidth > 50) TEXT.width = g.textwidth;
   if (g.textheight > 50) TEXT.height = g.textheight;
   TEXT.left = 72.27 + g.oddsidemargin + g.hoffset;
-  TEXT.top = 72.27 + g.topmargin + hd + g.voffset;
+  TEXT.top = 72.27 + g.topmargin + g.headheight + g.headsep + g.voffset;
+  TEXT.headheight = g.headheight; TEXT.headsep = g.headsep; TEXT.footskip = g.footskip;
+}
+
+/** how far apart the lines stand, times the class's own: \linespread, \baselinestretch, setspace's commands (which
+ *  leave the footnotes as they are, and move the displays too) */
+function leading(pre: string, pt: 10 | 11 | 12): { k: number; setspace: boolean } {
+  const setspace = /\\usepackage\s*(?:\[[^\]]*\])?\s*\{setspace\}/.test(pre);
+  const named: Record<string, number> = { singlespacing: 1, onehalfspacing: { 10: 1.25, 11: 1.213, 12: 1.241 }[pt], doublespacing: { 10: 1.667, 11: 1.618, 12: 1.655 }[pt] };
+  let k = 1;
+  for (const m of pre.matchAll(/\\(?:linespread|setstretch|renewcommand\s*\{?\\baselinestretch\}?)\s*\{\s*([\d.]+)\s*\}|\\?\b(singlespacing|onehalfspacing|doublespacing)\b/g)) k = m[1] ? Number(m[1]) : setspace ? named[m[2]] : k;
+  return { k: k > 0.3 && k < 5 ? k : 1, setspace };
+}
+/** a skip as a preamble writes it: 6pt plus 2pt minus 1pt, .5\baselineskip */
+function skipOf(s: string): G | null {
+  const one = (x: string) => { const m = /^\s*([+-]?[\d.]*)\s*\\(baselineskip|parindent|parskip)\b/.exec(x); return m ? (m[1] === '' || m[1] === '+' ? 1 : m[1] === '-' ? -1 : Number(m[1])) * { baselineskip: C.bs, parindent: C.parindent, parskip: C.parskip.w }[m[2]]! : /^\s*\\z@/.test(x) ? 0 : len(x); };
+  const w = one(s), st = /plus(.*)/.exec(s), sh = /minus(.*)/.exec(s);
+  return w === null ? null : g(w, (st && one(st[1])) || 0, (sh && one(sh[1])) || 0);
+}
+/** the paragraphs a preamble asks for: \setlength{\parindent}{0pt}, \parskip=1em, the parskip package, how far apart
+ *  the lines stand */
+function paragraphs(pre: string) {
+  pre = pre.replace(/(^|[^\\])%.*$/gm, '$1');
+  for (const m of pre.matchAll(/\\(setlength|addtolength)\s*\{?\s*\\(parindent|parskip)\s*\}?\s*\{([^{}]*)\}|\\(parindent|parskip)\s*=?\s*((?:[+-]?\s*[\d.]+\s*(?:[a-z]{2}|\\baselineskip)|\\z@)(?:\s*(?:plus|minus)\s*[\d.]+\s*[a-z]{2})*)|\\usepackage\s*(?:\[([^\]]*)\])?\s*\{parskip\}/g)) {
+    const [, how, a, x, b, y, opts] = m, name = a ?? b;
+    if (!name) {
+      // parskip.sty: half a line between paragraphs, none of the lists' own room (their items are as far apart), and
+      // a head as near as ever
+      const at = (k: string) => skipOf(new RegExp(`(?:^|,)\\s*${k}\\s*=\\s*([^,]+)`).exec(opts ?? '')?.[1] ?? '');
+      C.parskip = at('skip') ?? g(0.5 * C.bs, 2); C.parindent = at('indent')?.w ?? 0;
+      if (C.parskip.w <= 0) continue;
+      const none = g(0), room: ListRoom = { topsep: none, parsep: C.parskip, itemsep: none, partopsep: none }, deep = C.list(4);
+      C.parskipPkg = true; C.topsep = C.partopsep = none; C.thm = () => none; C.list = d => (d < 4 ? room : deep);
+      continue;
+    }
+    const w = skipOf(x ?? y);
+    if (!w) continue;
+    const add = how === 'addtolength';
+    if (name === 'parindent') C.parindent = w.w + (add ? C.parindent : 0); else C.parskip = add ? plus(C.parskip, w) : w;
+  }
+  const { k, setspace } = leading(pre, C.pt);
+  if (k === 1) return;
+  C.bs *= k; C.titleBs *= k; C.largeBs *= k; C.secBs *= k; C.subsecBs *= k;
+  C.small = { ...C.small, bs: C.small.bs * k };
+  C.sizes = Object.fromEntries(Object.entries(C.sizes).map(([z, [size, bs]]) => [z, [size, bs * k]])) as unknown as typeof C.sizes;
+  if (!setspace) { C.fnBs *= k; C.note = { ...C.note, bs: C.note.bs * k, strutD: C.note.strutD * k }; return; }
+  // (\abovedisplayskip 1.5\abovedisplayskip: a dimension, so it neither stretches nor shrinks any more)
+  const by = (x: G) => g(x.w * k);
+  C.disp = by(C.disp); C.dispShortAbove = by(C.dispShortAbove); C.dispShortBelow = by(C.dispShortBelow);
 }
 
 /* ---------- the document ---------- */
@@ -673,6 +759,7 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
   C = cls.cls === 'amsart' ? amsart(cls.pt) : article(cls.pt); F = C.F;
   Object.assign(TEXT, C.text);
   geometry(doc.preamble ?? '');
+  paragraphs(doc.preamble ?? '');
   // [leqno], [reqno]: an option of the class or of amsmath
   const side = /\\(?:documentclass|usepackage)\s*\[[^\]]*\b([lr])eqno\b/.exec(doc.preamble ?? '');
   if (side) C.leqno = side[1] === 'l';
@@ -682,7 +769,7 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
   HEAD.title = doc.title || ''; HEAD.author = (doc.author ?? '').trim(); HEAD.date = (doc.date ?? '').replace(/\\today\b/g, today);
   const v = new VList();
   v.bs = C.bs; v.lsl = C.lsl;
-  const refs = numbering(doc.blocks, doc.preamble);
+  const refs = new Map<string, { text: string }>(numbering(doc.blocks, doc.preamble)).set('\\today', { text: today });
   noteNo = 0;
   if (!titled(doc)) { C.titleTopskip = C.topskip; HEAD.date = ''; }
   else if (C.ams) {
@@ -698,6 +785,7 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
   // the center (\topsep + \partopsep), \vskip 1.5em
   v.box(0, 0, []);
   v.glue(2 * C.em);
+  listRoom(v, plus(C.topsep, C.partopsep));
   parskip(v);
   v.bs = C.titleBs;
   centred(v, shownTitle(doc), F.title, 'title');
@@ -750,7 +838,7 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
    *  is on both sides, the room under it */
   let quote = null as { kind: Block['quote']; in: number; side: number; add: G } | null;
   const level = (d: number) => d + (quote && d > quote.in ? 1 : 0);
-  const parsepAt = (l: number): G => (l ? C.list(l).parsep : g(0, C.parskipSt));
+  const parsepAt = (l: number): G => (l ? C.list(l).parsep : C.parskip);
   const marginAt = (l: number) => C.margins[Math.min(l, 4) - 1];
   /** where the text of an item d lists deep starts, inside the quote if that is open round it */
   const leftOf = (d: number) => { let x = quote && d >= quote.in ? quote.side : 0; for (let k = 1; k <= d; k++) x += marginAt(level(k)); return x; };
@@ -817,7 +905,7 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
       v.addpen(-51);
       // the proof is a trivlist with \topsep 6pt plus 6pt, after a paragraph (\partopsep, \parskip)
       const t = C.thm(b.kind), pt = C.partopsep;
-      if (b.kind === 'proof') v.addv(6 + pt.w, 6 + pt.st + C.parskipSt, pt.sh); else v.addv(t.w, t.st, t.sh);
+      if (b.kind === 'proof') listRoom(v, plus(g(6, 6), pt)); else { v.addv(t.w, t.st, t.sh); if (!C.parskipPkg) unskip(v); }
       box = { b, first: true };
       afterHead = false; inPar = false;
       // a box with nothing in it still shows its head
@@ -871,14 +959,14 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
         }
         continue;
       }
-      const face = level === 1 ? F.sec : F.subsec;
+      const face = level === 1 ? F.sec : F.subsec, near = C.parskipPkg ? C.parskip : g(0);
       // \@startsection: \addpenalty\@secpenalty (-300), \addvspace{beforeskip}; the head in its own size;
       // \penalty10000, \vskip afterskip; the next paragraph not indented and kept with the head. Right
       // after another head (\if@nobreak) the penalty and the skip before are left out.
       if (!afterHead) {
         v.addpen(-300);
         // 3.5ex plus 1ex minus .2ex (subsection: 3.25ex)
-        v.addv((level === 1 ? 3.5 : 3.25) * C.ex, C.ex, 0.2 * C.ex);
+        v.addv((level === 1 ? 3.5 : 3.25) * C.ex - near.w, C.ex - near.st, 0.2 * C.ex - near.sh);
       }
       parskip(v);
       v.bs = level === 1 ? C.secBs : C.subsecBs;
@@ -891,7 +979,7 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
       v.bs = C.bs;
       v.pen(10000);
       // 2.3ex plus .2ex (subsection: 1.5ex)
-      v.glue((level === 1 ? 2.3 : 1.5) * C.ex, 0.2 * C.ex);
+      v.glue((level === 1 ? 2.3 : 1.5) * C.ex - near.w, 0.2 * C.ex - near.st, -near.sh);
       afterHead = true; inPar = false;
       continue;
     }
@@ -926,7 +1014,10 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
     if (b.k === 'math') {
       // (one apart right after \item is still on its label's line)
       const before = blocks[i - 1], label = before?.k === 'p' && !!before.list && !before.runs.length && !!b.within;
-      lastW = indented(v, left, right, () => display(v, b, refs, m, inPar && (!b.apart || label) ? lastW : afterHead && !C.ams ? -Infinity : null));
+      // (right under a head, or a list, a quote or centred lines with no blank line between, the paragraph the display
+      // starts has no indent, so no line of its own)
+      const bare = afterHead ? !C.ams : !!before && !b.apart && !b.above && before.box === b.box && (before.k === 'p' || before.k === 'math' && isTable(before) && !before.cap);
+      lastW = indented(v, left, right, () => display(v, b, refs, m, inPar && (!b.apart || label) ? lastW : bare ? -Infinity : null));
       // the text after a display goes on in the same paragraph (no indent)
       inPar = true; afterDisplay = true; afterHead = false;
       continue;
@@ -1063,10 +1154,10 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
     if ((b as Extract<Block, { k: 'p' }>).center) {
       // \begin{center}: a trivlist (\addvspace{\topsep + \partopsep} on both sides), its lines centred
       // (\partopsep when it starts a paragraph of its own; more centred words go on in the same one)
-      const on = (x: Block | undefined) => x?.k === 'p' && !!x.center && !x.apart && !x.above && x.box === b.box;
-      if (!on(b) || !centring) { centring = openTrivlist(b, { ...C.list(1), parsep: g(0, C.parskipSt) }, g(0, C.parskipSt), g(0, C.parskipSt)); }
+      const on = (x: Block | undefined) => x?.k === 'p' && x.center === (b as Extract<Block, { k: 'p' }>).center && !x.apart && !x.above && x.box === b.box;
+      if (!on(b) || !centring) { centring = openTrivlist(b, { ...C.list(1), parsep: C.parskip }, C.parskip, C.parskip); }
       parskip(v);
-      lastW = paragraph(v, b.id, runs, refs, m, { indent: false, center: true, base: words });
+      lastW = paragraph(v, b.id, runs, refs, m, { indent: false, center: (b as Extract<Block, { k: 'p' }>).center, base: words });
       if (!on(blocks[i + 1])) { v.addpen(-51); v.addv(centring.w, centring.st, centring.sh); centring = null; inPar = false; }
       afterHead = false;
       continue;
@@ -1087,11 +1178,81 @@ export function layout(doc: Doc & Partial<Head>, m: Measure, cls: PaperClass = d
   }
   flushRunIn(); endList(); endQuote(); endBox();
   if (C.ams) addresses(v, doc.preamble ?? '', refs, m);
-  return pages(v, `${C.pt}${C.ams}${TEXT.width}x${TEXT.height}@${TEXT.left},${TEXT.top}|${JSON.stringify(HEAD)}`);
+  const folios = foliosOf(doc.preamble ?? '');
+  HEAD.own = C.ams && !folios.style;
+  const set = pages(v, `${C.pt}${C.ams}${TEXT.width}x${TEXT.height}@${TEXT.left},${TEXT.top},${TEXT.headsep},${TEXT.footskip}|${JSON.stringify(HEAD)}`);
+  return HEAD.own ? set : dress(set, doc, folios, refs, m);
+}
+
+/** the pages with their heads and feet on (one that says the same as last time is the same page) */
+const DRESSED = new WeakMap<Page, { key: string; page: Page }>();
+function dress(raw: Page[], doc: Doc, folios: ReturnType<typeof foliosOf>, refs: Map<string, { text: string }>, m: Measure): Page[] {
+  const heads = new Map(doc.blocks.flatMap(b => (b.k === 'h' && !b.star && (b.level ?? 1) < 3 ? [[b.id, b] as const] : [])));
+  let style: PageStyle = folios.style ?? 'plain', left = '', right = '';
+  return raw.map((page, i) => {
+    const no = i + 1;
+    let once: PageStyle | null = i || !titled(doc) ? null : 'plain';
+    for (const s of page.styles ?? []) if (s.once) once = s.style; else style = s.style;
+    // \leftmark: the last section begun by the end of the page; \rightmark: the first subsection on it, or the one it opens in
+    let first: string | null = null;
+    for (const { id } of page.blocks) {
+      const h = heads.get(id);
+      if (!h) continue;
+      const mark = `${refs.get('#' + id)?.text ?? ''}\\hspace{1em}${texTitle(h.text)}`;
+      if ((h.level ?? 1) === 1) { left = mark; right = ''; } else right = mark;
+      first ??= right;
+    }
+    const says = { no: String(no), of: String(raw.length), left, right: first ?? right }, now = once ?? style;
+    const key = JSON.stringify([now, says, now === 'fancy' ? folios.fancy : now === 'plain' ? folios.plain : 0, C.pt]), was = DRESSED.get(page);
+    if (was?.key === key) return was.page;
+    const out = { ...page, draws: [...page.draws, ...folioDraws(now, folios.fancy, folios.plain, says, refs, m)] };
+    DRESSED.set(page, { key, page: out });
+    return out;
+  });
+}
+
+/** a page's head and foot */
+function folioDraws(style: PageStyle, fancy: Folio, plain: Folio | null, says: { no: string; of: string; left: string; right: string }, refs: Map<string, { text: string }>, m: Measure): Draw[] {
+  const headY = TEXT.top - TEXT.headsep, footY = TEXT.top + TEXT.height + TEXT.footskip, face = C.ams ? F.script : F.rm, w = measure(face, says.no).w;
+  const number = (x: number, y: number): Draw => ({ k: 'text', x: TEXT.left + x, y, s: says.no, face });
+  if (style === 'empty') return [];
+  // the page number, centred \footskip below the text
+  if (style === 'plain' && !plain) return [number((TEXT.width - w) / 2, footY)];
+  const upper = (s: string) => s.split(/(\$[^$]*\$|\\[a-zA-Z]+(?:\{[^{}]*\})?)/).map((p, k) => (k % 2 ? p : p.toUpperCase())).join('');
+  const say = (s: string) => s.replace(/\\nouppercase\s*\{?\s*\\(left|right)mark\s*\}?/g, (_, k: 'left' | 'right') => says[k])
+    .replace(/\\leftmark(?![a-zA-Z])/g, () => upper(says.left)).replace(/\\rightmark(?![a-zA-Z])/g, () => says.right)
+    .replace(/\\thepage(?![a-zA-Z])(?:\{\})?/g, says.no).replace(/\\pageref\*?\s*\{LastPage\}/g, says.of);
+  const lines = (tex: string, at: true | 'left' | 'right') => {
+    const nv = new VList();
+    nv.bs = C.single; nv.lsl = C.lsl;
+    if (tex.trim()) paragraph(nv, '', wordsOf(say(tex)), refs, m, { indent: false, center: at });
+    let y = 0, last = 0;
+    const set = nv.items.flatMap(it => { if (it.t === 'glue') y += it.w; if (it.t !== 'box') return []; y += last + it.h; last = it.d; return [{ y, h: it.h, d: it.d, draws: it.draws }]; });
+    return { set, h: set.length > 1 ? set[0].h : set.length ? Math.max(set[0].h, 0.7 * C.single) : 0, top: set[0]?.y ?? 0, end: set[set.length - 1]?.y ?? 0, d: set.length ? Math.max(last, 0.3 * C.single) : 0 };
+  };
+  const out: Draw[] = [], sides = ['left', true, 'right'] as const;
+  // (nothing here is a place to write: no block's, so a click goes to the page)
+  const put = (l: ReturnType<typeof lines>, y: number) => { for (const x of l.set) for (const d of x.draws) { const { id: _i, from: _f, at: _a, ...rest } = d as Extract<Draw, { k: 'text' }>; out.push({ ...rest, x: d.x + TEXT.left, y: d.y + y + x.y } as Draw); } };
+  if (style === 'headings') {
+    // \rightmark slanted at the left, the number at the right
+    const l = lines(`\\textsl{${upper(says.left)}}`, 'left');
+    put(l, headY - l.end);
+    return [...out, number(TEXT.width - w, headY)];
+  }
+  const f = style === 'plain' ? plain! : fancy;
+  // fancyhdr: three boxes side by side, those of the head standing on its rule and those of the foot hanging from theirs
+  const head = f.head.map((t, k) => lines(t, sides[k])), foot = f.foot.map((t, k) => lines(t, sides[k])), deep = Math.max(...head.map(h => h.d));
+  // (a head taller than \headheight hangs from its top, down towards the text)
+  const base = headY + Math.max(0, Math.max(...head.map(h => h.h + h.end - h.top)) + deep - TEXT.headheight);
+  for (const h of head) put(h, base - deep - h.end);
+  for (const x of foot) put(x, footY - x.top);
+  if (f.headRule) out.push({ k: 'rule', x: TEXT.left, y: base, w: TEXT.width, h: f.headRule });
+  if (f.footRule) out.push({ k: 'rule', x: TEXT.left, y: footY - C.single - f.footRule, w: TEXT.width, h: f.footRule });
+  return out;
 }
 
 /** what the running heads and the first page's footnote show (set by layout()) */
-const HEAD = { title: '', author: '', date: '' };
+const HEAD = { title: '', author: '', date: '', /** amsart's own heads: no \pagestyle asked for others */ own: false };
 
 /** a line in capitals as amsart sets its title and running heads (\@upprep: spaces 1.3 times the font's) */
 function capsLine(f: Face, s: string, id?: string): { draws: Draw[]; w: number; h: number; d: number } {
@@ -1262,6 +1423,8 @@ const isTable = (b: MBlock) => !b.cap && /^\s*\\begin\{tabular/.test(b.latex);
 /** a display: \[ \] or equation (one line), align* or equation+aligned (several), lined up at =.
  *  preW: how far the line before it goes; null when it starts a paragraph of its own (a blank line before
  *  it), -Infinity when that paragraph has no indent (it comes right under a section's title) */
+/** amsmath's \strut@, in every row of an align */
+const STRUT = { h: () => 0.7 * C.bs - 1.5 * C.lsl, d: () => 0.3 * C.bs + 0.5 * C.lsl };
 function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Measure, preW: number | null): number {
   const fromPar = preW !== null && preW > -Infinity;
   if (!fromPar) parskip(v);
@@ -1298,15 +1461,17 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
     if (num && shift < 2 * numW) shift = (TEXT.width - w + (C.leqno ? numW : -numW)) / 2;
     // \abovedisplayshortskip when the line before ends 2em short of where the display starts
     // (a number on the left, amsart's default, rules the short skips out)
-    const short = preW! + 2 * C.em < shift && !(num && C.leqno);
+    const short = preW! + 2 * C.em < shift && !(num && C.leqno) && !b.long;
     // (the paragraph before: a key there that moves its last line across this mark sets the pages again)
-    if (fromPar && PINFO.get(lastPar)) PINFO.get(lastPar)!.next = { limit: num && C.leqno ? -Infinity : shift - 2 * C.em, short };
+    if (fromPar && PINFO.get(lastPar)) PINFO.get(lastPar)!.next = { limit: num && C.leqno || b.long ? -Infinity : shift - 2 * C.em, short };
     const D = C.disp, DS = C.dispShortBelow;
     v.pen(10000);
     if (short) v.glue(C.dispShortAbove.w, C.dispShortAbove.st); else v.glue(D.w, D.st, D.sh);
     const draws = draw(shift);
     if (num) draws.push({ k: 'text', x: numberAt(numW), y: 0, s: num, face: F.rm, id: b.id });
     if (QEDHERE.test(b.latex + b.lines.map(l => l.latex).join())) draws.push(openBox());
+    // (a row of an align is a \strut tall at least)
+    if (b.long) { h = Math.max(h, STRUT.h()); d = Math.max(d, STRUT.d()); }
     v.box(Math.max(h, nm.h), Math.max(d, nm.d), draws, b.id);
     v.pen(0);
     if (short) v.glue(DS.w, DS.st, DS.sh); else v.glue(D.w, D.st, D.sh);
@@ -1348,7 +1513,7 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
   /** each row's box, its drawing from x = left (where its left side starts) */
   const boxes = (left: number) => rows.map((_, k) => {
     // amsmath's \strut@: the \strutbox lowered by half \normallineskiplimit, its top cut by a whole one
-    const h = Math.max(L[k].h, R[k].h, T[k].h, 0.7 * C.bs - 1.5 * C.lsl), d = Math.max(L[k].d, R[k].d, T[k].d, 0.3 * C.bs + 0.5 * C.lsl);
+    const h = Math.max(L[k].h, R[k].h, T[k].h, STRUT.h()), d = Math.max(L[k].d, R[k].d, T[k].d, STRUT.d());
     const draws: Draw[] = [];
     // the row being written is one formula (the caret goes anywhere in it), its = where the others' are
     if (b.edit === k) draws.push({ k: 'math', x: left + lw - L[k].w, y: 0, latex: split[k].left ? `${split[k].left}${split[k].right}` : `{}${split[k].right}`, display: true, w: L[k].w + R[k].w, h: Math.max(L[k].h, R[k].h), d: Math.max(L[k].d, R[k].d), id: b.id, from: k });
@@ -1363,8 +1528,8 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
   // \openup\jot: the rows \baselineskip and 3pt apart
   const bs = C.bs + C.jot, ls = 1 + C.jot, lsl = C.lsl + C.jot;
   if (num && !b.each && pairs === 1) {
-    // equation round aligned: the rows one \vcenter on the line of its number (a \, before them)
-    const thin = C.em / 6;
+    // equation round aligned: the rows one \vcenter on the line of its number (a \, before them; none in split)
+    const thin = b.long ? 0 : C.em / 6;
     let y = 0, last = 0;
     const set = boxes(0).map((x, k) => { if (k) { const g = bs - last - x.h; y += last + (g >= lsl ? g : ls) + x.h; } last = x.d; return { ...x, y }; });
     const all = set[0].h + y + last, h = all / 2 + 0.25 * F.rm.size, up = h - set[0].h;
@@ -1467,7 +1632,7 @@ function itemEq(a: V, b: V): boolean {
   if (a === b) return true;
   if (a.t !== b.t) return false;
   if (a.t === 'glue' && b.t === 'glue') return a.w === b.w && a.st === b.st && a.sh === b.sh && a.fill === b.fill;
-  if (a.t === 'pen' && b.t === 'pen') return a.p === b.p;
+  if (a.t === 'pen' && b.t === 'pen') return a.p === b.p && a.flat === b.flat;
   if (a.t === 'box' && b.t === 'box') {
     if (a.h !== b.h || a.d !== b.d || a.id !== b.id || a.draws.length !== b.draws.length || (a.notes || b.notes) && JSON.stringify(a.notes) !== JSON.stringify(b.notes)) return false;
     for (let i = 0; i < a.draws.length; i++) if (!drawEq(a.draws[i], b.draws[i])) return false;
@@ -1515,7 +1680,7 @@ function pages(v: VList, key = ''): Page[] {
     // the top of a page: glue and penalties there are dropped; the first box gets \topskip
     while (at < n && all[at].t !== 'box') at++;
     if (at >= n) break;
-    let total = 0, st = 0, sh = 0, fills = 0, best = -1, bestCost = Infinity, k = 0, lastD = 0, glueSet = 0, fillSet = 0, ended = true;
+    let total = 0, st = 0, sh = 0, fills = 0, best = -1, bestCost = Infinity, k = 0, lastD = 0, glueSet = 0, fillSet = 0, ended = true, flat = false;
     // amsart's date is a footnote on the first page: \skip\footins (7pt plus 11pt) and its line come off
     // the page; in the page's box the note also takes the rule's 11pt less \footnotesep
     const fn = !out.length && C.ams && !!HEAD.date;
@@ -1550,12 +1715,12 @@ function pages(v: VList, key = ''): Page[] {
         else if (b < 10000) c = b + pi;
         else c = 100000;
         if (c <= bestCost) {
-          bestCost = c; best = k; ended = pi <= -10000;
+          bestCost = c; best = k; ended = pi <= -10000; flat = it?.t === 'pen' && !!it.flat;
           // the glue as the page's box sets it (LaTeX's \@makecol takes the last depth back out). Its height:
           // the total and the footnote. Shrunk when that is over \textheight; stretched to it under
           // amsart's \flushbottom, but not at the end, where \clearpage's \vfil takes up the rest
           // (footnotes stand under the last line's depth, and the last of them has its own taken back out)
-          const nat = t + (fn ? 7 + (11 - C.fnsep) + 0.7 * C.fnBs : 0) + (ins && !fn ? Math.min(lastD, C.maxdepth) - noteD : 0);
+          const nat = t + (fn ? 7 + (11 - C.fnsep) + 0.7 * C.fnBs : 0) + (ins && !fn ? (flat ? 0 : Math.min(lastD, C.maxdepth)) - noteD : 0);
           fillSet = fills ? Math.max(0, TEXT.height - nat) / fills : 0;
           glueSet = nat > TEXT.height ? -(nat - TEXT.height) / sh2 : C.flush && pi > -10000 && st2 > 0 && !fills ? (TEXT.height - nat) / st2 : 0;
         }
@@ -1566,7 +1731,10 @@ function pages(v: VList, key = ''): Page[] {
       else if (it.t === 'glue') { total += it.w; st += it.st; sh += it.sh; if (it.fill) fills++; }
     }
     const cut = best < 1 ? Math.max(1, Math.min(k, n - at)) : best;
-    out.push(drawPage(all.slice(at, at + cut), topskip, ++pageNo, best === cut ? glueSet : 0, best === cut ? fillSet : 0, !C.flush && !ended));
+    const page = drawPage(all.slice(at, at + cut), topskip, ++pageNo, best === cut ? glueSet : 0, best === cut ? fillSet : 0, !C.flush && !ended, best === cut && flat);
+    const styles = all.slice(start, at + cut).flatMap(x => (x.t === 'style' ? [{ style: x.style, once: x.once }] : []));
+    if (styles.length) page.styles = styles;
+    out.push(page);
     made.push({ page: out[out.length - 1], start, end: at + cut, seen: at + Math.min(k, n - at) });
     at += cut;
   }
@@ -1582,7 +1750,7 @@ const vHeight = (l: V[]) => l.reduce((a, x) => a + (x.t === 'box' ? x.h + x.d : 
  *  and `fill` for each \vfill */
 /** a page's lines and notes. r, fill: how its glue is set; ragged: \raggedbottom, and it didn't end by hand (\newpage
  *  and the end of the document fill it up) */
-function drawPage(items: V[], topskip: number, no: number, r = 0, fill = 0, ragged = false): Page {
+function drawPage(items: V[], topskip: number, no: number, r = 0, fill = 0, ragged = false, flat = false): Page {
   const draws: Draw[] = [], blocks: Page['blocks'] = [];
   let y = TEXT.top + topskip, lastD = 0, firstBox = true;
   for (const it of items) {
@@ -1610,7 +1778,7 @@ function drawPage(items: V[], topskip: number, no: number, r = 0, fill = 0, ragg
     // (the last note's depth hangs below \textheight, as a box's last depth does)
     const lastNote = notes[notes.length - 1].filter(x => x.t === 'box').pop() as Extract<V, { t: 'box' }> | undefined;
     let ny = TEXT.top + TEXT.height + (lastNote?.d ?? 0) - notes.reduce((a, n) => a + vHeight(n), 0);
-    if (ragged && !fill) ny = Math.min(ny, y + lastD + N.skip.w + Math.min(r, 0) * N.skip.sh + net);
+    if (ragged && !fill) ny = Math.min(ny, y + lastD - (flat ? Math.min(lastD, C.maxdepth) : 0) + N.skip.w + Math.min(r, 0) * N.skip.sh + net);
     if (dated) dateY = ny - 0.3 * C.fnBs;
     else {
       ny -= net;
@@ -1631,13 +1799,10 @@ function drawPage(items: V[], topskip: number, no: number, r = 0, fill = 0, ragg
     }
   }
   const s = String(no), foot = TEXT.top + TEXT.height + TEXT.footskip;
-  if (!C.ams) {
-    // the page number, centred \footskip below the text
-    draws.push({ k: 'text', x: TEXT.left + (TEXT.width - measure(F.rm, s).w) / 2, y: foot, s, face: F.rm });
-  } else if (no === 1) {
+  if (C.ams && no === 1) {
     // amsart's first page: the number in \scriptsize at the foot, the date as a footnote at the bottom of the
     // text (\footnoterule 5pc wide; the note's line is a \footnotesize strut, \footnotesep from its top)
-    draws.push({ k: 'text', x: TEXT.left + (TEXT.width - measure(F.script, s).w) / 2, y: foot, s, face: F.script });
+    if (HEAD.own) draws.push({ k: 'text', x: TEXT.left + (TEXT.width - measure(F.script, s).w) / 2, y: foot, s, face: F.script });
     if (HEAD.date) {
       const y = dateY, x0 = TEXT.left + C.parindent;
       const lab = measure(F.fnit, 'Date'), ic = italicCorrection(F.fnit, 'e'), colon = measure(F.fn, ':').w;
@@ -1649,7 +1814,7 @@ function drawPage(items: V[], topskip: number, no: number, r = 0, fill = 0, ragg
         { k: 'text', x: x0 + lab.w + ic + colon + dimen(F.fn, 'SPACE'), y, s: date, face: F.fn, id: 'date', from: 0, at: 0 },
       );
     }
-  } else {
+  } else if (HEAD.own) {
     // later pages (amsart is two-sided): the running head in \scriptsize capitals, the authors on even
     // pages with the number at the left, the title on odd ones with the number at the right
     const y = TEXT.top - TEXT.headsep, even = no % 2 === 0;
@@ -1662,4 +1827,4 @@ function drawPage(items: V[], topskip: number, no: number, r = 0, fill = 0, ragg
 
 /** the size the page's maths must be measured at for a class (render.ts setPaperPt): the type size and
  *  the class's \baselineskip there, which an array's rows follow */
-export const mathSize = (cls: PaperClass): [PaperClass['pt'], number] => [cls.pt, (cls.cls === 'amsart' ? AMS_SIZES : ARTICLE_SIZES)[cls.pt].bs];
+export const mathSize = (cls: PaperClass, preamble = ''): [PaperClass['pt'], number] => [cls.pt, (cls.cls === 'amsart' ? AMS_SIZES : ARTICLE_SIZES)[cls.pt].bs * leading(preamble, cls.pt).k];

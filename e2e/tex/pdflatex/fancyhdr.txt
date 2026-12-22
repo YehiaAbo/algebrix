@@ -1,0 +1,159 @@
+1 100.87  126.27 Jordan  162.96 Miller
+1 114.47  126.27 Math  271.38 Homework  424.54 October
+1 110.50  477.80 th
+1 141.27  126.27 Problem
+1 165.71  126.27 Let  221.79 We  241.20 want  268.53 the  287.94 largest  323.87 value  352.71 of  376.48 on  392.25 the  411.66 half  433.82 line
+1 179.31  126.27 and  147.63 to  161.09 say  180.08 where  211.80 it  222.82 is  233.90 taken,  266.83 so  280.35 we  296.52 look  320.33 for  337.16 the  356.08 points  389.07 where  420.79 the  439.72 derivative
+1 192.91  126.27 vanishes.
+1 206.51  143.27 The  165.77 derivative  216.00 is
+1 230.15  258.78 xe
+1 253.79  126.27 which  157.61 is  168.61 zero  191.75 at  235.12 and  256.42 at
+1 267.39  143.27 Now  168.21 we  184.32 compare  228.15 the  247.01 values  279.62 there.
+1 289.19  153.65 At  170.24 the  189.87 end  211.33 of  224.58 the  244.22 interval  335.39 and  357.46 nothing  398.40 smaller  436.98 is  448.76 possible
+1 302.79  153.65 because  194.15 both  220.01 factors  255.70 are  273.97 never  303.20 negative  346.40 on  361.61 the  380.47 half  402.08 line.
+1 325.07  153.65 At  199.45 we  215.57 have
+1 346.87  126.27 So  141.48 the  160.35 largest  195.71 value  224.01 is
+1 376.04  140.97 remark
+1 396.72  126.27 The  148.77 same  176.20 idea  199.32 works  230.44 for  247.20 any  267.89 power.
+1 418.51  126.27 Theorem  194.54 Let  248.48 Then  309.85 is  321.61 largest  356.17 at
+1 440.31  126.27 Proof.  160.58 Differentiate  223.07 once,  250.53 and  271.19 use  289.45 that  312.53 the  330.74 exponential  388.81 is  399.17 never  427.75 zero,  453.42 so  466.21 that
+1 453.91  126.27 only  150.31 the  169.17 other  197.80 factor  229.16 can  249.24 vanish.
+1 467.51  143.27 The  165.77 sign  188.35 changes  228.86 there  256.88 from  282.76 plus  305.94 to  319.32 minus.
+1 501.86  150.58 Second  205.67 part
+1 526.31  269.92 line  290.61 in  303.39 the  322.25 middle
+1 550.95  126.27 Some  155.46 words  186.89 follow  218.52 it,  232.53 with  266.59 note  295.67 and  316.96 more.
+1 572.75  166.11 quotation,  219.49 set  237.16 in  250.54 from  277.02 both  303.48 sides,  333.54 which  365.47 should  400.81 also  423.37 be  438.86 long
+1 586.35  153.65 enough  191.37 to  204.76 be  219.66 broken  255.59 over  279.04 two  299.73 lines.
+1 660.67  153.30 note  174.21 at  185.89 the  202.18 foot  221.55 of  232.44 the  248.74 page,  273.35 long  293.75 enough  325.97 that  346.37 it  356.00 does  377.22 not  394.02 fit  406.20 on  427.47 single  453.58 line  471.42 and
+1 671.67  126.27 has  142.77 to  154.07 go  166.41 on  179.25 to  190.57 the  206.50 next  227.31 one.
+1 701.67  279.43 Page  315.17 of
+2 100.87  126.27 Jordan  162.96 Miller
+2 114.47  126.27 Math  271.38 Homework  424.54 October
+2 110.50  477.80 th
+2 141.27  153.65 one
+2 163.87  153.65 two
+2 186.47  177.74 deeper,  215.79 one
+2 204.07  177.74 deeper,  215.79 two
+2 226.67  153.65 three
+2 288.67  126.27 The  148.68 last  169.34 words.  204.98 Some  234.08 words  265.41 that  289.05 go  303.56 on  318.67 for  344.38 while  372.87 so  386.22 that  409.86 the  428.63 page  454.08 fills  474.13 up
+2 302.27  126.27 and  147.57 another  187.76 one  207.84 is  218.84 needed,  258.39 number  307.39 of  319.88 many.
+2 315.87  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+2 329.47  126.27 one  146.34 is  157.36 needed,  196.90 number  245.91 of  258.38 many.
+2 343.07  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+2 356.67  126.27 one  146.34 is  157.36 needed,  196.90 number  245.91 of  258.38 many.
+2 370.27  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+2 383.87  126.27 one  146.34 is  157.36 needed,  196.90 number  245.91 of  258.38 many.
+2 397.47  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+2 411.07  126.27 one  146.34 is  157.36 needed,  196.90 number  245.91 of  258.38 many.
+2 424.67  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+2 438.27  126.27 one  146.34 is  157.36 needed,  196.90 number  245.91 of  258.38 many.
+2 451.87  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+2 465.47  126.27 one  146.34 is  157.36 needed,  196.90 number  245.91 of  258.38 many.
+2 479.07  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+2 492.67  126.27 one  146.34 is  157.36 needed,  196.90 number  245.91 of  258.38 many.
+2 506.27  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+2 519.87  126.27 one  146.34 is  157.36 needed,  196.90 number  245.91 of  258.38 many.
+2 533.47  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+2 547.07  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+2 560.67  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+2 574.27  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+2 587.87  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+2 601.47  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+2 615.07  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+2 628.67  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+2 642.27  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+2 655.87  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+2 701.67  279.43 Page  315.17 of
+3 100.87  126.27 Jordan  162.96 Miller
+3 114.47  126.27 Math  271.38 Homework  424.54 October
+3 110.50  477.80 th
+3 141.27  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+3 154.87  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+3 168.47  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+3 182.07  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+3 195.67  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+3 209.27  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+3 222.87  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+3 236.47  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+3 250.07  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+3 263.67  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+3 277.27  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+3 290.87  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+3 304.47  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+3 318.07  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+3 331.67  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+3 345.27  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+3 358.87  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+3 372.47  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+3 386.07  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+3 399.67  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+3 413.27  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+3 426.87  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+3 440.47  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+3 454.07  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+3 467.67  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+3 481.27  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+3 510.59  171.74 third  205.77 thing
+3 531.26  126.27 Some  155.21 words  186.39 that  209.86 go  224.21 on  239.16 for  264.55 while  292.89 so  306.08 that  329.56 the  348.16 page  373.46 fills  393.34 up  408.91 and  429.96 another  469.90 one
+3 544.86  126.27 is  137.27 needed,  176.83 number  225.83 of  238.31 many.
+3 558.46  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+3 572.06  126.27 one  146.34 is  157.36 needed,  196.90 number  245.91 of  258.38 many.
+3 585.66  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+3 599.26  126.27 one  146.34 is  157.36 needed,  196.90 number  245.91 of  258.38 many.
+3 612.86  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+3 626.46  126.27 one  146.34 is  157.36 needed,  196.90 number  245.91 of  258.38 many.
+3 640.06  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+3 653.66  126.27 one  146.34 is  157.36 needed,  196.90 number  245.91 of  258.38 many.
+3 701.67  279.43 Page  315.17 of
+4 100.87  126.27 Jordan  162.96 Miller
+4 114.47  126.27 Math  271.38 Homework  424.54 October
+4 110.50  477.80 th
+4 141.27  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+4 154.87  126.27 one  146.34 is  157.36 needed,  196.90 number  245.91 of  258.38 many.
+4 168.47  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+4 182.07  126.27 one  146.34 is  157.36 needed,  196.90 number  245.91 of  258.38 many.
+4 195.67  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+4 209.27  126.27 one  146.34 is  157.36 needed,  196.90 number  245.91 of  258.38 many.
+4 222.87  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+4 236.47  126.27 one  146.34 is  157.36 needed,  196.90 number  245.91 of  258.38 many.
+4 250.07  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+4 263.67  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+4 277.27  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+4 290.87  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+4 304.47  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+4 318.07  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+4 331.67  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+4 345.27  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+4 358.87  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+4 372.47  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+4 386.07  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+4 399.67  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+4 413.27  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+4 426.87  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+4 440.47  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+4 454.07  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+4 467.67  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+4 481.27  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+4 494.87  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+4 508.47  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+4 522.07  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+4 535.67  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+4 549.27  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+4 562.87  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+4 576.47  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+4 590.07  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+4 603.67  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+4 617.27  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+4 630.87  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+4 644.47  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+4 658.07  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+4 671.67  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+4 701.67  279.43 Page  315.17 of
+5 100.87  126.27 Jordan  162.96 Miller
+5 114.47  126.27 Math  271.38 Homework  424.54 October
+5 110.50  477.80 th
+5 141.27  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+5 154.87  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+5 168.47  143.27 Some  172.40 words  203.76 that  227.42 go  241.96 on  257.11 for  282.87 while  311.40 so  324.77 that  348.44 the  367.23 page  392.71 fills  412.79 up  428.55 and  449.78 another
+5 182.07  126.27 one  146.34 is  157.36 needed,  196.90 number  251.38 of  263.86 many.
+5 701.67  279.43 Page  315.17 of

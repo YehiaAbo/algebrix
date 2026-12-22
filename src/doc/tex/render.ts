@@ -356,6 +356,7 @@ const DRAWN = new WeakMap<HTMLElement, { key: string; x: number; y: number }>();
  *  its place changes, sliding there with SMOOTH), the rest are made or go. A key typed redraws a few
  *  elements, not the page, so the browser lays out what changed and nothing else */
 export function patchPage(el: HTMLElement, p: Page, px: number) {
+  el.dataset.pt = String(paper);
   el.dataset.font = font;
   const pool = new Map<string, HTMLElement[]>(), others: HTMLElement[] = [];
   for (const c of el.children as HTMLCollectionOf<HTMLElement>) {

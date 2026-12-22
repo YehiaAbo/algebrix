@@ -54,10 +54,10 @@ interface Common {
   /** in a \begin{quote} (or quotation), in from both sides */
   quote?: 'quote' | 'quotation';
 }
-/** center: set as \begin{center} sets it (each line centred) */
+/** center: set as \begin{center} sets it (each line centred), or as flushleft and flushright do */
 /** flush: its first line starts at the margin (\noindent); qed: \qedhere, the proof's □ on this paragraph's last line (its proof ends in a list) */
 /** size: the paragraph ended in it, so its lines are that size's distance apart ({\Large … \par}) */
-export type PBlock = Common & { k: 'p'; runs: Run[]; center?: true; flush?: true; qed?: true; size?: TextSize };
+export type PBlock = Common & { k: 'p'; runs: Run[]; center?: true | 'left' | 'right'; flush?: true; qed?: true; size?: TextSize };
 /** star: \section* (no number); label: what \ref{…} to it says */
 /** level 3: \paragraph, a bold head run into its paragraph; app: the first section after \appendix (A, B, …) */
 export type HBlock = Common & { k: 'h'; text: string; level?: 1 | 2 | 3; star?: true; app?: true };
@@ -67,8 +67,9 @@ export type HBlock = Common & { k: 'h'; text: string; level?: 1 | 2 | 3; star?: 
  *  formula there, and what it said), so a change there reaches the work */
 /** num: it carries a number, (1), and label is how references name it */
 /** show: which kept lines the paper shows: every one (by default), the key moves, or only the final line */
+/** long: an align of one row, or a split in an equation: never the smaller room above and below that a short line before gives */
 /** edit: (only while drawn, never saved) the row being written, set whole so the caret can stand anywhere in it */
-export type MBlock = Common & { k: 'math'; latex: string; lines: Line[]; work?: string; from?: string; since?: number; row?: number; of?: { id: string; n: number; was: string }; num?: true; label?: string; show?: 'key' | 'final'; edit?: number; cap?: Run[]; capBelow?: true; tag?: string; each?: true; off?: true };
+export type MBlock = Common & { k: 'math'; latex: string; lines: Line[]; work?: string; from?: string; since?: number; row?: number; of?: { id: string; n: number; was: string }; num?: true; label?: string; show?: 'key' | 'final'; edit?: number; cap?: Run[]; capBelow?: true; tag?: string; each?: true; off?: true; long?: true };
 /** the head of a box: Theorem (its title), Definition, Example, Exercise, Proof… */
 export type BoxBlock = Common & { k: 'box'; kind: string; title: string; label?: string };
 /** a figure: the picture (a data URL; empty when a .tex named a file the page doesn't have), the file
@@ -233,15 +234,18 @@ export function tidyRuns(runs: Run[]): Run[] {
 /** a line ended by hand inside a paragraph (\\), as a character of its words */
 export const BREAK = '\u2028';
 /** the spaces of words that are not a plain one, each a character too: ~ (no line ends there), \ (as wide after
- *  a full stop as anywhere), \quad (or, with its run's gap, \hspace), \, and \hfill */
-export const TIE = '\u00a0', CTRL = '\u2005', QUAD = '\u2003', THIN = '\u2009', FILL = '\u2001';
+ *  a full stop as anywhere), \quad (or, with its run's gap, \hspace), \, and \hfill, empty or filled with a rule
+ *  (\hrulefill) or dots (\dotfill) */
+export const TIE = '\u00a0', CTRL = '\u2005', QUAD = '\u2003', THIN = '\u2009', FILL = '\u2001', RULED = '\u2006', DOTTED = '\u2008';
 
-const TEXT_ESC: Record<string, string> = { '\\': '\\textbackslash{}', '{': '\\{', '}': '\\}', '$': '\\$', '&': '\\&', '%': '\\%', '#': '\\#', '_': '\\_', '^': '\\^{}', '~': '\\~{}', [BREAK]: '\\\\\n', [TIE]: '~', [CTRL]: '\\ ', [QUAD]: '\\quad ', [THIN]: '\\,', [FILL]: '\\hfill ' };
+const TEXT_ESC: Record<string, string> = { '\\': '\\textbackslash{}', '{': '\\{', '}': '\\}', '$': '\\$', '&': '\\&', '%': '\\%', '#': '\\#', '_': '\\_', '^': '\\^{}', '~': '\\~{}', [BREAK]: '\\\\\n', [TIE]: '~', [CTRL]: '\\ ', [QUAD]: '\\quad ', [THIN]: '\\,', [FILL]: '\\hfill ', [RULED]: '\\hrulefill ', [DOTTED]: '\\dotfill ' };
+/** a \rule on its own in a line of words, kept as a formula (what it draws is the same) and written out bare */
+const RULE = /^\\rule\s*(?:\[[^\]]*\])?\s*\{[^{}]*\}\s*\{[^{}]*\}$/;
 // what a move's name may hold that plain LaTeX text can't take (pdflatex stops at −): as maths
 const TEXT_MATH: Record<string, string> = { '−': '-', '·': '$\\cdot$', '×': '$\\times$', '÷': '$\\div$', '±': '$\\pm$', '≠': '$\\neq$', '≤': '$\\le$', '≥': '$\\ge$', '→': '$\\to$', '∞': '$\\infty$', '√': '$\\surd$', '∫': '$\\int$', 'Σ': '$\\Sigma$', '∏': '$\\prod$', '∂': '$\\partial$', '∇': '$\\nabla$', 'π': '$\\pi$', 'θ': '$\\theta$', 'α': '$\\alpha$', 'β': '$\\beta$', 'λ': '$\\lambda$', '′': "'", '⋯': '$\\cdots$', '…': '\\dots{}', '⁻¹': '$^{-1}$', '²': '$^2$', '³': '$^3$', 'ⁿ': '$^n$', '₀': '$_0$', '₁': '$_1$', '₂': '$_2$', '⇔': '$\\Leftrightarrow$', '⇒': '$\\Rightarrow$' };
 /** a title's words with its $…$ maths kept as maths (a heading, a theorem's note) */
 export const texTitle = (s: string) => s.split(/(\$[^$]*\$)/).map((p, k) => (k % 2 ? p : texText(p))).join('');
-export const texText = (s: string) => s.replace(/[\\{}$&%#_^~\u2028\u00a0\u2005\u2003\u2009\u2001]/g, c => TEXT_ESC[c]).replace(/⁻¹|[−·×÷±≠≤≥→∞√∫Σ∏∂∇πθαβλ′⋯…²³ⁿ₀₁₂⇔⇒]/g, c => TEXT_MATH[c]);
+export const texText = (s: string) => s.replace(/[\\{}$&%#_^~\u2028\u00a0\u2005\u2003\u2009\u2001\u2006\u2008]/g, c => TEXT_ESC[c]).replace(/⁻¹|[−·×÷±≠≤≥→∞√∫Σ∏∂∇πθαβλ′⋯…²³ⁿ₀₁₂⇔⇒]/g, c => TEXT_MATH[c]);
 
 /** lines kept from work on the stage (set as a book sets them: = the rest under the same left side),
  *  not rows written by hand or read from a file (set as they were written) */
@@ -329,9 +333,10 @@ export function runsLatex(runs: Run[], refs?: Map<string, Numbered>, size?: Text
     const next = runs[i + 1];
     if (r.t === 'text' && next?.t === 'ref' && refs?.get(next.to)?.kind === 'sec' && / $/.test(r.s) && !r.b && !r.i && !r.u && !r.f && !r.href) return texText(r.s.slice(0, -1)) + '~';
     // (an empty formula writes nothing: $$ would open a display)
-    if (r.t === 'math') return r.latex.trim() ? `$${r.latex}$` : '';
+    if (r.t === 'math') return RULE.test(r.latex) ? r.latex : r.latex.trim() ? `$${r.latex}$` : '';
     if (r.t === 'note') return `\\footnote{${runsLatex(r.runs, refs)}}`;
     if (r.t === 'ref') {
+      if (r.to === '\\today') return `\\today${next?.t === 'text' && /^[\sa-zA-Z]/.test(next.s) ? '{}' : ''}`;
       const n = refs?.get(r.to);
       if (r.bare) return `\\ref{${r.to}}`;
       if (n?.kind === 'eq') return `\\eqref{${r.to}}`;
@@ -355,7 +360,8 @@ function parLatex(b: PBlock, refs?: Map<string, Numbered>): string {
   const other = b.center && b.size ? b.runs.reduce((n, r, i) => (r.t === 'text' && r.s.includes(BREAK) && r.size !== b.size ? i + 1 : n), 0) : 0;
   const own = runsLatex(b.runs.slice(other), refs, b.size) + (b.qed ? '\\qedhere' : '');
   const s = runsLatex(b.runs.slice(0, other), refs) + (b.size ? `{\\${b.size} ${own}\\par}` : own);
-  return b.center ? `\\begin{center}\n${s}\n\\end{center}` : s;
+  const env = b.center && (b.center === true ? 'center' : `flush${b.center}`);
+  return env ? `\\begin{${env}}\n${s}\n\\end{${env}}` : s;
 }
 
 export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
@@ -376,6 +382,7 @@ export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
     const cap = `  \\caption{${runsLatex(b.cap, refs)}}${b.label ? `\\label{${b.label}}` : ''}`;
     return `\\begin{table}[htbp]\n  \\centering\n${b.capBelow ? '' : cap + '\n'}${b.latex.trim()}\n${b.capBelow ? cap + '\n' : ''}\\end{table}`;
   }
+  if (!b.lines.length && b.long) { const env = `align${b.num ? '' : '*'}`; return `\\begin{${env}}\n  ${alignLine(b.latex)}${label}\n\\end{${env}}`; }
   if (!b.lines.length) return b.num ? `\\begin{equation}${label}\n  ${b.latex}\n\\end{equation}` : `\\[\n  ${b.latex}\n\\]`;
   // the lines the paper shows, each in full, then set as a book sets them (= the rest under the same left
   // side); rows written by hand (or read from a file) go out as they were written
@@ -390,8 +397,9 @@ export function blockLatex(b: Block, refs?: Map<string, Numbered>): string {
     const meta = [{ off: b.off, label: b.label, tag: b.tag }, ...shown.map(i => b.lines[i])];
     return `\\begin{align}\n  ${rows.map((r, k) => { const x = meta[k]; return r + (x.off ? ' \\nonumber' : `${x.label ? ` \\label{${x.label}}` : ''}${x.tag ? ` \\tag{${x.tag}}` : ''}`); }).join(' \\\\\n  ')}\n\\end{align}`;
   }
+  const inside = b.long ? 'split' : 'aligned';
   // a numbered derivation carries one number, as a book numbers one display: aligned inside equation
-  if (b.num) return `\\begin{equation}${label}\n\\begin{aligned}\n  ${rows.join(' \\\\\n  ')}\n\\end{aligned}\n\\end{equation}`;
+  if (b.num) return `\\begin{equation}${label}\n\\begin{${inside}}\n  ${rows.join(' \\\\\n  ')}\n\\end{${inside}}\n\\end{equation}`;
   return `\\begin{align*}\n  ${rows.join(' \\\\\n  ')}\n\\end{align*}`;
 }
 
@@ -410,6 +418,8 @@ export function withinList(blocks: Block[], i: number): number {
   return before && from === to && before.list !== after.list ? 0 : Math.min(from, to);
 }
 
+/** the end of an environment whose paragraph the words or the display after it go on with */
+const AROUND = /\\end\{(?:enumerate|itemize|description|center|flushleft|flushright|quote|quotation)\}$/;
 /** the body: blocks in order, boxes as environments, runs of list items as itemize/enumerate */
 export function bodyLatex(blocks: Block[], pre = ''): string {
   const refs = numbering(blocks, pre);
@@ -451,6 +461,12 @@ export function bodyLatex(blocks: Block[], pre = ''): string {
       out.push(`\\item${b.label ? `[${b.label}]` : ''} ${body}`);
       continue;
     }
+    // (centred lines one after another are paragraphs of one environment)
+    const over = blocks[at - 1], end = /\n\\end\{(?:center|flushleft|flushright)\}$/;
+    if (b.k === 'p' && b.center && !b.apart && !b.above && over?.k === 'p' && over.center === b.center && over.box === b.box && end.test(out[out.length - 1] ?? '')) {
+      out.push(out.pop()!.replace(end, '\n') + body.slice(body.indexOf('\n')));
+      continue;
+    }
     if (body.trim()) out.push((b.apart ? '\u0003' : '') + (b.k === 'p' && b.flush ? '\\noindent ' : '') + body);
   }
   endBox();
@@ -460,7 +476,7 @@ export function bodyLatex(blocks: Block[], pre = ''): string {
   const bare = (t: string) => t.replace(/^\u0003/, '');
   const starts = (t: string, re: RegExp) => re.test(bare(t));
   const display = (t: string) => starts(t, /^\\\[|^\\begin\{(?:equation|align\*?)\}/);
-  const inner = (t: string) => starts(t, /^\\begin\{(?:enumerate|itemize|description|quote|quotation|center)\}/);
+  const inner = (t: string) => starts(t, /^\\begin\{(?:enumerate|itemize|description|quote|quotation|center|flushleft|flushright)\}/);
   const words = (t: string) => !starts(t, /^\\(?:begin|end|section|subsection|bibitem)\b/) && !display(t);
   let tex = '';
   out.forEach((s, i) => {
@@ -474,11 +490,13 @@ export function bodyLatex(blocks: Block[], pre = ''): string {
       if (s.startsWith('\\end{') || s.startsWith('\u0002')) return '\n';
       if (starts(prev, /^\\begin\{/) && !display(prev) && !prev.includes('\n')) return '\n';
       if (s[0] === '\u0003') return '\n\n';
+      // (a display right after a list, a quote or centred lines starts no line of its own)
+      if (display(s) && AROUND.test(prev)) return '\n';
       return ((display(s) || inner(s)) && (words(prev) || display(prev))) || (display(prev) && words(s)) ? '\n' : '\n\n';
     };
     const sep = gap(), prev = out[i - 1] ?? '';
     // (right after an environment, with no blank line, a paragraph isn't indented)
-    if (s.startsWith('\\noindent ') && /\\end\{(?:enumerate|itemize|description|center|quote|quotation)\}$/.test(prev)) tex += '\n' + s.slice(10);
+    if (s.startsWith('\\noindent ') && AROUND.test(prev)) tex += '\n' + s.slice(10);
     else tex += sep + s;
   });
   return tex.replace(/\n\n(\\(?:bib)?item|\\end\{(?:enumerate|itemize|description|thebibliography)\})/g, '\n$1').replace(/(\\begin\{(?:enumerate|itemize|description|thebibliography)\}(?:\{[^}]*\})?)\n\n/g, '$1\n').replace(/[\u0002-\u0004]/g, '');

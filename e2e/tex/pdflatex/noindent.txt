@@ -1,0 +1,33 @@
+1 177.27  263.31 Homework
+1 212.27  271.93 Jordan  311.27 Miller
+1 241.80  278.21 October
+1 290.87  134.27 Problem
+1 318.78  134.27 Let  217.88 We  234.74 want  258.83 the  275.70 largest  307.65 value  333.13 of  353.11 on  366.65 the  383.52 half  402.89 line  451.29 and  470.39 to
+1 330.78  134.27 say  151.55 where  180.46 it  190.46 is  200.52 taken,  230.52 so  242.80 we  257.51 look  279.18 for  294.50 the  311.72 points  341.78 where  370.70 the  387.92 derivative  433.79 vanishes.
+1 348.78  134.27 The  154.82 derivative  200.69 is
+1 370.78  262.82 xe
+1 392.78  134.27 which  162.89 is  172.94 zero  194.07 at  233.68 and  253.13 at
+1 410.78  134.27 Now  157.05 we  171.76 compare  211.79 the  229.01 values  258.79 there.
+1 436.78  159.27 At  172.83 the  189.16 end  207.17 of  217.67 the  234.01 interval  311.74 and  330.30 nothing  366.10 smaller  399.73 is  408.90 possible  445.62 because
+1 448.78  159.27 both  182.89 factors  215.47 are  232.17 never  258.86 negative  298.31 on  312.20 the  329.42 half  349.16 line.
+1 468.78  159.27 At  201.10 we  215.82 have
+1 494.78  134.27 So  148.16 the  165.39 largest  197.69 value  223.53 is
+1 528.77  148.97 remark
+1 553.23  134.27 The  154.82 same  179.87 idea  200.98 works  229.40 for  244.71 any  263.61 power.
+1 573.23  134.27 Theorem  197.05 Let  246.31 Then  303.05 is  313.79 largest  345.35 at
+1 599.23  134.27 Proof.  165.60 Differentiate  224.13 once,  250.77 and  271.08 use  289.22 that  311.76 the  329.85 exponential  384.33 is  395.25 never  422.81 zero,  447.81 so  460.95 that
+1 611.23  134.27 only  156.22 the  173.45 other  199.59 factor  228.23 can  246.57 vanish.
+1 629.23  134.27 The  154.82 sign  175.44 changes  212.43 there  238.02 from  261.66 plus  282.83 to  295.06 minus.
+2 135.27  158.58 Second  213.67 part
+2 163.17  273.57 line  292.47 in  304.14 the  321.36 middle
+2 191.17  134.27 Some  160.93 words  189.63 follow  218.52 it,  231.31 with  262.42 note  289.12 and  308.57 more.
+2 217.17  169.07 quotation,  216.32 set  230.89 in  241.53 from  264.14 both  286.73 sides,  312.68 which  340.26 should  370.96 also  389.98 be  402.56 long  423.20 enough
+2 229.17  159.27 to  171.49 be  185.10 broken  217.92 over  239.34 two  258.22 lines.
+2 312.48  159.27 one
+2 332.48  159.27 two
+2 352.48  181.27 deeper,  216.02 one
+2 368.48  181.27 deeper,  216.02 two
+2 388.48  159.27 three
+2 454.63  134.27 The  154.82 last  173.77 words.
+2 665.75  159.03 note  178.19 at  188.83 the  203.74 foot  221.47 of  231.42 the  246.31 page,  268.83 long  287.51 enough  317.03 that  335.71 it  344.47 does  363.91 not  379.27 fit  390.40 on  409.81 single  433.73 line  450.04 and  466.83 has
+2 675.25  134.27 to  144.65 go  155.98 on  167.78 to  178.17 the  192.81 next  211.93 one.

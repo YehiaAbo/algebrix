@@ -1,0 +1,13 @@
+1 135.27  149.27 Some  175.93 words  204.63 come  230.17 first  250.82 here.
+1 155.27  170.10 quotation,  218.18 set  233.78 in  245.45 from  269.10 both  292.72 sides.
+1 207.27  134.27 Words  165.47 one  183.80 after  207.45 it.
+1 227.27  170.10 quotation,  218.18 set  233.78 in  245.45 from  269.10 both  292.72 sides.
+1 291.27  134.27 Words  165.47 two  184.36 after  208.00 it.
+1 311.27  159.27 one  177.60 thing  203.73 in  223.73 list
+1 349.27  134.27 Words  165.47 three  191.05 after  214.70 it.
+1 369.27  159.27 one  177.60 thing  203.73 in  223.73 list
+1 419.27  134.27 Words  165.47 four  186.34 after  209.99 it.
+1 439.27  277.19 In  289.69 the  306.92 middle
+1 477.27  134.27 Words  165.47 five  183.81 after  207.45 it.
+1 497.27  277.19 In  289.69 the  306.92 middle
+1 547.27  134.27 Words  165.47 six  180.80 after  204.45 it.
