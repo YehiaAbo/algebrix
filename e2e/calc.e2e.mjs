@@ -185,4 +185,14 @@ export const tests = {
     await key('e');
     await until(s => s.eq === 'dy/dt = −3/2', 'dy/dt found, not y(t)');
   },
+  async 'C g reads an integral backwards, C y reads the area along the other axis'({ load, hold, key, until }) {
+    await load('int sqrt(1 + sin(x)) dx');
+    await hold('c', 'g');
+    await until(s => !s.eq.includes('∫') && s.eq.endsWith('+ C'), 'an antiderivative in one step');
+    await load('int_0^1 (1 - x^7)^(1/3) dx');
+    await hold('c', 'y');
+    await until(s => /^∫_\{0\}\^\{1\} \(1 − \w\^3\)\^\(1\/7\) d\w$/.test(s.eq), 'the same area along y');
+    await key('u');
+    await until(s => s.eq === '∫_{0}^{1} (1 − x^7)^(1/3) dx', 'undone');
+  },
 };

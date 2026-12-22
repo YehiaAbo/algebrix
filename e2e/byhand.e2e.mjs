@@ -404,7 +404,7 @@ export const tests = {
     await load('x^2 = 4');
     await key('p', 'Control+a'); await type('3'); await key('Enter');
     await until(s => s.mode === 'solve', 'the box closed');
-    const said = await p.evaluate(() => document.getElementById('hints').textContent);
+    const said = await p.evaluate(() => window.said(document.getElementById('hints')));
     assert(/x = 3: 9 = 4, false/.test(said), `trying x = 3 says it fails: ${said}`);
   },
 

@@ -1,7 +1,7 @@
 // How often two sides can meet. Pure. 3ˣ + 4ˣ = 5ˣ has no move that frees x, but over 5ˣ the left only
 // goes down, so it is 1 once, and x = 2 does it. The same count works wherever each side only goes one
 // way (x + ln x = 1), and for powers with polynomials in front (2ˣ = x + 1 at most twice). When every
-// place they meet has a neat form, those are the answers; when not, the message says where they are.
+// place they meet has a neat form, those are the answers; when not, they are given as decimals.
 import { Node, Eq, Env, num, sym, add, mul, neg, frac, pow, fn, eq, evaluate, symbols, relOf, walk } from './ast';
 import { compile } from './compile';
 import { newHints } from './simplify';
@@ -10,7 +10,7 @@ import { knownNumber } from './limits';
 import { spanOf } from './ranges';
 import { derivative } from './calculus';
 import { toText } from './print';
-import { Checked, checked, isErr } from './moves';
+import { Checked, checked, introduced, isErr } from './moves';
 import { fresh, has, isNum, isZero, tidy } from './small';
 
 type Way = 1 | -1 | 0;
@@ -154,7 +154,7 @@ function neatly(x: number, f: (x: number) => number, size: (x: number) => number
   const n = knownNumber(x), y = n ? value(n) : NaN;
   return n && Math.abs(f(y)) <= 1e-12 * size(y) ? n : null;
 }
-const placed = (v: string, x: number, n: Node | null) => (n ? `${v} = ${toText(n)}` : `${v} ≈ ${Number(x.toPrecision(5))}`);
+const placed = (v: string, x: number, n: Node | null) => (n ? `${v} = ${toText(n)}` : `${v} ≈ ${String(Number(x.toPrecision(6))).replace('-', '−')}`);
 const listed = (xs: string[]) => (xs.length < 2 ? xs[0] : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 /** 3ˣ + 4ˣ = 5ˣ over the power whose neighbours have the other sign, so that everything left goes one way */
@@ -178,32 +178,30 @@ function overOnePower(e: Eq, terms: Node[], v: string): Checked | null {
   return isErr(r) ? null : r;
 }
 
-/** every place the sides meet, when counting shows there can be no more: the steps, or in words where
- *  they are when one of them has no neat form */
-export function crossing(e: Eq, v: string): Checked[] | { error: string } | null {
+/** every place the sides meet, when counting shows there can be no more: solved, or when one of them has no
+ *  neat form the places as decimals under the equation as it stands */
+export function crossing(e: Eq, v: string): Checked[] | null {
   if (relOf(e) !== '=' || symbols(e).some(s => s !== v && s !== 'π' && s !== 'e')) return null;
   const D = tidy(isZero(e.rhs) ? fresh(e.lhs) : add([fresh(e.lhs), negate(fresh(e.rhs))])), terms = D.k === 'add' ? D.terms : [D];
   const V: Letter = { name: v, above: floorOf(e, v) }, way = wayOf(D, V), most = way ? 1 : mostZeros(terms, v) ?? bySlopes(D, v);
   if (!most) return null;
   const { f, size } = level(D, v), found = zeros(f);
   if (found.length !== most) return null;
-  const neat = found.map(x => neatly(x, f, size));
-  if (!neat.every(n => n)) {
-    const at = found.map((x, i) => placed(v, x, neat[i]));
-    return { error: found.length === 1 ? `Only ${at[0]} does it, and that has no neat form.` : `Only ${listed(at)} do it, and not all of them have a neat form.` };
-  }
-  const roots = neat as Node[], first = most === 1 && !way ? overOnePower(e, terms, v) : null, from = first?.eq ?? e;
-  const works = listed(roots.map(r => `${v} = ${toText(r)}`));
+  const roots = found.map(x => neatly(x, f, size)), neat = roots.every(r => r) ? (roots as Node[]) : null;
+  const first = neat && most === 1 && !way ? overOnePower(e, terms, v) : null, from = first?.eq ?? e;
+  const places = found.map((x, i) => placed(v, x, roots[i])), at = (s: string) => (neat ? `${s} at ${places[0]}` : s);
   const ways = [wayOf(from.lhs, V), wayOf(from.rhs, V)], say = (w: Way | null) => (w === 1 ? 'up' : 'down');
-  const why = most > 1 ? `the sides can meet at most ${most === 2 ? 'twice' : `${most} times`}, and ${works} work`
-    : ways[0] && ways[1] === 0 ? `the left only goes ${say(ways[0])}, so it is ${toText(from.rhs)} once: at ${works}`
-    : ways[1] && ways[0] === 0 ? `the right only goes ${say(ways[1])}, so it is ${toText(from.lhs)} once: at ${works}`
-    : ways[0] && ways[1] ? `one side only goes up and the other only down, so they meet once: at ${works}`
-    : `the sides can meet only once: at ${works}`;
-  const next = roots.length === 1 ? eq(sym(v), fresh(roots[0])) : eq(mul(roots.map(r => tidy(add([sym(v), negate(fresh(r))])))), num(0));
+  const why = most > 1 ? `the sides can meet at most ${most === 2 ? 'twice' : `${most} times`}${neat ? `, and ${listed(places)} work` : ''}`
+    : ways[0] && ways[1] === 0 ? at(`the left only goes ${say(ways[0])}, so it is ${toText(from.rhs)} once${neat ? ':' : ''}`)
+    : ways[1] && ways[0] === 0 ? at(`the right only goes ${say(ways[1])}, so it is ${toText(from.lhs)} once${neat ? ':' : ''}`)
+    : ways[0] && ways[1] ? at(`one side only goes up and the other only down, so they meet once${neat ? ':' : ''}`)
+    : at(`the sides can meet only once${neat ? ':' : ''}`);
+  const how = { label: why, hints: newHints(), factor: () => 1, select: null, rule: 'counting crossings' };
+  if (!neat) return [introduced({ ...how, eq: e, answer: places.join(' or '), points: found }, 'an answer')];
+  const next = neat.length === 1 ? eq(sym(v), fresh(neat[0])) : eq(mul(neat.map(r => tidy(add([sym(v), negate(fresh(r))])))), num(0));
   // the same sign as the difference of the sides everywhere, up to one swap of all of them
   const sides = (E: Eq, env: Env) => Math.sign(evaluate(E.lhs, env) - evaluate(E.rhs, env)), a = Math.max(...found) + 1, s = sides(e, { [v]: a }) || 1;
-  const last = checked(from, { eq: next, label: why, hints: newHints(), factor: () => 1, select: null, rule: 'counting crossings', check: env => (Number.isFinite(f(env[v])) ? [[s * sides(e, env), sides(next, env)]] : []) });
+  const last = checked(from, { ...how, eq: next, check: env => (Number.isFinite(f(env[v])) ? [[s * sides(e, env), sides(next, env)]] : []) });
   return isErr(last) ? null : [...(first ? [first] : []), last];
 }
 

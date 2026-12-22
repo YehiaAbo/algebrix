@@ -250,4 +250,19 @@ export const tests = {
     await key('Escape');
     assert(forms.some(f => f.includes('split the sum')), `split the sum is offered: ${forms}`);
   },
+
+  async 'e on an equation no move frees: one answer with why, decimals under it, or that no case fits'({ load, key, p, assert, until, wait }) {
+    const answer = () => p.evaluate(() => { const a = document.getElementById('answer'); return a.hidden ? '' : window.said(a); });
+    await load('3^x + 4^x = 5^x');
+    await key('e');
+    await until(s => s.eq === 'x = 2', 'counted: 2 and nothing else', 8000);
+    await load('cos(x) = x');
+    await key('e'); await wait(900);
+    assert((await answer()) === 'x ≈ 0.739085', `the decimal stays under the equation: ${await answer()}`);
+    await key('e'); await wait(200);
+    assert(/Already solved/.test(await p.evaluate(() => window.said(document.getElementById('hints')))), 'and e again says it is solved');
+    await load('x^2 + 4x cos(x) + 4 = 0');
+    await key('e'); await wait(6000);
+    assert(/x = 0 and x = π both fail the original equation/.test(await answer()), `no case fits: ${await answer()}`);
+  },
 };

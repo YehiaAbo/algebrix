@@ -23,11 +23,13 @@ describe('counting crossings', () => {
   ])('%s', (e, xs) => expect(roots(e)).toEqual(xs));
   it('÷ the largest power first, so that what is left goes one way', () => expect(labels('3^x + 4^x = 5^x')).toEqual(['÷ 5^x', 'the left only goes down, so it is 1 once: at x = 2']));
   it('a root with no neat form is said, not guessed', () => {
-    expect(labels('cos(x) = x')).toBe('Only x ≈ 0.73909 does it, and that has no neat form.');
-    expect(labels('2^x = x^2')).toBe('Only x ≈ -0.76666, x = 2 and x = 4 do it, and not all of them have a neat form.');
-    expect(labels('x^2 = cos(x)')).toMatch(/^Only x ≈ -0.82413 and x ≈ 0.82413/);
+    const said = (e: string) => { const r = isolate(parseEquation(e, true), 'x'); return Array.isArray(r) ? r.at(-1)?.answer : r.error; };
+    expect(said('cos(x) = x')).toBe('x ≈ 0.739085');
+    expect(said('2^x = x^2')).toBe('x ≈ −0.766665 or x = 2 or x = 4');
+    expect(said('x^2 = cos(x)')).toBe('x ≈ −0.824132 or x ≈ 0.824132');
+    expect(roots('sqrt(x) + x^3 = 10')).toEqual([2.046374]);
   });
-  it('and when nothing counts them, where the sides meet', () => expect(meeting(parseEquation('x sin(x) = 1'), 'x')).toMatch(/again and again: at x ≈ -2.7726, x ≈ -1.1142, x ≈ 1.1142 and x ≈ 2.7726/));
+  it('and when nothing counts them, where the sides meet', () => expect(meeting(parseEquation('x sin(x) = 1'), 'x')).toMatch(/again and again: at x ≈ −2.7726, x ≈ −1.11416, x ≈ 1.11416 and x ≈ 2.7726/));
   it('letters it knows nothing about are left alone', () => expect(crossing(parseEquation('a^x = x + b'), 'x')).toBeNull());
   it('a flat stretch of rounding is one place', () => expect(zeros(x => (Math.abs(x) < 1e-5 ? 0 : x))).toEqual([0]));
 });

@@ -28,7 +28,7 @@ import { Library } from './library';
 import { Settings } from './settings';
 import { Finder } from './find';
 import { Manual } from './manual';
-import { allAnswers } from './answers';
+import { allAnswers, noneFits } from './answers';
 import { initMeter } from './fps';
 import { Step, Slot, Mode, $, MOVE_KEYS, LABEL_CHARS, DOMAIN_TEXT, Hub, livePreview, varHtml, escapeHtml, whatHtml, setHtml, onResize, aimBox } from './shared';
 import * as nav from './nav';
@@ -232,7 +232,8 @@ export class App {
     // an answer that came from a one-way step (squaring) and fails the original: never shown as solved
     const wrong = !this.preview && !this.peek && !!this.slot?.bad && !!solvedFor(eq);
     host.classList.toggle('extraneous', wrong);
-    const text = wrong ? `✗ not a solution: it fails the original equation${all ? ` (the answer is ${all.replace(/<sup>([^<]*)<\/sup>/g, '^$1').replace(/<[^>]+>/g, '')})` : ''}` : !this.preview && !this.peek && !all?.startsWith('every') ? this.step?.answer : undefined;
+    const none = wrong ? noneFits(this) : null;
+    const text = none ?? (wrong ? `not a solution: it fails the original equation${all ? ` (the answer is ${all.replace(/<sup>([^<]*)<\/sup>/g, '^$1').replace(/<[^>]+>/g, '')})` : ''}` : !this.preview && !this.peek && !all?.startsWith('every') ? this.step?.answer : undefined);
     const proved = !this.preview && !this.peek && relOf(eq) === '≟' && isProved(eq);
     ans.hidden = !text && !proved && !all;
     ans.classList.toggle('bad', wrong);
@@ -243,7 +244,7 @@ export class App {
       ans.style.top = `${Math.round(oy + lay.asc + lay.desc + 22)}px`;
     } else if (text || proved) {
       if (proved) ans.textContent = '∎ proved';
-      else ans.replaceChildren(mathProse(text!, 16));
+      else ans.replaceChildren(wrong ? '✗ ' : '', mathProse(text!, wrong ? 15 : 20));
       ans.style.top = `${Math.round(oy + lay.asc + lay.desc + 22)}px`;
     }
     host.classList.toggle('preview', !!this.preview || (!!this.peek && this.mode === 'op'));
@@ -443,13 +444,15 @@ export class App {
     $('fns-sec').hidden = !DEFS.size;
     const conds = $('conds');
     conds.replaceChildren();
-    for (const c of this.step?.conditions ?? []) {
+    // "check the answers" is done once there is one: it is marked solved, or not a solution
+    const left = (this.step?.conditions ?? []).filter(c => !(solved && /check (the )?answers$/.test(c)));
+    for (const c of left) {
       const li = document.createElement('li');
       li.replaceChildren(mathProse(c, 15));
       li.classList.toggle('prose', /[a-z]{3,} [a-z]{2,}/.test(c));
       conds.append(li);
     }
-    $('conds-empty').hidden = (this.step?.conditions.length ?? 0) > 0;
+    $('conds-empty').hidden = left.length > 0;
   }
 
   private railSig = '';

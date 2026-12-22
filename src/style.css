@@ -516,7 +516,7 @@ body:not([data-mode="solve"]) .spots { display: none; }
 .marquee { position: absolute; border: 1.5px dashed var(--sel); background: var(--sel-fill); border-radius: 6px; pointer-events: none; z-index: 3; }
 
 /* answers, goals, domains */
-.answer { position: absolute; left: 0; right: 0; text-align: center; font-family: var(--math-font); font-size: 22px; color: var(--good); pointer-events: none; animation: rise .3s var(--ease); }
+.answer { position: absolute; left: 0; right: 0; text-align: center; font-family: var(--math-font); font-size: 20px; color: var(--good); pointer-events: none; animation: rise .3s var(--ease); }
 .answer.bad { color: var(--bad); font: 600 14px var(--ui-font); }
 .stage.extraneous .g { color: var(--bad); opacity: .8; }
 .vars .solved.no { color: var(--bad); white-space: nowrap; }

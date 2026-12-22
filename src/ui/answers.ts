@@ -21,6 +21,8 @@ interface Answers {
   repeats?: true;
   /** answers that came from a one-way step and fail the original */
   failed: string[];
+  /** all of them fail, and there are no others to try (angles go on for ever) */
+  none?: boolean;
 }
 const valueOf = (e: Eq): Node => (e.lhs.k === 'sym' ? e.rhs : e.lhs);
 
@@ -36,7 +38,7 @@ function answersOf(app: App, i: number): Answers | null {
   const failed = live.filter(({ s }) => s.bad).map(({ e }) => `${v} = ${toText(valueOf(e))}`);
   // angles that repeat: the rules of every case, joined
   const turns = live.map(({ s, e }) => familiesOf(s.steps.slice(0, s.at + 1), e, v));
-  if (!me.bad && turns.some(t => t)) {
+  if (turns.some(t => t)) {
     const every = everySolution(me.origin, v, turns.flatMap(t => t ?? []), live.filter(({ s }, j) => !turns[j] && !s.bad).map(({ e }) => valueOf(e)));
     if (every) return { v, all: every.rules.map(r => ruleText(v, r)), repeats: true, failed };
   }
@@ -44,7 +46,7 @@ function answersOf(app: App, i: number): Answers | null {
   const sides = good.map(({ e }) => valueOf(e)), at0 = sides.map(n => evaluate(n, {}));
   const seen = new Set<string>();
   const uniq = sides.map((n, j) => ({ n, x: at0[j] })).sort((a, b) => (at0.every(Number.isFinite) ? a.x - b.x : 0)).filter(({ n }) => { const t = toText(n); return !seen.has(t) && !!seen.add(t); }).map(q => q.n);
-  if (!uniq.length) return null;
+  if (!uniq.length) return { v, all: [], failed, none: turns.every(t => !t) };
   // a system: another equation gives y from x (y = x + 1), so each answer is a point
   const partner = uniq.length > 1 && uniq.every(n => !symbols(n).length) ? app.slots.map((_, j) => app.eqOf(j)).find(e => {
     const w = solvedFor(e);
@@ -63,12 +65,20 @@ function answersOf(app: App, i: number): Answers | null {
 /** said under the line: each answer in <b>. Null when there is nothing more to say than the line itself */
 export function allAnswers(app: App): string | null {
   const A = answersOf(app, app.cur), bad = app.slot?.bad;
-  if (!A) return null;
+  if (!A?.all.length) return null;
   const b = A.all.map(a => `<b>${mathMark(a)}</b>`);
   if (A.repeats) return `every solution: ${b.join(' or ')}, for any whole number k`;
   if (b.length > 1) return `${b.slice(0, -1).join(', ')} or ${b[b.length - 1]}`;
   if (bad) return b[0];
   return A.failed.length ? `the only answer: ${b[0]} (${A.failed.map(mathMark).join(', ')} fails the original)` : null;
+}
+
+/** when every case fails the original: which ones, and that there is no answer */
+export function noneFits(app: App): string | null {
+  const A = answersOf(app, app.cur);
+  if (!A || A.all.length) return null;
+  const xs = [...new Set(A.failed)], said = xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+  return `${A.none ? 'no real answer: ' : ''}${said} ${xs.length === 1 ? 'fails' : xs.length === 2 ? 'both fail' : 'all fail'} the original equation`;
 }
 
 /** the same as one line of LaTeX for the page, x = 1 \text{ or } x = 3, whichever case you are on */
