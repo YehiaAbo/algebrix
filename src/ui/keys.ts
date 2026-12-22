@@ -38,6 +38,8 @@ export function bind(this: App) {
   input.el.addEventListener('focusin', () => { if (this.mode !== 'write') { this.writing = 'edit'; this.setMode('write'); this.sel = null; this.renderAll(null); } });
   const op = mathField($('op-input'), { onKey: e => this.opKey(e) });
   op.el.addEventListener('input', () => this.onOpType());
+  const write = mathField($('writein-field'), { onKey: e => this.writeInKey(e), matrices: true, dot: true });
+  write.el.addEventListener('input', () => this.onWriteIn());
   $('original').addEventListener('click', () => this.edit(false));
   // the tree: a click on a step goes there (handled by the tree); anywhere else opens it big
   $('tree').addEventListener('mousedown', e => e.stopPropagation());
@@ -142,13 +144,13 @@ export function toggleSound(this: App) {
 }
 
 export function key(this: App, e: KeyboardEvent) {
-  if (this.mode === 'write' || this.mode === 'op' || this.mode === 'fnask') {
+  if (this.mode === 'write' || this.mode === 'op' || this.mode === 'in' || this.mode === 'fnask') {
     // the box has the keys while it has focus; one that lost it (a click on the tree, a resize)
     // must never leave the app stuck: Esc closes it, anything else brings the focus back
     if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return;
     e.preventDefault();
     if (e.key === 'Escape') return this.closeModes();
-    const f = field(this.mode === 'write' ? 'input' : this.mode === 'op' ? 'op-input' : 'pal-input');
+    const f = field(this.mode === 'write' ? 'input' : this.mode === 'op' ? 'op-input' : this.mode === 'in' ? 'writein-field' : 'pal-input');
     f?.focus();
     if (f && e.key.length === 1 && !e.ctrlKey && !e.metaKey) f.typeText(e.key);
     return;
@@ -220,6 +222,7 @@ export function key(this: App, e: KeyboardEvent) {
     case 'c': case 'C': handled(); if (!e.repeat) this.openHub(false, true); return;
     case ';': handled(); if (!e.repeat) this.openGivens(false); return;
     case 'i': handled(); return this.edit(false);
+    case 'I': handled(); return this.openWriteIn();
     case 'n': handled(); return this.edit(true);
     case 'Delete': case 'Backspace': handled(); return this.removeCurrent();
     case 't': handled(); return this.toggleTheme();
@@ -280,7 +283,7 @@ export function inputKey(this: App, e: KeyboardEvent): boolean {
   return false;
 }
 
-/** a key in the both-sides box (and b, p, ÷ …, rewrite as) */
+/** a key in the both-sides box (and b, p, ÷ …) */
 export function opKey(this: App, e: KeyboardEvent): boolean {
   if (e.key === 'Escape') { this.closeOp(); return true; }
   if (e.key !== 'Enter') return false;
@@ -288,7 +291,6 @@ export function opKey(this: App, e: KeyboardEvent): boolean {
   if (this.opKind === 'value') { this.commitValue(); return true; }
   if (this.opKind === 'divide') { this.commitDivide(); return true; }
   if (this.opKind === 'one') { this.commitOne(); return true; }
-  if (this.opKind === 'as') { this.commitRewrite(); return true; }
   if (this.opKind === 'row') { this.commitRow(); return true; }
   const r = this.opResult();
   if (isErr(r)) { this.refuse(r.error); return true; }

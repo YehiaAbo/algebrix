@@ -112,7 +112,15 @@ function parens(b: Box, s: number, id: string, owners: string[], from?: string, 
 }
 
 /** `bare`: false when a function's argument must keep its brackets, as in sin(x) x², which would read as sin(x·x²) */
-interface Ctx { base: number; bare?: boolean }
+interface Ctx { base: number; bare?: boolean; hole?: Hole }
+/** room left in the line for a piece being written where it stands (ui/writein.ts), in parts of the letters' size */
+export interface Hole { id: string; w: number; asc: number; desc: number }
+const HOLE = 'hole';
+export const holeOf = (lay: Layout): Glyph | undefined => lay.glyphs.find(g => g.key === HOLE);
+function room(h: Hole, s: number, own: string[]): Box {
+  const w = h.w * s, asc = h.asc * s, desc = h.desc * s;
+  return { w, asc, desc, gs: [{ key: HOLE, kind: 'text', text: '', x: 0, y: -asc, w, h: asc + desc, s, base: 0, owners: [...own, h.id] }] };
+}
 
 const fracSize = (s: number, c: Ctx) => Math.max(s * (s >= c.base * 0.9 ? 0.8 : 0.78), c.base * 0.42);
 
@@ -179,6 +187,7 @@ function grid(n: Extract<Node, { k: 'mat' }>, s: number, me: string[], c: Ctx, i
 }
 
 function L(n: Node, s: number, own: string[], c: Ctx): Box {
+  if (c.hole?.id === n.id) return room(c.hole, s, own);
   if (n.struck) return struck(L0({ ...n, struck: false }, s, own, c), n.id, [...own, n.id], s);
   return L0(n, s, own, c);
 }
@@ -212,17 +221,19 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
     }
     case 'eq': {
       const l = L(n.lhs, s, me, c);
-      if (n.rel === 'expr') return termBox(n.lhs, l, s, me);
+      if (n.rel === 'expr') return termBox(n.lhs, l, s, me, c);
       const r = L(n.rhs, s, me, c);
       const w = 0.66 * s;
       const g: Glyph = { key: 'eq', kind: 'eq', rel: n.rel === 'def' ? '=' : n.rel ?? '=', x: 0, y: -(AXIS + 0.13) * s, w, h: 0.26 * s, s, owners: me };
-      return row([termBox(n.lhs, l, s, me), 0.3 * s, { w, asc: (AXIS + 0.13) * s, desc: 0, gs: [g] }, 0.3 * s, termBox(n.rhs, r, s, me)]);
+      return row([termBox(n.lhs, l, s, me, c), 0.3 * s, { w, asc: (AXIS + 0.13) * s, desc: 0, gs: [g] }, 0.3 * s, termBox(n.rhs, r, s, me, c)]);
     }
     case 'add': {
       const parts: (Box | number)[] = [];
       // a group (a sum inside a sum, from a partial selection) lays out inline; its pieces belong to it too
-      const flat = n.terms.flatMap(t => (t.k === 'add' ? t.terms.map(u => ({ t: u, own: [...me, t.id] })) : [{ t, own: me }]));
+      const flat = n.terms.flatMap(t => (t.k === 'add' && c.hole?.id !== t.id ? t.terms.map(u => ({ t: u, own: [...me, t.id] })) : [{ t, own: me }]));
       flat.forEach(({ t, own }, i) => {
+        // a term being written holds its own minus; a plus before it stays the sum's
+        if (c.hole?.id === t.id) { if (i) parts.push(0.2 * s, ...(isNeg(t) ? [] : [sign(false, s, `sg${signKey(t)}`, own), 0.2 * s])); parts.push(room(c.hole, s, own)); return; }
         const tOwn = t.k === 'neg' ? [...own, t.id] : own;
         const inner = { ...absOf(t), struck: false };
         // a whole sum taken away keeps its brackets: − (a + b), and so does a negative: − (−2x), never − −2x
@@ -472,16 +483,16 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
 
 /** A side of the equation is laid out like a one-term sum: a negative side gets a leading sign. */
 function termBox(n: Node, laid: Box, s: number, own: string[], c: Ctx = { base: s }): Box {
-  if (n.k === 'add' || !isNeg(n)) return laid;
+  if (n.k === 'add' || !isNeg(n) || c.hole?.id === n.id) return laid;
   const tOwn = n.k === 'neg' ? [...own, n.id] : own;
   const body = L(absOf(n), s, tOwn, c);
   return row([sign(true, s, `sg${signKey(n)}`, [...own, n.id]), 0.04 * s, body]);
 }
 
-export function layout(n: Node, s: number): Layout {
-  const c: Ctx = { base: s };
+export function layout(n: Node, s: number, hole?: Hole): Layout {
+  const c: Ctx = { base: s, hole };
   const raw = L(n, s, [], c);
-  const b = n.k === 'eq' ? raw : termBox(n, raw, s, []);
+  const b = n.k === 'eq' ? raw : termBox(n, raw, s, [], c);
   const gs = shift(b, 0, b.asc);
   const boxes = new Map<string, Rect>();
   for (const g of gs) {

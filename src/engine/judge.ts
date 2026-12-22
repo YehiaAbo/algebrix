@@ -5,9 +5,12 @@
 // (divided by x) "loses", one that picks some up (squared both sides) "gains", one that does both
 // is "wrong"; and what can't be compared numerically is "unknown", never refused.
 // Pure: LaTeX in, a verdict and the values that show it out (tests/judge.test.ts).
-import { fromLatex } from './latex';
+import { fromLatex, toLatex } from './latex';
 import { Eq, Env, Node, eq, evaluate, symbols, EVAL } from './ast';
-import { asSets } from './parse';
+import { asSets, parseEquation } from './parse';
+import { toText } from './print';
+import { newHints } from './simplify';
+import type { Checked, CheckedResult } from './moves';
 import { checkSets, counterexample, isSetEq, sameSet, spaceOf } from './sets';
 
 export type Verdict =
@@ -253,4 +256,16 @@ function inequalities(p: Eq, q: Eq): Verdict {
   if (L) return { k: 'loses', at: L };
   if (G) return { k: 'gains', at: G };
   return n ? { k: 'same' } : { k: 'unknown', why: 'no values to compare' };
+}
+
+/** the next line written by hand under e: a step when it keeps every solution (one that picks some up is a
+ *  one-way step), or what it gets wrong. Judged by the solutions above rather than by a factor, since
+ *  how it was reached is not said: that is its check, so it counts as a checked move. */
+export function nextLine(e: Eq, text: string): CheckedResult {
+  let next: Eq;
+  try { next = parseEquation(text); } catch (err) { return { error: (err as Error).message }; }
+  const v = judge(toLatex(e), toLatex(next)), at = 'at' in v ? Object.entries(v.at).map(([l, x]) => `${l} = ${String(+x.toFixed(3)).replace('-', '−')}`).join(', ') : '';
+  if (v.k === 'unknown') return { error: `No way to tell if that says the same: ${v.why}` };
+  if (v.k === 'loses' || v.k === 'wrong') return { error: `That loses an answer: ${at} fits the line, not what you wrote.` };
+  return { eq: next, label: `written: ${toText(next)}`, rule: 'written', hints: newHints(), factor: () => 1, select: null, implies: v.k === 'gains' } as unknown as Checked;
 }

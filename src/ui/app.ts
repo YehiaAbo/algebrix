@@ -13,7 +13,7 @@ import { moveAny } from '../engine/wrap';
 import { WrapItem } from './fntabs';
 import type { MenuState } from './menu/model';
 import { simplifySpot, Spot } from '../engine/spot';
-import { layout, Rect } from '../render/layout';
+import { holeOf, layout, Rect } from '../render/layout';
 import { Stage, Transition, SMOOTH } from '../render/stage';
 import { GraphPane } from '../graph/pane';
 import { Tour, toured } from './tour';
@@ -59,6 +59,7 @@ import * as setPart from './setkeys';
 import * as graphPart from './graphwork';
 import * as givensPart from './givens';
 import * as againPart from './again';
+import * as writeInPart from './writein';
 import { Aim, pathOf } from '../engine/again';
 import { goUnder, loneD, partsAt, placesFromD } from '../engine/under';
 import { cardMath, mathLabel, mathProse, upgradeMath } from './mathlabel';
@@ -117,14 +118,15 @@ export class App {
   /** the step of another equation the next move uses (set as a piece of it flies in) */
   linkNext: Link | null = null;
   /** what the small box is for: both sides (o), naming a piece (b), or putting in a value (p) */
-  opKind: 'both' | 'name' | 'value' | 'divide' | 'one' | 'as' | 'row' = 'both';
+  opKind: 'both' | 'name' | 'value' | 'divide' | 'one' | 'row' = 'both';
   valueOf: string | null = null;
   /** p on an equation that says which value works: a typed value is tried, not put in */
   valueCheck = false;
   /** the polynomial Tab q takes a factor out of */
   divideAt: string | null = null;
   oneAt: string | null = null;
-  asAt: string | null = null;
+  /** the piece being written where it stands (ui/writein.ts) */
+  writeIn: writeInPart.WriteIn | null = null;
   graphTimer = 0;
   /** Shift+P playing the steps back: where it stops, and the next beat */
   replaying: { to: number; timer: number } | null = null;
@@ -213,10 +215,11 @@ export class App {
     const W = host.clientWidth, H = host.clientHeight;
     const pad = 32;
     let S = Math.min(68, Math.max(30, W / 15)) * prefs.size;
-    let lay = layout(eq, S);
-    if (lay.w > W - 2 * pad) { S = Math.max(22, S * (W - 2 * pad) / lay.w); lay = layout(eq, S); }
+    const hole = this.writeIn?.hole;
+    let lay = layout(eq, S, hole);
+    if (lay.w > W - 2 * pad) { S = Math.max(22, S * (W - 2 * pad) / lay.w); lay = layout(eq, S, hole); }
     const h = lay.asc + lay.desc;
-    if (h > H - 24) { S = Math.max(22, S * (H - 24) / h); lay = layout(eq, S); }
+    if (h > H - 24) { S = Math.max(22, S * (H - 24) / h); lay = layout(eq, S, hole); }
     // the = sits at the centre so it stays put between steps, unless that pushes a lopsided
     // equation (I = a long integral) well off centre: then the whole line is held near the middle
     let ox = W / 2 - (lay.eqX ?? lay.w / 2);
@@ -224,12 +227,18 @@ export class App {
     ox = Math.min(Math.max(ox, W / 2 - lay.w / 2 - drift), W / 2 - lay.w / 2 + drift);
     ox = Math.min(Math.max(ox, pad), Math.max(pad, W - pad - lay.w));
     if (lay.w > W - 2 * pad) ox = (W - lay.w) / 2;
-    if (this.room && $('forms').hidden && $('op').hidden) this.room = 0;
+    // a piece being written keeps its left edge where it was: the line makes room to the right, as on
+    // paper, until there is none
+    const at = hole && holeOf(lay);
+    if (at) ox = Math.max(Math.min(pad, ox), Math.min(this.writeIn!.left - at.x, W - pad - lay.w));
+    if (this.room && $('forms').hidden && $('op').hidden && !this.writeIn) this.room = 0;
     // in a short stage a tall line (a matrix) moves up rather than under the bar below
     const all = !this.preview && !this.peek ? allAnswers(this) : null;
     const tall = lay.asc + lay.desc, low = Math.max(8, H - tall - (all || this.step?.answer ? 62 : 12));
-    const oy = Math.round(Math.min(low, Math.max(H * 0.56 - tall / 2, Math.min(230, H * 0.4)))) + this.room;
+    const free = Math.min(low, Math.max(H * 0.56 - tall / 2, Math.min(230, H * 0.4)));
+    const oy = Math.round(this.writeIn ? Math.max(8, Math.min(low, this.writeIn.base - lay.asc)) : free) + this.room;
     this.stage.show(lay, Math.round(ox), oy, tr);
+    this.placeWriteIn();
     this.pagePort?.stageMoved(tr);
     renderAnswer(this, { top: Math.round(oy + lay.asc + lay.desc + 22), mid: ox + lay.w / 2 }, all);
     host.classList.toggle('preview', !!this.preview || (!!this.peek && this.mode === 'op'));
@@ -500,7 +509,8 @@ export class App {
     if (this.mode === 'find') return '<span class="hint"><kbd>↑</kbd><kbd>↓</kbd> try each one on the stage</span><span class="hint"><kbd class="wide">Enter</kbd> do it</span><span class="hint"><kbd>Esc</kbd> close</span>';
     if (this.mode === 'hub' || this.mode === 'fnpal') return this.menuHints();
     if (this.mode === 'fnask') return `<span class="aside">Type the number. The preview is live. <kbd>Enter</kbd> applies, <kbd>Esc</kbd> goes back.</span>`;
-    if (this.mode === 'op') return `<span class="aside">${({ both: 'Type what to apply to both sides.', name: 'Type a name: a letter (u), a function (I(t), or I(5) to make the 5 its letter), or what it equals.', value: 'Type a value: 0, t = 0, or a = 1, b = 2.', divide: 'Type the factor to take out.', one: 'Type what to multiply by over itself.', as: 'Edit it into the form you want; it goes in only if it is equal.', row: 'A row operation: + or − a multiple of another row (3R1), or × ÷ by a number.' })[this.opKind]} The preview is live. <kbd>Enter</kbd> applies, <kbd>Esc</kbd> cancels.</span>`;
+    if (this.mode === 'in') return this.writeInHints();
+    if (this.mode === 'op') return `<span class="aside">${({ both: 'Type what to apply to both sides.', name: 'Type a name: a letter (u), a function (I(t), or I(5) to make the 5 its letter), or what it equals.', value: 'Type a value: 0, t = 0, or a = 1, b = 2.', divide: 'Type the factor to take out.', one: 'Type what to multiply by over itself.', row: 'A row operation: + or − a multiple of another row (3R1), or × ÷ by a number.' })[this.opKind]} The preview is live. <kbd>Enter</kbd> applies, <kbd>Esc</kbd> cancels.</span>`;
     const inMatrix = this.matrixHints() ?? this.setHints();
     if (inMatrix) return inMatrix;
     const parts: string[] = [];
@@ -524,7 +534,7 @@ export class App {
         else if (!isErr(r) && r.label !== 'reorder') parts.push(`<span class="hint"><kbd class="wide">⇧${arrow}</kbd> <span class="ml">${escapeHtml(r.label)}</span></span>`);
       }
     }
-    parts.push(`<span class="hint"><kbd>Tab</kbd> algebra</span><span class="hint"><kbd>C</kbd> calculus</span><span class="hint"><kbd>e</kbd> solve</span><span class="hint"><kbd>=</kbd><kbd>-</kbd><kbd>.</kbd><kbd>/</kbd> both sides</span><span class="hint"><kbd>f</kbd> functions</span>`);
+    parts.push(`<span class="hint"><kbd>Tab</kbd> algebra</span><span class="hint"><kbd>C</kbd> calculus</span><span class="hint"><kbd>e</kbd> solve</span><span class="hint"><kbd class="wide">⇧I</kbd> write it</span><span class="hint"><kbd>=</kbd><kbd>-</kbd><kbd>.</kbd><kbd>/</kbd> both sides</span><span class="hint"><kbd>f</kbd> functions</span>`);
     if (this.at) parts.push('<span class="hint"><kbd>u</kbd> undo</span>');
     return parts.join('');
   }
@@ -586,7 +596,7 @@ export class App {
     els.forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 14, easing: SMOOTH, fill: 'backwards' }));
   }
 
-  apply(r: CheckedResult, pitch = 1, opts: { quietLabel?: boolean; typed?: string } = {}) {
+  apply(r: CheckedResult, pitch = 1, opts: { quietLabel?: boolean; typed?: string; wrote?: Transition['wrote'] } = {}) {
     if (isErr(r)) { this.refuse(r.error); return false; }
     this.settle();
     // a group that lands inside a sum (or product) of its own kind melts into it; remember its ends,
@@ -610,7 +620,7 @@ export class App {
     // judged first, so a wrong answer is drawn as one
     const now = solvedFor(r.eq);
     const bad = now ? this.judge(this.cur) : null;
-    this.renderAll({ focus: r.focus, absorbs: r.hints.absorbs, flights: r.hints.flights, passes: r.hints.passes }, true, !r.implies);
+    this.renderAll({ focus: r.focus, absorbs: r.hints.absorbs, flights: r.hints.flights, passes: r.hints.passes, wrote: opts.wrote }, true, !r.implies);
     if (!opts.quietLabel) { if (r.beside) this.besideRows(r.beside); else this.bubble(r.label, false, r.focus ?? this.sel); }
     // a round trip shows as ↺n on the step in the tree; no words needed
     if (!out.back && out.again && !r.auto) this.say('Same as a step you already took, so you are back on it (the tree keeps one of each).');
@@ -751,14 +761,14 @@ export class App {
       Object.assign(b.style, { left: `${r.x - p}px`, top: `${r.y - p}px`, width: `${r.w + 2 * p}px`, height: `${r.h + 2 * p}px` });
       host.append(b);
     }
-    const first = boxes.reduce((a, b) => (b.y < a.y ? b : a));
     const chip = document.createElement('button');
     chip.className = 'spot-chip';
     chip.innerHTML = '<kbd>s</kbd> simplify <span class="spot-keep"><kbd>q</kbd> keep</span>';
     chip.title = 'Simplify the marked part (s), or keep it as written (q)';
     const x = Math.min(...boxes.map(b => b.x)), x2 = Math.max(...boxes.map(b => b.x + b.w));
     chip.style.left = `${(x + x2) / 2}px`;
-    chip.style.top = `${first.y + first.h + p + 10}px`;
+    // under the whole line: in the top of a fraction it would sit on the bottom
+    chip.style.top = `${Math.max(...[this.stage.box('eq'), ...boxes].map(b => (b ? b.y + b.h : 0))) + p + 10}px`;
     chip.addEventListener('mousedown', e => { e.stopPropagation(); if ((e.target as HTMLElement).closest('.spot-keep')) this.keepForm(); else this.simplifyKey(true); });
     host.append(chip);
   }
@@ -1018,6 +1028,7 @@ export class App {
   closeModes() {
     if (this.mode === 'write') this.cancelEdit();
     if (this.mode === 'op') this.closeOp();
+    if (this.mode === 'in') this.closeWriteIn();
     if (this.mode === 'hub') this.closeHub(true);
     if (this.mode === 'fnpal' || this.mode === 'fnask') this.closePal(true);
     if (this.mode === 'find') this.finder.close();
@@ -1281,8 +1292,8 @@ function runOf(e: Eq, id: string | null): [string, string] | null {
 
 /** the methods that live in their own files */
 type Part<M> = { [K in keyof M]: M[K] };
-export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart>, Part<typeof setPart>, Part<typeof graphPart>, Part<typeof givensPart>, Part<typeof againPart> {}
-for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, generalPart, replayPart, matrixPart, setPart, graphPart, givensPart, againPart]) Object.assign(App.prototype, part);
+export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart>, Part<typeof setPart>, Part<typeof graphPart>, Part<typeof givensPart>, Part<typeof againPart>, Part<typeof writeInPart> {}
+for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, generalPart, replayPart, matrixPart, setPart, graphPart, givensPart, againPart, writeInPart]) Object.assign(App.prototype, part);
 
 /** solved for a letter, but what it equals has no finite value (∫₀¹ dx/x, a limit that doesn't exist) */
 const valueless = new Map<string, boolean>();

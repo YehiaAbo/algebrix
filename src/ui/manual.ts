@@ -59,7 +59,7 @@ const PAGES: Page[] = [
   {
     name: 'Several equations', say: 'The one you work on has the stage. The tree on top has every equation as a column of its steps, with an arrow where one came from another.',
     lines: [
-      ['[n]', 'a new equation'], ['[i]', 'type over this one'], ['[1] to [9]', 'go to that equation'], ['[Alt]+[←] [→]', 'the one before, or after'], ['[Tab]+[k]', 'take a letter out with another equation'],
+      ['[n]', 'a new equation'], ['[i]', 'type over this one'], ['[Shift]+[I]', 'write the aimed piece another way, right where it stands; ? for what you don’t know yet'], ['[1] to [9]', 'go to that equation'], ['[Alt]+[←] [→]', 'the one before, or after'], ['[Tab]+[k]', 'take a letter out with another equation'],
       ['[Delete] twice', 'remove this one'], ['[v]', 'the whole tree, big; click a step to go back to it'], ['[Shift]+[P]', 'play the steps from the start'], ['[Shift]+[R] twice', 'every equation back at its start'],
     ], tries: ['x + y = 10'], tour: 'systems',
   },

@@ -133,6 +133,7 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `calcmoves.ts` | Derivative rules one at a time, kept apart from `calculus.ts` so each checks the other. |
 | `limits.ts`, `leading.ts` | The moves on lim (L'Hôpital, conjugates, squeezing); the leading term near a point or far out. |
 | `integrate.ts`, `trigint.ts` | Antiderivatives a rule at a time, u-sub, by parts, bounds; the ones with trig in them. |
+| `holes.ts` | A form with ? in it filled in so that it equals the piece: numbers (least squares, then read as fractions, roots, π), one ? of any kind (undone from the outside in), several in the other letters (coefficients). |
 | `under.ts` | A factor under the d and out again (x dx = ½ d(x²)), an integral against d(g): read off in g, its two sides traded (by parts). |
 | `backwards.ts` | An integral read backwards: an answer built from the integral's own pieces with unknown numbers, solved for. `e` turns to it when the rules get stuck or take the long way. |
 | `definite.ts`, `symmetry.ts`, `substitutions.ts`, `knownint.ts`, `swaps.ts` | Definite integrals when no rule fits: split, by symmetry, by a substitution that isn't written, along the other axis, by name; Σ and ∫ trading places. |
@@ -193,7 +194,8 @@ A new move in C gets its picture in `pick.ts`: by its key or rule, one line that
 | File | Owns |
 |---|---|
 | `keys.ts` | All mouse and key routing, the hint bar at the bottom, pasting onto the stage. |
-| `ops.ts`, `general.ts` | The small box (both sides, a value, a factor, rewrite as …); b, p, sub in, rewrite, multiply by 1, chains. |
+| `writein.ts` | Shift + I: the aimed piece (or the whole line) written another way where it stands. The layout leaves a `Hole` for it, the maths field sits in it on the line, `rewriteAs`/`nextLine` judge it, and `Transition.wrote` lands the letters from where they were typed. |
+| `ops.ts`, `general.ts` | The small box (both sides, a value, a factor …); b, p, sub in, multiply by 1, chains. |
 | `hub.ts`, `calc.ts`, `calcforms.ts`, `fnpal.ts`, `fntabs.ts` | What Tab, C and f offer (6.2); `lens.ts` plays C's picture. |
 | `givens.ts` | What the page says, in hand under the equation (lit where it is written, ticked once used); `;` is C's menu over it. |
 | `again.ts` | The problem changed (a given or the first line on the page, or Alt ↑ ↓ on a number) and the work follows: its steps, its cases, the page's lines, in one undo. A step that can't be taken again stops it there and says why. |
@@ -291,7 +293,7 @@ Ranked by how much each slows down the next change.
 
 1. **App is one object with an implicit state machine.** `mode` says one thing, but the real state is
    `mode` plus `hub.awaitVar`, `hub.asking`, `pal.ask`, `opKind`, `valueCheck` … The uses of the small box
-   each keep a field of their own (`divideAt`, `oneAt`, `asAt`). The shape to move to: one
+   each keep a field of their own (`divideAt`, `oneAt`). The shape to move to: one
    `Ask { prompt, prefill, hint, preview(text), commit(text) }` and a `Mode` union.
 2. **The ⋯ of a written-out sum is an ordinary term.** Every reordering move has to be told to leave it be.
 3. **Global registries in the engine** (section 4). Results depend on what was synced last.

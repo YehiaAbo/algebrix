@@ -789,12 +789,12 @@ export function doNothing(e: Eq, sel: string | null, text: string): CheckedResul
 
 /** Tab + =: the aimed piece rewritten as the form you type (x² − 1 as (x − 1)(x + 1)), kept only if
  *  it is equal, by itself or by what the names on the side stand for. Pieces you wrote again keep their identity, so they stay put and the rest moves. */
-export function rewriteAs(e: Eq, at: string | null, text: string): CheckedResult {
+export function rewriteAs(e: Eq, at: string | null, form: string | Node): CheckedResult {
   const target = at && at !== 'eq' ? find(e, at) : relOf(e) === 'expr' ? e.lhs : null;
   if (!target) return { error: 'Aim at the piece to rewrite first (i types over the whole line).' };
-  if (!text.trim()) return { error: `Type the form you want for ${toText(target)}.` };
+  if (typeof form === 'string' && !form.trim()) return { error: `Type the form you want for ${toText(target)}.` };
   let n: Node;
-  try { n = parseExpr(text); } catch (err) { return { error: (err as Error).message }; }
+  try { n = typeof form === 'string' ? parseExpr(form) : form; } catch (err) { return { error: (err as Error).message }; }
   if (key(n) === key(target)) return { error: 'That is how it is written now. Change it to the form you want.' };
   const pool = new Map<string, Node[]>();
   walk(target, m => { const k = key(m); pool.set(k, [...(pool.get(k) ?? []), m]); });
@@ -816,6 +816,18 @@ export function rewriteAs(e: Eq, at: string | null, text: string): CheckedResult
   const lets = [...LETS].reverse().filter(([u]) => [...symbols(n), ...symbols(target)].includes(u));
   if (isErr(r) && lets.length) r = as(`rewrite as ${toText(n)}, since ${lets.map(([u, w]) => `${u} = ${brief(w)}`).join(', ')}`, Object.fromEntries(lets.map(([u, w]) => [u, fresh(w)])));
   return isErr(r) ? { error: `${toText(n)} isn’t equal to ${toText(target)} here, so it can’t take its place.` } : r;
+}
+
+/** where two forms part, with whole numbers for the letters: "at x = 1 yours is 16, not 7" */
+export function apartAt(target: Node, text: string): string | null {
+  let n: Node;
+  try { n = parseExpr(text); } catch { return null; }
+  const vs = [...new Set([...symbols(target), ...symbols(n)])].filter(v => !(v in CONSTS)), say = (x: number) => String(+x.toFixed(3)).replace('-', '−');
+  for (const k of [1, 2, 3, 0, 4, 5]) {
+    const env = Object.fromEntries(vs.map((v, i) => [v, k + i])), is = evaluate(target, env), yours = evaluate(n, env);
+    if (Number.isFinite(is) && Number.isFinite(yours) && Math.abs(is - yours) > 1e-6 * (1 + Math.abs(is))) return `${vs.length ? `At ${vs.map(v => `${v} = ${env[v]}`).join(', ')} yours` : 'Yours'} is ${say(yours)}, not ${say(is)}.`;
+  }
+  return null;
 }
 
 /** a piece worked on by itself on the side goes back where it was taken from (checked like any move) */

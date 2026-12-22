@@ -62,6 +62,8 @@ export interface FieldOptions {
   placeholder?: string;
   /** names drawn upright as operators beyond the app's (sin, ln, lim…): a page has \det, \max, \ker… */
   operators?: string;
+  /** * is a dot, as the stage draws it, not × */
+  dot?: boolean;
   /** [1 2; 3 4] types a matrix (ui/matrixfield.ts) */
   matrices?: boolean;
 }
@@ -120,7 +122,7 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
     if (!quiet) host.dispatchEvent(new Event('input', { bubbles: true }));
   };
   const mq: MQField = window.MathQuill.getInterface(3).MathField(host, {
-    ...OPTIONS,
+    ...OPTIONS, typingAsteriskWritesTimesSymbol: !opts.dot,
     ...(opts.operators ? { autoOperatorNames: `${OPTIONS.autoOperatorNames} ${opts.operators}` } : {}),
     handlers: { edit: changed },
     overrideTypedText: (t: string) => { if (!opts.onKey?.({ key: t } as KeyboardEvent)) typeOnce(t); },

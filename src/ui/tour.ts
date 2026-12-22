@@ -447,7 +447,7 @@ export class Tour {
     document.getElementById('tours')!.addEventListener('mousedown', e => { if (e.target === document.getElementById('tours')) this.closeMenu(); });
     window.addEventListener('keydown', e => {
       if (this.i < 0) return;
-      const typing = ['write', 'op', 'fnask'].includes(this.app.mode);
+      const typing = ['write', 'op', 'in', 'fnask'].includes(this.app.mode);
       if (e.key === 'q' && !typing && this.app.mode === 'solve') { e.preventDefault(); e.stopImmediatePropagation(); this.end(false); }
       if (e.key === 'Backspace' && !this.again.hidden && !typing) { e.preventDefault(); e.stopImmediatePropagation(); this.startOver(); }
       // Esc with nothing left to close: point at the way out

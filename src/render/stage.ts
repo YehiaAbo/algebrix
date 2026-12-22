@@ -3,7 +3,7 @@
 // keypress retargets a running animation instead of waiting for it). Copies start
 // at their source; removed glyphs shrink away or fly into whatever absorbed them.
 import type { Flight } from '../engine/simplify';
-import { Glyph, Layout, Rect, fontMetrics, layout } from './layout';
+import { holeOf, Glyph, Layout, Rect, fontMetrics, layout } from './layout';
 
 /** how a drawing on a canvas or in the tree glides: fast, then settling */
 export const ease = (t: number) => 1 - Math.pow(1 - t, 3);
@@ -19,6 +19,10 @@ export interface Transition {
   quick?: boolean;
   /** a move played backwards: new pieces (by node id) come out of the old piece that had swallowed them */
   emerge?: Map<string, string>;
+  /** a piece written where it stands (ui/writein.ts). Its letters are in the field: they leave the stage
+   *  at once, and when it lands they are there at once, from where they were typed (x, base). fresh: the
+   *  pieces that stood as ? in it */
+  wrote?: { ids: Set<string>; x?: number; base?: number; fresh?: string[] };
 }
 
 /** a number's turn to change: when, and which way what landed on it was going */
@@ -65,6 +69,14 @@ export class Stage {
     return r ? { x: r.x + this.ox, y: r.y + this.oy, w: r.w, h: r.h } : null;
   }
 
+  /** where the line stands */
+  get baseline(): number { return this.oy + (this.layout?.asc ?? 0); }
+  /** the room left for the piece being written, if one is */
+  hole(): Glyph | null {
+    const g = this.layout && holeOf(this.layout);
+    return g ? { ...g, x: g.x + this.ox, y: g.y + this.oy, base: g.base! + this.oy } : null;
+  }
+
   show(lay: Layout, ox: number, oy: number, tr: Transition | null) {
     metrics ??= fontMetrics();
     const rootRect = this.root.getBoundingClientRect();
@@ -82,6 +94,7 @@ export class Stage {
     this.entries = new Map();
     this.layout = lay; this.ox = ox; this.oy = oy;
 
+    const mine = (g: Glyph) => !!tr?.wrote && g.owners.some(id => tr.wrote!.ids.has(id)), wroteAt = tr?.wrote ? ox + Math.min(...lay.glyphs.filter(mine).map(g => g.x)) : 0;
     const focusOwned = (g: Glyph) => !!tr?.focus && g.owners.includes(tr.focus);
     const dur = Math.round((tr?.quick ? 230 : 300) * pace);
 
@@ -161,6 +174,14 @@ export class Stage {
 
       const target = finalRect(g);
       const from = visual.get(g.key);
+      const W = tr.wrote;
+      if (W && W.x !== undefined && !from && mine(g)) {
+        const dx = W.x - wroteAt, dy = W.base! - this.baseline;
+        // what a ? came to steps out in the aim's colour; the rest was typed and only glides home
+        if (W.fresh?.some(id => g.owners.includes(id))) play(el, [{ transform: `translate(${dx}px,${dy}px) scale(.4)`, color: 'var(--copy)' }, { transform: 'scale(1.12)', color: 'var(--copy)', offset: 0.6 }, { transform: 'none', color: 'currentColor' }], { duration: dur * 2, easing: EASE });
+        else this.flip(el, { ...target, x: target.x + dx, y: target.y + dy }, target, dur, false, false);
+        continue;
+      }
       const land = landOf(g);
       if (land && !(from && oldText === g.text && land.letters)) {
         if (from) {
@@ -204,7 +225,7 @@ export class Stage {
     for (const el of [...this.root.children]) if (el.classList.contains('g') && !live.has(el) && !this.ghosts.has(el) && ![...prev.values()].some(e => e.el === el)) el.remove();
     // whatever is left disappeared
     for (const [k, e] of prev) {
-      if (!tr || claimed.has(k)) { e.el.remove(); continue; }
+      if (!tr || claimed.has(k) || k === 'hole' || mine(e.g)) { e.el.remove(); continue; }
       this.ghosts.add(e.el);
       const r = visual.get(k)!;
       const land = r ? landOf(e.g) : undefined;

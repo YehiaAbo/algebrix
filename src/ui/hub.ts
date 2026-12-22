@@ -80,7 +80,7 @@ export function techniques(this: App): Tech[] {
   // pieces that add to 0 (a factor over itself), and a telescoping ⋯: crossed out, then gone
   if (!isErr(crossOut(eq, this.sel))) out.push({ key: 'o', label: 'cross out what cancels', ok: true, run: () => this.apply(crossOut(this.eq, this.sel), 1.1) });
   // the form you want, typed: it goes in only if it is equal
-  if (aimed || relOf(eq) === 'expr') out.push({ key: '=', label: 'rewrite as…', ok: true, run: () => this.openRewrite() });
+  if (aimed || relOf(eq) === 'expr') out.push({ key: '=', label: 'rewrite as…', ok: true, run: () => this.openWriteIn() });
   // any piece times A/A: e⁻ˣ on top and below, a conjugate, a missing factor
   if (aimed) out.push({ key: 'm', label: 'multiply by 1…', ok: true, run: () => this.openOne() });
   this.slots.forEach((_, j) => {

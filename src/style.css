@@ -269,6 +269,20 @@ kbd {
 .op .mf { display: inline-flex; align-items: center; min-width: 170px; max-width: 420px; min-height: 34px; border: 1px solid var(--sel); border-radius: 8px; padding: 0 10px; font: 19px var(--math-font); background: var(--bg); color: var(--ink); outline: none; }
 .op.bad .mf { border-color: var(--bad); }
 
+/* a piece written where it stands (Shift + I): the field is the line itself, so no box of its own; the
+   aim opens around it, and closes in its colour once what is written is equal */
+.writein { position: absolute; z-index: 2; white-space: nowrap; line-height: 1; font-family: var(--math-font); color: var(--ink); }
+.writein .mf { display: inline-block; vertical-align: baseline; overflow: visible; min-width: .5em; outline: none; border: 0; background: none; }
+.writein .mf.mq-editable-field { border: 0 !important; font-size: 1em; }
+.writein .mf.mq-math-mode .mq-root-block { padding: 0; width: auto; overflow: visible; vertical-align: baseline; }
+.writein .plain { visibility: hidden; font-style: italic; margin-right: -1em; pointer-events: none; }
+.writein .base { display: inline-block; width: 0; height: 0; vertical-align: baseline; }
+.sel.open { --fill: transparent; }
+.sel.open .sf { box-shadow: none; }
+.sel.open.holds { --fill: var(--sel-fill); --rt: 2.5px; }
+.writein-note { position: absolute; z-index: 3; display: flex; gap: 16px; padding: 7px 13px; font-size: 14px; color: var(--ink); background: var(--desk); border-radius: 10px; box-shadow: 0 0 0 1px var(--line), 0 12px 32px var(--shadow); animation: pop .16s var(--ease); white-space: nowrap; }
+.writein-note.no { color: var(--bad); }
+
 .hints {
   /* two lines of keys at most, most useful first: what doesn't fit is in Ctrl K and the manual */
   display: flex; align-items: center; align-content: safe center; flex-wrap: wrap; gap: 6px 16px;
