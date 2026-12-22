@@ -1,7 +1,7 @@
 // Which picture C shows: what the section is about, drawn, and what each of its moves does to that
 // picture. A move is told by its rule (or its name), and what it works along is read from its name, as
 // the engine wrote it: "by parts: u = x", "x = 3 sin(θ)".
-import { Eq, Node, Int, Lim, Sum, Deriv, beside, dOf, evaluate, find, relOf, symbols, walk, CONSTS } from '../engine/ast';
+import { Eq, Node, Int, Lim, Sum, Deriv, beside, children, dOf, evaluate, find, num, relOf, sym, symbols, walk, withChildren, CONSTS } from '../engine/ast';
 import { compile } from '../engine/compile';
 import { parseExpr } from '../engine/parse';
 import { toText } from '../engine/print';
@@ -10,12 +10,15 @@ import { surfaceOf } from '../engine/surfaces';
 import { matrixPicture } from '../graph/matrix';
 import type { Fn1 } from '../graph/sample';
 import { bisect } from '../graph/sample';
-import { chainScene, limitScene, productScene, slopeScene } from './slope';
+import { Bend, chainScene, limitScene, productScene, slopeScene } from './slope';
 import { Turn, asFn, integralScene } from './integral';
 import { sumScene, taylorScene, telescopeScene } from './series';
-import { fieldScene, matrixScene, slopesScene } from './flat';
+import { fieldScene, matrixScene, slopesScene, swingScene } from './flat';
 import { OnHill, hillScene } from './hill';
-import type { Scene } from './scene';
+import { Along, relationScene } from './relation';
+import { given, said } from './given';
+import { Scene, name, part } from './scene';
+import { css } from '../graph/paint';
 
 /** a move as its card has it: its key, its name, its rule and the equation it makes; typed: what its card was given so far */
 export interface Told { key: string; label: string; rule?: string; eq?: Eq; typed?: string }
@@ -49,8 +52,11 @@ function target<K extends Node['k']>(eq: Eq, aim: string | null, k: K): Extract<
   return hit as Extract<Node, { k: K }> | null;
 }
 const bodyOf = (e: Eq): Node | null => (relOf(e) === 'expr' ? e.lhs : relOf(e) === 'def' ? e.rhs : relOf(e) === '=' && e.lhs.k === 'sym' && !symbols(e.rhs).includes(e.lhs.name) ? e.rhs : null);
+const letters = (e: Node) => symbols(e).filter(s => !(s in CONSTS));
+/** the picture is of numbers: which ones the other letters stand for in it, small in its corner */
+const noted = (s: Scene | null, values: Record<string, number>): Scene | null => (s && Object.keys(values).length ? { ...s, draw(c, W, H, t, i) { s.draw(c, W, H, t, i); name(c, said(values), 9, 11, css('--muted'), 11.5, part(i, 0.6, 1), 'left'); } } : s);
 const has = (n: Node, k: Node['k']) => { let f = false; walk(n, m => { if (m.k === k) f = true; }); return f; };
-const letterOf = (n: Node, v: string | null) => v ?? symbols(n).find(s => !(s in CONSTS)) ?? 'x';
+const letterOf = (n: Node, v: string | null) => (v && symbols(n).includes(v) ? v : symbols(n).find(s => !(s in CONSTS)) ?? v ?? 'x');
 /** "u = x²" in a move's name: the letter and what it stands for */
 function named(label: string): { letter: string; g: Node } | null {
   const m = /(?:^|[:\s])([A-Za-zα-ωθ]) = (.+?)(?:, |$)/.exec(label);
@@ -117,16 +123,32 @@ function slopes(eq: Eq, aim: string | null, v: string | null, m: Told | null, wo
   if (guess) return slopeScene(guess.of.f, guess.of.v, m?.key === 'n' ? 'newton' : 'guess', m?.key === 'n' ? 'down the tangent to the axis, and again from there' : '', evaluate(guess.from, {}));
   if (X) return m?.key === 'n' ? slopeScene(X.f, X.v, 'newton', 'down the tangent to the axis, and again from there', numbersIn(m.typed)[0]) : slopeScene(X.f, X.v, 'still', m ? 'it holds where the curve crosses 0' : '');
   const body = D?.arg ?? bodyOf(eq);
+  if (letters(eq).some(s => /′$|″$|^d[a-zα-ω]$/.test(s))) return odes(eq, m);
+  if (!D && relOf(eq) === '=' && (!body || m?.key === 't')) return related(eq, v, m);
   if (!body || has(body, 'mat') || has(body, 'vec')) return null;
   const x = D?.v ?? letterOf(body, v), rule = m?.label ?? '';
   if (D && (body.k === 'mul' || /product/.test(rule)) && m?.key === 'd' && /product/.test(rule)) return productScene('u grows by du and v by dv: two new edges');
   if (D && m?.key === 'd' && /chain/.test(rule)) { const inner = innerOf(body, x); if (inner) return chainScene(inner, body, x, 'one stretch after the other: the slopes multiply'); }
-  if (symbols(body).filter(s => s !== x && !(s in CONSTS)).length > 1) return null;
-  if (!m) return slopeScene(body, x, 'still', '');
-  if (m.key === 'm') return slopeScene(body, x, 'flat', 'where the tangent lies flat');
-  if (m.key === 'h') return slopeScene(body, x, 'secant', 'the second point slides into the first');
-  if (m.key === 'k') return slopeScene(body, x, 'step', `a step d${x} along, and dy up the tangent`);
-  return slopeScene(body, x, 'tangent', 'the slope at each point is the height of the derivative');
+  const rest = given(body, [x]);
+  if (Object.keys(rest).length > 3) return null;
+  const [bend, say]: [Bend, string] = !m ? ['still', '']
+    : m.key === 'm' ? ['flat', 'where the tangent lies flat']
+    : m.key === 'h' ? ['secant', 'the second point slides into the first']
+    : m.key === 'k' ? ['step', `a step d${x} along, and dy up the tangent`]
+    : ['tangent', 'the slope at each point is the height of the derivative'];
+  return noted(slopeScene(body, x, bend, say), rest);
+}
+/** an equation between letters, by v (or its first) and the letter that goes with it */
+function related(eq: Eq, v: string | null, m: Told | null): Scene | null {
+  // V = πr²h goes by r, against V; a card says which letter it goes by itself (d/dr)
+  const all = letters(eq), b = bodyOf(eq), by = [/^d\/d(\S+)/.exec(m?.label ?? '')?.[1], m?.key === 't' ? null : v].find(s => s && letters(b ?? eq).includes(s)), x = by ?? letters(b ?? eq)[0], y = eq.lhs.k === 'sym' && eq.lhs.name !== x ? eq.lhs.name : all.find(s => s !== x);
+  if (!y || all.length > 5 || has(eq, 'mat') || has(eq, 'vec') || has(eq, 'deriv') || has(eq, 'int')) return null;
+  const rest = { ...given(eq.lhs, [x, y]), ...given(eq.rhs, [x, y]) };
+  const [along, say]: [Along, string] = !m ? ['still', '']
+    : m.key === 't' ? ['rates', 'both move, but the point stays on the curve: that ties their rates']
+    : m.key === 'k' ? ['step', `a step d${x} along, and the d${y} that keeps to the curve`]
+    : ['roll', `the slope where you stand: it takes both ${x} and ${y}`];
+  return noted(relationScene([eq.lhs, eq.rhs], [x, y], along, say), rest);
 }
 /** what is inside: g in f(g(x)) */
 function innerOf(n: Node, x: string): Node | null {
@@ -154,7 +176,13 @@ function limits(eq: Eq, aim: string | null, v: string | null, m: Told | null): S
 function series(eq: Eq, aim: string | null, v: string | null, m: Told | null): Scene | null {
   const S = target(eq, aim, 'sum') as Sum | null;
   if (!S) { const b = bodyOf(eq); return b && !has(b, 'mat') ? taylorScene(b, letterOf(b, v), Number.isFinite(asFn(b, letterOf(b, v))(0)) ? 0 : 1, m ? 'each new power holds on to the curve for longer' : '') : null; }
-  if (symbols(S).some(s => !(s in CONSTS))) return null;
+  // to n: drawn to 8
+  const free = letters(S).filter(s => s !== S.v);
+  if (free.length > 2) return null;
+  if (free.length) {
+    const upTo = letters(S.hi), values = Object.fromEntries(free.map(s => [s, upTo.includes(s) ? 8 : 0.7]));
+    return noted(series({ ...eq, lhs: valued(S, values), rhs: num(0), rel: 'expr' }, null, v, m), values);
+  }
   if (m && /telescop/.test(m.label)) {
     const b = halfOf(S.arg);
     if (b) return telescopeScene(b.node, S.v, evaluate(S.lo, {}), 'each piece is taken away again by the next', b.first);
@@ -162,6 +190,8 @@ function series(eq: Eq, aim: string | null, v: string | null, m: Told | null): S
   const stacks = !!m && (m.rule === 'known sum' || m.rule === 'geometric series' || m.key === 'k' || m.key === 'm' || m.key === 'x');
   return sumScene(S, stacks ? 'stack' : 'still', stacks ? 'the terms climb onto each other, to the total' : '');
 }
+/** n with numbers for some of its letters */
+const valued = (n: Node, values: Record<string, number>): Node => (n.k === 'sym' && n.name in values ? num(values[n.name]) : withChildren(n, children(n).map(k => valued(k, values))));
 /** b(k) of b(k) − b(k + 1), when the term is written as a difference */
 function halfOf(n: Node): { node: Node; first: boolean } | null {
   if (n.k !== 'add' || n.terms.length !== 2) return null;
@@ -192,10 +222,18 @@ function numbersIn(text = ''): number[] {
   return out.every(Number.isFinite) ? out : [];
 }
 function odes(eq: Eq, m: Told | null): Scene | null {
-  const p = symbols(eq).find(s => /′$/.test(s));
-  if (!p || symbols(eq).some(s => /[″‴]$/.test(s))) return null;
-  const y = p.slice(0, -1), x = symbols(eq).find(s => s !== p && s !== y && !(s in CONSTS)) ?? 'x';
-  return slopesScene(eq, [x, y, p], m ? 'every solution runs along the slopes' : '');
+  eq = primed(eq);
+  const all = letters(eq), high = all.find(s => /″$/.test(s)), p = all.find(s => /′$/.test(s));
+  if (all.some(s => /‴$/.test(s)) || !(high ?? p)) return null;
+  const y = (high ?? p)!.slice(0, -1), x = all.find(s => s !== p && s !== high && s !== y && /^[xt]$/.test(s)) ?? all.find(s => s !== p && s !== high && s !== y && !high) ?? (high ? 't' : 'x');
+  if (high) return swingScene(eq, y, x, m ? 'let go from a height: its own height and speed say how it bends' : '');
+  return slopesScene(eq, [x, y, p!], m ? 'every solution runs along the slopes' : '');
+}
+/** dy/dx, or dy and dx apart, as y′ */
+function primed(eq: Eq): Eq {
+  const ds = letters(eq).filter(s => /^d[a-zα-ω]$/.test(s)), [dy, dx] = ds.length === 2 ? (eq.lhs.k === 'sym' || !symbols(eq.lhs).includes(ds[1]) ? ds : ds.reverse()) : [];
+  const go = (n: Node): Node => (n.k === 'deriv' && n.arg.k === 'sym' ? sym(`${n.arg.name}′`) : n.k === 'deriv' && n.arg.k === 'deriv' && n.arg.arg.k === 'sym' ? sym(`${n.arg.arg.name}″`) : n.k === 'sym' && n.name === dy ? sym(`${dy.slice(1)}′`) : n.k === 'sym' && n.name === dx ? num(1) : withChildren(n, children(n).map(go)));
+  return go(eq) as Eq;
 }
 function field(eq: Eq, m: Told | null): Scene | null {
   if (eq.lhs.k !== 'vec') return null;
@@ -203,10 +241,12 @@ function field(eq: Eq, m: Told | null): Scene | null {
   return fieldScene(eq.lhs.items, names, what, what === 'swell' ? 'does a ring of dust swell as it is carried?' : what === 'spin' ? 'does a ring of dust turn as it is carried?' : '');
 }
 function matrices(eq: Eq, m: Told | null): Scene | null {
-  const P = matrixPicture(eq);
+  // A = [1 2; 3 4] is the picture of its matrix
+  const plain = (e: Eq): Eq => (e.rhs.k === 'mat' && e.lhs.k === 'sym' ? { ...e, lhs: e.rhs, rhs: num(0), rel: 'expr' } : e);
+  const P = matrixPicture(plain(eq));
   if (!P) return null;
   if (!m) return matrixScene(P, null, '');
-  const Q = m.eq ? matrixPicture(m.eq) : null, system = P.kind === 'lines' || P.kind === 'planes';
+  const Q = m.eq ? matrixPicture(plain(m.eq)) : null, system = P.kind === 'lines' || P.kind === 'planes';
   if (system) return matrixScene(P, m.key === 'r' ? solved(P) : Q, m.key === 'k' ? '' : P.at ? 'the row turns about the solution, which stays put' : 'the row turns; what they share stays put');
   if (m.key === 'd') return matrixScene(P, null, P.kind === 'map' ? 'how many times bigger areas get' : 'how many times bigger volumes get', 'area');
   if (m.key === 'i') return matrixScene(P, null, 'the way back to where the arrows began', 'back');

@@ -7,6 +7,7 @@ import type { Pt } from '../graph/frame';
 import { say } from '../graph/numbers';
 import { css, hue } from '../graph/paint';
 import type { Fn1 } from '../graph/sample';
+import { given } from './given';
 import { Scene, dot, mix, name, part, roll, shape, stroke } from './scene';
 import { Strips, between, cut, remeasure, samples, stretch } from './strips';
 
@@ -24,12 +25,11 @@ export type Turn =
   /** cut the other way: by height */
   | { k: 'heights' };
 
-const others = Object.fromEntries('abckmnpABC'.split('').map((l, i) => [l, i % 2 ? 1 : 2]));
-export const asFn = (n: Node, v: string): Fn1 => compile(n, [v], others);
+export const asFn = (n: Node, v: string): Fn1 => compile(n, [v], given(n, [v]));
 
 export function integralScene(T: Pick<Int, 'arg' | 'v'> & { lo?: Node | null; hi?: Node | null }, turn: Turn, words: string): Scene | null {
   const f = asFn(T.arg, T.v);
-  const lo = T.lo ? evaluate(T.lo, others) : NaN, hi = T.hi ? evaluate(T.hi, others) : NaN;
+  const lo = T.lo ? evaluate(T.lo, given(T.lo, [])) : NaN, hi = T.hi ? evaluate(T.hi, given(T.hi, [])) : NaN;
   const bounded = !!T.lo && !!T.hi && !Number.isNaN(lo) && !Number.isNaN(hi) && lo < hi;
   // no end: as far as still shows; no bounds: a stretch where the move reads well
   const along = turn.k === 'along' ? [turn.u] : turn.k === 'parts' ? [turn.v, turn.u] : [];
@@ -52,7 +52,7 @@ export function integralScene(T: Pick<Int, 'arg' | 'v'> & { lo?: Node | null; hi
   // where g stands still for a moment (u = x² at 0) the height is 0/0: it is what its neighbour has
   if (g) { const still = (k: number) => Math.abs(slope(g, at(line[k].p0)) * (b - a)) < 1e-4 * Math.abs(G) || !Number.isFinite(line[k].y1); if (still(0)) line[0].y1 = line[1].y1; const z = line.length - 1; if (still(z)) line[z].y1 = line[z - 1].y1; }
   const F = S0.up.reduce<number[]>((s, y, i) => [...s, s[i] + y * (b - a) / N], [0]);
-  const whole = bounded ? evaluate({ ...(T as Int) }, others) : NaN;
+  const whole = bounded ? evaluate({ ...(T as Int) }, given(T as Int, [T.v])) : NaN;
 
   return {
     base: `∫ ${a} ${b}`, say: words, ms: turn.k === 'parts' ? 1900 : 1150,

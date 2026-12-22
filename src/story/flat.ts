@@ -9,6 +9,7 @@ import { MatPic, blend, crossLine, drawLines, planeFaces } from '../graph/matrix
 import { css, hue, Pen } from '../graph/paint';
 import { EYE, Face, P3, drawSpace, facing, mix as mixAll, rgb } from '../graph/space';
 import { blockFaces } from '../graph/arrows';
+import { given } from './given';
 import { Scene, dot, name, part, shape, stroke } from './scene';
 
 const axes = (c: CanvasRenderingContext2D, F: Frame) => { stroke(c, [[0, F.Y(0)], [F.W, F.Y(0)]], css('--axis'), 1.1); stroke(c, [[F.X(0), 0], [F.X(0), F.H]], css('--axis'), 1.1); };
@@ -74,11 +75,37 @@ export function slopesScene(e: Eq, letters: string[], words: string): Scene {
   return {
     base: 'slopes', say: words, ms: 1500,
     draw(c, W, H, t, i) {
-      const F = new Frame({ cx: 0, cy: 0, span: 4, tall: 1 }, W, H), pen = new Pen(c, F, part(i, 0, 1)), given = Object.fromEntries('abkCmrg'.split('').map(l => [l, 1]));
+      const F = new Frame({ cx: 0, cy: 0, span: 4, tall: 1 }, W, H), pen = new Pen(c, F, part(i, 0, 1)), values = { ...given(e.lhs, letters), ...given(e.rhs, letters) };
       c.save(); c.beginPath(); c.rect(0, 0, W, H); c.clip();
-      axes(c, F); drawSlopes(pen, e, letters, given, []);
-      if (t > 0) { c.save(); c.beginPath(); c.arc(F.X(0), F.Y(0), part(t, 0, 1) * W * 0.75, 0, 7); c.clip(); for (const q of [[0, 1], [0, 0.35], [0, -0.7], [0, 1.9]] as Pt[]) solution(c, F, e, letters, given, q); c.restore(); }
+      axes(c, F); drawSlopes(pen, e, letters, values, []);
+      if (t > 0) { c.save(); c.beginPath(); c.arc(F.X(0), F.Y(0), part(t, 0, 1) * W * 0.75, 0, 7); c.clip(); for (const q of [[0, 1], [0, 0.35], [0, -0.7], [0, 1.9]] as Pt[]) solution(c, F, e, letters, values, q); c.restore(); }
       c.restore();
+    },
+  };
+}
+/** y″ = … let go from a height: its curve comes out behind it as it goes up and down (or away) */
+export function swingScene(e: Eq, y: string, x: string, words: string): Scene | null {
+  const names = [x, y, `${y}′`, `${y}″`], values = { ...given(e.lhs, names), ...given(e.rhs, names) }, L = compile(e.lhs, names, values), R = compile(e.rhs, names, values), f = (a: number, b: number, v: number, w: number) => L(a, b, v, w) - R(a, b, v, w);
+  const pull = (a: number, b: number, v: number) => { const f0 = f(a, b, v, 0), f1 = f(a, b, v, 1); return -f0 / (f1 - f0); };
+  const h = 0.05, ps: Pt[] = [[0, 1]];
+  for (let k = 0, v = 0; k < 280; k++) {
+    const [a, b] = ps[k], w = pull(a, b, v), v2 = v + h / 2 * w, w2 = pull(a + h / 2, b + h / 2 * v, v2);
+    if (!Number.isFinite(w2) || Math.abs(b + h * v2) > 6) break;
+    v += h * w2; ps.push([a + h, b + h * v2]);
+  }
+  if (ps.length < 20) return null;
+  const far = Math.max(...ps.map(p => Math.abs(p[1]))) * 1.12, low = Math.min(0, ...ps.map(p => p[1])) < -0.05 * far ? -far : -0.12 * far;
+  return {
+    base: `swing ${ps.length} ${far}`, say: words, ms: 2600,
+    draw(c, W, H, t, i) {
+      const X0 = 40, X = (a: number) => X0 + a / ps[ps.length - 1][0] * (W - X0 - 14), Y = (b: number) => 12 + (far - b) / (far - low) * (H - 24), n = ps.length - 1;
+      stroke(c, [[0, Y(0)], [W, Y(0)]], css('--axis'), 1.1); stroke(c, [[X0, 0], [X0, H]], css('--axis'), 1.1, 0.7);
+      const u = part(t, 0, 1) * n, k = Math.min(n - 1, Math.floor(u)), at: Pt = [ps[k][0] + (ps[k + 1][0] - ps[k][0]) * (u - k), ps[k][1] + (ps[k + 1][1] - ps[k][1]) * (u - k)], line = ps.map(([a, b]): Pt => [X(a), Y(b)]);
+      stroke(c, line.slice(0, Math.floor(part(i, 0, 1) * n) + 1), hue(0), 2, t > 0 ? 0.3 : 1);
+      if (t > 0) stroke(c, [...line.slice(0, k + 1), [X(at[0]), Y(at[1])]], hue(0), 2.4);
+      stroke(c, [[20, Y(at[1])], [X(at[0]), Y(at[1])]], css('--muted'), 1.1, part(t, 0, 0.1), [3, 4]);
+      dot(c, 20, Y(at[1]), hue(1), 6 * part(i, 0.3, 1) + 0.01); if (t > 0) dot(c, X(at[0]), Y(at[1]), hue(0), 3.4);
+      name(c, y, X0 + 11, 10, css('--muted'), 13, part(i, 0.6, 1)); name(c, x, W - 10, Y(0) - 10, css('--muted'), 13, part(i, 0.6, 1));
     },
   };
 }

@@ -4,6 +4,7 @@ import { describe, expect, it, beforeAll } from 'vitest';
 import { parseEquation as read } from '../src/engine/parse';
 import { between, cut, remeasure, stretch } from '../src/story/strips';
 import { sceneFor } from '../src/story/pick';
+import { traced } from '../src/story/relation';
 import { byParts, uSub } from '../src/engine/integrate';
 import { isErr } from '../src/engine/moves';
 
@@ -25,6 +26,21 @@ describe('strips', () => {
   });
 });
 
+describe('along a curve', () => {
+  it('a circle comes back to where it began; every point is on it', () => {
+    const f = (x: number, y: number) => x * x + y * y - 25, { path, closed } = traced(f, [5, 0], 0.1, () => true);
+    expect(closed).toBe(true);
+    for (const p of path) expect(Math.abs(f(...p))).toBeLessThan(1e-6);
+  });
+  it('one that crosses itself is followed straight through, round its loop and out again', () => {
+    const { path, closed } = traced((x, y) => x ** 3 + y ** 3 - 6 * x * y, [3, 3], 0.06, p => Math.hypot(...p) < 6);
+    expect(closed).toBe(false);
+    expect(Math.min(...path.map(p => p[0]))).toBeLessThan(-3);
+    expect(Math.min(...path.map(p => p[1]))).toBeLessThan(-3);
+    expect(path.some(p => p[0] > 3 && p[1] > 2)).toBe(true);
+  });
+});
+
 /** a canvas that only counts what is drawn, and minds a point that is not a number */
 let drawn = 0, bad = 0;
 const pen = () => new Proxy({ canvas: null, globalAlpha: 1, lineWidth: 1, measureText: () => ({ width: 10 }), createLinearGradient: () => ({ addColorStop() {} }) } as Record<string, unknown>, {
@@ -41,14 +57,15 @@ beforeAll(() => {
 const SECTIONS: [string, string, string[]][] = [
   ['Integrals', 'int x cos(x) dx', ['g']], ['Integrals', 'int_0^2 x^2 dx', ['i', 'r', 'v', 'y']], ['Integrals', 'int_{-1}^{1} x^3 dx', ['i']], ['Integrals', 'x^3 - 3x', ['i', 'a']], ['Integrals', 'int 1/x dx', ['i']], ['Integrals', 'int_0^∞ e^(-x) dx', ['i']],
   ['Derivatives', 'x^3 - 3x', ['d', 'm']], ['Derivatives', 'd/dx(x^2 sin(x))', ['d', 'h']], ['Derivatives', 'd/dx(1/x)', ['d']], ['Derivatives', 'ln(x)', ['d', 'm']], ['Derivatives', 'u = x^2 + 1', ['k']],
+  ['Derivatives', 'x^2 + y^2 = 25', ['d', 't', 'k']], ['Derivatives', 'x^2 + y^2 = 1/100', ['d']], ['Derivatives', 'x^3 + y^3 = 6x y', ['d', 't', 'k']], ['Derivatives', 'V = π r^2 h', ['d', 't', 'k']], ['Derivatives', 'P V = n R T', ['d', 't', 'k']], ['Derivatives', 'x + y = 10', ['d', 't']], ['Derivatives', 'ln(x) + ln(y) = 3', ['d', 't', 'k']],
   ['Limits', 'lim x->0 sin(x)/x', ['p', 'l', 't']], ['Limits', 'lim x->∞ (3x^2+1)/(x^2+5x)', ['l', 'h', 't']], ['Limits', 'lim x->0 1/x', ['p']],
-  ['Series', 'sum_{n=1}^∞ 1/2^n', ['k', 'x', 'm']], ['Series', 'sum_{k=1}^{9} k', ['k', 'x']], ['Series', 'sin(x)', ['t']], ['Series', 'ln(x)', ['t']],
+  ['Series', 'sum_{n=1}^∞ 1/2^n', ['k', 'x', 'm']], ['Series', 'sum_{k=1}^{9} k', ['k', 'x']], ['Series', 'sum_{k=1}^{n} k', ['k', 'x']], ['Series', 'sum_{k=0}^{n} r^k', ['k']], ['Series', 'sin(x)', ['t']], ['Series', 'ln(x)', ['t']],
   ['Several variables', 'x^2 y + y^3 - 3y', ['d', 'n', 'm', 'p', 'a']],
   ['Several variables', 'z = 4 - x^2 - y^2', ['d', 'n', 'm', 'p', 'a']],
   ['Several variables', 'z = ln(x) + 1/y', ['d', 'n', 'm', 'p', 'a']],
-  ['Differential equations', "y' = x y", ['s', 'f']],
+  ['Differential equations', "y' = x y", ['s', 'f']], ['Differential equations', "y'' + y = 0", ['r', 'g']], ['Differential equations', "y'' + 2y' + 5y = 0", ['g']], ['Differential equations', 'dy/dx = x/y', ['s']], ['Differential equations', 'y dy = x dx', ['i']],
   ['Vector fields', '(-y, x, 0)', ['v', 'w']], ['Vector fields', '(x, y)', ['v', 'w']],
-  ['Matrices', '[1 2 | 5; 3 4 | 6]', ['r', 's', 'k']], ['Matrices', '[2 1; 1 2]', ['d', 'i', 'v', 't', 'r']], ['Matrices', '[1 2 1 | 8; 2 1 3 | 13; 1 1 1 | 6]', ['r', 's']], ['Matrices', '[1 2 | 5; 2 4 | 10]', ['r']],
+  ['Matrices', '[1 2 | 5; 3 4 | 6]', ['r', 's', 'k']], ['Matrices', '[2 1; 1 2]', ['d', 'i', 'v', 't', 'r']], ['Matrices', 'A = [2 1; 1 2]', ['d', 'i']], ['Matrices', '[1 2 1 | 8; 2 1 3 | 13; 1 1 1 | 6]', ['r', 's']], ['Matrices', '[1 2 | 5; 2 4 | 10]', ['r']],
 ];
 describe('a picture for every section of C', () => {
   for (const [section, src, keys] of SECTIONS) it(`${section}: ${src}`, () => {
