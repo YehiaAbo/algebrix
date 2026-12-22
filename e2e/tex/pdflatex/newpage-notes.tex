@@ -1,0 +1,34 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath}
+\begin{document}
+\section{A page ended by hand}
+A line with a note\footnote{The first note, which goes on for long enough that it needs a second line of its own at the foot of the page.} and then a formula
+\[ \int_0^1 x^2\,dx=\frac{1}{3}. \]
+The last line of this page has letters that hang (y, g, p).
+\newpage
+\section{A page that is full}
+Every page has its notes\footnote{A second note.} at its foot. Every page has its notes at its foot. Every page has its notes at its foot, and the text is set above them.
+\begin{equation} f(x)=\sum_{n=0}^{\infty}\frac{x^n}{n!} \end{equation}
+\begin{enumerate}
+\item One thing to say about the sum, $f'=f$.
+\item Another, $f(0)=1$.\footnote{Because only the first term is left.}
+\item So $f(x)=e^x$.
+\end{enumerate}
+\begin{equation} \lim_{n\to\infty}\left(1+\frac{x}{n}\right)^n=e^x \end{equation}
+Some more words to fill the page, with a formula $\frac{a}{b}$ in the line, and then a display.
+\[ \sum_{k=1}^{n}k=\frac{n(n+1)}{2} \]
+\subsection{One more}
+And words after it that go on, as words do, to the end of a line and then onto the next, which is the way of words.
+\[ \sum_{k=1}^{n}k^2=\frac{n(n+1)(2n+1)}{6} \]
+The sum of the cubes is the square of the sum.
+\[ \sum_{k=1}^{n}k^3=\left(\frac{n(n+1)}{2}\right)^2 \]
+And the page goes on with this line and after it another paragraph.
+
+\subsection{Another}
+This paragraph is here so that the page is full and the text has to go to the next one, with the notes of each page kept on the page where they were called. It has a few lines, so that the break can fall inside it, where the rules for the first and the last line of a paragraph matter: neither may stand alone at the foot or at the top of a page.
+\[ \int_{-\infty}^{\infty}e^{-x^2}\,dx=\sqrt{\pi} \]
+The end is near, but not here: a page has room for some thirty-six lines and formulas take more.\footnote{Hanging letters: gypsy.}
+
+\subsection{The last}
+This is the last section and its paragraph gives the page something to break, with enough words for three or four lines of text so that there is a choice of places to break, and TeX takes the one that costs the least.
+\end{document}

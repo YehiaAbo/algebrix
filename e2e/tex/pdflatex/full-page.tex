@@ -1,0 +1,34 @@
+\documentclass{article}
+\usepackage{amsmath,amssymb}
+\newcommand{\R}{\mathbb{R}}
+\title{Least squares in $\R^n$\\ \large and the code that finds it}
+\author{Ada Moreau\thanks{Written on the page itself.} \and Ben Okafor}
+\date{December 2026}
+\begin{document}
+\maketitle
+\section{The mean is the point nearest to $x_1, \dots, x_n$ when nearness is measured by the sum of squares}
+Let $x_1, \dots, x_n$ be real numbers and write
+\[ S(\mu)=\sum_{i=1}^{n}(x_i-\mu)^2 . \]
+Then $S$ is smallest at the mean $\bar{x}=\frac{1}{n}\sum_{i=1}^{n}x_i$, because
+\begin{align*}
+S'(\mu) &= -2\sum_{i=1}^{n}(x_i-\mu) \\
+ &= -2n(\bar{x}-\mu).
+\end{align*}
+
+\subsection{By a computer}
+The function \texttt{mean} below takes the numbers one at a time.
+\begin{verbatim}
+def mean(xs):
+    m = 0
+    for k, x in enumerate(xs, 1):
+        m += (x - m) / k      # the mean so far
+    return m
+\end{verbatim}
+It never holds the whole sum, so it does \emph{not} overflow.
+
+\section{Vectors}
+For $\mathbf{u}, \mathbf{v}\in\R^n$ the same square opens as
+\[ |\mathbf{u}+\mathbf{v}|^2=|\mathbf{u}|^2+2\,\mathbf{u}\cdot\mathbf{v}+|\mathbf{v}|^2 , \]
+and the projection of $\mathbf{x}$ on a unit vector $\mathbf{u}$ is
+$(\mathbf{x}\cdot\mathbf{u})\mathbf{u}$.
+\end{document}

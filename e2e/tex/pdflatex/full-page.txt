@@ -1,0 +1,19 @@
+1 177.27  238.42 Least  280.86 squares  336.76 in
+1 191.27  240.97 and  263.82 the  284.06 code  311.15 that  336.61 finds  364.75 it
+1 220.27  226.31 Ada  251.44 Moreau  328.65 Ben  352.62 Okafor
+1 243.80  267.69 December
+1 297.27  158.58 The  194.76 mean  241.09 is  260.53 the  291.78 point  337.24 nearest  396.77 to
+1 315.27  158.57 when  199.26 nearness  262.93 is  277.43 measured  348.20 by  368.91 the  395.21 sum  427.71 of  444.37 squares
+1 337.17  134.27 Let  199.10 be  212.71 real  232.18 numbers  272.55 and  292.00 write
+1 391.02  134.27 Then  170.42 is  180.47 smallest  218.91 at  231.13 the  248.35 mean  343.92 because
+1 470.57  165.04 By  197.33 computer
+1 489.03  134.27 The  154.82 function  193.99 mean  218.33 below  246.66 takes  272.27 the  289.49 numbers  329.86 one  348.19 at  368.74 time.
+1 505.89  134.27 def  155.27 mean(xs):
+1 529.89  155.27 for  202.52 in  218.27 enumerate(xs,
+1 541.89  302.27 the  323.27 mean  349.52 so  365.27 far
+1 553.89  155.27 return
+1 570.75  134.27 It  145.10 never  171.80 holds  197.97 the  215.20 whole  243.53 sum,  267.47 so  279.75 it  289.75 does  312.30 not  330.64 overflow.
+1 603.14  158.58 Vectors
+1 625.05  134.27 For  197.50 the  214.72 same  239.77 square  271.24 opens  299.35 as
+1 661.19  134.27 and  153.72 the  170.95 projection  218.48 of  239.26 on  261.49 unit  282.61 vector  322.34 is
+1 675.27  149.57 Written  181.20 on  193.00 the  207.63 page  227.46 itself.

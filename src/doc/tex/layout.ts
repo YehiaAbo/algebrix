@@ -213,7 +213,7 @@ type V =
   /** own: a paragraph's (\\[2pt]), not the space between its lines */
   /** fill: \vfill, which takes up the page's room to spare */
   | { t: 'glue'; w: number; st: number; sh: number; own?: true; fill?: true }
-  /** flat: \addpenalty's before a skip, which takes the depth of the line over it back out too */
+  /** flat: \addpenalty's before a skip and \newpage's, which take the depth of the line over it back out too */
   | { t: 'pen'; p: number; flat?: true }
   /** a \mark: nothing on the page, but \addvspace doesn't reach past it */
   | { t: 'mark' }
@@ -670,7 +670,7 @@ function steer(v: VList, tex: string): boolean {
       const style = /^(?:plain|empty|headings|fancy)$/.exec(arg ?? '')?.[0] as PageStyle | undefined;
       if (style) v.items.splice(k, 0, { t: 'style', style, once: name[0] === 't' });
     }
-    else if (/page$/.test(name)) { v.pen(-10000); page = true; }
+    else if (/page$/.test(name)) { v.items.push({ t: 'pen', p: -10000, flat: true }); page = true; }
     else if (name === 'hrule') {
       // (nothing between it and the lines over and under it)
       const size = (k: string) => { const p = new RegExp(`${k}(.*)`).exec(bare ?? ''); return p ? len(p[1]) : null; }, h = size('height') ?? 0.4, d = size('depth') ?? 0;
@@ -1816,7 +1816,7 @@ function pages(v: VList, key = ''): Page[] {
         else if (b < 10000) c = b + pi;
         else c = 100000;
         if (c <= bestCost) {
-          bestCost = c; best = k; ended = pi <= -10000; flat = it?.t === 'pen' && !!it.flat;
+          bestCost = c; best = k; ended = pi <= -10000; flat = !it || (it.t === 'pen' && !!it.flat);
           // the glue as the page's box sets it (LaTeX's \@makecol takes the last depth back out). Its height:
           // the total and the footnote. Shrunk when that is over \textheight; stretched to it under
           // amsart's \flushbottom, but not at the end, where \clearpage's \vfil takes up the rest

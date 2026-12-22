@@ -1,0 +1,36 @@
+1 141.27  168.22 page  205.99 ended  253.16 by  275.67 hand
+1 165.71  138.13 line  158.82 with  192.89 note  221.97 and  243.26 then  277.34 formula
+1 194.61  302.71 dx
+1 224.75  126.27 The  148.77 last  169.52 line  190.21 of  202.68 this  224.04 page  249.59 has  269.11 letters  302.66 that  326.39 hang
+1 660.63  142.92 The  161.70 first  180.56 note,  203.51 which  229.74 goes  249.87 on  262.49 for  276.41 long  296.22 enough  327.85 that  347.67 it  356.70 needs  389.18 second  418.81 line  436.06 of  446.36 its  459.04 own  478.07 at
+1 671.63  126.27 the  142.21 foot  161.23 of  171.76 the  187.69 page.
+2 141.27  168.22 page  205.99 that  240.88 is  257.18 full
+2 165.71  126.27 Every  158.28 page  184.32 has  204.32 its  220.08 notes  253.96 at  267.83 its  283.58 foot.  311.82 Every  343.82 page  369.85 has  389.87 its  405.62 notes  434.76 at  448.63 its  464.39 foot.
+2 179.31  126.27 Every  157.79 page  183.34 has  202.87 its  218.14 notes  246.79 at  260.17 its  275.44 foot,  301.00 and  322.30 the  341.15 text  363.97 is  374.98 set  392.06 above  423.09 them.
+2 246.19  153.65 One  176.76 thing  205.36 to  218.76 say  237.67 about  269.01 the  287.87 sum,
+2 268.79  153.65 Another,
+2 291.39  153.65 So
+2 316.99  261.98 lim
+2 339.91  126.27 Some  155.67 more  183.29 words  214.92 to  228.51 fill  244.54 the  263.62 page,  292.47 with  326.96 formula  378.11 in  391.09 the  410.17 line,  434.16 and  455.67 then
+2 353.51  126.27 display.
+2 413.92  157.04 One  185.33 more
+2 434.60  126.27 And  150.90 words  182.90 after  209.37 it  220.91 that  245.23 go  260.42 on,  279.41 as  293.42 words  325.43 do,  344.42 to  358.39 the  377.84 end  399.11 of  421.88 line  443.15 and  465.04 then
+2 448.20  126.27 onto  150.92 the  169.77 next,  197.46 which  228.79 is  239.80 the  258.66 way  280.86 of  293.33 words.
+2 514.65  126.27 The  148.77 sum  171.95 of  184.43 the  203.28 cubes  233.46 is  244.46 the  263.32 square  297.79 of  310.26 the  329.12 sum.
+2 581.11  126.27 And  150.31 the  169.17 page  194.72 goes  218.80 on  234.01 with  258.96 this  280.31 line  301.00 and  322.31 after  348.19 it  359.14 another  399.33 paragraph.
+2 600.94  152.95 second  182.80 note.
+2 611.94  142.92 Because  178.31 only  198.60 the  214.54 first  233.62 term  255.75 is  265.05 left.
+3 141.27  157.04 Another
+3 161.94  126.27 This  152.27 paragraph  205.66 is  217.66 here  242.41 so  256.84 that  281.56 the  301.42 page  327.96 is  339.96 full  360.13 and  382.42 the  402.28 text  426.08 has  446.61 to  460.99 go  476.58 to
+3 175.54  126.27 the  144.88 next  169.28 one,  192.21 with  216.91 the  235.53 notes  263.93 of  276.16 each  300.56 page  325.87 kept  349.96 on  364.93 the  383.54 page  408.85 where  440.26 they  464.66 were
+3 189.14  126.27 called.  161.41 It  172.83 has  200.60 few  219.93 lines,  247.62 so  260.60 that  283.90 the  302.31 break  332.02 can  351.65 fall  369.78 inside  400.43 it,  414.07 where  445.28 the  463.69 rules
+3 202.74  126.27 for  142.32 the  160.47 first  182.37 and  202.95 the  221.10 last  241.12 line  261.10 of  281.28 paragraph  332.96 matter:  372.79 neither  409.22 may  432.22 stand  461.39 alone
+3 216.34  126.27 at  139.65 the  158.52 foot  181.03 or  194.44 at  207.83 the  226.69 top  246.16 of  267.77 page.
+3 245.65  308.36 dx
+3 276.02  126.27 The  148.33 end  168.57 is  179.14 near,  206.19 but  225.83 not  244.86 here:  281.33 page  306.43 has  325.52 room  353.38 for  369.71 some  396.69 thirty-six  444.10 lines  468.65 and
+3 289.62  126.27 formulas  170.78 take  194.50 more.
+3 318.94  157.04 The  184.58 last
+3 339.61  126.27 This  150.69 is  161.10 the  179.38 last  199.54 section  235.50 and  256.21 its  270.89 paragraph  322.70 gives  348.94 the  367.20 page  392.17 something  443.96 to  456.75 break,
+3 353.21  126.27 with  151.08 enough  188.68 words  219.97 for  236.61 three  264.49 or  277.78 four  300.51 lines  325.38 of  337.73 text  360.40 so  373.72 that  397.32 there  425.21 is  445.08 choice  477.48 of
+3 366.81  126.27 places  158.56 to  171.95 break,  205.14 and  226.44 TeX  250.16 takes  278.20 the  297.06 one  317.14 that  340.87 costs  367.74 the  386.61 least.
+3 671.64  142.92 Hanging  179.67 letters:  211.62 gypsy.
