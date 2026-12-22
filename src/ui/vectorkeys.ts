@@ -28,7 +28,7 @@ export function vectorTechniques(this: App, put: Put): boolean {
     work('u', 'the same way, one long', 'unit vector', () => unitOf(A));
     // with the other arrow on the stage, or one typed
     const pair = (key: string, label: string, how: Pairing) => (j >= 0
-      ? work(key, `${label} (${j + 1})`, `${label} (${j + 1})`, () => { const b = arrowIn(this.eqOf(j)); return b ? pairOf(arrowIn(this.eq) ?? A, b, how) : { error: 'The other vector is gone.' }; })
+      ? work(key, `${label} (${j + 1})`, `${label} equation ${j + 1}`, () => { const b = arrowIn(this.eqOf(j)); return b ? pairOf(arrowIn(this.eq) ?? A, b, how) : { error: 'The other vector is gone.' }; })
       : add({ key, label, ok: true, run: () => {}, ask: this.asks('', `another vector, like ${size === 2 ? '1, 2' : '1, 0, 2'}`, text => { const p = listed(text.trim().replace(/^[<⟨([]|[>⟩)\]]$/g, '')); return 'error' in p ? p : pairOf(A, p.length === 1 ? p[0] : vec(p), how); }, label) }));
     pair('a', 'angle with', 'angle');
     pair('o', 'dot product with', 'dot');

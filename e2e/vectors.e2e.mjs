@@ -1,6 +1,9 @@
 // Vectors by keys: a path and what C makes of it, two arrows, s and d on a whole line, why some don't fit, and an
 // arrow dragged in the graph.
 const C = async ({ p, key, wait }, k) => { await key('c'); await wait(200); await key(k); };
+/** where a point of the plane is on the page */
+const at = (p, x, y) => p.evaluate(([x, y]) => { const F = window.algebrix.graph.graph.F, r = document.querySelector('.side canvas').getBoundingClientRect(); return [r.left + F.X(x), r.top + F.Y(y)]; }, [x, y]);
+const drag = async (p, from, to) => { await p.mouse.move(...from); await p.mouse.down(); for (let i = 1; i <= 8; i++) await p.mouse.move(from[0] + (to[0] - from[0]) * i / 8, from[1] + (to[1] - from[1]) * i / 8); await p.mouse.up(); await p.waitForTimeout(200); };
 const said = p => p.evaluate(() => document.querySelector('#hints').textContent);
 const LENGTH = [['d', '∫_{0}^{2π} |⟨−sin(t), cos(t), 1/3⟩| dt'], ['i', '∫_{0}^{2π} sqrt(sin(t)^2 + cos(t)^2 + 1/9) dt'], ['i', '∫_{0}^{2π} sqrt(10)/3 dt'], ['i', '[t sqrt(10)/3]_{t=0}^{2π}'], ['p', '2π sqrt(10)/3']];
 
@@ -55,5 +58,19 @@ export const tests = {
     await load('2<3, x>'); await key('d'); await until(s => s.eq === '⟨6, 2x⟩', 'd puts the 2 in');
     await load('<1,2> + <1,2,3>'); await key('s'); await wait(200);
     assert(/2 and 3 entries/.test(await said(p)), `it says what is wrong: ${await said(p)}`);
+  },
+
+  async 'in the graph: an arrow is dragged, on this line or on another, and u takes it back'(h) {
+    const { p, key, type, load, until, wait, assert } = h;
+    await p.locator('.graph-head button[data-at="below"]').click(); await wait(500);
+    await load('a = <1, 2>'); await key('n'); await type('b = <3, 1>'); await key('Enter'); await key('n'); await type('a + b'); await key('Enter');
+    await until(s => s.slots === 3 && s.mode === 'solve', 'two arrows by name, and their sum'); await wait(900);
+    const line = i => p.evaluate(i => { const s = window.algebrix.slots[i]; return window.toText(s.steps[s.at].eq); }, i);
+    await drag(p, await at(p, 3, 1), await at(p, 2, -1));
+    assert(await line(1) === 'b = ⟨2, −1⟩', `the line of the arrow that was dragged follows: ${await line(1)}`);
+    await key('u'); await wait(200);
+    assert(await line(1) === 'b = ⟨3, 1⟩', `u takes it back: ${await line(1)}`);
+    await load('<1, 2>'); await wait(900);
+    await drag(p, await at(p, 1, 2), await at(p, -2, 1)); await until(s => s.eq === '⟨−2, 1⟩', 'an arrow alone'); await key('u'); await until(s => s.eq === '⟨1, 2⟩', 'back');
   },
 };

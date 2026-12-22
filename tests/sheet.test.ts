@@ -52,6 +52,16 @@ describe('undo and redo', () => {
   });
 });
 
+describe('an equation typed over', () => {
+  it('undo brings the old one back where it stood, and redo the new one', () => {
+    const s = start('a = 1'); place(s, parseEquation('b = 2'), true); place(s, parseEquation('c = 3'), true);
+    s.cur = 1; place(s, parseEquation('b = 5'), false);
+    const all = () => s.slots.map((_, i) => toText(eqOf(s, i)));
+    expect(undo(s)).toBe(true); expect([...all(), s.cur]).toEqual(['a = 1', 'b = 2', 'c = 3', 1]);
+    redo(s); expect([...all(), s.cur]).toEqual(['a = 1', 'b = 5', 'c = 3', 1]);
+  });
+});
+
 describe('an equation a move made', () => {
   const made = () => { const s = start('y = x^2'); addStep(s, move('y = x x')); place(s, parseEquation("y' = 2x"), true, { slot: s.slots[0].uid!, step: s.slots[0].steps[1].id! }); return s; };
   it('undo at its start takes it back, redo brings it again with its steps', () => {

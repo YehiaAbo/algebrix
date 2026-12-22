@@ -60,9 +60,9 @@ export function familyOf(s: Sheet, slot: Slot): Slot[] {
 /** a work and its cases in the place of what they were: each where the one with its name stood, new ones
  *  after their work, and the ones that are no more gone. The work you are on stays the one you are on */
 export function exchange(s: Sheet, out: Slot[], into: Slot[]): void {
-  const on = s.slots[s.cur], of = new Map(into.map(x => [x.uid, x])), left = new Set(out);
+  const on = s.slots[s.cur], of = new Map(into.map(x => [x.uid, x])), left = new Set(out), at0 = Math.max(0, s.slots.findIndex(x => left.has(x)));
   const next = s.slots.flatMap(x => { const y = left.has(x) ? of.get(x.uid) : x; if (left.has(x)) of.delete(x.uid); return y ? [y] : []; });
-  next.splice(next.indexOf(into[0]) + 1, 0, ...of.values());
+  next.splice(next.includes(into[0]) ? next.indexOf(into[0]) + 1 : at0, 0, ...of.values());
   s.slots.splice(0, s.slots.length, ...next);
   const at = s.slots.findIndex(x => x === on || x.uid === on.uid);
   s.cur = at >= 0 ? at : s.slots.indexOf(into[0]);
