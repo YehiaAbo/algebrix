@@ -34,7 +34,19 @@ export function simplify(n: Node, h: Hints): Node {
   return cur;
 }
 
+/** pieces already as simple as they get, so they aren't walked through again. A call can change with
+ *  the function's definition and a letter by being a matrix, so nothing with those in it is remembered,
+ *  and which letters are ≥ 0 starts it over */
+let SETTLED = new WeakSet<Node>(), settledFor = LIMITS.nonneg;
 function pass(n: Node, h: Hints): Node {
+  if (settledFor !== LIMITS.nonneg) { SETTLED = new WeakSet(); settledFor = LIMITS.nonneg; }
+  if (!MATS.on && SETTLED.has(n)) return n;
+  const m = once(n, h);
+  if (m === n && !MATS.on && n.k !== 'call' && children(n).every(c => SETTLED.has(c))) SETTLED.add(n);
+  return m;
+}
+
+function once(n: Node, h: Hints): Node {
   const kids = children(n);
   let changed = false;
   const next = kids.map(c => {

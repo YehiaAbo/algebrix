@@ -37,8 +37,10 @@ export function opening(e: Eq, v: string): Checked[] | null {
   return waves(e, v) ?? rootsOfSquares(e, v) ?? conjugatePair(e, v) ?? logsApart(e, v) ?? arcs(e, v) ?? squaresAreZero(e, v) ?? bars(e, v);
 }
 
+const wavy = (e: Eq) => { let w = false; walk(e, n => { if (n.k === 'fn' && ['sin', 'cos', 'tan'].includes(n.name)) w = true; }); return w; };
 /** several waves: written as one, or as a product, with its tangents and bottoms cleared if need be */
 function waves(e: Eq, v: string): Checked[] | null {
+  if (!wavy(e)) return null;
   const now = trigStep(e, v);
   if (now) return [now];
   const apart = tansApart(e, v), clear = clearLetterFractions(apart?.eq ?? e, v), then = clear && trigStep(clear.eq, v);

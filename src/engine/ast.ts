@@ -296,8 +296,13 @@ export function replace<T extends Node>(root: T, id: string, repl: Node): T {
 
 /** Structural key, ignoring ids. Equal keys = identical expressions. */
 export function key(n: Node): string {
-  return n.struck ? '(struck ' + keyOf(n) + ')' : keyOf(n);
+  if (!n.struck && (n.k === 'num' || n.k === 'sym')) return keyOf(n);
+  let k = KEYS.get(n);
+  if (k === undefined) KEYS.set(n, (k = n.struck ? '(struck ' + keyOf(n) + ')' : keyOf(n)));
+  return k;
 }
+/** a node is never changed once made, so what it spells is worked out once */
+const KEYS = new WeakMap<Node, string>();
 function keyOf(n: Node): string {
   switch (n.k) {
     case 'num': return String(n.v);

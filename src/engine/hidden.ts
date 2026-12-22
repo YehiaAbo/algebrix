@@ -61,8 +61,17 @@ function valuesOf(n: Node, v: string): number[] {
   return at;
 }
 
-/** n as a polynomial in t (with 1/t allowed) when it is one in g with fractions for coefficients */
+/** n as a polynomial in t (with 1/t allowed) when it is one in g with fractions for coefficients. The
+ *  same piece turns up all over an equation, so what each one came to is kept while g is the same */
+let LAST: { g: string; found: Map<string, Node | null> } = { g: '', found: new Map() };
 function whole(n: Node, g: Node, t: string, v: string): Node | null {
+  const by = `${key(g)} ${t} ${v}`, k = key(n);
+  if (LAST.g !== by) LAST = { g: by, found: new Map() };
+  let w = LAST.found.get(k);
+  if (w === undefined) LAST.found.set(k, (w = fitted(n, g, t, v)));
+  return w && fresh(w);
+}
+function fitted(n: Node, g: Node, t: string, v: string): Node | null {
   if (symbols(n).some(s => s !== v && s !== 'e' && s !== 'π') || symbols(g).some(s => s !== v && s !== 'e' && s !== 'π')) return null;
   const f: number[] = [], h: number[] = [], A = valuesOf(n, v);
   valuesOf(g, v).forEach((b, i) => {
@@ -131,8 +140,9 @@ export function inTermsOf(n: Node, g: Node, t: string, v: string): Node | null {
     const rest = whole(add(left), g, t, v);
     return rest ? { ...n, terms: [...(parts.filter(Boolean) as Node[]), ...(rest.k === 'add' ? rest.terms : [rest])] } : null;
   }
-  const ks = children(n).map(c => inTermsOf(c, g, t, v));
-  return ks.every(Boolean) ? withChildren(n, ks as Node[]) : null;
+  const ks: Node[] = [];
+  for (const c of children(n)) { const k = inTermsOf(c, g, t, v); if (!k) return null; ks.push(k); }
+  return withChildren(n, ks);
 }
 
 /* ---------- which piece to name ---------- */
@@ -221,13 +231,12 @@ export function seeThrough(e: Eq, v: string, taken: string[] = []): Seen[] {
   if (relOf(e) !== '=' || occurrences(e, v) < 2 || symbols(e).some(s => s !== v && s !== 'e' && s !== 'π')) return [];
   const t = freeLetter(e, taken);
   const out: { s: Seen; size: number }[] = [];
+  const gap = add([fresh(e.lhs), negate(fresh(e.rhs))]);
   for (const g of pieces(e, v)) {
-    let n = inTermsOf(e, g, t, v) as Eq | null;
-    if (!n) { const z = whole(add([fresh(e.lhs), negate(fresh(e.rhs))]), g, t, v); if (z) n = eq(z, num(0)); }
+    // √x + √(x + 7) + 2√(x² + 7x) = 35 − 2x: plainer with both sides together
+    const both = whole(gap, g, t, v), n = (inTermsOf(e, g, t, v) as Eq | null) ?? (both && eq(both, num(0)));
     if (!n || !has(n, t)) continue;
     let next = eq(simplify(n.lhs, newHints()), simplify(n.rhs, newHints()));
-    // √x + √(x + 7) + 2√(x² + 7x) = 35 − 2x: plainer with both sides together
-    const both = whole(add([fresh(e.lhs), negate(fresh(e.rhs))]), g, t, v);
     if (both && weight(eq(both, num(0)), t) < weight(next, t) - 6) next = eq(both, num(0));
     if (!has(next, t) || key(next) === key(e)) continue;
     // a name for everything at once (t = the whole side) says nothing new
