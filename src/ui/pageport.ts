@@ -13,6 +13,7 @@ import { layout } from '../render/layout';
 import { Stage, Transition } from '../render/stage';
 import { homeOf, place } from './sheet';
 import { notationAt, noteTex } from './notation';
+import { labelTex } from './mathlabel';
 import { sound } from './sound';
 import { Flight, fly } from './flight';
 import { treeOf } from './tree';
@@ -130,8 +131,8 @@ export class PagePort implements WorkPort {
     const i = this.slotOf(work);
     if (i < 0) return null;
     const s = this.app.slots[i], st = s.steps[s.at], all = answersTex(this.app, i);
-    if (all) return { eq: st.eq, latex: all, rule: s.steps[splitAt(this.app, s) + 1]?.label ?? '' };
-    return { eq: st.eq, latex: toLatex(st.eq), rule: s.at === 0 ? '' : st.label, ...equals(s.steps, s.at) };
+    if (all) return { eq: st.eq, latex: all, rule: labelTex(s.steps[splitAt(this.app, s) + 1]?.label ?? '') };
+    return { eq: st.eq, latex: toLatex(st.eq), rule: s.at === 0 ? '' : labelTex(st.label), ...equals(s.steps, s.at) };
   }
 
   current(work: string) { return this.lineOf(work); }
@@ -202,7 +203,7 @@ export class PagePort implements WorkPort {
   linesOf(s: Slot, whole = false): StepLine[] {
     const a = this.app, all = answersTex(a, a.slots.indexOf(s)), end = all ? splitAt(a, s) : whole ? s.steps.length - 1 : s.at;
     // a tidying step (played by itself after a move, or a simplify) is minor: Key steps on the page leave it out
-    const path: StepLine[] = s.steps.slice(1, end + 1).map((st, i) => ({ id: st.id ?? '', latex: toLatex(st.eq), rule: st.label, ...equals(s.steps, i + 1), minor: !!st.auto || /^(simplify|tidy|arrange|reorder|standard order|collect)/i.test(st.label) || (st.rule === 'simplify' && st.label.includes(' = ')) }));
+    const path: StepLine[] = s.steps.slice(1, end + 1).map((st, i) => ({ id: st.id ?? '', latex: toLatex(st.eq), rule: labelTex(st.label), ...equals(s.steps, i + 1), minor: !!st.auto || /^(simplify|tidy|arrange|reorder|standard order|collect)/i.test(st.label) || (st.rule === 'simplify' && st.label.includes(' = ')) }));
     if (all) path.push({ id: 'answers', latex: all, rule: this.lineOf(s.uid!)!.rule, minor: false });
     return path;
   }

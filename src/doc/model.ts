@@ -266,7 +266,7 @@ function alignLine(latex: string, rule?: string, bare = false): string {
   const at = relAt(latex);
   const lhs = bare || at < 0 ? '' : latex.slice(0, at).trim();
   const body = at < 0 ? `&${latex}` : `${lhs ? lhs + ' ' : ''}&${latex.slice(at)}`;
-  return rule ? `${body} && \\text{${texText(rule)}}` : body;
+  return rule ? `${body} && \\text{${texTitle(rule)}}` : body;
 }
 
 /** refs: what each label is, so a reference to a box says Theorem~\ref and one to an equation \eqref */

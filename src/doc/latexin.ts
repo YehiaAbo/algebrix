@@ -452,7 +452,7 @@ function rows(inner: string, macros: Macros, pairs = true): { latex: string; rul
     const label = labelIn(raw), tag = /\\tag\*?\s*\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(raw)?.[1].trim();
     const meta = { ...(/\\(?:nonumber|notag)\b/.test(raw) ? { off: true as const } : {}), ...(label ? { label } : {}), ...(tag ? { tag } : {}) };
     let rule = '';
-    const note = /&&\s*\\text\{([^{}]*)\}\s*$/.exec(r);
+    const note = /&&\s*\\text\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}\s*$/.exec(r);
     if (note) { rule = note[1]; r = r.slice(0, note.index); }
     // two equations side by side on a row (x &= 1 & y &= 2): the & between them is a space between them
     let n = 0;

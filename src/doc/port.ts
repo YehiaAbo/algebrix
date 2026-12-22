@@ -5,7 +5,7 @@
 /** what a card in the menu above maths types: what it looks like, its name, and LaTeX ($ = cursor) */
 export interface Suggestion { look: string; name: string; tex: string }
 
-/** a line of the work: its maths and the move that made it. equal: it is an expression that equals the
+/** a line of the work: its maths and the move that made it (words, with maths between $). equal: it is an expression that equals the
  *  line before it, so a book writes = in front */
 export interface WorkLine { latex: string; rule: string; equal?: true }
 

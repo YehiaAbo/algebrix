@@ -6,8 +6,8 @@ const SMOOTH = 'cubic-bezier(.3,.6,.2,1)';
 
 /** a symbol, or a bar or root sign, of a row as it stands: its left end and middle, in the paper's own pixels */
 interface Piece { key: string; el: HTMLElement; x: number; y: number; w: number; bar: boolean }
-/** a row: its maths, the move beside it, and where its page starts */
-export interface Row { says: string; live: boolean; els: HTMLElement[]; name?: HTMLElement; pieces: Piece[]; page: [number, number] }
+/** a row: its maths, the move beside it (words and maths), and where its page starts */
+export interface Row { says: string; live: boolean; els: HTMLElement[]; names: HTMLElement[]; pieces: Piece[]; page: [number, number] }
 
 /** which old piece each new one was: the ones that kept their order, then the ones that changed places,
  *  then a second copy of one there already (never of a sign: a new minus is new); -1 for a new one. Pure */
@@ -47,12 +47,13 @@ export function rowsOf(host: HTMLElement, id: string): Row[] {
   const k = host.getBoundingClientRect().width / host.offsetWidth || 1, by = new Map<number, HTMLElement[]>();
   host.querySelectorAll<HTMLElement>(`.tx-m[data-id="${id}"]`).forEach(e => { const at = +(e.dataset.run ?? 0); by.set(at, [...(by.get(at) ?? []), e]); });
   // (by where they are set, not where they are on their way there: a sliding row passes the others' names)
-  const names = [...host.querySelectorAll<HTMLElement>(`.tx-t[data-id="${id}"]`)];
+  const names = [...host.querySelectorAll<HTMLElement>(`.tx-t[data-id="${id}"], .tx-m:not([data-id])`)];
+  const beside = (n: HTMLElement, y: number) => { const fs = parseFloat(n.style.fontSize); return n.dataset.y ? Math.abs(Number(n.dataset.y) - y) < 0.5 : Math.abs(y - parseFloat(n.style.top) - fs) < fs / 2; };
   return [...by].sort((a, b) => a[0] - b[0]).map(([, els]) => {
     const y = Number(els[0].dataset.y), page = els[0].parentElement!.getBoundingClientRect();
     return {
       says: els.map(e => `${e.textContent}#${e.getElementsByTagName('*').length}`).join(), live: els[0].classList.contains('tx-live'), els,
-      name: names.find(n => { const fs = parseFloat(n.style.fontSize); return n.parentElement === els[0].parentElement && Math.abs(y - parseFloat(n.style.top) - fs) < fs / 2; }), pieces: els.flatMap(e => piecesOf(e, k)), page: [page.left / k, page.top / k],
+      names: names.filter(n => n.parentElement === els[0].parentElement && beside(n, y)), pieces: els.flatMap(e => piecesOf(e, k)), page: [page.left / k, page.top / k],
     };
   });
 }
@@ -61,7 +62,7 @@ export function rowsOf(host: HTMLElement, id: string): Row[] {
 export interface Landing { copy: HTMLElement; place: () => DOMRect | null; land: () => void }
 export function landings(host: HTMLElement, id: string): Landing[] {
   const k = host.getBoundingClientRect().width / host.offsetWidth || 1;
-  return rowsOf(host, id).filter(r => !r.live).map(({ els, name }) => {
+  return rowsOf(host, id).filter(r => !r.live).map(({ els, names }) => {
     const run = els[0].dataset.run, find = () => [...host.querySelectorAll<HTMLElement>(`.tx-m[data-id="${id}"]`)].filter(e => e.dataset.run === run);
     const place = () => {
       const rs = find().map(e => e.getBoundingClientRect()).filter(r => r.width);
@@ -81,14 +82,14 @@ export function landings(host: HTMLElement, id: string): Landing[] {
       Object.assign(c.style, { left: `${(r.left - (at?.left ?? 0)) / k}px`, top: `${(r.top - (at?.top ?? 0)) / k}px` });
       copy.append(c);
     });
-    const hide = (v: string) => [...find(), ...(name ? [name] : [])].forEach(e => { e.style.visibility = v; });
+    const hide = (v: string) => [...find(), ...names].forEach(e => { e.style.visibility = v; });
     hide('hidden');
     return { copy, place, land: () => {
       hide('');
       const row = rowsOf(host, id).find(r => r.els[0].dataset.run === run);
       if (!row) return;
       dry(row, 0);
-      row.name?.animate([{ transform: 'translateY(4px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: ms(260), easing: SMOOTH, fill: 'backwards' });
+      named(row, 0);
     } };
   });
 }
@@ -150,7 +151,11 @@ function dry(row: Row, wait: number) {
   const x0 = Math.min(...row.pieces.map(p => p.x)), w = Math.max(1, ...row.pieces.map(p => p.x - x0));
   const wet = (el: HTMLElement, late: number) => el.animate([{ color: 'var(--sel)' }, { color: 'var(--ink)' }], { duration: ms(420), delay: wait + late, easing: 'ease-out', fill: 'backwards' });
   for (const p of row.pieces) wet(p.el, ms(260) * (p.x - x0) / w);
-  if (row.name) wet(row.name, ms(260));
+  for (const n of row.names) wet(n, ms(260));
+}
+/** its move's name rises into place beside it */
+function named(row: Row, wait: number) {
+  for (const n of row.names) n.animate([{ transform: 'translateY(4px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: ms(260), delay: wait, easing: SMOOTH, fill: 'backwards' });
 }
 
 /** the rows of a line of maths were set again. was: how they stood before. The ones new on the paper come
@@ -167,7 +172,7 @@ export function flow(host: HTMLElement, id: string, was: Row[]) {
     if (old) { if (old.live && !r.live) dry(r, wait); return; }
     const from = r.live ? stood ?? now[i - 1] : was.length === now.length && off.has(was[i]) ? was[i] : now[i - 1];
     if (from) travel(r, from, wait, off.delete(from));
-    r.name?.animate([{ transform: 'translateY(4px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: ms(260), delay: wait, easing: SMOOTH, fill: 'backwards' });
+    named(r, wait);
     if (!r.live) { dry(r, wait); k++; }
   });
   for (const r of off) leave(r, new Set(), [], above);

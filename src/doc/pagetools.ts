@@ -2,6 +2,8 @@
 import { Doc, Block, MBlock, Run, relAt, lhsOf } from './model';
 import { Suggestion } from './port';
 import { MathField } from '../ui/mathfield';
+import { escapeHtml } from '../ui/shared';
+import { mathHtml } from './tex/render';
 
 /** what a paper writes upright besides sin, ln, lim…: \det A, \max, \ker T (inf is ∞ when typed, so not here) */
 export const OPERATORS = 'det dim ker max min gcd lcm deg arg sup hom Pr lg arcsec arccsc arccot sech csch coth';
@@ -123,6 +125,9 @@ export function workable(rows: string[], k: number): string {
   if (relAt(latex) === 0) for (let j = k - 1; j >= 0; j--) { const l = relAt(rows[j]) < 0 ? rows[j].trim() : lhsOf(rows[j]); if (l) { latex = `${l}${latex}`; break; } }
   return latex;
 }
+
+/** a move's name with the maths between its $ drawn */
+export const nameHtml = (rule: string) => rule.split(/(\$[^$]*\$)/).map((p, k) => (k % 2 ? mathHtml(p.slice(1, -1), false) : escapeHtml(p))).join('');
 
 /** the last row of a derivation (or row k), as the stage would say it: in full, or, when an expression is being
  *  worked out (x² + y², then = 29), only what it has come to */

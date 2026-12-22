@@ -20,7 +20,7 @@ import { parse, latex } from './mathed/tree';
 import * as barPart from './pagebar';
 import * as refsPart from './pagerefs';
 import * as workPart from './pagework';
-import { keepSame, caretAtEdge, marked, STORE, idle, caretTo, Where, relX, asRow, lastLine, DocFile, mathBeside, Sug, bareClip, insertAtCaret, OPERATORS, noteEl, caretAfterChild, grow, download } from './pagetools';
+import { keepSame, nameHtml, caretAtEdge, marked, STORE, idle, caretTo, Where, relX, asRow, lastLine, DocFile, mathBeside, Sug, bareClip, insertAtCaret, OPERATORS, noteEl, caretAfterChild, grow, download } from './pagetools';
 import { motion } from './papertools';
 import { ms } from '../ui/prefs';
 
@@ -573,7 +573,7 @@ export class Page implements PageEvents {
         // set as the book would under the line above: = the rest
         const eqX = Number(box.dataset.eqx);
         box.style.clipPath = lhsOf(cur.latex) && lhsOf(cur.latex) === lhsOf(last) && Number.isFinite(eqX) ? bareClip(eqX, px) : '';
-        rule.textContent = cur.rule;
+        rule.innerHTML = nameHtml(cur.rule);
         this.alignRows(el);
         // the paper draws the same line, set as TeX sets it
         if (this.view === 'visual' && !this.liveDraw) this.liveDraw = requestAnimationFrame(() => { this.liveDraw = 0; this.paper.draw(); });
@@ -634,7 +634,7 @@ export class Page implements PageEvents {
     host.className = 'pm-line';
     const note = document.createElement('span');
     note.className = 'pl-rule';
-    note.textContent = rule;
+    note.innerHTML = nameHtml(rule);
     row.append(host, note);
     const f = mathField(host, { onKey: e => this.mathKey(e, row, f, i), placeholder: i ? '' : 'maths', operators: OPERATORS });
     f.setLatex(latex);

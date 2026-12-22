@@ -3,6 +3,7 @@
 // doesn't read as maths stays as it was written. Every place that shows maths inside words (the bar,
 // messages, conditions, the graph's caption) goes through here, so none of it shows as typed code.
 import { OPERATORS, parseLabel } from '../engine/parse';
+import { toLatex } from '../engine/latex';
 import { Node, find, children, withChildren, sym } from '../engine/ast';
 import { layout } from '../render/layout';
 import { Stage } from '../render/stage';
@@ -145,6 +146,27 @@ export function mathLabel(text: string, size = 13, maxH?: number): DocumentFragm
 /** a sentence (a message, a caption) with its maths drawn as maths; lone letters and numbers stay words */
 export function mathProse(text: string, size = 13): DocumentFragment {
   return build(text, size, true);
+}
+
+/** a symbol of a label as LaTeX */
+const SIGN: Record<string, string> = {
+  'Σ': '\\sum', '∏': '\\prod', '∫': '\\int', '÷': '\\div', '×': '\\times', '±': '\\pm', '√': '\\surd', '·': '\\cdot', '≠': '\\neq', '↔': '\\leftrightarrow',
+  '∈': '\\in', '→': '\\to', '≈': '\\approx', '≤': '\\le', '≥': '\\ge', '∞': '\\infty', '−': '-',
+};
+const signs = (s: string) => s
+  .replace(/([A-Za-z])([₀-₉]+)/g, (_, l: string, d: string) => `$${l}_{${[...d].map(c => c.charCodeAt(0) - 0x2080).join('')}}$`)
+  .replace(/[Σ∏∫÷×±√·≠↔∈→≈≤≥∞−]/g, c => `$${SIGN[c]}$`);
+
+/** the label as a paper writes it: words, with its maths as LaTeX between $ (a lone number is a word) */
+export function labelTex(text: string): string {
+  return pieces(text, false).map(p => {
+    if (typeof p === 'string') return signs(p);
+    if (/^\d+$/.test(p.math) && !p.sym) return p.math;
+    try {
+      const tex = toLatex(parseLabel(p.math));
+      return `$${p.sym ? `${SIGN[p.sym] ?? p.sym} ` : ''}${p.either ? tex.replace('-', '\\pm ') : tex}$`;
+    } catch { return signs(p.math); }
+  }).join('');
 }
 
 /** maths written as text inside HTML: marks it so `upgradeMath` draws it */

@@ -1077,7 +1077,9 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
     L = split.map(s => (s.left ? m(s.left, true) : { w: 0, h: 0, d: 0 }));
     split.forEach((s, k) => { if (!s.left) R[k] = m(`{}${s.right}`, true); });
   }
-  const T = rules.map(r => (r ? measure(F.rm, r) : { w: 0, h: 0, d: 0 }));
+  // a move's name: words and maths, no caret in it
+  const T = rules.map(r => headBits(r, F.rm, m, b.id));
+  for (const t of T) for (const d of t.draws) if (d.k === 'text') { delete d.from; delete d.at; }
   const lw = Math.max(...L.map(x => x.w)), rw = Math.max(...R.map(x => x.w)), tw = Math.max(...T.map(x => x.w));
   const pairs = rules.some(r => r) ? 2 : 1;
   const gap = (TEXT.width - lw - rw - tw) / (pairs + 1);
@@ -1098,7 +1100,7 @@ function display(v: VList, b: MBlock, refs: Map<string, { text: string }>, m: Me
       if (split[k].left) draws.push({ k: 'math', x: left + lw - L[k].w, y: 0, latex: split[k].left, display: true, w: L[k].w, h: L[k].h, d: L[k].d, id: b.id, from: k });
       draws.push({ k: 'math', x: left + lw, y: 0, latex: `{}${split[k].right}`, display: true, w: R[k].w, h: R[k].h, d: R[k].d, id: b.id, from: k });
     }
-    if (rules[k]) draws.push({ k: 'text', x: left + lw + rw + gap, y: 0, s: rules[k], face: F.rm, id: b.id });
+    for (const d of T[k].draws) draws.push({ ...d, x: (d as { x: number }).x + left + lw + rw + gap } as Draw);
     if (live[k]) for (const d of draws) (d as { live?: true }).live = true;
     // (equation round aligned: one number, centred on the rows; between the middle two when they are even)
     const mid = (rows.length - 1) / 2;
@@ -1123,6 +1125,7 @@ export function wants(doc: Doc): [string, boolean][] {
     if (b.k === 'p') { for (const r of b.runs) if (r.t === 'math') out.push([r.latex, false]); }
     else if (b.k === 'math' && !/^\s*\\begin\{(?:tabular|tikzcd)/.test(b.latex)) {
       if (!b.lines.length) { out.push([b.latex, true]); continue; }
+      for (const l of b.lines) for (const [n] of l.rule.matchAll(/\$[^$]+\$/g)) out.push([n.slice(1, -1), false]);
       for (const r of [b.latex, ...b.lines.map(l => l.latex)]) { const s = splitRow(r); if (s.left) out.push([s.left, true]); out.push([`{}${s.right}`, true]); }
     }
   }

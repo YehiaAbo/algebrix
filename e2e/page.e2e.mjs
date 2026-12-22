@@ -553,7 +553,7 @@ See Appendix~\ref{p}.
     await wait(200);
     b = (await doc(p)).blocks[0];
     let tex = await p.evaluate(() => window.algebrix.pagePort.page.latex());
-    assert(b.lines[0].hide && !/7-3/.test(tex) && tex.includes('2x &=4'), `the line is off the paper, the next has its left side back: ${tex}`);
+    assert(b.lines[0].hide && !/&=7-3/.test(tex) && tex.includes('2x &=4'), `the line is off the paper, the next has its left side back: ${tex}`);
     const faint = await p.evaluate(() => document.querySelector('.pb.math .pl:nth-child(2)').classList.contains('off'));
     assert(faint, 'still on the page, faint');
     await p.click('.page-tools button[data-k="hide"]');
@@ -1401,7 +1401,7 @@ The square commutes:
   async 'the paper moves with the work: lines fly there and back, a step travels in its pieces, dots in the tree choose the lines'(h) {
     const { load, p, key, assert, wait, until } = h;
     const aim = t => p.evaluate(t => { const a = window.algebrix, hits = []; const go = n => { if (!n || typeof n !== 'object') return; if (n.k && n.k !== 'eq' && window.toText(n) === t) hits.push(n.id); for (const v of Object.values(n)) Array.isArray(v) ? v.forEach(go) : go(v); }; go(a.eq); a.select(hits[0]); }, t);
-    const rows = () => p.evaluate(() => { const g = {}; document.querySelectorAll('.tx-pages .tx-m').forEach(m => { const k = m.dataset.y; g[k] = (g[k] ?? '') + m.textContent.replace(/−/g, '-') + (m.matches('.tx-live') ? '*' : m.matches('.tx-here') ? '!' : ''); }); return Object.values(g).join(' ; '); });
+    const rows = () => p.evaluate(() => { const g = {}; document.querySelectorAll('.tx-pages .tx-m[data-id]').forEach(m => { const k = m.dataset.y; g[k] = (g[k] ?? '') + m.textContent.replace(/−/g, '-') + (m.matches('.tx-live') ? '*' : m.matches('.tx-here') ? '!' : ''); }); return Object.values(g).join(' ; '); });
     const dots = () => p.evaluate(() => { const by = {}; document.querySelectorAll('#tree .titem[data-id]').forEach(t => { const s = window.algebrix.slot.steps.findIndex(x => x.id === t.dataset.id); by[s] = t.querySelector('.tink')?.className.slice(5) ?? '-'; }); return Object.values(by).join(' '); });
     const clean = () => p.evaluate(() => document.querySelectorAll('.flying, .tx-gone, .stage.awaits').length + [...document.querySelectorAll('.tx-pages .tx-m')].filter(m => m.style.visibility === 'hidden').length);
     await load('3x + 6 = 2x + 11');
