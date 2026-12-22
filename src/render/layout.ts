@@ -1,7 +1,7 @@
 // Math layout: turns a tree into positioned glyphs. Every glyph carries a stable
 // key derived from node ids, and the ids of all nodes that own it, so the stage
 // can animate glyphs between layouts and draw selection boxes.
-import { Node, FN_TEXT, isDiff, isDiff2, isLeibniz2, logBase } from '../engine/ast';
+import { Node, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, logBase } from '../engine/ast';
 import { isNeg, absOf, signKey } from '../engine/terms';
 
 export type GlyphKind = 'text' | 'sign' | 'eq' | 'bar' | 'paren' | 'rad' | 'int' | 'sum' | 'prod';
@@ -289,6 +289,7 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
       return stack(L(n.num, ss, me, c), L(n.den, ss, me, c), s, n.id, me, from);
     }
     case 'deriv': {
+      if (n.under) return row([text('d', s, `du${n.id}`, me, false, from && `du${from}`), 0.02 * s, parens(L(n.arg, s, me, c), s, n.id, me, from)]);
       // d/dx as a small fraction, then what is differentiated
       const ss = fracSize(s, c);
       const d = n.partial ? '∂' : 'd';
@@ -301,14 +302,16 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
     }
     case 'int': {
       // ∫ as tall as what it integrates, bounds at its top and bottom right, then f and dx
-      const a = L(n.arg, s, me, c);
-      const wrap = n.arg.k === 'add' || n.arg.k === 'neg';
+      // against d(g) (engine/under.ts): what is beside it, then d and what is under it
+      const D = dOf(n), f = beside(n), lone = !!D && f.k === 'num' && f.v === 1;
+      const a = L(f, s, me, c);
+      const wrap = f.k === 'add' || f.k === 'neg';
       const body = wrap ? parens(a, s, n.id, me, from) : a;
       // taller than what it holds, like a typeset ∫, and slanted
       // nested integrals all stand as tall as the innermost one's inside
-      let core: Node = n.arg;
+      let core: Node = f;
       while (core.k === 'int') core = core.arg;
-      const sized = core === n.arg ? body : L(core, s, me, c);
+      const sized = core === f ? body : L(core, s, me, c);
       // centred on the math axis like a typeset one, never shorter than TeX's display ∫ (2.2 em)
       const half = Math.max(sized.asc - AXIS * s, sized.desc + AXIS * s) + 0.25 * s;
       const top = Math.max(half + AXIS * s, 1.36 * s), bot = Math.max(half - AXIS * s, 0.86 * s);
@@ -321,6 +324,11 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
         const hi = L(n.hi, ss, me, c), lo = L(n.lo, ss, me, c);
         const bw = Math.max(hi.w, lo.w);
         op = { w: w + 0.1 * s + bw, asc: Math.max(top, top - 0.1 * s + hi.asc), desc: Math.max(bot, bot + lo.desc - 0.1 * s), gs: [sign, ...shift(hi, w + 0.1 * s, -top + hi.asc - 0.05 * s), ...shift(lo, w * 0.55, bot - lo.desc + 0.05 * s)] };
+      }
+      if (D) {
+        const of = n.arg === D ? [...me, D.id] : [...me, n.arg.id, D.id];
+        const dg = row([text('d', s, `id${n.id}`, of, false, from && `id${from}`), 0.02 * s, parens(L(D.arg, s, of, c), s, D.id, of)]);
+        return row(lone ? [op, 0.2 * s, dg] : [op, 0.2 * s, body, 0.16 * s, dg]);
       }
       const dx = row([text('d', s, `id${n.id}`, me, false, from && `id${from}`), 0.02 * s, text(n.v, s, `iv${n.id}`, me, true, from && `iv${from}`)]);
       return row([op, 0.2 * s, body, 0.16 * s, dx]);

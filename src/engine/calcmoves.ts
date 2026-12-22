@@ -20,6 +20,7 @@ import { backwardsStep } from './backwards';
 import { zetaSum } from './zeta';
 import { trick } from './definite';
 import { Sub } from './substitutions';
+import { comeOut, readOff } from './under';
 import { bySeries, strips, sumAsIntegral } from './swaps';
 import { isNum, isZero } from './small';
 import { limit2Step, limitStep, passed, splitSummand, squeezedSum, telescopeSummand } from './limits';
@@ -304,6 +305,10 @@ function work(e: Eq, subs: Record<string, Node>, backwards: boolean): { steps: C
       if (!u) break;
       r = backSub(cur, u, active[u]);
       delete active[u];
+    } else if (t.k === 'deriv' && t.under) {
+      // ∫ f d(g): read off in g, or d(g) worked out and the rules as usual
+      const T = findPath(cur, t.id)!.filter((n): n is Int => n.k === 'int').pop()!, out = readOff(cur, T);
+      r = out && !isErr(out) ? out : checked(cur, comeOut(cur, t.id) as Checked);
     } else if (t.k === 'deriv') r = derivStep(cur, t.id);
     else if (t.k === 'lim' && t.v.includes(',')) {
       // two letters: a plug-in, a squeeze, or two paths that disagree (which ends it)

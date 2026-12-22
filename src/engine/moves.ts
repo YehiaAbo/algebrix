@@ -16,6 +16,7 @@ import { checkSets } from './sets';
 import { toText } from './print';
 import { parseExpr, SETS } from './parse';
 import { foldBack } from './series';
+import { comeOut, goUnder, loneD, partsAt, readOff, trade } from './under';
 
 export interface MoveOk {
   eq: Eq;
@@ -197,6 +198,8 @@ function distribute(e: Eq, sel: string | null): MoveResult {
 
 /* ---------- simplify the selection ---------- */
 function simplifyMove(e: Eq, sel: string | null): MoveResult {
+  const done = loneD(e, sel);
+  if (done) return readOff(e, done)!;
   const h = newHints();
   // a written-out Σ or ∏ in reach goes back into the one it was written from: its numbers are a
   // pattern being shown, not terms to add up (user 2026-11-28)
@@ -367,6 +370,9 @@ function slideCalc(e: Eq, sel: string | null, dir: -1 | 1): MoveResult | null {
   if (!at) return null;
   const { node, parent, path } = at;
   const label = (what: string) => ({ hints: newHints(), factor: one, select: node.id, label: what });
+  // a factor beside the d of an integral goes under it, and what is under it comes out
+  const d = dir === 1 ? goUnder(e, sel) : comeOut(e, sel);
+  if (d) return d;
   // d/dt ∫ f dx → ∫ ∂f/∂t dx, and back
   if (dir === 1 && node.k === 'deriv' && node.arg.k === 'int' && !node.partial) {
     const I = node.arg, t = node.v;
@@ -509,7 +515,10 @@ function vertical(e: Eq, sel: string | null, dir: -1 | 1): MoveResult {
   return { error: `Shift + ↑ lifts a factor from under the bar, a number in front of a log into its power, or a bottom bound to the top. ${toText(node)} is none of those.` };
 }
 
+/** x: the two sides trade places; aimed in an integral against d(g), what is beside it and g do (by parts) */
 export function swapSides(e: Eq, sel: string | null): MoveResult {
+  const T = partsAt(e, sel);
+  if (T) return trade(e, T);
   return { eq: eq(e.rhs, e.lhs), label: 'swap sides', hints: newHints(), factor: () => -1, select: sel };
 }
 

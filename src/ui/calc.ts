@@ -1,6 +1,6 @@
 // The calculus hub (C): derivatives a rule at a time, limits, both sides, critical points.
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
-import { find, relOf, key, Eq, Node, Sum, sym, symbols, walk, int, num, lim, cloneFresh, eq as mkEq, grad, fieldOp, findPath, replace } from '../engine/ast';
+import { find, relOf, key, Eq, Node, Sum, sym, symbols, walk, int, num, lim, cloneFresh, dOf, eq as mkEq, grad, fieldOp, findPath, replace } from '../engine/ast';
 import { toText } from '../engine/print';
 import { parseExpr } from '../engine/parse';
 import { odeKind, separate, linearSteps, generalSolution } from '../engine/ode';
@@ -17,6 +17,7 @@ import { dependsOn } from '../engine/calculus';
 import { ratioTest, taylor } from '../engine/seriesmoves';
 import { intStep, uSub, uCandidate, byParts, plugBounds } from '../engine/integrate';
 import { averaged, reflect, target } from '../engine/symmetry';
+import { underD } from '../engine/under';
 import { otherAxis } from '../engine/substitutions';
 import { waysFor, Way } from '../engine/ways';
 import { knownIntegral } from '../engine/knownint';
@@ -67,7 +68,9 @@ export function calcTechniques(this: App): Tech[] {
   const bv = bothVar(eq, this.sel);
 
   // Derivatives
-  if (has(eq, 'deriv')) {
+  let rate = false;
+  walk(eq, n => { if (n.k === 'deriv' && !n.under) rate = true; });
+  if (rate) {
     const r = derivStep(eq, this.sel);
     add('Derivatives', { lead: true, key: 'd', label: isErr(r) ? 'next rule' : r.label, ok: !isErr(r), move: r, run: () => this.apply(derivStep(this.eq, this.sel), 1.1) });
     const def = definitionForm(eq, this.sel);
@@ -108,7 +111,7 @@ export function calcTechniques(this: App): Tech[] {
 
   // Integrals
   if (has(eq, 'int')) {
-    const r = intStep(eq, this.sel), u = uCandidate(eq, this.sel), b = byParts(eq, this.sel);
+    const r = intStep(eq, this.sel), b = byParts(eq, this.sel), held = target(eq, this.sel), inD = !!held && !!dOf(held), u = inD ? null : uCandidate(eq, this.sel);
     add('Integrals', { lead: true, key: 'i', label: isErr(r) ? 'integrate' : r.label, ok: !isErr(r), why: isErr(r) ? r.error : undefined, move: r, run: () => this.apply(intStep(this.eq, this.sel), 1.1) });
     add('Integrals', { key: 'b', label: isErr(b) ? 'by parts' : b.label, ok: !isErr(b), why: isErr(b) ? b.error : undefined, move: b, run: () => this.apply(byParts(this.eq, this.sel), 1.1) });
     // by parts with each other factor as u: you choose, the card shows where each one leads (it was Tab's)
@@ -116,7 +119,10 @@ export function calcTechniques(this: App): Tech[] {
     let I: Node | null = aimed?.k === 'int' ? aimed : null;
     if (!I) walk(eq, n => { if (!I && n.k === 'int') I = n; });
     const T = I as Extract<Node, { k: 'int' }> | null;
-    if (T && T.arg.k === 'mul') for (const f of T.arg.factors.filter(f => dependsOn(f, T.v))) {
+    // a factor under the d: the aimed one, or the one that is the d of something written beside it
+    const D = underD(eq, this.sel);
+    if (D) add('Integrals', { lead: true, key: out.some(t => t.key === 'd') ? '' : 'd', label: D.label, ok: true, move: D, run: () => { const d = underD(this.eq, this.sel); if (d) this.apply(d, 1.1); } });
+    if (T && !inD && T.arg.k === 'mul') for (const f of T.arg.factors.filter(f => dependsOn(f, T.v))) {
       const o = byParts(eq, f.id);
       if (!isErr(o) && (isErr(b) || key(o.eq) !== key(b.eq))) { const id = f.id; add('Integrals', { key: '', label: o.label, ok: true, move: o, run: () => this.apply(byParts(this.eq, id), 1.1) }); }
     }
@@ -132,8 +138,8 @@ export function calcTechniques(this: App): Tech[] {
     // the same area with x and y changing places, when the inside can be undone
     const turned = isErr(r) && T?.lo ? otherAxis(eq, T) : null;
     if (turned && !isErr(turned)) add('Integrals', { key: 'y', label: 'read along the other axis', ok: true, move: turned, run: () => { const I = target(this.eq, this.sel); if (I) this.apply(otherAxis(this.eq, I), 1.1); } });
-    if (T) this.addWays(T, w => add('Integrals', w));
-    add('Integrals', { key: 'u', label: u ? `u-substitution: u = ${toText(u)}` : 'u-substitution', shortcut: true, ok: !!u, move: u ? uSub(eq, this.sel).move : undefined, why: u ? undefined : (() => { const m = uSub(eq, this.sel).move; return isErr(m) ? m.error : undefined; })(), run: () => this.uSubShortcut() });
+    if (T && !inD) this.addWays(T, w => add('Integrals', w));
+    if (!inD) add('Integrals', { key: 'u', label: u ? `u-substitution: u = ${toText(u)}` : 'u-substitution', shortcut: true, ok: !!u, move: u ? uSub(eq, this.sel).move : undefined, why: u ? undefined : (() => { const m = uSub(eq, this.sel).move; return isErr(m) ? m.error : undefined; })(), run: () => this.uSubShortcut() });
   } else if (isEq && !diffs && bv) {
     const r = integrateBoth(eq, bv);
     add('Integrals', { key: 'i', label: `∫ both sides d${bv}`, ok: !isErr(r), why: isErr(r) ? r.error : undefined, move: r, run: () => this.integrateBothKey() });

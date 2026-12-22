@@ -129,6 +129,44 @@ export const tests = {
     await until(s => s.eq === '∫_{0}^{1} ∂/∂t(x^t) dx = y', 'd/dt inside');
   },
 
+  async 'Shift → past the last factor puts it under the d, Shift ← brings it out, x trades the two sides'(h) {
+    const { load, key, until, p, assert } = h, hints = () => p.locator('#hints').innerText();
+    await load('int 2x cos(x^2) dx');
+    await dig(h, 'x');
+    assert(/⇧→→/.test(await hints()), `the bar says how far it is to the d: ${await hints()}`);
+    await key('Shift+ArrowRight', 'Shift+ArrowRight');
+    await until(s => s.eq === '∫ cos(x^2) d(x^2)' && s.aim === 'd(x^2)', '2x dx is d(x²), and the aim is on it');
+    await key('Shift+ArrowLeft');
+    await until(s => /dx$/.test(s.eq) && /2x/.test(s.eq), 'out again');
+    await key('Shift+ArrowRight');
+    await until(s => s.eq === '∫ cos(x^2) d(x^2)', 'and under');
+    await dig(h, 'cos(x^2)');
+    await key('Shift+ArrowRight');
+    await until(s => s.eq === '∫ d(sin(x^2))', 'everything is under it');
+    await key('s');
+    await until(s => s.eq === 'sin(x^2) + C', '∫ and d undo each other');
+    await load('int x e^x dx');
+    await dig(h, 'e^x');
+    await key('Shift+ArrowRight');
+    await until(s => s.eq === '∫ x d(e^x)', 'eˣ dx is d(eˣ)');
+    assert(/by parts/.test(await hints()), 'x says what it does here');
+    await key('x');
+    await until(s => s.eq === 'xe^x − ∫ e^x dx', 'by parts');
+  },
+
+  async 'C offers the factor that belongs under the d, and reads the integral off in its letter'(h) {
+    const { load, key, until, p, assert } = h;
+    await load('int x/(x^2 + 1) dx');
+    await key('c', 'd');
+    await until(s => s.eq === '(1/2) ∫ 1/(x^2 + 1) d(x^2 + 1)', 'x dx = ½ d(x² + 1)');
+    await key('Escape');
+    await key('c');
+    const letters = await p.$$eval('#forms kbd', ks => ks.map(k => k.textContent.trim()));
+    assert(letters.includes('i') && letters.includes('b') && !letters.includes('u'), `only what fits: ${letters}`);
+    await key('i');
+    await until(s => /ln/.test(s.eq) && !/∫/.test(s.eq), 'read off');
+  },
+
   async 'C on an integral offers by parts with each choice of u, previewed'(h) {
     const { load, key, hold, until, p, assert } = h;
     await load('int x e^x dx');

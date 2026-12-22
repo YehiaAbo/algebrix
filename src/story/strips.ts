@@ -57,9 +57,9 @@ export function stretch(f: Fn1, along: Fn1[] = [], above: Fn1[] = []): [number, 
     const up = inner.filter(y => y > -1e-9).length / inner.length;
     const oneWay = along.every(g => { const vs = xs.map(g); if (!vs.every(Number.isFinite)) return false; const d = Math.sign(vs[vs.length - 1] - vs[0]); return d !== 0 && vs.every((v, i) => !i || d * (v - vs[i - 1]) >= -1e-9); });
     if (!oneWay || above.some(g => xs.some(x => !(g(x) >= -1e-9)))) continue;
-    // full of area, all of it above, with a shape to it (a flat line shows nothing), not far from 0
+    // full of area, all of it above, with a shape to it (a flat line shows nothing), from 0 or near it, on the right if it can
     const shut = [a, b].filter(x => Math.abs(f(x)) < 1e-6 * top).length;
-    const s = up * up * (0.35 + mean / top) * (Math.max(...inner) - Math.min(...inner) > 0.05 * top ? 1 : 0.6) * (1 + 0.3 * shut) / (1 + 0.04 * Math.abs(a + b));
+    const s = up * up * (0.35 + mean / top) * (Math.max(...inner) - Math.min(...inner) > 0.05 * top ? 1 : 0.6) * (1 + 0.3 * shut) / (1 + 0.04 * Math.abs(a + b)) * (a === 0 || b === 0 ? 1.3 : 1) * (a + b < -1e-9 ? 0.8 : 1);
     if (s > score + 1e-9) { score = s; best = [a, b]; }
   }
   return best;

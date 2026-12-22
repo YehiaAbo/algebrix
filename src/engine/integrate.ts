@@ -2,7 +2,8 @@
 // the bounds of a definite integral, and series (geometric sums, Taylor polynomials, the ratio
 // test). Checked like everything else: a definite integral by its value, an indefinite one by
 // its slope (calculus.ts and verify in moves.ts).
-import { Node, Eq, Int, At, num, sym, add, mul, neg, frac, pow, fn, call, int, at, lim, eq, findPath, replace, walk, cloneFresh, evaluate, symbols, key, Env, children, withChildren, sqrt as sqrtN, linkedTo, LETS } from './ast';
+import { Node, Eq, Int, At, num, sym, add, mul, neg, frac, pow, fn, call, int, at, lim, eq, findPath, replace, walk, cloneFresh, evaluate, symbols, key, Env, children, withChildren, sqrt as sqrtN, linkedTo, LETS, dOf } from './ast';
+import { readOff, trade } from './under';
 import { toText } from './print';
 import { dependsOn, derivative, substitute } from './calculus';
 import { checked, MoveOk, CheckedResult, isErr, indefiniteVars, sampleIn, domainOf } from './moves';
@@ -287,6 +288,7 @@ function noFormula(u: Node, v: string): string | null {
 export function intStep(e: Eq, sel: string | null): CheckedResult {
   const T = target(e, sel, 'int');
   if (!T) return { error: 'No integral here.' };
+  if (dOf(T)) return readOff(e, T) ?? { error: `What is beside d(${toText(dOf(T)!.arg)}) isn't one rule in it. x trades the two (by parts), Shift + ← brings it out of the d.` };
   const ftc = !T.lo && T.arg.k === 'deriv' && T.arg.v === T.v && !T.arg.partial;
   if (holdsCalc(T) && !ftc) return { error: 'Work out what is inside the integral first.' };
   if (!(T.lo && T.hi) && findPath(e, T.id)?.some(n => n !== T && n.k === 'int' && n.lo && n.hi)) return { error: 'The inside integral has no bounds, so its + C would end up inside the outer one. Give it bounds too.' };
@@ -558,7 +560,7 @@ function idleIn(n: Node, v: string, u: string): Node | null {
 }
 
 /** every piece of n that is c·gᵏ (checked at a few points) written c·uᵏ */
-function powersOf(n: Node, g: Node, v: string, u: string): Node {
+export function powersOf(n: Node, g: Node, v: string, u: string): Node {
   const xs = [0.37, 0.71, 1.13];
   const gv = xs.map(x => evaluate(g, { [v]: x }));
   if (!gv.every(y => Number.isFinite(y) && Math.abs(Math.abs(y) - 1) > 1e-6)) return n;
@@ -676,6 +678,7 @@ function slopeOfExp(fs: Node[], v: string): { U: Node; V: Node } | null {
 export function byParts(e: Eq, sel: string | null): CheckedResult {
   const T = target(e, sel, 'int');
   if (!T) return { error: 'No integral here.' };
+  if (dOf(T)) return checked(e, trade(e, T) as MoveOk);
   const tied = tiedIn(e, T);
   if (tied) return tied;
   const v = T.v;

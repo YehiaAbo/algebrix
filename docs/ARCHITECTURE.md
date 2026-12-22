@@ -133,6 +133,7 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `calcmoves.ts` | Derivative rules one at a time, kept apart from `calculus.ts` so each checks the other. |
 | `limits.ts`, `leading.ts` | The moves on lim (L'Hôpital, conjugates, squeezing); the leading term near a point or far out. |
 | `integrate.ts`, `trigint.ts` | Antiderivatives a rule at a time, u-sub, by parts, bounds; the ones with trig in them. |
+| `under.ts` | A factor under the d and out again (x dx = ½ d(x²)), an integral against d(g): read off in g, its two sides traded (by parts). |
 | `backwards.ts` | An integral read backwards: an answer built from the integral's own pieces with unknown numbers, solved for. `e` turns to it when the rules get stuck or take the long way. |
 | `definite.ts`, `symmetry.ts`, `substitutions.ts`, `knownint.ts`, `swaps.ts` | Definite integrals when no rule fits: split, by symmetry, by a substitution that isn't written, along the other axis, by name; Σ and ∫ trading places. |
 | `ways.ts` | The less common ways above that apply to one ∫, limit or Σ, by name: C's cards for them (`tests/ways.test.ts` checks that every such step of `e` is one). |

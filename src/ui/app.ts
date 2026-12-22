@@ -60,6 +60,7 @@ import * as graphPart from './graphwork';
 import * as givensPart from './givens';
 import * as againPart from './again';
 import { Aim, pathOf } from '../engine/again';
+import { goUnder, loneD, partsAt, placesFromD } from '../engine/under';
 import { cardMath, mathLabel, mathProse, upgradeMath } from './mathlabel';
 import { PagePort } from './pageport';
 import { dropStruck } from '../engine/series';
@@ -511,13 +512,16 @@ export class App {
       const m = moveAny(this.eq, this.sel);
       if (!isErr(m)) parts.push(`<span class="hint"><kbd>m</kbd> <span class="ml">${escapeHtml(m.label)}</span></span>`);
       for (const k of MOVE_KEYS.slice(1)) {
-        if (k.name !== 'any' && !isErr(applyMove(k.name, this.eq, this.sel))) parts.push(`<span class="hint"><kbd>${k.key}</kbd> ${k.verb}</span>`);
+        if (k.name !== 'any' && !isErr(applyMove(k.name, this.eq, this.sel))) parts.push(`<span class="hint"><kbd>${k.key}</kbd> ${k.name === 'swap' && partsAt(this.eq, this.sel) ? 'by parts' : k.name === 'simplify' && loneD(this.eq, this.sel) ? '∫ d undone' : k.verb}</span>`);
       }
       // Shift slides through ∫ Σ d/dx lim: say where, since it is more than a reorder there; ↑ ↓ move up and down through the notation
       // (↑ ↓ label from the move itself: checking it here would integrate numerically on every aim)
       for (const [name, arrow] of [['slideL', '←'], ['slideR', '→'], ['lift', '↑'], ['drop', '↓']] as const) {
         const r = name === 'lift' || name === 'drop' ? previewMove(name, this.eq, this.sel) : applyMove(name, this.eq, this.sel);
-        if (!isErr(r) && r.label !== 'reorder') parts.push(`<span class="hint"><kbd class="wide">⇧${arrow}</kbd> <span class="ml">${escapeHtml(r.label)}</span></span>`);
+        // a factor of an integral further in: as many presses take it under the d
+        const on = name === 'slideR' && !isErr(r) && r.label === 'reorder' ? placesFromD(this.eq, this.sel) : 0, far = on ? goUnder(this.eq, this.sel, true) : null;
+        if (far && !('error' in far)) parts.push(`<span class="hint"><kbd class="wide">⇧${arrow.repeat(on + 1)}</kbd> <span class="ml">${escapeHtml(far.label)}</span></span>`);
+        else if (!isErr(r) && r.label !== 'reorder') parts.push(`<span class="hint"><kbd class="wide">⇧${arrow}</kbd> <span class="ml">${escapeHtml(r.label)}</span></span>`);
       }
     }
     parts.push(`<span class="hint"><kbd>Tab</kbd> algebra</span><span class="hint"><kbd>C</kbd> calculus</span><span class="hint"><kbd>e</kbd> solve</span><span class="hint"><kbd>=</kbd><kbd>-</kbd><kbd>.</kbd><kbd>/</kbd> both sides</span><span class="hint"><kbd>f</kbd> functions</span>`);

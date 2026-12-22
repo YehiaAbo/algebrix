@@ -2,7 +2,7 @@
 // the stage draws it, "Σ k² = n(n + 1)(2n + 1)/6" all of it. Words stay words; any run that
 // doesn't read as maths stays as it was written. Every place that shows maths inside words (the bar,
 // messages, conditions, the graph's caption) goes through here, so none of it shows as typed code.
-import { OPERATORS, parseEquation } from '../engine/parse';
+import { OPERATORS, parseLabel } from '../engine/parse';
 import { Node, find, children, withChildren, sym } from '../engine/ast';
 import { layout } from '../render/layout';
 import { Stage } from '../render/stage';
@@ -82,7 +82,7 @@ export function pieces(text: string, prose: boolean): Piece[] {
     // a sentence's full stop or a list's comma stays a word, after the maths
     const punct = /[:,;.]$/.test(core) ? core.slice(-1) : '';
     if (punct) core = core.slice(0, -1);
-    const parses = (t: string) => { try { parseEquation(t, true); return true; } catch { return false; } };
+    const parses = (t: string) => { try { parseLabel(t); return true; } catch { return false; } };
     // ∫ … dx ≥ 0 is maths as a whole; a lone ∫ or Σ in front of a name ("Σ k² = …") is a symbol before it
     let sym: RegExpExecArray | null = null, body = core, ok = false;
     // "+ C" is what was added, not C
@@ -130,7 +130,7 @@ function build(text: string, size: number, prose: boolean, maxH = size * 2.2): D
     span.setAttribute('aria-label', said);
     span.dataset.text = said;
     if (p.sym) span.append(Object.assign(document.createElement('span'), { className: /[≠↔→≈=]/.test(p.sym) ? 'mlabel-sym rel' : 'mlabel-sym', textContent: p.sym }));
-    try { span.append(cardMath(parseEquation(p.math, true), size, 360, maxH)); } catch { span.append(p.math); }
+    try { span.append(cardMath(parseLabel(p.math), size, 360, maxH)); } catch { span.append(p.math); }
     if (p.either) span.querySelector('.g.sign')?.classList.add('either');
     f.append(span);
   }

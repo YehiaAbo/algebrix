@@ -2,7 +2,7 @@
 // ("\frac{x+1}{2}=3x^{2}") into the tree. Juxtaposition binds tighter than "/",
 // like Desmos: 1/2x is 1/(2x).
 import { fromDots } from './series';
-import { setOf, isSet, SetOp, EMPTY, ALL, mat, Mat, newId, Node, Eq, num, sym, add, mul, neg, frac, pow, sqrt, fn, eq, FnName, Rel, call, FUNC_NAMES, DEFS, deriv, lim, int, at, sum, symbols, partial, grad, vec, varOrder, fieldOp, key as keyOf, cloneFresh, children as childrenOf, withChildren as withKids } from './ast';
+import { setOf, isSet, SetOp, EMPTY, ALL, mat, Mat, newId, Node, Eq, num, sym, add, mul, neg, frac, pow, sqrt, fn, eq, FnName, Rel, call, FUNC_NAMES, DEFS, deriv, lim, int, at, sum, symbols, partial, under, grad, vec, varOrder, fieldOp, key as keyOf, cloneFresh, children as childrenOf, withChildren as withKids } from './ast';
 
 /** f, g, h, and any function you named (b, then I(t)) read as calls when a bracket follows */
 /** a letter this equation defines as a function (I in I(t) = …), while it is being read */
@@ -132,6 +132,13 @@ function tokenize(src: string): Tok[] {
       out.push({ t: 'op', v: (open > 0 ? 'd:' : 'd+:') + dx[1] });
       open = Math.max(0, open - 1); i += dx[0].length; continue;
     }
+    // ∫ cos(x²) d(x²): the integral is against d(…), when no dx after it closes the ∫
+    if ((open > 0 || LABEL) && !prevLetter && /^d\s*\(/.test(rest)) {
+      const from = rest.indexOf('(');
+      let depth = 0, to = from;
+      do { if (rest[to] === '(') depth++; else if (rest[to] === ')') depth--; to++; } while (depth && to < rest.length);
+      if ((rest.slice(to).match(/d[a-zA-Zα-ω](?![a-zA-Zα-ω(])/g) ?? []).length < Math.max(open, 1)) { out.push({ t: 'op', v: 'd:(' }); open = Math.max(0, open - 1); i += from + 1; continue; }
+    }
     if (c === '_' && s[i - 1] === ']') { out.push({ t: 'op', v: '_' }); i++; continue; }
     if (/^\\?lim(?![a-zA-Z])/.test(rest)) { out.push({ t: 'cmd', v: 'lim' }); i += rest[0] === '\\' ? 4 : 3; if (s[i] === '_') i++; continue; }
     const arrow = /^(?:->|→|\\to(?![a-zA-Z])|\\rightarrow)/.exec(rest);
@@ -216,6 +223,14 @@ function tokenize(src: string): Tok[] {
     i++;
   }
   return out;
+}
+
+/** the letter an integral against d(g) is in: the one g holds, the one it shares with f when it holds several */
+function letterOf(g: Node, f: Node | null): string | null {
+  const of = symbols(g).filter(w => !['e', 'π', 'i', '∞'].includes(w)), both = f ? of.filter(w => symbols(f).includes(w)) : [];
+  const usual = ['x', 'y', 'z', 't', 'u', 'v', 'w', 'r', 's', 'θ', 'φ'];
+  const pick = (ws: string[]) => usual.find(w => ws.includes(w)) ?? ws[0];
+  return pick(both) ?? pick(of) ?? null;
 }
 
 /** `sure`: no amount of further typing fixes it, so it can show while you type */
@@ -333,6 +348,7 @@ class Parser {
   }
 
   atom(): Node {
+    if (LABEL && this.isOp('d:(')) { this.i++; const g = this.expr(); this.eat(')'); return under(letterOf(g, null) ?? 'x', g); }
     const t = this.peek();
     if (!t) throw new ParseError('Unfinished expression.');
     this.i++;
@@ -596,7 +612,15 @@ class Parser {
     if (this.isOp('_')) { this.i++; lo = this.bound().at; this.eat('^'); hi = this.bound().at; }
     const isD = (t?: Tok) => !!t && t.t === 'op' && t.v.startsWith('d:');
     let r: Node;
-    if (isD(this.peek())) {
+    /** d(g): the integral of f against it */
+    const against = (f: Node | null): Node => {
+      const g = this.expr(); this.eat(')');
+      const v = letterOf(g, f);
+      if (!v) throw new ParseError('d(…) needs a letter in it, like d(x²).');
+      const D = under(v, g);
+      return int(v, f ? mul([...(f.k === 'mul' ? f.factors : [f]), D]) : D, lo, hi);
+    };
+    if (this.isOp('d:(')) { this.i++; r = against(null); } else if (isD(this.peek())) {
       // ∫ dx is ∫ 1 dx, and ∫ dx/x is ∫ 1/x dx
       const v = this.peek()!.v.slice(2); this.i++;
       r = int(v, this.isOp('/') ? (this.i++, frac(num(1), this.signed())) : num(1), lo, hi);
@@ -605,7 +629,7 @@ class Parser {
       const d = this.peek();
       if (!isD(d)) throw new ParseError(this.toks.some(t => t.t === 'op' && /^d\+?:[AVS]$/.test(t.v)) ? 'Write dA as dx dy (and dV as dx dy dz), so each ∫ has its own d.' : 'Finish the integral with dx (or dt, du…).');
       this.i++;
-      r = int(d!.v.slice(2), f, lo, hi);
+      r = d!.v === 'd:(' ? against(f) : int(d!.v.slice(2), f, lo, hi);
     }
     // ∫_0^x … dx: the bound can't be the variable that runs between the bounds
     if (r.k === 'int' && r.lo && r.hi && symbols(add([r.lo, r.hi])).includes(r.v)) throw new ParseError(`A bound of the ∫ … d${r.v} can't use ${r.v} itself: the inner integral needs another letter, like ∫_0^${r.v} f(t) dt.`);
@@ -766,6 +790,12 @@ function usesLetter(text: string, x: string): boolean {
 }
 
 /** An equation, an inequality, or (with `allowExpr`) a lone expression. */
+/** a move's name as maths: d(x²) by itself is one thing there (2x dx = d(x²)), not d times x² */
+let LABEL = false;
+export function parseLabel(src: string): Eq {
+  LABEL = true;
+  try { return parseEquation(src, true); } finally { LABEL = false; }
+}
 export function parseEquation(src: string, allowExpr = false): Eq {
   // F(t) = … with t on the right defines F, whatever letter F is (I(t) = ∫₀¹ … dx), not F·t
   const dm = /^\s*([A-Za-zα-ωΑ-Ω](?:_\{?\w+\}?)?)\s*\(\s*([A-Za-zα-ω](?:\s*,\s*[A-Za-zα-ω])*)\s*\)\s*:?=([^=<>≤≥]*)$/.exec(src);

@@ -10,7 +10,7 @@
 import { writtenParts } from './series';
 import { ungroup } from './select';
 import { toText } from './print';
-import { Node, Eq, FN_TEXT, isDiff2, isLeibniz2, logBase } from './ast';
+import { Node, Eq, FN_TEXT, beside, dOf, isDiff2, isLeibniz2, logBase } from './ast';
 import { isNeg, absOf } from './terms';
 import { OPERATORS, parseEquation } from './parse';
 
@@ -116,7 +116,7 @@ export function toLatex(n: Node): string {
     }
     case 'sqrt': return `\\sqrt{${L(n.arg)}}`;
     case 'call': return `${name(n.name)}${paren(n.arg.k === 'vec' ? n.arg.items.map(L).join(',') : L(n.arg))}`;
-    case 'deriv': return n.partial ? `\\frac{\\partial}{\\partial ${name(n.v)}}${paren(L(n.arg))}` : `\\frac{d}{d${name(n.v)}}${paren(L(n.arg))}`;
+    case 'deriv': return n.under ? `d${paren(L(n.arg))}` : n.partial ? `\\frac{\\partial}{\\partial ${name(n.v)}}${paren(L(n.arg))}` : `\\frac{d}{d${name(n.v)}}${paren(L(n.arg))}`;
     case 'vec': return `\\left\\langle ${n.items.map(L).join(',')}\\right\\rangle `;
     case 'row': return n.items.map(L).join('&');
     case 'mat': {
@@ -135,6 +135,8 @@ export function toLatex(n: Node): string {
     }
     case 'int': {
       const b = n.lo && n.hi ? `_{${L(n.lo)}}^{${L(n.hi)}}` : '';
+      const D = dOf(n), f = beside(n);
+      if (D) return (f.k === 'num' && f.v === 1 ? `\\int${b}` : cat(`\\int${b}`, wrapIf(f, loose(f)))) + `\\,${L(D)}`;
       return cat(`\\int${b}`, wrapIf(n.arg, loose(n.arg))) + `\\,d${name(n.v)}`;
     }
     case 'at': return `\\left[${L(n.arg)}\\right]_{${name(n.v)}=${L(n.lo)}}^{${L(n.hi)}}`;

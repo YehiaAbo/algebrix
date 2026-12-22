@@ -17,8 +17,9 @@ export type FnName = 'sin' | 'cos' | 'tan' | 'asin' | 'acos' | 'atan' | 'ln' | '
 export interface Fn extends Base { k: 'fn'; name: FnName; arg: Node }
 /** a named function you defined, like f(x + 1) */
 export interface Call extends Base { k: 'call'; name: string; arg: Node }
-/** d/dv of arg. dep: variables that depend on v (implicit differentiation): d/dx y = y′ */
-export interface Deriv extends Base { k: 'deriv'; v: string; arg: Node; dep?: string[]; partial?: boolean }
+/** d/dv of arg. dep: variables that depend on v (implicit differentiation): d/dx y = y′.
+ *  under: a factor of an integral written after it as d(arg), engine/under.ts */
+export interface Deriv extends Base { k: 'deriv'; v: string; arg: Node; dep?: string[]; partial?: boolean; under?: true }
 /** the limit of arg as v goes to `to` (from one side with side); v is bound inside */
 export interface Lim extends Base { k: 'lim'; v: string; to: Node; side?: '+' | '-'; arg: Node }
 /** ∫ arg dv, from lo to hi when both are there (then v is bound inside) */
@@ -78,6 +79,18 @@ export const call = (name: string, arg: Node, id = newId()): Call => ({ k: 'call
 export const deriv = (v: string, arg: Node, dep?: string[], id = newId()): Deriv => (dep?.length ? { k: 'deriv', id, v, arg, dep } : { k: 'deriv', id, v, arg });
 /** ∂/∂v: other variables held constant */
 export const partial = (v: string, arg: Node, id = newId()): Deriv => ({ k: 'deriv', id, v, arg, partial: true });
+/** the d(arg) an integral is against */
+export const under = (v: string, arg: Node, id = newId()): Deriv => ({ k: 'deriv', id, v, arg, under: true });
+const factorsOf = (n: Node): Node[] => (n.k === 'mul' ? n.factors : [n]);
+/** the d(…) an integral is against, when it is more than dx */
+export const dOf = (T: Int): Deriv | null => (factorsOf(T.arg).find(f => f.k === 'deriv' && f.under) as Deriv) ?? null;
+/** what stands between ∫ and its d */
+export function beside(T: Int): Node {
+  const D = dOf(T);
+  if (!D) return T.arg;
+  const rest = factorsOf(T.arg).filter(f => f !== D);
+  return rest.length === 0 ? num(1, `${T.arg.id}:1`) : rest.length === 1 ? rest[0] : { ...T.arg, factors: rest } as Node;
+}
 export const vec = (items: Node[], id = newId()): Vec => ({ k: 'vec', id, items });
 export const rowOf = (items: Node[], id = newId()): Row => ({ k: 'row', id, items });
 /** a matrix from its entries, row by row */

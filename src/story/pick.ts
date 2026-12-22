@@ -1,9 +1,10 @@
 // Which picture C shows: what the section is about, drawn, and what each of its moves does to that
 // picture. A move is told by its rule (or its name), and what it works along is read from its name, as
 // the engine wrote it: "by parts: u = x", "x = 3 sin(θ)".
-import { Eq, Node, Int, Lim, Sum, Deriv, evaluate, find, relOf, symbols, walk, CONSTS } from '../engine/ast';
+import { Eq, Node, Int, Lim, Sum, Deriv, beside, dOf, evaluate, find, relOf, symbols, walk, CONSTS } from '../engine/ast';
 import { compile } from '../engine/compile';
 import { parseExpr } from '../engine/parse';
+import { toText } from '../engine/print';
 import { matrixPicture } from '../graph/matrix';
 import type { Fn1 } from '../graph/sample';
 import { bisect } from '../graph/sample';
@@ -59,8 +60,18 @@ function integrals(eq: Eq, aim: string | null, v: string | null, m: Told | null)
     const b = bodyOf(eq); return b && !has(b, 'mat') ? { arg: b, v: letterOf(b, v) } : null;
   })();
   if (!T) return null;
-  const told = m ? turnOf(T, m) : { turn: { k: 'still' } as Turn, say: '' };
+  const told = againstD(T, m) ?? (m ? turnOf(T, m) : { turn: { k: 'still' } as Turn, say: '' });
   return integralScene(T, told.turn, told.say);
+}
+/** ∫ f d(g): its strips stand along g already, and by parts is the rest of the box; on its way there, from dx */
+function againstD(T: Pick<Int, 'arg' | 'v' | 'lo' | 'hi'>, m: Told | null): { turn: Turn; say: string } | null {
+  const I = { ...T, k: 'int', id: '' } as Int, D = dOf(I), short = (g: Node) => toText(g).replace(/\^(\d)/g, (_, d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+d]);
+  if (D) {
+    if (m?.rule === 'by parts') return { turn: { k: 'parts', u: asFn(beside(I), T.v), v: asFn(D.arg, T.v) }, say: 'the whole box u v, less the other side ∫ v du' };
+    if (m?.rule !== 'under the d') return m ? null : { turn: { k: 'along', u: asFn(D.arg, T.v), letter: short(D.arg), done: true }, say: '' };
+  }
+  const to = m?.rule === 'under the d' && m.eq ? target(m.eq, null, 'int') : null, next = to && dOf(to);
+  return next ? { turn: { k: 'along', u: asFn(next.arg, T.v), letter: short(next.arg) }, say: `the same strips, measured along ${short(next.arg)}` } : null;
 }
 function turnOf(T: Pick<Int, 'arg' | 'v' | 'lo' | 'hi'>, m: Told): { turn: Turn; say: string } {
   const n = named(m.label), still = { turn: { k: 'still' } as Turn, say: '' };

@@ -16,8 +16,8 @@ export type Turn =
   | { k: 'still' }
   /** the area so far, as a height */
   | { k: 'grow' }
-  /** measured along u(x), or along a letter x is a function of */
-  | { k: 'along'; u: Fn1; letter: string }
+  /** measured along u(x), or along a letter x is a function of. done: from the start */
+  | { k: 'along'; u: Fn1; letter: string; done?: true }
   | { k: 'parts'; u: Fn1; v: Fn1 }
   /** read from the other end, or averaged with that */
   | { k: 'mirror'; both: boolean }
@@ -57,6 +57,7 @@ export function integralScene(T: Pick<Int, 'arg' | 'v'> & { lo?: Node | null; hi
   return {
     base: `∫ ${a} ${b}`, say: words, ms: turn.k === 'parts' ? 1900 : 1150,
     draw(c, W, H, t, i) {
+      if (turn.k === 'along' && turn.done) t = 1;
       const L = 20, R = W - 20, T0 = 16, B = H - 22, A = hue(0), O = hue(1);
       const top = mix(top0, top1, turn.k === 'parts' ? part(t, 0, 0.5) : part(t, 0, 1)) || 1, unit = (B - T0) / ((top - bottom) * 1.06 || 1), Y0 = B + bottom * unit;
       const X = (p: number) => mix(L, R, p), Y = (y: number) => Y0 - y * unit;

@@ -1,6 +1,6 @@
 // Linear text form. `ascii` is what the input bar shows when you edit;
 // the pretty form is for labels like "÷ 7" and conditions like "x ≠ 0".
-import { Node, FN_TEXT, isDiff, isDiff2, isLeibniz2, logBase } from './ast';
+import { Node, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, logBase } from './ast';
 import { isNeg, absOf } from './terms';
 
 export function toText(n: Node, ascii = false): string {
@@ -56,7 +56,7 @@ export function toText(n: Node, ascii = false): string {
     case 'pow': return `${p(n.base, (n.base.k !== 'num' && n.base.k !== 'sym' && n.base.k !== 'mat' && (n.base.k !== 'fn' || /\|$/.test(toText(n.base, ascii)) && n.base.name !== 'abs') || isNeg(n.base)) && !/^(?:[a-zA-Zα-ωπ]|\d+)$/.test(toText(n.base, ascii)))}^${p(n.exp, !(n.exp.k === 'num' && n.exp.v >= 0 || n.exp.k === 'sym'))}`;
     case 'sqrt': return `sqrt(${toText(n.arg, ascii)})`;
     case 'call': return `${n.name}(${n.arg.k === 'vec' ? n.arg.items.map(i => toText(i, ascii)).join(', ') : toText(n.arg, ascii)})`;
-    case 'deriv': return n.partial ? `∂/∂${n.v}(${toText(n.arg, ascii)})` : `d/d${n.v}(${toText(n.arg, ascii)})`;
+    case 'deriv': return n.under ? `d(${toText(n.arg, ascii)})` : n.partial ? `∂/∂${n.v}(${toText(n.arg, ascii)})` : `d/d${n.v}(${toText(n.arg, ascii)})`;
     case 'vec': return `⟨${n.items.map(i => toText(i, ascii)).join(', ')}⟩`;
     // [1, 2; 3, 4], a line before the last column of an augmented one, and a lone row ends in ;
     case 'row': return n.items.map(i => toText(i, ascii)).join(', ');
@@ -70,7 +70,8 @@ export function toText(n: Node, ascii = false): string {
     case 'grad': return `∇${n.op === 'div' ? '·' : n.op === 'curl' ? '×' : ''}${p(n.arg, !(n.arg.k === 'sym' || n.arg.k === 'call' || (!!n.op && n.arg.k === 'vec')))}`;
     case 'int': {
       const b = n.lo && n.hi ? `_{${toText(n.lo, ascii)}}^{${toText(n.hi, ascii)}}` : '';
-      return `${ascii ? 'int' : '∫'}${b} ${p(n.arg, n.arg.k === 'add' || n.arg.k === 'neg')} d${n.v}`;
+      const D = dOf(n), f = beside(n), one = !!D && f.k === 'num' && f.v === 1;
+      return `${ascii ? 'int' : '∫'}${b} ${one ? '' : `${p(f, f.k === 'add' || f.k === 'neg')} `}${D ? toText(D, ascii) : `d${n.v}`}`;
     }
     case 'at': return `[${toText(n.arg, ascii)}]_{${n.v}=${toText(n.lo, ascii)}}^{${toText(n.hi, ascii)}}`;
     case 'sum': return `${n.prod ? (ascii ? 'prod' : '∏') : ascii ? 'sum' : 'Σ'}_{${n.v}=${toText(n.lo, ascii)}}^{${toText(n.hi, ascii)}} ${p(n.arg, n.arg.k === 'add' || n.arg.k === 'neg')}`;
