@@ -911,7 +911,7 @@ See Appendix~\ref{p}.
     await write(p, 'S=sum_i=1 n (x_i-xbar)^2');
     assert(await live() === 'S=\\sum_{i=1}^n(x_i-\\bar{x})^2', `xbar is x̄, and no index: ${await live()}`);
     await key('Backspace');
-    for (const [said, want] of [['|bold u+bold v|^2', '|\\mathbf{u}+\\mathbf{v}|^2'], ['u dot v', 'u\\cdot v'], ['uvec+yddot+1', '\\vec{u}+\\ddot{y}+1'], ['muhat bb R^n', '\\hat{\\mu}\\mathbb{R}^n'], ['x bar y', 'x\\bar{y}'], ['\\mathbf{x+y}', '\\mathbf{x+y}']]) {
+    for (const [said, want] of [['|bold u+bold v|^2', '|\\mathbf{u}+\\mathbf{v}|^2'], ['u dot v', 'u\\cdot v'], ['uvec+yddot+1', '\\vec{u}+\\ddot{y}+1'], ['muhat bb R^n', '\\hat{\\mu}\\mathbb{R}^n'], ['x bar y', 'x\\bar{y}'], ['int_C F dot dr', '\\int_CF\\cdot dr'], ['int_C F . dr', '\\int_CF\\cdot dr'], ['int_C_1 u ds', '\\int_{C_1}u\\,ds'], ['int delta x dx', '\\int\\delta x\\,dx'], ['\\mathbf{x+y}', '\\mathbf{x+y}']]) {
       await fresh();
       await write(p, said);
       assert(await live() === want, `${said}: ${await live()} (meant ${want})`);

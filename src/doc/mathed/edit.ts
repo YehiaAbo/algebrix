@@ -204,12 +204,22 @@ export class MathEdit {
   /** a space was the last key: the next letter starts a word */
   private spaced = false;
 
+  /** a d is coming, after a space. Behind an integral it is a differential, set as books set it: f(x)\,dx, F·dr (also typed F . dr) */
+  differential() {
+    const row = this.row(), i = this.caret.i, last = row[i - 1], t = last?.k === 'sym' ? last.t : '';
+    if (!row.slice(0, i).some(a => a.k === 'sym' && /^\\i*o?int$/.test(a.t)) || t === '\\cdot') return;
+    if (t === '.') row[i - 1] = { k: 'sym', t: '\\cdot' };
+    else this.insert({ k: 'sym', t: '\\,', dx: true } as Atom);
+  }
+
   /** the last n letters become this LaTeX; the caret goes into its first empty slot, or after it */
   take(n: number, src: string) {
     if (this.inText()) { if (n) return; while (this.inText()) this.nextSlot(); }
     const row = this.row();
     this.caret.i -= n;
     const [first] = row.splice(this.caret.i, n) as (Atom & { gap?: true })[];
+    // the d of dot or delta was no differential: the space set before it goes
+    if (n && (row[this.caret.i - 1] as { dx?: true } | undefined)?.dx) row.splice(--this.caret.i, 1);
     // xbar: a word said right after a letter goes on it (x bar, with a space, waits for the next one)
     const on = /^\\([a-z]+)\{\}$/.exec(src)?.[1], over = row[this.caret.i - 1];
     if (first && !first.gap && on && WORN.has(on) && isLetter(over)) {
@@ -533,6 +543,9 @@ export class MathEdit {
     // the bound's empty pair goes with it (\sum_i a_i, not \sum_i^{} a_i)
     if (par.atom.k === 'scr' && par.slot === 'sub' && par.atom.sup && !par.atom.sup.length) delete par.atom.sup;
     if (par.atom.k === 'scr' || (par.atom.k === 'frac' && par.slot === 'b') || this.single(par.atom)) this.out(true);
+    // \int_{C_1}: a curve has no upper bound to go to, so one space leaves both
+    const up = this.ending();
+    if (par.atom.k === 'scr' && par.slot === 'sub' && up?.big && up.par.slot === 'sub' && this.row().length === 2 && this.row()[0].k === 'sym' && /^(?:C|\\gamma|\\Gamma)$/.test((this.row()[0] as { t: string }).t)) this.space();
   }
 
   /** it holds one letter, so what is no letter goes on after it */

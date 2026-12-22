@@ -555,8 +555,7 @@ export function mathType(this: Paper, s: string) {
     }
     if (c === '\\') { w.cmd = ''; continue; }
     if (c === '\n') continue;
-    // the differential after an integral, typed with a space before it, as books set it: f(x)\,dx
-    if (c === 'd' && w.gap === JSON.stringify(w.e.caret) && w.e.row().slice(0, w.e.caret.i).some(a => a.k === 'sym' && /^\\i*o?int$/.test(a.t))) w.e.insert({ k: 'sym', t: '\\,' });
+    if (c === 'd' && w.gap === JSON.stringify(w.e.caret)) w.e.differential();
     w.gap = null;
     w.e.key(c);
     if (c === ' ') w.gap = JSON.stringify(w.e.caret);
