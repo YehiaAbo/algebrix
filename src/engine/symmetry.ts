@@ -33,7 +33,9 @@ const finite = (T: Int) => !!T.lo && !!T.hi && ![T.lo, T.hi].some(b => symbols(b
 /** f(a + b − x), with sin(π/2 − x) read as cos x and so on */
 function mirrored(T: Int): Node {
   const m = mirror(T);
-  return tidy(turn(tidy(substitute(fresh(T.arg), T.v, m)), T.v));
+  // (a d/dx not worked out yet runs the other way too)
+  const back = (n: Node): Node => { const ks = kids(n), w = ks.length ? rebuild(n, ks.map(back)) : n; return w.k === 'deriv' && w.v === T.v ? neg(w) : w; };
+  return tidy(turn(tidy(substitute(back(fresh(T.arg)), T.v, m)), T.v));
 }
 
 /** sin(π/2 − x) = cos x, cos(π − x) = −cos x, sin(−x) = −sin x: a turned angle written plainly */

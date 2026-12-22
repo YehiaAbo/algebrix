@@ -10,7 +10,7 @@ import { CheckedResult, checked, isErr, solvedFor } from './moves';
 import { oneInside } from './polytools';
 import { expandAll, polyOf } from './rewrite';
 import { newHints } from './simplify';
-import { fresh, isInf, isNum, tidy } from './small';
+import { fresh, isInf, isNum, openPowers, tidy } from './small';
 import { gcd } from './terms';
 
 /** ∫ₐᵇ ∫_g^h f dw du: u runs from a to b, and w from g(u) to h(u) */
@@ -197,13 +197,11 @@ export function inPolar(f: Node, [x, y]: string[], r: string, t: string): Node {
   const settle = (n: Node): Node => { let m = tidy(n); for (let k = 0; k < 6; k++) { const o = oneInside(m); if (!o) break; m = tidy(o); } return m; };
   const opened = (n: Node): Node => {
     const k = children(n).length ? withChildren(n, children(n).map(opened)) : n;
-    // (r cos θ)² is r² cos² θ
-    if (k.k === 'pow' && k.base.k === 'mul' && k.exp.k === 'num' && Number.isInteger(k.exp.v)) return mul(k.base.factors.map(f => tidy(pow(f, fresh(k.exp)))));
     if (k.k !== 'add') return k;
     const o = settle(expandAll(k, newHints()));
     return key(o).length < key(k).length && !dependsOn(o, t) ? o : k;
   };
-  return tidy(outOfRoots(tidy(opened(settle(put))), r));
+  return tidy(outOfRoots(tidy(opened(openPowers(settle(put)))), r));
 }
 
 interface Reach { name: string; from: Node; to: Node }

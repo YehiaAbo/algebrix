@@ -144,6 +144,7 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `tangent.ts` | The line that touches a curve at a point: y = f(x), or x² + y² = 25 where the slope takes both letters. |
 | `regions.ts` | ∫∫ over a region: the same region cut the other way (dx dy for dy dx, in one piece or more), and in rings and wedges (r dr dθ). |
 | `curves.ts` | A vector with one letter running: its speed, unit tangent, arc length, curvature, the line that touches it. Two arrows: dot, cross, angle, shadow. |
+| `fields.ts` | A field and a path through it: the work it does along the path (∫ F·dr), a height added up over one (∫ f ds), and the f a field is the gradient of. |
 | `surfaces.ts` | z = f(x, y): what counts as one, its slopes by name (z_x, z_xy), the plane that touches it, the volume under it. |
 | `cameback.ts` | The integral that by parts brings back (∫ eˣ sin x dx): it is an unknown on both sides, solved for. |
 | `halfway.ts` | A substitution done by hand, a piece at a time: u is named, then dx = du/g′, then what is left of x written in u. |

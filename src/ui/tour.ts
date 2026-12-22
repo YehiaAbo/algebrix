@@ -444,6 +444,31 @@ export const TOURS: TourDef[] = [
     ],
   },
   {
+    id: 'regions', group: 'Calculus 3', name: 'The other way round', blurb: 'The same region in rows, or in rings and wedges.',
+    steps: [
+      { load: 'int_0^1 int_x^1 e^(y^2) dy dx', say: `The inner one can’t be done: e^(y²) has no antiderivative to write. ${C('y')} cuts the same triangle in rows instead, x first.`, done: t => text(t.app).endsWith('dx dy') },
+      { say: 'Press <kbd>e</kbd>. The inner one is now y e^(y²), and that one is easy.', done: t => !calcLeft(t.app) },
+      { load: 'int_{-1}^1 int_0^{sqrt(1-x^2)} (x^2+y^2) dy dx', say: `Half a disc, and x² + y² under it. ${C('p')} writes it in rings and wedges: r and θ.`, done: t => text(t.app).includes('dθ') },
+      { say: 'Press <kbd>e</kbd>.', done: t => !calcLeft(t.app) },
+    ],
+  },
+  {
+    id: 'paths', group: 'Calculus 3', name: 'Paths', blurb: 'Where a point is at time t: how far it goes, and how it turns.',
+    steps: [
+      { load: '<cos(t), sin(t), t/2>', say: `A path: where a point is at time t, climbing as it goes round. ${C('a')} for its length, then type <b>0, 2pi</b> and press <kbd>Enter</kbd>.`, done: t => text(t.app).startsWith('∫') },
+      { say: 'Press <kbd>e</kbd>: its speed never changes, so the length is that speed times the time.', done: t => !calcLeft(t.app) },
+      { load: '<t, t^2>', say: `${C('t')}: the line that touches it. Type <b>1</b> and press <kbd>Enter</kbd>.`, done: t => t.app.slots.length === 2 },
+    ],
+  },
+  {
+    id: 'alongpath', group: 'Calculus 3', name: 'Fields and work', blurb: 'How much a field helps along a path, and the f it comes from.',
+    steps: [
+      { load: '<-y, x>', say: `A field: an arrow at every place. ${C('a')}, then type a path and where it starts and stops, <b>cos t, sin t, 0, 2pi</b>, and press <kbd>Enter</kbd>.`, done: t => text(t.app).startsWith('∫') },
+      { say: 'Press <kbd>e</kbd>: the field goes the path’s way all along it, so the work is the length of the circle.', done: t => !calcLeft(t.app) },
+      { load: '<2x y, x^2 + 1>', say: `This one is the gradient of something. ${C('p')} finds it; its level curves cross every arrow straight on.`, done: t => t.app.slots.length === 2 },
+    ],
+  },
+  {
     id: 'separable', group: 'Calculus 4', name: 'Separable equations', blurb: 'y’s on one side, x’s on the other, integrate both.',
     steps: [
       { load: "y' = x y", say: `A differential equation: the slope depends on x and y. ${C('s')} separates it in two moves you could make yourself: write it in differentials (dy = x y dx), then divide both sides by y.`, done: t => text(t.app) === 'dy/y = x dx' },

@@ -1,9 +1,10 @@
 // What C has for a vector: a path (its velocity, how long it is, how it bends), an arrow (its length, and what it is to
 // another one), a field (whether it spreads or turns). The lines they make are in engine/curves.ts.
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
-import { Eq, Node, cloneFresh, eq as mkEq, fieldOp, int, lim, num, relOf, symbols, vec } from '../engine/ast';
+import { Eq, Node, cloneFresh, eq as mkEq, fieldOp, int, lim, num, relOf, vec } from '../engine/ast';
 import { bothSides, derivativeOf, entries } from '../engine/calcmoves';
 import { Curve, Pairing, arcLength, arrowIn, between, curvature, curveOf, lengthOf, pairOf, speed, touchingLine, unitOf, unitTangent, vectorIn } from '../engine/curves';
+import { alongPath, fieldIn, fieldTyped, overPath, pathTyped, potential } from '../engine/fields';
 import { isErr } from '../engine/moves';
 import { listed } from './calc';
 import type { Tech } from './shared';
@@ -21,7 +22,20 @@ export function vectorTechniques(this: App, put: Put): boolean {
   const asked = (key: string, label: string, why: string, prompt: string, hint: string, makes: (ns: Node[]) => Makes, count: number) =>
     add({ key, label, ok: true, run: () => {}, ask: this.asks(prompt, hint, text => { const p = listed(text); return 'error' in p ? p : p.length !== count ? { error: `${count === 1 ? 'One number' : `${count} numbers`} here, ${hint}.` } : makes(p); }, why) });
   const C = curveOf(eq, this.steps[0]?.eq), A = arrowIn(eq);
-  if (C) path(this, eq, n, C, { add, work, asked });
+  if (C) {
+    path(this, eq, n, C, { add, work, asked });
+    // a field, or a height, on another line
+    const size = entries(C.r)!.length, j = C.order ? -1 : this.slots.findIndex((_, i) => i !== this.cur && !!overPath(this.eqOf(i), size)), on = j < 0 ? null : overPath(this.eqOf(j), size);
+    const over = (text: string): Makes => {
+      const p = listed(text), C = curveOf(this.eq, this.steps[0]?.eq);
+      if ('error' in p || !C) return 'error' in p ? p : { error: 'This is not a path any more.' };
+      if (on) return p.length === 2 ? alongPath(overPath(this.eqOf(j), size)!, C, p[0], p[1]) : { error: 'Two numbers here, like 0, 2π.' };
+      const t = fieldTyped(p, size);
+      return 'error' in t ? t : alongPath({ field: true, n: t.F }, C, t.a, t.b);
+    };
+    add({ key: 'w', label: !on ? 'the work of a field along it' : on.field ? `the work of (${j + 1}) along it` : `(${j + 1}) added up along it, ds`, ok: true, run: () => {},
+      ask: this.asks(on ? 'from, to' : 'the field, from, to', on ? 'like 0, 2π' : `like ${size === 2 ? '−y, x' : 'y, z, x'}, 0, 2π`, over, on && !on.field ? `equation ${j + 1} added up along it` : 'work along it') });
+  }
   else if (A) {
     const size = entries(A)!.length, j = this.slots.findIndex((_, i) => { const b = i !== this.cur && arrowIn(this.eqOf(i)); return !!b && entries(b)!.length === size; });
     work('n', 'length', 'length', () => lengthOf(A), { lead: true });
@@ -34,11 +48,30 @@ export function vectorTechniques(this: App, put: Put): boolean {
     pair('o', 'dot product with', 'dot');
     pair('p', 'its shadow (projection) on', 'shadow');
     if (size === 3) pair('x', 'cross product with', 'cross');
-  } else if (n.k === 'vec' && ['x', 'y', 'z'].some(v => symbols(n).includes(v))) {
+  } else if (fieldIn(eq)) {
+    const size = entries(n)!.length, F = potential(n);
     work('v', 'divergence ∇·', 'divergence', () => lone(fieldOp('div', cloneFresh(n))), { lead: true });
     work('w', 'curl ∇×', 'curl', () => lone(fieldOp('curl', cloneFresh(n))));
+    add({ key: 'p', label: 'the f it is the gradient of', ok: !('error' in F), why: 'error' in F ? F.error : undefined, makes: () => F, run: () => this.addWork(potential(vectorIn(this.eq)!), 'potential: its gradient is this field', true) });
+    add({ key: 'a', ...this.alongCard(size, () => ({ field: true, n: vectorIn(this.eq)! }), 'the work it does along') });
   } else return false;
   return true;
+}
+
+/** another line that is a path in so many dimensions, or −1 */
+export function pathLine(this: App, size: number): number {
+  return this.slots.findIndex((_, i) => { const C = i !== this.cur && curveOf(this.eqOf(i)); return !!C && !C.order && entries(C.r)!.length === size; });
+}
+
+/** a field, or a height, added up along the path of another line, or one typed */
+export function alongCard(this: App, size: number, on: () => { field: boolean; n: Node }, label: string): Pick<Tech, 'label' | 'ok' | 'run' | 'ask'> {
+  const j = this.pathLine(size), made = (text: string): Makes => {
+    const p = listed(text);
+    if ('error' in p) return p;
+    const at = j < 0 ? pathTyped(p, size) : p.length === 2 ? { C: curveOf(this.eqOf(j))!, a: p[0], b: p[1] } : { error: 'Two numbers here, like 0, 2π.' };
+    return 'error' in at ? at : alongPath(on(), at.C, at.a, at.b);
+  };
+  return { label: `${label} ${j < 0 ? 'a path' : `(${j + 1})`}`, ok: true, run: () => {}, ask: this.asks(j < 0 ? 'the path, from, to' : 'from, to', j < 0 ? `like cos t, sin t${size === 3 ? ', t' : ''}, 0, 2π` : 'like 0, 2π', made, j < 0 ? 'integral along the path' : `integral along equation ${j + 1}`) };
 }
 
 /** the cards of a path, or of its velocity */

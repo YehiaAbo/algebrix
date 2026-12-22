@@ -9,6 +9,7 @@ import { parseEquation, ParseError, setRedefining, SETS } from '../engine/parse'
 import { toText } from '../engine/print';
 import { applyMove, previewMove, isErr, CheckedResult, Checked, solvedFor } from '../engine/moves';
 import { formsFor } from '../engine/forms';
+import { pieces } from '../engine/small';
 import { unlike } from '../engine/vectors';
 import { moveAny } from '../engine/wrap';
 import { WrapItem } from './fntabs';
@@ -860,8 +861,8 @@ export class App {
       if (!isErr(r)) return this.apply(r, 1.2);
     }
     if (this.spot) return this.apply(this.spot.move, 1.2);
-    const other = formsFor(this.eq, this.sel).length;
-    this.refuse(unlike(this.eq) ?? (hasCalc(this.eq) ? 'The algebra is done. What is left is calculus: hold C.' : other ? 'Nothing left to simplify. Other forms (factored, divided out…) are under Tab.' : 'Already as simple as it gets.'));
+    const forms = formsFor(this.eq, this.sel), shorter = forms.find(f => pieces(f.eq) < pieces(this.eq));
+    this.refuse(unlike(this.eq) ?? (shorter ? `Shorter under Tab: ${shorter.name}.` : hasCalc(this.eq) ? 'The algebra is done. What is left is calculus: hold C.' : forms.length ? 'Nothing left to simplify. Other forms (factored, divided out…) are under Tab.' : 'Already as simple as it gets.'));
   }
 
   /* ---------------- the system of equations ---------------- */

@@ -22,6 +22,8 @@ import { Ride, curveScene } from './curve';
 import { Ask, arrowScene } from './arrows';
 import { entries } from '../engine/calcmoves';
 import { arrowIn, curveOf } from '../engine/curves';
+import { fieldIn, fieldTyped, onPath, overPath, potential } from '../engine/fields';
+import { workScene } from './work';
 import { Region, regionOf } from '../engine/regions';
 import { Cut, regionScene } from './region';
 import { css } from '../graph/paint';
@@ -41,9 +43,9 @@ export function sceneFor(section: string, eq: Eq, aim: string | null, v: string 
       case 'Derivatives': return slopes(eq, aim, v, m, work);
       case 'Limits': return limits(eq, aim, v, m);
       case 'Series': return series(eq, aim, v, m);
-      case 'Several variables': return hills(eq, m);
+      case 'Several variables': return hills(eq, m, work);
       case 'Differential equations': return odes(eq, m);
-      case 'Vectors': return vectors(eq, m, from);
+      case 'Vectors': return vectors(eq, m, work, from);
       case 'Matrices': return matrices(eq, m);
     }
   } catch { /* a picture is never worth an error: C works without one */ }
@@ -85,6 +87,9 @@ function integrals(eq: Eq, aim: string | null, v: string | null, m: Told | null)
   let P: ReturnType<typeof pathUnder> = null;
   walk(T.arg, n => { P ??= pathUnder(n); });
   const ends = T.lo && T.hi ? [T.lo, T.hi].map(b => evaluate(b, {})) : [];
+  // a field beside it (F·dr), or a height (f ds): what is added up along the path
+  const S = T.arg.k === 'mul' && P ? summedAlong(T) : null, W = S && working(S.r, T.v, S.of, null, ends, !!m);
+  if (W) return W;
   if (P) return along((P as { r: Node }).r, T.v, m ? RIDES.a : ['still', ''], ends);
   if (entries(T.arg)) return along(T.arg, T.v, m ? RIDES.i : ['still', '']);
   const told = againstD(T, m) ?? (m ? turnOf(T, m) : { turn: { k: 'still' } as Turn, say: '' });
@@ -231,7 +236,11 @@ function halfOf(n: Node): { node: Node; first: boolean } | null {
 
 /* ---------- more letters ---------- */
 
-function hills(eq: Eq, m: Told | null): Scene | null {
+function hills(eq: Eq, m: Told | null, work: Eq[]): Scene | null {
+  const over = m?.key === 'w' ? overPath(eq, 2) : null, path = over && work.map(e => curveOf(e)).find(c => c && !c.order && entries(c.r)!.length === 2);
+  const typed = over && typedAlong(m!);
+  if (typed) return working(typed.r, typed.v, typed.of, null, typed.ends, true);
+  if (over && path) return working(path.r, path.v, onPath(over.n, path), null, [], true);
   const S = surfaceOf(eq), b = bodyOf(eq), G = S?.f ?? (b?.k === 'grad' ? b.arg : b), vs = S?.vs ?? (G ? symbols(G).filter(s => !(s in CONSTS)).sort() : []);
   if (!G || vs.length !== 2 || has(G, 'vec') || symbols(G).some(s => !vs.includes(s) && !(s in CONSTS))) return null;
   const given = numbersIn(m?.typed), still: OnHill = { k: 'still' };
@@ -263,10 +272,31 @@ function primed(eq: Eq): Eq {
   const go = (n: Node): Node => (n.k === 'deriv' && n.arg.k === 'sym' ? sym(`${n.arg.name}′`) : n.k === 'deriv' && n.arg.k === 'deriv' && n.arg.arg.k === 'sym' ? sym(`${n.arg.arg.name}″`) : n.k === 'sym' && n.name === dy ? sym(`${dy.slice(1)}′`) : n.k === 'sym' && n.name === dx ? num(1) : withChildren(n, children(n).map(go)));
   return go(eq) as Eq;
 }
+/** the same of what a card makes, once enough is typed */
+function typedAlong(m: Told): { r: Node; v: string; of: Node; ends: number[] } | null {
+  const T = m.eq ? target(m.eq, null, 'int') : null, S = T?.lo && T.hi ? summedAlong(T) : null;
+  return S && { ...S, v: T!.v, ends: [T!.lo!, T!.hi!].map(b => evaluate(b, {})) };
+}
+/** the field typed before the ends: −y, x, 0, 2π */
+function typedField(text: string | undefined, size: number): Node | null {
+  try { const t = fieldTyped((text ?? '').split(',').map(s => parseExpr(s)), size); return 'error' in t ? null : t.F; } catch { return null; }
+}
+/** ∫ F(r(t))·r′(t) dt or ∫ f(r(t))|r′(t)| dt, not worked out yet: the path, and what is beside its velocity */
+function summedAlong(T: Pick<Int, 'arg'>): { r: Node; of: Node } | null {
+  if (T.arg.k !== 'mul') return null;
+  let r: Node | null = null;
+  const rest = T.arg.factors.filter(f => { const P = pathUnder(f.k === 'fn' && f.name === 'abs' ? f.arg : f); if (P) r = P.r; return !P; });
+  return r && rest.length ? { r, of: rest.length > 1 ? { ...T.arg, factors: rest } : rest[0] } : null;
+}
+function working(r: Node, v: string, of: Node, everywhere: Node | null, ends: number[], going: boolean): Scene | null {
+  return workScene(r, v, of, everywhere, ends, going, !going ? '' : entries(of) ? 'as much of the field as goes the path’s way, added up along it' : 'a wall along the path, as high as f is there');
+}
 function field(eq: Eq, m: Told | null): Scene | null {
-  if (eq.lhs.k !== 'vec') return null;
-  const names = eq.lhs.items.length === 3 ? ['x', 'y', 'z'] : ['x', 'y'], what = !m ? 'still' : m.key === 'v' ? 'swell' : m.key === 'w' ? 'spin' : 'still';
-  return fieldScene(eq.lhs.items, names, what, what === 'swell' ? 'does a ring of dust swell as it is carried?' : what === 'spin' ? 'does a ring of dust turn as it is carried?' : '');
+  const F = fieldIn(eq), items = F && entries(F);
+  if (!items) return null;
+  if (m?.key === 'p') { const f = potential(F); if (!('error' in f)) return fieldScene(items, ['x', 'y', 'z'].slice(0, items.length), 'levels', 'the heights of f: the field climbs straight across them', items.length === 2 ? f.lhs : null); }
+  const names = items.length === 3 ? ['x', 'y', 'z'] : ['x', 'y'], what = !m ? 'still' : m.key === 'v' ? 'swell' : m.key === 'w' ? 'spin' : 'still';
+  return fieldScene(items, names, what, what === 'swell' ? 'does a ring of dust swell as it is carried?' : what === 'spin' ? 'does a ring of dust turn as it is carried?' : '');
 }
 /** what each card of a path does to it */
 const RIDES: Record<string, [Ride, string]> = {
@@ -278,8 +308,13 @@ const ASKS: Record<string, [Ask, string]> = {
   n: ['long', 'its two steps are the sides of a right triangle'], u: ['one', 'the same way, one long'], a: ['angle', 'how far one turns to reach the other'], o: ['dot', 'the shadow of one on the other, times how long that one is'],
   p: ['shadow', 'straight down onto the other one'], x: ['cross', 'square to both, and as long as the area between them'],
 };
-function vectors(eq: Eq, m: Told | null, from?: Eq): Scene | null {
-  const C = curveOf(eq, from), A = arrowIn(eq);
+function vectors(eq: Eq, m: Told | null, work: Eq[], from?: Eq): Scene | null {
+  const C = curveOf(eq, from), A = arrowIn(eq), F = C ? null : fieldIn(eq);
+  // a path in a field, one of them on another line
+  const path = m?.key === 'a' && F ? work.map(e => curveOf(e)).find(c => c && !c.order && entries(c.r)!.length === entries(F)!.length) : C, on = m?.key === 'w' && C ? work.map(e => overPath(e, entries(C.r)!.length)).find(o => o) : F && { field: true, n: F };
+  const typed = m && m.key === (F ? 'a' : 'w') ? typedAlong(m) : null;
+  if (typed) { const s = working(typed.r, typed.v, typed.of, F ?? (on?.field ? on.n : typedField(m!.typed, entries(typed.r)!.length)), typed.ends, true); if (s) return s; }
+  if (m && path && on && m.key === (F ? 'a' : 'w')) { const s = working(path.r, path.v, onPath(on.n, path), on.field ? on.n : null, [], true); if (s) return s; }
   if (C) return along(C.r, C.v, m?.key === 'd' && C.order ? ['turned', 'how its velocity changes, over that moment'] : m && RIDES[m.key] || ['still', ''], numbersIn(m?.typed));
   if (!A) return field(eq, m);
   const all = given(A, []), at = (n: Node) => entries(n)!.map(x => evaluate(x, all)), a = at(A);

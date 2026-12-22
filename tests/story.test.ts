@@ -104,6 +104,16 @@ describe('a picture for every section of C', () => {
     expect(sceneFor('Integrals', s, null, 'x', { key: 'u', label: u.label, rule: u.rule, eq: u.eq })!.say).toContain('along u');
     expect(sceneFor('Integrals', parseEquation('int sqrt(9 - x^2) dx'), null, 'x', { key: 't', label: 'x = 3sin(θ)' })!.say).toContain('along θ');
   });
+  it('a field and a path on two lines, or one of them typed: the path is walked in the field', () => {
+    const F = parseEquation('<-y, x>'), r = parseEquation('<cos(t), sin(t)>'), f = parseEquation('x^2 + y'), T = parseEquation;
+    const draws = (s: ReturnType<typeof sceneFor>, says: RegExp) => { expect(s!.say).toMatch(says); for (const t of [0, 0.5, 1]) { drawn = bad = 0; s!.draw(pen(), 280, 150, t, 1); expect(drawn).toBeGreaterThan(20); expect(bad).toBe(0); } };
+    draws(sceneFor('Vectors', F, null, null, { key: 'a', label: 'work' }, [r]), /field/);
+    draws(sceneFor('Vectors', r, null, null, { key: 'w', label: 'work' }, [F]), /field/);
+    draws(sceneFor('Vectors', r, null, null, { key: 'w', label: 'added up' }, [f]), /wall/);
+    draws(sceneFor('Several variables', f, null, null, { key: 'w', label: 'added up' }, [r]), /wall/);
+    draws(sceneFor('Vectors', F, null, null, { key: 'a', label: 'work', typed: 'cos(t), sin(t), 0, 2π', eq: T('int_0^{2π} <-sin(t), cos(t)>*d/dt(<cos(t), sin(t)>) dt') }, []), /field/);
+    draws(sceneFor('Vectors', parseEquation('<2x y, x^2 + 1>'), null, null, { key: 'p', label: 'f' }, []), /heights/);
+  });
   it('a picture that makes no sense here is no picture, and never an error', () => {
     for (const src of ['int a^x b dx', 'x + y + z', '[a b; c d]', 'lim x->a f(x)', 'sum_{n=1}^{N} a_n']) for (const [section] of SECTIONS) expect(() => sceneFor(section, parseEquation(src), null, 'x', null)).not.toThrow();
   });

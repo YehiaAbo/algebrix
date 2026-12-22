@@ -741,7 +741,7 @@ export function relAfter(before: Eq, r: MoveOk): Rel | { error: string } {
     const x = evaluate(a, env), y = evaluate(b, env);
     return !Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x - y) <= 1e-7 * (1 + Math.abs(x));
   });
-  if (rel === 'expr') return key(r.eq.rhs) === key(before.rhs) ? 'expr' : { error: 'This is an expression, so there is no other side. Rewrite it with e, s, d, or the forms.' };
+  if (rel === 'expr') return key(r.eq.rhs) === key(before.rhs) ? 'expr' : { error: 'An expression has no other side: rewrite it with s, d or Tab.' };
   if (rel === 'def') {
     // rewriting the right side keeps it the definition (the move's own check vouches for the new
     // right side, which a numeric compare can't always: ∫₀¹ x^t dx has no value for t < −1); moving

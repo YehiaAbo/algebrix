@@ -25,6 +25,7 @@ import { asCurve, crossingOf, newtonStep, nextGuess } from '../engine/newton';
 import { slopeAlong, surfaceOf, tangentPlane, volumeUnder } from '../engine/surfaces';
 import { tangentLine, touchedBy } from '../engine/tangent';
 import { otherAxis } from '../engine/substitutions';
+import { overPath } from '../engine/fields';
 import { otherOrder, polarFits, regionOf, toPolar } from '../engine/regions';
 import { waysFor, Way } from '../engine/ways';
 import { knownIntegral } from '../engine/knownint';
@@ -153,8 +154,10 @@ export function calcTechniques(this: App): Tech[] {
 
   // Integrals
   if (has(eq, 'int')) {
+    // (what is under it is still to be worked out: that comes first)
+    const inner = has(eq, 'deriv') && !hasDifferentials(eq);
     const r = intStep(eq, this.sel), b = byParts(eq, this.sel), held = target(eq, this.sel), inD = !!held && !!dOf(held), u = inD ? null : uCandidate(eq, this.sel);
-    add('Integrals', { lead: true, key: 'i', label: isErr(r) ? 'integrate' : r.label, ok: !isErr(r), why: isErr(r) ? r.error : undefined, move: r, run: () => this.apply(intStep(this.eq, this.sel), 1.1) });
+    add('Integrals', { lead: !inner, key: 'i', label: isErr(r) ? 'integrate' : r.label, ok: !isErr(r), why: isErr(r) ? r.error : undefined, move: r, run: () => this.apply(intStep(this.eq, this.sel), 1.1) });
     add('Integrals', { key: 'b', label: isErr(b) ? 'by parts' : b.label, ok: !isErr(b), why: isErr(b) ? b.error : undefined, move: b, run: () => this.apply(byParts(this.eq, this.sel), 1.1) });
     // by parts with each other factor as u: you choose, the card shows where each one leads (it was Tab's)
     const aimed = this.sel && this.sel !== 'eq' ? find(eq, this.sel) : null;
@@ -178,7 +181,7 @@ export function calcTechniques(this: App): Tech[] {
     if (known) add('Integrals', { lead: true, key: 'k', label: known.label, ok: true, move: known, run: () => { const m = knownIntegral(this.eq, this.sel); if (m) this.apply(m, 1.1); } });
     // (its mirror image tells nothing new about a region: the two ways of cutting it do)
     const over = regionOf(eq, this.sel), avg = averaged(eq, this.sel), refl = reflect(eq, this.sel);
-    if (!isErr(avg) && (!over || avg.constant || avg.simpler)) add('Integrals', { lead: !!avg.constant || !!avg.simpler, key: 'v', label: avg.label, ok: true, move: avg, run: () => this.apply(averaged(this.eq, this.sel), 1.1) });
+    if (!isErr(avg) && (!over || avg.constant || avg.simpler)) add('Integrals', { lead: !inner && (!!avg.constant || !!avg.simpler), key: 'v', label: avg.label, ok: true, move: avg, run: () => this.apply(averaged(this.eq, this.sel), 1.1) });
     if (!isErr(refl) && !over) add('Integrals', { key: 'r', label: refl.label, ok: true, move: refl, run: () => this.apply(reflect(this.eq, this.sel), 1.05) });
     // no rule for it as it stands: its answer read backwards, when it is made of its own pieces
     const whole = isErr(r) ? backwardsStep(eq, this.sel) : r;
@@ -251,6 +254,9 @@ export function calcTechniques(this: App): Tech[] {
       if (vs.length > 1) add('Several variables', { key: 'p', label: vs.length === 2 ? 'the plane that touches it' : 'the flat one that touches it', ok: true, run: () => {}, ask: this.asks(`at ${vs.join(', ')} =`, `a point, like ${like(vs.length)}`, text => { const p = listed(text); return 'error' in p ? p : tangentPlane(surfaceOf(this.eq)!, p); }, 'tangent plane', true) });
       if (vs.length > 1) add('Several variables', { key: 'a', label: `volume under it${vs.length === 2 ? '' : ' (a box)'}`, ok: true, run: () => {}, ask: this.asks(vs.map(v => `${v} from, to`).join(', '), `like ${like(2 * vs.length)}`, text => { const p = listed(text); return 'error' in p ? p : volumeUnder(surfaceOf(this.eq)!, p); }, 'volume under it') });
     }
+    // the wall over a path
+    const on = isFn ? overPath(eq, vs.length) : null;
+    if (on && vs.length <= 3) add('Several variables', { key: 'w', ...this.alongCard(vs.length, () => overPath(this.eq, vs.length) ?? on, 'added up along') });
     const j = this.slots.findIndex((_, i) => i !== this.cur && !('error' in lagrange(eq, this.eqOf(i))));
     // (k is the differentials of both sides for an equation: z = f gives dz = … dx + … dy)
     if (!high || j >= 0) add('Several variables', { key: high ? 'l' : 'k', label: j >= 0 ? `Lagrange condition, with (${j + 1})` : 'Lagrange (type a constraint first)', ok: j >= 0, run: () => this.addWork(lagrange(this.eq, this.eqOf(j)), `Lagrange condition with equation ${j + 1}`) });

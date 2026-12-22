@@ -51,6 +51,10 @@ describe('integrals by symmetry', () => {
     const r = reflect(parseEquation('int_0^(π/2) sin(x)^3 dx', true), null);
     expect(isErr(r) ? r.error : toText(r.eq.lhs)).toBe('∫_{0}^{π/2} cos(x)^3 dx');
   });
+  it('a d/dt still waiting inside runs the other way too', () => {
+    const r = reflect(parseEquation('int_0^1 t*d/dt(t^2) dt', true), null);
+    expect(isErr(r) ? r.error : toText(r.eq.lhs)).toBe('∫_{0}^{1} −(1 − t) d/dt((1 − t)^2) dt');
+  });
   it('a divergent one has no average: ∫ 1/x from −1 to 1 is not 0', () => expect(isErr(averaged(parseEquation('int_(-1)^1 1/x dx', true), null))).toBe(true));
   it('knows nothing about an ordinary integral', () => expect(knownIntegral(parseEquation('int_0^1 x^2 dx', true), null)).toBeNull());
 });

@@ -9,8 +9,9 @@ import { MatPic, blend, crossLine, drawLines, planeFaces } from '../graph/matrix
 import { css, hue, Pen } from '../graph/paint';
 import { EYE, Face, P3, drawSpace, facing, mix as mixAll, rgb } from '../graph/space';
 import { blockFaces } from '../graph/arrows';
+import { levelsOf } from '../graph/trail';
 import { given } from './given';
-import { Scene, dot, name, part, shape, stroke } from './scene';
+import { Scene, arrow, dot, name, part, shape, stroke } from './scene';
 
 const axes = (c: CanvasRenderingContext2D, F: Frame) => { stroke(c, [[0, F.Y(0)], [F.W, F.Y(0)]], css('--axis'), 1.1); stroke(c, [[F.X(0), 0], [F.X(0), F.H]], css('--axis'), 1.1); };
 
@@ -153,8 +154,8 @@ function solution(c: CanvasRenderingContext2D, F: Frame, e: Eq, [x, y, p]: strin
 }
 
 /** arrows of a field in the plane, with a ring of dust in it: it swells where the field spreads
- *  (divergence) and turns where the field goes round (curl) */
-export function fieldScene(items: Node[], names: string[], what: 'still' | 'swell' | 'spin', words: string): Scene | null {
+ *  (divergence) and turns where the field goes round (curl). levels: the heights of the f it is the gradient of (from) */
+export function fieldScene(items: Node[], names: string[], what: 'still' | 'swell' | 'spin' | 'levels', words: string, from: Node | null = null): Scene | null {
   const [P, Q] = items.map(n => compile(n, names)), z = [0, 0, 0].slice(2);
   if (!P || !Q || !Number.isFinite(P(0.5, 0.5, ...z)) || !Number.isFinite(Q(0.5, 0.5, ...z))) return null;
   return {
@@ -164,11 +165,16 @@ export function fieldScene(items: Node[], names: string[], what: 'still' | 'swel
       c.save(); c.beginPath(); c.rect(0, 0, W, H); c.clip(); axes(c, F);
       let most = 0; const at: [number, number, number, number][] = [];
       for (let a = -2.1; a <= 2.2; a += 0.6) for (let b = -1.5; b <= 1.6; b += 0.6) { const u = P(a, b, ...z), v = Q(a, b, ...z); if (Number.isFinite(u + v)) { at.push([a, b, u, v]); most = Math.max(most, Math.hypot(u, v)); } }
-      for (const [a, b, u, v] of at) { const k = 20 * part(i, 0, 1) / (most || 1), X = F.X(a), Y = F.Y(b), l = Math.hypot(u, v) * k; if (l < 1) continue; stroke(c, [[X, Y], [X + u * k, Y - v * k]], hue(1), 1.6, 0.85); dot(c, X + u * k, Y - v * k, hue(1), 2.6); }
+      for (const [a, b, u, v] of at) { const k = 20 * part(i, 0, 1) / (most || 1), X = F.X(a), Y = F.Y(b), l = Math.hypot(u, v) * k; if (l < 1) continue; arrow(c, [X - (u * k) / 2, Y + (v * k) / 2], [u * k, -v * k], hue(1), 0.85); }
+      if (what === 'levels' && from) {
+        // spreading out from the middle, each crossed straight on by the arrows
+        const far = Math.hypot(W, H) * 0.55 * part(t, 0, 1);
+        for (const line of levelsOf(from, names, given(from, names), F)) for (let k = 0; k + 3 < line.length; k += 4) if (Math.hypot(line[k] - W / 2, line[k + 1] - H / 2) < far) stroke(c, [[line[k], line[k + 1]], [line[k + 2], line[k + 3]]], hue(0), 1.7, 0.9);
+      }
       // the dust, carried by the field (Runge-Kutta in small steps)
-      const [cx, cy] = [0.7, 0.45], n = 28, T = (what === 'still' ? 0 : t) * 0.9 / Math.max(0.6, most / 2.4), steps = 24;
+      const [cx, cy] = [0.7, 0.45], n = 28, T = (what === 'still' || what === 'levels' ? 0 : t) * 0.9 / Math.max(0.6, most / 2.4), steps = 24;
       const ring = Array.from({ length: n }, (_, k): Pt => { let a = cx + 0.42 * Math.cos(k / n * 2 * Math.PI), b = cy + 0.42 * Math.sin(k / n * 2 * Math.PI); for (let s = 0; s < steps && T; s++) { const h = T / steps, u = P(a, b, ...z), v = Q(a, b, ...z), u2 = P(a + h / 2 * u, b + h / 2 * v, ...z), v2 = Q(a + h / 2 * u, b + h / 2 * v, ...z); a += h * u2; b += h * v2; } return [F.X(a), F.Y(b)]; });
-      if (what !== 'still') { shape(c, ring, hue(0), 0.2); ring.forEach(([X, Y], k) => dot(c, X, Y, k === 0 && what === 'spin' ? css('--ink') : hue(0), k === 0 && what === 'spin' ? 4 : 2.8)); }
+      if (what === 'swell' || what === 'spin') { shape(c, ring, hue(0), 0.2); ring.forEach(([X, Y], k) => dot(c, X, Y, k === 0 && what === 'spin' ? css('--ink') : hue(0), k === 0 && what === 'spin' ? 4 : 2.8)); }
       c.restore();
     },
   };

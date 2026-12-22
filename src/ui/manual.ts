@@ -75,9 +75,16 @@ const PAGES: Page[] = [
   {
     name: 'More letters, and y′', say: 'With two or more letters a derivative is partial, and z = f(x, y) is a surface. An equation with y′ in it shows its slope field: click the graph for the solution through a point.',
     lines: [
-      ['[C]+[d]', 'the slope along one letter (aim at it)'], ['[C]+[p]', 'the plane that touches it at a point'], ['[C]+[a]', 'the volume under it, over a box'], ['[C]+[n]', 'the gradient'], ['[C]+[k]', 'Lagrange, with the constraint as another equation'], ['[C]+[m]', 'every partial derivative is 0'], ['[C]+[v] [w]', 'divergence and curl of a field'], ['[C]+[o]', 'dot product'],
+      ['[C]+[d]', 'the slope along one letter (aim at it)'], ['[C]+[p]', 'the plane that touches it at a point'], ['[C]+[a]', 'the volume under it, over a box'], ['[C]+[n]', 'the gradient'], ['[C]+[k]', 'Lagrange, with the constraint as another equation'], ['[C]+[m]', 'every partial derivative is 0'], ['[C]+[y] [p]', 'on ∫∫: the other order, or polar'],
       ['[C]+[s] [f]', 'separate the letters, or an integrating factor'], ['[C]+[r] [g]', 'try y = e^(r x), and the general solution'],
     ], tries: ['z = 4 - x^2 - y^2', 'x^2 y + y^3', "y' = x y", "y'' - 3y' + 2y = 0"], tour: 'gradient',
+  },
+  {
+    name: 'Arrows, paths and fields', say: 'Type an arrow as <1, 2>. With one letter in it, it is a path; with x and y, a field. A bold letter is a vector: type bold u. s works out dot and cross products, d goes entry by entry.',
+    lines: [
+      ['[C]+[d] [s] [u]', 'on a path: velocity, speed, unit tangent'], ['[C]+[a] [k] [t]', 'its arc length, its curvature, the line that touches it'], ['[C]+[o] [x]', 'on an arrow: dot and cross with another one'], ['[C]+[a] [p]', 'the angle between two, the shadow of one on the other'],
+      ['[C]+[a]', 'on a field: the work it does along a path'], ['[C]+[p]', 'the f it is the gradient of'], ['[C]+[v] [w]', 'its divergence and curl'], ['[C]+[w]', 'on a path, or a height: one added up along the other'],
+    ], tries: ['<cos(t), sin(t), t/2>', '<3, 4>', '<-y, x>'], tour: 'alongpath',
   },
   {
     name: 'Matrices', say: 'Type a matrix with spaces and ; between its rows, and | before the last column of a system. Aim at an entry or a row and work on the row.',

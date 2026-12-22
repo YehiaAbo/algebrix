@@ -60,6 +60,21 @@ export const tests = {
     assert(/2 and 3 entries/.test(await said(p)), `it says what is wrong: ${await said(p)}`);
   },
 
+  async 'a field and a path: the work along it by keys, a wall over the path, and the f a field is the gradient of'(h) {
+    const { p, key, type, load, until, wait, assert } = h, giving = async (k, text) => { await C(h, k); await wait(150); await type(text); await wait(100); await key('Enter'); };
+    await load('<cos t, 2 sin t>'); await key('n'); await type('<-y, x>'); await key('Enter'); await until(s => s.slots === 2 && s.mode === 'solve', 'both on the stage');
+    await giving('a', '0, 2pi'); await until(s => s.eq === '∫_{0}^{2π} ⟨−2 sin(t), cos(t)⟩·d/dt(⟨cos(t), 2 sin(t)⟩) dt', 'the work along equation 1');
+    await C(h, 'd'); await until(s => s.eq === '∫_{0}^{2π} ⟨−2 sin(t), cos(t)⟩·⟨−sin(t), 2 cos(t)⟩ dt', 'C opens on the d/dt inside');
+    await key('s'); await until(s => s.eq === '∫_{0}^{2π} (2 sin(t)^2 + 2 cos(t)^2) dt', 'the dot product'); await key('s'); await wait(150);
+    assert(/Shorter under Tab: trig: Pythagorean/.test(await said(p)), `s names the shorter form: ${await said(p)}`);
+    await key('Tab'); await wait(250); await key('ArrowRight'); await wait(100); await key('Tab'); await until(s => s.eq === '∫_{0}^{2π} 2 dt', 'sin² + cos² is 1');
+    await load('<-y, x>'); await giving('a', 'cos t, sin t, 0, pi'); await until(s => s.eq === '∫_{0}^{π} ⟨−sin(t), cos(t)⟩·d/dt(⟨cos(t), sin(t)⟩) dt', 'a path typed in the card');
+    await load('<t, t^2>'); await giving('w', '-y, x, 0, 1'); await until(s => s.eq === '∫_{0}^{1} ⟨−t^2, t⟩·d/dt(⟨t, t^2⟩) dt', 'a field typed in the card');
+    await load('x y'); await giving('w', '4t, 3t, 0, 1'); await until(s => s.eq === '∫_{0}^{1} 12t^2·|d/dt(⟨4t, 3t⟩)| dt', 'a height added up along a path');
+    await load('<2x y, x^2 + 1>'); await C(h, 'p'); await until(s => s.eq === 'x^2y + y', 'its potential');
+    await load('<-y, x>'); await C(h, 'p'); await wait(150); assert(/turns/.test(await said(p)) || (await until(() => true, '')).eq === '⟨−y, x⟩', 'one that turns has none');
+  },
+
   async 'in the graph: an arrow is dragged, on this line or on another, and u takes it back'(h) {
     const { p, key, type, load, until, wait, assert } = h;
     await p.locator('.graph-head button[data-at="below"]').click(); await wait(500);

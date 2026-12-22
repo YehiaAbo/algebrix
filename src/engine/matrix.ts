@@ -15,6 +15,7 @@ import { reduced, factorMany } from './multipoly';
 import { toText } from './print';
 import { substitute } from './calculus';
 import { MoveResult, CheckedResult, Checked, checked, isErr, neverZero, sampleIn } from './moves';
+import { pieces } from './small';
 
 export type RowOp =
   | { k: 'swap'; i: number; j: number }
@@ -35,11 +36,10 @@ export function tidyEntry(n: Node, h: Hints = newHints()): Node {
   walk(s, m => { if (m.k === 'frac' && symbols(m.den).length) over = true; });
   if (over) return reduced(s, true) ?? s;
   const x = simplify(expandAll(s, h), h);
-  const size = (m: Node) => { let c = 0; walk(m, () => { c++; }); return c; };
   // c² − ac − bc + ab is (c − a)(c − b): shorter as a product, so it stays one
   const f = symbols(x).length > 1 ? factorMany(x) : null;
-  const best = size(x) <= size(s) ? x : s;
-  return f && size(f) < size(best) ? f : best;
+  const best = pieces(x) <= pieces(s) ? x : s;
+  return f && pieces(f) < pieces(best) ? f : best;
 }
 
 /** 0 whatever the letters are (a letter you said is positive is tried where it is) */

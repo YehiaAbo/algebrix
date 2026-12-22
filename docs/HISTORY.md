@@ -550,4 +550,18 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     check gives x_n and x_6 one value where n is 6. Σ x_i up to n is a quantity like a letter, so C m then `e` on
     Σ (x_i − μ)² finds the mean. n counts, so it is never what is solved for or differentiated by while there is another.
     "Solve for which letter?" took one key, so x_1 beside x_2 could not be chosen: it takes a name as it is typed, or ← →.
+  - *Vectors, paths and fields by hand* (`engine/curves.ts`, `engine/fields.ts`, `ui/vectorkeys.ts`). The user: "e is not that
+    important … improve the user doing the math … the c menu feels dull and empty compared to the others". So C has a section
+    for a vector, and what is in it depends on what the vector is: an arrow (length, unit, angle, dot, shadow, cross), a path
+    (velocity, speed, tangent, length, curvature, the line that touches it, ∫ and lim) or a field (divergence, curl, the f
+    it is the gradient of, the work it does along a path). The other one is taken from another line of the stage, or typed
+    in the card. Each writes the question out as a line, never the answer: the person works it out with s, d and C.
+    d, s, ∫ and lim go entry by entry; vectors never merge as powers, so (𝐚·𝐛/𝐛·𝐛)𝐛 waits for its number.
+    u at the start of a line that a card made takes the line back; r brings it again (`sheet.ts` `MADE`).
+  - *The same region another way* (`engine/regions.ts`): y on ∫∫ writes the other order, in as many pieces as it takes, and p
+    goes to polar where it fits. Ends are found by numbers and named exactly; one that has no name is refused.
+  - *Pictures for all of it* (`src/story/region.ts`, `curve.ts`, `work.ts`): a region cut in strips, rows or rings and wedges;
+    a path walked, pulled straight for its length; the field's arrow with its shadow on the path's direction, added up.
+  - s says what is left: "Shorter under Tab: trig: Pythagorean", or that the rest is calculus. C opens on the innermost thing
+    that comes next (the d/dt inside an ∫). An integral read from its other end turns a d/dt inside round too.
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").

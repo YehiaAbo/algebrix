@@ -796,6 +796,8 @@ const asOne = (a: Node, b: Node): Node => {
 
 /** C + b: ∫ u dv = uv − ∫ v du. u is the aimed factor, or the first by LIATE */
 export function byParts(e: Eq, sel: string | null): CheckedResult {
+  const V = target(e, sel, 'int');
+  if (V?.arg.k === 'mul' && V.arg.factors.some(f => isVector(f))) return { error: 'By parts is for numbers: work the dot product out first (s).' };
   const T = target(e, sel, 'int');
   if (!T) return { error: 'No integral here.' };
   if (dOf(T)) return checked(e, trade(e, T) as MoveOk);

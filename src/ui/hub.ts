@@ -395,14 +395,13 @@ const techCard = (t: Tech): Card => {
   return c;
 };
 
-/** C's topic: the first Σ, ∫, lim or d/dx in the aimed piece (or the equation) that has a step here */
+/** C's topic: the first Σ, ∫, lim or d/dx in the aimed piece (or the equation) that comes next (or at least has a step here) */
 function calcTopic(app: App, h: Hub): string | undefined {
   const TOPIC: Record<string, string> = { int: 'Integrals', sum: 'Series', lim: 'Limits', deriv: 'Derivatives' };
   let topic: string | undefined;
-  const look = (n: Node) => walk(n, m => { if (!topic && TOPIC[m.k] && h.techs.some(t => t.ok && t.group === TOPIC[m.k])) topic = TOPIC[m.k]; });
+  const look = (n: Node | Eq, lead: boolean) => { if (!topic) walk(n, m => { if (!topic && TOPIC[m.k] && h.techs.some(t => t.ok && (t.lead || !lead) && t.group === TOPIC[m.k])) topic = TOPIC[m.k]; }); };
   const aimed = app.sel && app.sel !== 'eq' ? find(app.eq, app.sel) : null;
-  if (aimed) look(aimed);
-  if (!topic) look(app.eq);
+  for (const n of [aimed, app.eq]) if (n) { look(n, true); look(n, false); }
   return topic ?? (h.techs.find(t => t.lead && t.ok) ?? h.techs.find(t => t.ok))?.group;
 }
 
