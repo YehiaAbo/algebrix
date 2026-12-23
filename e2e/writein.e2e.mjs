@@ -22,6 +22,10 @@ export const tests = {
     await write('int x e^x dx', '', 'x e^x', '−∫exdx', 'xe^x − ∫ e^x dx', 'by parts, by writing u v');
     await write('P V = n R T', '', 'V/T', '=nRP', 'V/T = nR/P', 'one side of a line');
     await write('x^2 + 6x + 2 = 0', '', '(x+?)^2', '=7', '(x + 3)^2 = 7', 'a ? and the other side at once');
+    // a new letter alone may be the start of anything: 25 stays as it is under a d
+    await load('x^2 + y^2 = 25'); await dig(h, '25'); await key('?'); await type(p, 'd'); await wait(700);
+    { const got = await found(p); assert(!got.tail && !got.holes, `nothing is made up for it: ${JSON.stringify(got)}`); }
+    await key('Escape');
   },
 
   async 'a value takes its sign with it, Tab makes what was found yours to type on, and ↓ goes through the usual forms'(h) {

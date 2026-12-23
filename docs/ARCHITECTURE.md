@@ -255,7 +255,7 @@ Classes and modules of their own:
 
 | File | Owns |
 |---|---|
-| `find.ts`, `menu/search.ts` | Ctrl+K: every move, key, setting, tour and page action by name; how words are matched. |
+| `find.ts`, `menu/search.ts` | Ctrl+K: every move, push, key, setting, tour and page action by name; how words are matched (`ALSO`: what other people call it). What can be done to the line comes first. |
 | `manual.ts`, `tour.ts`, `settings.ts`, `library.ts`, `works.ts` | The manual, the tours, settings, your work as cards, and the workspaces themselves. |
 | `flight.ts` | A line crossing from the stage to the paper, or back. |
 | `treeview.ts`, `tree.ts`, `sheet.ts` | The work tree drawn, the tree as data, the equations and their steps as data (both pure). |

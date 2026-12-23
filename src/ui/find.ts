@@ -2,12 +2,14 @@
 // what is aimed (played on the stage as you go through them), every key, setting, tour and page action.
 // Each row shows its own keys, so the next time you don't need it. The matching is ui/menu/search.ts.
 import { Eq, Node, find, key } from '../engine/ast';
-import { applyMove, isErr, MoveResult } from '../engine/moves';
-import { moveAny } from '../engine/wrap';
+import { applyMove, checked, isErr, MoveResult } from '../engine/moves';
+import { shiftSideways, shiftVertical } from '../engine/levels';
+import { moveAny, wrapBoth } from '../engine/wrap';
 import { parseEquation } from '../engine/parse';
 import type { App } from './app';
 import { WRAPS } from './fntabs';
 import type { Playable } from './hub';
+import type { Way } from './push';
 import { cardMath, mathLabel } from './mathlabel';
 import { ranked } from './menu/search';
 import { $, MOVE_KEYS } from './shared';
@@ -30,7 +32,7 @@ interface Entry {
 /** what one key does with nothing to preview: [key, name, other words] */
 const KEYS: [string, string, string?][] = [
   ['e', 'solve it', 'work it all out'], ['=', 'add to both sides', 'plus'], ['-', 'subtract from both sides', 'minus take away'], ['.', 'multiply both sides', 'times'], ['/', 'divide both sides'], ['^', 'raise both sides to a power', 'square'],
-  ['b', 'name the aimed piece', 'let u substitution letter'], ['p', 'put in a value', 'plug in evaluate at'], ['q', 'keep it in this form', 'do not simplify'],
+  ['b', 'name the aimed piece', 'let u substitution letter'], ['p', 'put in a value', 'plug in evaluate at'], ['q', 'keep it in this form', 'leave it as it is'],
   ['n', 'new equation', 'add another system'], ['i', 'type over this equation', 'edit change'], ['?', 'write it another way', 'rewrite as in place form fill in unknown the rest what is missing'], ['Delete', 'remove this equation', 'delete'], [' ', 'aim with letters', 'select pick'], ['a', 'aim at all of it', 'select whole'],
   ['u', 'undo'], ['r', 'redo'], ['P', 'play the steps back', 'replay watch'], ['R', 'put every equation back at its start', 'reset restart'], ['v', 'see the whole tree', 'steps history'],
   ['y', 'put your steps on the page', 'copy write'], ['Y', 'add a curve, a point or a value to the graph', 'plot draw function'], ['V', 'walk on the graph', 'trace curve point keys stand slope tangent move'], ['G', 'move the graph', 'dock float hide show'], ['[', 'graph: zoom out'], [']', 'graph: zoom in'],
@@ -38,6 +40,7 @@ const KEYS: [string, string, string?][] = [
 ];
 /** techniques that need something else on the stage: found by name, they say what: [name, keys, what it needs] */
 const ELSEWHERE: [string, string[], string][] = [
+  ['simplify', ['s'], 'something in the line to work out'], ['move across', ['m'], 'a term you have aimed at'],
   ['factored', ['Tab', 'f'], 'a sum with a common factor, or a polynomial that factors'], ['completed square', ['Tab', 'h'], 'a quadratic'], ['quadratic formula', ['Tab', 'g'], 'a quadratic equation'],
   ['one fraction', ['Tab'], 'fractions added together'], ['partial fractions', ['Tab'], 'a fraction of polynomials whose bottom factors'], ['times the conjugate', ['C', 'j'], 'a root in a fraction or a limit'],
   ["L'Hôpital", ['C', 'l'], 'a limit that gives 0/0 or ∞/∞'], ['by parts', ['C', 'b'], 'an integral of a product'], ['u-substitution', ['C', 'u'], 'an integral'], ['two integrals as one double integral', ['C', 'p'], 'two integrals with ends, multiplied'],
@@ -49,6 +52,7 @@ const ELSEWHERE: [string, string[], string][] = [
   ['reduce it (rref)', ['C', 'r'], 'a matrix'], ['determinant', ['C', 'd'], 'a square matrix'], ['inverse', ['C', 'i'], 'a square matrix'], ['eigenvalues', ['C', 'v'], 'a square matrix'], ['transpose', ['C', 't'], 'a matrix'], ['null space', ['C', 'n'], 'a matrix'],
   ['eliminate a letter', ['Tab', 'k'], 'two equations that share a letter'], ['compare coefficients', ['Tab', 'e'], 'an identity with unknown coefficients'],
 ];
+const PUSHES: [Way, string][] = [['lift', '⇧↑'], ['drop', '⇧↓'], ['slideL', '⇧←'], ['slideR', '⇧→']];
 const KEY_NAME: Record<string, string> = { ' ': 'Space', '-': '−', Delete: 'Del' };
 
 export class Finder {
@@ -94,15 +98,20 @@ export class Finder {
         const r: MoveResult = m.name === 'any' ? moveAny(a.eq, a.sel) : applyMove(m.name, a.eq, a.sel);
         if (!isErr(r)) out.push({ name: r.label || m.verb, words: m.verb, keys: [m.key], makes: shownPart(r), move: r, take: press(m.key) });
       }
+      // Shift + an arrow, said as what it does here: power rule, one ∫ for each term
+      for (const [way, k] of PUSHES) {
+        const r = way === 'lift' || way === 'drop' ? shiftVertical(a.eq, a.sel, way === 'lift' ? -1 : 1) : shiftSideways(a.eq, a.sel, way === 'slideL' ? -1 : 1);
+        if (!isErr(r) && r.label !== 'reorder') out.push({ name: r.label, words: `push${way === 'lift' ? ' rule next step open' : ''}`, keys: [k], makes: shownPart(r), move: r, take: () => a.push(way) });
+      }
       for (const calc of [false, true]) {
         for (const c of a.menuEntries(calc)) {
-          // Tab's "sides swapped" is x: one row for one result
-          if (c.move && out.some(o => o.move && key(o.move.eq) === key(c.move!.eq))) continue;
+          // Tab's "sides swapped" is x, and a card may stand in two tabs: one row for one result
+          if (c.move ? out.some(o => o.move && key(o.move.eq) === key(c.move!.eq)) : out.some(o => o.name === c.name && o.keys[1] === c.key)) continue;
           out.push({ ...c, keys: c.key ? [calc ? 'C' : 'Tab', c.key] : [calc ? 'C' : 'Tab'] });
         }
       }
     }
-    for (const w of WRAPS) out.push({ name: `${w.label} of both sides`, words: w.show, keys: ['f', w.key], take: () => { a.openPal(true); a.palKey(new KeyboardEvent('keydown', { key: w.key })); } });
+    for (const w of WRAPS) out.push({ name: `${w.label} of both sides`, words: w.show, keys: ['f', w.key], ...this.wrapped(w), take: () => { a.openPal(true); a.palKey(new KeyboardEvent('keydown', { key: w.key })); } });
     for (const [k, name, words] of KEYS) out.push({ name, words, keys: [KEY_NAME[k] ?? k], take: press(k) });
     a.slots.forEach((_, j) => { if (j !== a.cur) out.push({ name: `go to equation ${j + 1}`, words: 'switch', keys: [String(j + 1)], makes: a.eqOf(j), take: () => a.switchTo(j) }); });
     const page = a.pagePort.page.menus();
@@ -114,6 +123,12 @@ export class Finder {
     const here = out.filter(o => o.ok !== false).map(o => ({ name: o.name.toLowerCase(), keys: o.keys.join() }));
     for (const [name, keys, needs] of ELSEWHERE) if (!here.some(h => h.name.startsWith(name.toLowerCase()) || (h.keys === keys.join() && h.name.split(' ')[0] === name.split(' ')[0].toLowerCase()))) out.push({ name, keys, ok: false, kind: `needs ${needs}`, take: () => a.say(`${name[0].toUpperCase()}${name.slice(1)} needs ${needs}.`) });
     return out;
+  }
+
+  /** what a function on both sides makes, when it needs no number */
+  private wrapped(w: (typeof WRAPS)[number]): Pick<Entry, 'move' | 'makes'> {
+    const a = this.app, r = w.ask || !a.slots.length ? null : checked(a.eq, wrapBoth(a.eq, w.f));
+    return r && !isErr(r) ? { move: r, makes: r.eq } : {};
   }
 
   /** an equation typed here goes on the stage */

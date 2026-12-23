@@ -67,12 +67,16 @@ function tailOf(value: Node, how: '' | '+' | '·', before = ''): string {
   return toLatex(is).replace(/^x\s*/, '').replace(/^([+-]) /, '$1').trim();
 }
 
+/** nothing in it but letters the line doesn't have */
+const onlyNew = (n: Node, here: string[]): boolean => { let any = false; walk(n, m => { any ||= m.k === 'num' || (m.k === 'sym' && here.includes(m.name)) || m.k === 'fn' || m.k === 'call'; }); return !any; };
+
 /** what is written so far for a piece, and what makes it equal; null when there is nothing worth saying */
 export function restOf(target: Node, text: string, here = symbols(target)): Rest<Filled> | null {
   const at = (text.match(/\?/g) ?? []).length, open = OPEN.test(text), whole = open ? text.replace(OPEN, '') : text;
   if (!whole.trim() || HAS.test(text) || isMatrix(target) || isVector(target)) return null;
   let sum: boolean;
-  try { const n = parseExpr(whole.replace(/\?/g, 'x')); sum = (n.k === 'add' || n.k === 'neg') && !bracketed(whole.trim()); } catch { return null; }
+  // (a new letter alone says nothing yet: it may be the d of d/dx)
+  try { if (!at && onlyNew(parseExpr(whole), here)) return null; const n = parseExpr(whole.replace(/\?/g, 'x')); sum = (n.k === 'add' || n.k === 'neg') && !bracketed(whole.trim()); } catch { return null; }
   const tries: ['' | '+' | '·', string][] = open ? [['', `${text} ?`]] : [['+', `${text} + ?`], ...(sum ? [] : [['·', `(${text})*(?)`]] as ['·', string][])];
   const got = tries.flatMap(([how, form]) => {
     const r = fillHoles(target, form, here);

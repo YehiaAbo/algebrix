@@ -112,5 +112,7 @@ lim (1 + 1/n)ⁿ · lim (eˣ − 1 − x)/x² · x + 1/x = 3, find x³ + 1/x³ �
 | C p on ([…])/2 left only the top aimed, so s gave (x/2)/2 | the aim went to what changed, not to what it stands over | all of the fraction is aimed: x/4 |
 | the list of functions said every equation again, and ran out of its panel | f_x and f′ were functions of their own there | only the ones you defined, set as on the page |
 | the name of the last move stood on the box that p opened | nothing told it to go | it makes way for a menu or a box |
+| Ctrl K, "derivative" on x² + y² = 25: four tours, no derivative; "swap", "trig sub", "cross multiply": nothing | a card was found by its own name only, and a tour counted as much as a move | everyday words for every card, what can be done to this line comes first, a push is found by what it does |
+| ? on 25, typing d of d/dx: the 25 turned into 5·5 under it | a letter nobody knows was given a value, and the rest worked out | a new letter alone says nothing yet |
 | x·x after the ends go in reads xx | what is typed as xx has to stay xx | open |
 

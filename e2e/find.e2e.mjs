@@ -25,6 +25,19 @@ export const tests = {
     await until(s => s.eq === 'y = x^3 − x' && s.slots === 2, 'maths typed there is a new equation');
   },
 
+  async 'everyday words find what can be done to this line, a push too, and a tour only after it'({ load, key, type, assert, p, until }) {
+    const first = async (line, words) => { await load(line); await key('Control+k'); await type(words); const r = await p.evaluate(() => { const n = document.querySelector('.fd-row'); return n ? `${window.said(n.querySelector('.fd-name'))} ${n.querySelector('.fd-keys').textContent}` : ''; }); await key('Escape'); return r; };
+    for (const [line, words, is] of [
+      ['x^2 + y^2 = 25', 'derivative', /d\/dx both sides.*Cd/], ['int_0^1 int_x^1 e^(y^2) dy dx', 'swap', /other order.*Cy/], ['int sqrt(9-x^2) dx', 'trig sub', /Ct$/],
+      ['1/x + 1/(x+1) = 2', 'cross multiply', /clear fractions.*Tabd/], ['d/dx(x^3)', 'next step', /power rule.*⇧↑/i], ['x^2 + 6x = 7', 'simplify', /^simplify.*s$/], ['x^2 + 6x = 7', 'square root', /square root of both sides.*fr/],
+    ]) { const r = await first(line, words); assert(is.test(r), `“${words}” on ${line} finds: ${r}`); }
+    // √ of both sides is shown on the equation before it is taken, and a push found by its name is that push
+    await load('d/dx(x^3)'); await key('Control+k'); await type('power rule'); await key('Enter');
+    await until(s => s.eq === '3x^2', 'pushed');
+    await key('Shift+ArrowDown');
+    await until(s => s.eq === 'd/dx(x^3)', 'and the opposite push takes it back');
+  },
+
   async 'a move that needs something else says so, and nothing is played'({ load, key, type, assert, p, until }) {
     await load('x + 1 = 2');
     await key('Control+k'); await type('eigenvalues');

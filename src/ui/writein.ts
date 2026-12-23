@@ -190,7 +190,7 @@ export function readWriteIn(this: App): NonNullable<WriteIn['now']> {
     const full = unsure || newLetters(text, here) ? fillLine(e, text) : null;
     if (full && !('error' in full)) return { ok: full.step, all: full.step.eq, values: full.values, names: full.names, put: full.put, tail: '', dull: full.dull || full.names.some(n => n) };
     const more = restOfLine(e, text);
-    if (more) return { ok: more.filled.step, all: more.filled.step.eq, values: more.filled.values, names: more.filled.names, put: more.filled.put, tail: more.tail };
+    if (more) return { ok: more.filled.step, all: more.filled.step.eq, values: more.filled.values, names: more.filled.names, put: more.filled.put, tail: more.tail, dull: more.filled.names.some(n => n) };
     return { no: r ? r.error : full ? full.error : 'Write both sides of the line.' };
   }
   const as = (form: Node | string) => rewriteAs(e, piece.id, form);
@@ -206,7 +206,7 @@ export function readWriteIn(this: App): NonNullable<WriteIn['now']> {
   const full = unsure || newLetters(text, here) ? fillHoles(piece, text, here) : null;
   if (full && !('error' in full)) { const s = as(full.form); if (!isErr(s)) return { ok: s, all: full.form, values: full.values, names: full.names, put: full.put, tail: '', dull: full.dull || full.names.some(n => n) }; }
   const more = c ?? restOf(piece, text, here);
-  if (more) { const s = as(more.filled.form); if (!isErr(s)) return { ok: s, all: more.filled.form, values: more.filled.values, names: more.filled.names, put: more.filled.put, tail: more.tail }; }
+  if (more) { const s = as(more.filled.form); if (!isErr(s)) return { ok: s, all: more.filled.form, values: more.filled.values, names: more.filled.names, put: more.filled.put, tail: more.tail, dull: more.filled.names.some(n => n) }; }
   return { no: full && 'error' in full ? full.error : at ?? (r && isErr(r) ? r.error : 'That is not equal to it.') };
 }
 /** the piece as what is written, by one of the facts: x + 1/x as 3 */

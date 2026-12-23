@@ -58,6 +58,9 @@ describe('you write the part you know and the rest of it is worked out', () => {
     ['tan(x)', 'ln(x)'],
     ['int_0^1 x e^x dx', 'e -'],
     ['sqrt(x^2 + 1)', 'x'],
+    // a new letter alone says nothing yet: it may be the d of d/dx
+    ['25', 'd'],
+    ['7', 'zzz'],
   ])('and nothing when it would only take back what you wrote: %s from %s', (t, w) => expect(rest(t, w)).toBeNull());
 
   it('says what goes on the end, as LaTeX', () => {
