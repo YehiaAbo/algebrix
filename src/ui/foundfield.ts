@@ -61,7 +61,9 @@ export function showFound(host: HTMLElement, root: FieldNode, draw: (tex: string
     say(end, tail, () => after(tail));
   }
   return () => {
-    for (const [el, x] of was) { const dx = x - el.getBoundingClientRect().left; if (Math.abs(dx) > 0.5 && el.isConnected) el.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 170, easing: SMOOTH }); }
+    // (one inside another that moves is carried by it, and only makes up the difference)
+    const by = new Map([...was].filter(([el]) => el.isConnected).map(([el, x]) => [el, x - el.getBoundingClientRect().left])), carried = (el: Element) => { let x = el.parentElement; while (x && x !== host && !by.has(x)) x = x.parentElement; return (x && by.get(x)) || 0; };
+    for (const [el, all] of by) { const dx = all - carried(el); if (Math.abs(dx) > 0.5) el.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 170, easing: SMOOTH }); }
     for (const el of news) el.animate([{ transform: el.parentElement === end ? 'translateX(-.4em) scale(.86)' : 'translateY(.18em) scale(.5)', opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 210, easing: SMOOTH });
   };
 }

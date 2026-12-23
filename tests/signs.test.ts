@@ -29,6 +29,7 @@ describe('the cards', () => {
   ])('%s %s %j over x²', (tab, key, given, want) => expect(card('x^2', tab, key, ...given)).toBe(want));
   it('a k that is there already is the one it counts by, next to an x', () => expect(card('x^n/n!', 'Sums', 's', '0', '5')).toBe('Σ_{n=0}^{5} x^n/n!'));
   it('two letters: ∂ by each, and twice across', () => { expect(card('x^2 y', 'Derivatives', 'y')).toBe('∂/∂y(x^2y)'); expect(card('x^2 y', 'Derivatives', 'b')).toBe('∂/∂y(∂/∂x(x^2y))'); });
+  it('the slope of a function you named has a name too', () => { expect(card('f(x) = x^2', 'Derivatives', 'd')).toBe('f′(x) = d/dx(x^2)'); expect(card('g(t) = t^3', 'Derivatives', '2')).toBe('g″(t) = d/dt(d/dt(t^3))'); expect(card('f(x) = x^2', 'Integrals', 'i')).toBe('∫ x^2 dx'); });
   it('no key twice on one tab', () => { for (const l of ['x^2', 'x^2 y', 'x^n/n!', 'π r^2 h', 'x^2 = 2x + 3']) for (const tab of ['Derivatives', 'Integrals', 'Limits', 'Sums', 'Products', 'Applications']) { const ks = signsFor(groundOf(P(l))!).filter(s => s.tab === tab).map(s => s.key); expect(new Set(ks).size, `${l} ${tab}: ${ks}`).toBe(ks.length); } });
 });
 

@@ -398,7 +398,9 @@ export function undo(target: Node, form: Node, name: string): Node[] | null {
 /** the lone ? of the form, and little said by it: x² + 6x as x + (x² + 5x) adds as much as the whole */
 function says(target: Node, form: Node, name: string, is: Node): boolean {
   const added = (n: Node): boolean => (n.k === 'add' && n.terms.some(t => (t.k === 'neg' ? t.arg : t).k === 'sym' && symbols(t)[0] === name)) || children(n).some(added);
-  return long(is) >= long(target) && added(form);
+  // (or a fraction with letters under it where there was none: sin x + cos x as (1 + cos x/sin x) sin x)
+  const under = (n: Node): boolean => (n.k === 'frac' && symbols(n.den).length > 0) || children(n).some(under);
+  return (long(is) >= long(target) && added(form)) || (under(is) && !under(target));
 }
 
 /** each ? in the other letters: both sides in powers of one letter, power by power */

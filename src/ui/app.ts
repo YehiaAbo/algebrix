@@ -582,7 +582,7 @@ export class App {
         else if (!isErr(r) && r.label !== 'reorder') parts.push(`<span class="hint"><kbd class="wide">⇧${arrow}</kbd> <span class="ml">${escapeHtml(r.label)}</span></span>`);
       }
     }
-    parts.push(`<span class="hint"><kbd>Tab</kbd> algebra</span><span class="hint"><kbd>C</kbd> calculus</span><span class="hint"><kbd>e</kbd> solve</span><span class="hint"><kbd class="wide">⇧I</kbd> write it</span><span class="hint"><kbd>=</kbd><kbd>-</kbd><kbd>.</kbd><kbd>/</kbd> both sides</span><span class="hint"><kbd>f</kbd> functions</span>`);
+    parts.push(`<span class="hint"><kbd>?</kbd> write it</span><span class="hint"><kbd>Tab</kbd> algebra</span><span class="hint"><kbd>C</kbd> calculus</span><span class="hint"><kbd>e</kbd> solve</span><span class="hint"><kbd>=</kbd><kbd>-</kbd><kbd>.</kbd><kbd>/</kbd> both sides</span><span class="hint"><kbd>f</kbd> functions</span>`);
     if (this.at) parts.push('<span class="hint"><kbd>u</kbd> undo</span>');
     return parts.join('');
   }

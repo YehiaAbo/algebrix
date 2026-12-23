@@ -293,6 +293,7 @@ kbd {
    that render/layout.ts gives them, so nothing jumps when it goes in */
 .writein .mq-math-mode, .writein .mq-math-mode :is(var, big, .mq-nonSymbola, .mq-operator-name, .mq-paren, .mq-large-operator) { font-family: var(--math-font); }
 .writein .mf .mq-root-block { padding: 0; }
+.writein .mf .mq-int:not(:has(.mq-hasCursor)) .mq-empty { visibility: hidden; }
 .writein .mq-math-mode .mq-supsub { font-size: 62%; }
 .writein .mq-math-mode .mq-supsub.mq-sup-only { vertical-align: .82em; }
 .writein .mq-math-mode .mq-supsub.mq-sup-only > .mq-sup { vertical-align: baseline; }
@@ -1056,7 +1057,8 @@ body[data-mode="write"] .input-keys { display: flex; }
 /* ---------- live math fields (ui/mathfield.ts, MathQuill underneath): typed math looks like the stage's ---------- */
 .mf { cursor: text; overflow: hidden; }
 .mf .mq-cursor { border-left: 1.5px solid var(--accent, var(--sel)) !important; margin-right: -1.5px; }
-.mf .mq-selection, .mf .mq-selection .mq-non-leaf, .mf .mq-selection .mq-scaled { background: var(--sel-fill) !important; color: inherit !important; }
+.mf .mq-selection { background: var(--sel-fill) !important; color: inherit !important; }
+.mf .mq-selection .mq-non-leaf, .mf .mq-selection .mq-scaled { background: none !important; color: inherit !important; }
 .mf .mq-root-block .mq-empty { background: var(--sel-fill); outline: 1px dashed var(--faint); outline-offset: -1px; border-radius: 2px; }
 /* on the paper, an empty slot you aren't typing in (the top of ∬_S, a blank cell) is blank, as printed */
 .page-sheet .mf:not(:focus-within) .mq-empty:not(.mq-root-block) { background: none; outline: none; }

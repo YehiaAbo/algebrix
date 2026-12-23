@@ -181,7 +181,7 @@ export class Stage {
       if (W && W.x !== undefined && !from && mine(g)) {
         const dx = W.x - wroteAt, dy = W.base! - this.baseline;
         // what a ? came to steps out in the aim's colour; the rest was typed and only glides home
-        if (W.fresh?.some(id => g.owners.includes(id))) play(el, [{ transform: `translate(${dx}px,${dy}px) scale(.4)`, color: 'var(--copy)' }, { transform: 'scale(1.12)', color: 'var(--copy)', offset: 0.6 }, { transform: 'none', color: 'currentColor' }], { duration: dur * 2, easing: EASE });
+        if (W.fresh?.some(id => g.owners.includes(id))) play(el, [{ transform: `translate(${dx}px,${dy}px)`, color: 'var(--sel)' }, { transform: 'none', color: 'var(--sel)', offset: 0.45 }, { transform: 'none', color: 'currentColor' }], { duration: dur * 2, easing: EASE });
         else this.flip(el, { ...target, x: target.x + dx, y: target.y + dy }, target, dur, false, false);
         continue;
       }

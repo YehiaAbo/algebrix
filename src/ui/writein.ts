@@ -52,11 +52,11 @@ interface Written {
   values: Node[]; names: (string | null)[]; put: string[];
   /** what goes after the end (LaTeX) */
   tail: string;
-  /** true, but it says little: shown only once the hand rests */
+  /** true, but it says little, or a new letter may be the start of a name (s for sin): shown only once the hand rests */
   dull?: boolean;
 }
 /** worked out faster than this it is there with the letter you typed; slower than LATE, once the hand stops, ms */
-const QUICK = 9, LATE = 45, PAUSE = 120, REST = 600;
+const QUICK = 9, LATE = 45, PAUSE = 120, REST = 500;
 
 /** every piece of it: in a sum it melts into, its own name is gone */
 const idsIn = (n: Node) => { const out = new Set<string>(); walk(n, m => { out.add(m.id); }); return out; };
@@ -170,7 +170,7 @@ export function readWriteIn(this: App): NonNullable<WriteIn['now']> {
     const whole = /[=<>≤≥]/.test(text), r = unsure || !whole ? null : nextLine(e, text);
     if (r && !isErr(r)) return { ok: r, all: r.eq, ...none };
     const full = unsure || newLetters(text, here) ? fillLine(e, text) : null;
-    if (full && !('error' in full)) return { ok: full.step, all: full.step.eq, values: full.values, names: full.names, put: full.put, tail: '', dull: full.dull };
+    if (full && !('error' in full)) return { ok: full.step, all: full.step.eq, values: full.values, names: full.names, put: full.put, tail: '', dull: full.dull || full.names.some(n => n) };
     const more = restOfLine(e, text);
     if (more) return { ok: more.filled.step, all: more.filled.step.eq, values: more.filled.values, names: more.filled.names, put: more.filled.put, tail: more.tail };
     return { no: r ? r.error : full ? full.error : 'Write both sides of the line.' };
@@ -179,10 +179,12 @@ export function readWriteIn(this: App): NonNullable<WriteIn['now']> {
   // a name on the side (t = x + 1/x) stands for something, so only the check itself knows
   const at = unsure ? null : [...LETS.keys()].some(l => text.includes(l)) ? null : apartAt(piece, text);
   const r = unsure || at ? null : as(text);
-  if (r && !isErr(r)) return { ok: r, all: r.select ? find(r.eq, r.select)! : r.eq, ...none };
+  // (∫ x eˣ dx written as x eˣ − eˣ is so but for its C)
+  const c = r && !isErr(r) && piece.k === 'int' ? restOf(piece, text, here) : null;
+  if (r && !isErr(r) && c?.tail !== '+C') return { ok: r, all: r.select ? find(r.eq, r.select)! : r.eq, ...none };
   const full = unsure || newLetters(text, here) ? fillHoles(piece, text, here) : null;
-  if (full && !('error' in full)) { const s = as(full.form); if (!isErr(s)) return { ok: s, all: full.form, values: full.values, names: full.names, put: full.put, tail: '', dull: full.dull }; }
-  const more = restOf(piece, text, here);
+  if (full && !('error' in full)) { const s = as(full.form); if (!isErr(s)) return { ok: s, all: full.form, values: full.values, names: full.names, put: full.put, tail: '', dull: full.dull || full.names.some(n => n) }; }
+  const more = c ?? restOf(piece, text, here);
   if (more) { const s = as(more.filled.form); if (!isErr(s)) return { ok: s, all: more.filled.form, values: more.filled.values, names: more.filled.names, put: more.filled.put, tail: more.tail }; }
   return { no: full && 'error' in full ? full.error : at ?? (r && isErr(r) ? r.error : 'That is not equal to it.') };
 }
@@ -268,6 +270,8 @@ export function commitWriteIn(this: App) {
   const from = this.stage.hole();
   this.shutWriteIn();
   const put = now.ok.select ? find(now.ok.eq, now.ok.select)! : now.ok.eq;
+  // (and the minus in front of what was found)
+  walk(put, n => { if (n.k === 'neg' && now.put.includes(n.arg.id)) now.put.push(n.id); });
   this.apply(now.ok, 1.05, { wrote: { ids: idsIn(put), x: from?.x, base: from?.base, fresh: now.put } });
 }
 /** the bar while it is open */

@@ -150,15 +150,15 @@ export const TOURS: TourDef[] = [
       { load: 'int x sqrt(x + 1) dx', say: 'Aim at what is inside the root, <b>x + 1</b>: click it, or go in with <kbd>↓</kbd>.', ...aimAt('x + 1') },
       { say: 'Press <kbd>b</kbd> to name it, type <b>u</b>, then <kbd>Enter</kbd>.', done: t => text(t.app) === '∫ x sqrt(u) dx' },
       { say: `${C('k')}: the dx, in u.`, done: t => /du$/.test(text(t.app)) },
-      { say: `One x is left, and u says what it is. ${C('x')}.`, done: t => text(t.app) === '∫ (u − 1) sqrt(u) du' },
+      { say: `One x is left, and u says what it is. ${C('k')} again.`, done: t => text(t.app) === '∫ (u − 1) sqrt(u) du' },
       { say: 'The rest is a power at a time. Go on, or <kbd>e</kbd> plays it.', done: t => !text(t.app).includes('∫') },
     ],
   },
   {
     id: 'back', group: BY_HAND, name: 'The integral that comes back', blurb: 'By parts twice, then solve for it.',
     steps: [
-      { load: 'int e^x sin(x) dx', say: `By parts: ${C('b').toLowerCase()}.`, done: t => /cos/.test(text(t.app)) },
-      { say: `Not easier, but not worse either. ${C('b')} once more.`, done: t => (text(t.app).match(/sin/g) ?? []).length > 1 },
+      { load: 'int e^x sin(x) dx', say: `By parts: ${C('b').toLowerCase()}, then <kbd>Enter</kbd> for sin x as u. (Any other part: type it, or aim at it first.)`, done: t => /cos/.test(text(t.app)) },
+      { say: `Not easier, but not worse either. ${C('b')} and <kbd>Enter</kbd> once more.`, done: t => (text(t.app).match(/sin/g) ?? []).length > 1 },
       { say: `There it is again, the integral you began with. Call it I: ${C('o').toLowerCase()} solves for it.`, done: t => !text(t.app).includes('∫') },
     ],
   },
@@ -373,7 +373,7 @@ export const TOURS: TourDef[] = [
   {
     id: 'usub', group: 'Calculus 2', name: 'u-substitution', blurb: 'Spot the inside and its derivative.',
     steps: [
-      { load: 'int 2x e^(x^2) dx', say: `The inside x² has its derivative 2x right there. ${C('u')}: u = x² becomes its own equation in the tree, and the integral is in u.`, done: t => text(t.app).includes('du') },
+      { load: 'int 2x e^(x^2) dx', say: `The inside x² has its derivative 2x right there. ${C('u')} asks for your u: press <kbd>Enter</kbd> for x², or type another. u = x² becomes its own equation in the tree, and the integral is in u.`, done: t => text(t.app).includes('du') },
       { say: `Now it is a plain one. ${C('i')}.`, done: t => !calcLeft(t.app) },
       { say: 'Press <kbd>e</kbd> to put x² back for u.', done: t => text(t.app) === 'e^(x^2) + C' },
       { load: 'int_0^1 2x e^(x^2) dx', say: 'With bounds, they change with u and nothing needs putting back. Press <kbd>e</kbd>.', done: t => !calcLeft(t.app) && !text(t.app).includes('u') },
@@ -382,7 +382,7 @@ export const TOURS: TourDef[] = [
   {
     id: 'parts', group: 'Calculus 2', name: 'By parts', blurb: '∫ u dv = uv − ∫ v du.',
     steps: [
-      { load: 'int x cos(x) dx', say: `A product where one part gets simpler when differentiated. ${C('b')}: u = x, picked by LIATE.`, done: t => text(t.app).includes('∫ sin') },
+      { load: 'int x cos(x) dx', say: `A product where one part gets simpler when differentiated. ${C('b')} asks which part is u: press <kbd>Enter</kbd> for x, or type cos x and see why not.`, done: t => text(t.app).includes('∫ sin') },
       { say: `What’s left is plain. ${C('i')}.`, done: t => !calcLeft(t.app) },
       { load: 'int ln(x) dx', say: 'ln x on its own: u = ln x, dv = dx. Press <kbd>e</kbd> and watch it choose.', done: t => !calcLeft(t.app) },
     ],
@@ -409,7 +409,7 @@ export const TOURS: TourDef[] = [
     steps: [
       { load: 'z = 4 - x^2 - y^2', say: `A hill over the plane. ${C('d')}: its slope as x moves, called z<sub>x</sub>.`, done: t => text(t.app).startsWith('z_x') },
       { say: `Back to the hill with <kbd>1</kbd>. ${C('p')}, type <kbd>1</kbd> <kbd>,</kbd> <kbd>1</kbd> and press Enter: the plane that lies flat against it there. The graph shows both.`, done: t => t.app.slots.length === 3 && text(t.app).startsWith('z = 2') },
-      { say: `<kbd>1</kbd> again. ${C('a')} and type 0, 1, 0, 1: the volume under it, over that square.`, done: t => text(t.app).startsWith('∫') },
+      { say: `<kbd>1</kbd> again. Press ${kb('C')}, <kbd>←</kbd> for Applications and <kbd>a</kbd>, then type 0, 1, 0, 1: the volume under it, over that square.`, done: t => text(t.app).startsWith('∫') },
       { say: 'Press <kbd>e</kbd>: the inside integral first, then the outside one.', done: t => text(t.app) === '10/3' },
     ],
   },
