@@ -158,6 +158,14 @@ export class Stage {
     };
     const comeIn = (el: Element, g: Glyph, l: Land) => play(el, [{ opacity: 0, transform: `translateY(${-l.dy * 0.42 * g.s}px)` }, { opacity: 1, transform: `translateY(${l.dy * 0.05 * g.s}px)`, offset: 0.62 }, { opacity: g.soft ? 0.42 : 1, transform: 'none' }], { duration: turn * 1.35, delay: l.t, easing: EASE, fill: 'backwards' });
 
+    /** the edge brackets close onto (or open from): of the piece they stand round, where that is on the other side of the move */
+    const edgeOf = (g: Glyph, r: Rect, here: Rect | null, there: Rect | null): string | null => {
+      if (g.kind !== 'paren' || g.straight || g.square || !here || !there) return null;
+      const end = (b: Rect) => b.x + (g.right ? b.w : 0);
+      if (Math.abs(end(here) - end(finalRect(g))) > 0.3 * g.s) return null;
+      return `translate(${end(there) - (r.x + r.w / 2)}px,${there.y + there.h / 2 - (r.y + r.h / 2)}px) scale(.3,${Math.min(1, there.h / r.h)})`;
+    };
+
     // two glyphs with one key (a call's brackets inside a power's, (g(x))²) would leave the first
     // one's element behind forever: number the repeats, the same way every time
     const seen = new Map<string, number>();
@@ -211,7 +219,7 @@ export class Stage {
         const src = g.from ? visual.get(g.from) : null;
         const outOf = !src && tr.emerge ? [...g.owners].reverse().find(id => tr.emerge!.has(id)) : undefined;
         const box = outOf ? prevLayout?.boxes.get(tr.emerge!.get(outOf)!) : undefined;
-        const same = src || box ? null : reuse(g, target);
+        const same = src || box ? null : reuse(g, target), round = g.owners.at(-1), edge = !src && !box && !same && round ? edgeOf(g, target, this.box(round), this.rectIn(prevLayout, round, pox, poy)) : null;
         if (box) {
           // it comes back out of what had swallowed it
           const r = { x: box.x + pox + box.w / 2 - target.w * 0.25, y: box.y + poy + box.h / 2 - target.h * 0.25, w: target.w * 0.5, h: target.h * 0.5 };
@@ -221,6 +229,9 @@ export class Stage {
           play(el, [{ color: 'var(--copy)' }, { color: 'var(--copy)', offset: 0.55 }, { color: 'currentColor' }], { duration: dur + 300, easing: 'ease-out' });
         } else if (same) {
           this.flip(el, same, target, dur + 40, false, false);
+        } else if (edge) {
+          // brackets open from the piece as it goes, and never stand waiting for it
+          play(el, [{ opacity: 0, transform: edge }, { opacity: 1, offset: 0.4 }, { opacity: 1, transform: 'none' }], { duration: dur, easing: EASE, fill: 'backwards' });
         } else {
           play(el, [{ opacity: 0, transform: 'scale(.55)' }, { opacity: 1, transform: 'none' }],
             { duration: dur * 0.8, delay: dur * 0.3, easing: EASE, fill: 'backwards' });
@@ -245,8 +256,13 @@ export class Stage {
       }
       const absorbId = [...e.g.owners].reverse().find(id => tr.absorbs?.has(id));
       const dest = absorbId ? this.box(tr.absorbs!.get(absorbId)!) : null;
+      const round = e.g.owners.at(-1), edge = !dest && r && round ? edgeOf(e.g, r, this.rectIn(prevLayout, round, pox, poy), this.box(round)) : null;
       let anim: Animation;
-      if (dest && r) {
+      if (edge) {
+        // brackets close onto the piece they stood round, wherever it goes
+        placeAt(e.el, r!);
+        anim = e.el.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.75 }, { transform: edge, opacity: 0 }], { duration: dur, easing: EASE, fill: 'forwards' });
+      } else if (dest && r) {
         const dx = dest.x + dest.w / 2 - (r.x + r.w / 2), dy = dest.y + dest.h / 2 - (r.y + r.h / 2);
         placeAt(e.el, r);
         anim = e.el.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px,${dy}px) scale(.7)`, opacity: 0.9, offset: 0.8 }, { transform: `translate(${dx}px,${dy}px) scale(.5)`, opacity: 0 }],
