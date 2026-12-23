@@ -17,6 +17,9 @@ export interface Spot { node: string; marks: string[]; move: Checked }
 /** The smallest piece that would simplify, the parts that would change, and the move that does it. */
 const hasCalcNode = (n: Node) => { let f = false; walk(n, m => { if (['deriv', 'lim', 'int', 'at', 'sum', 'grad'].includes(m.k)) f = true; }); return f; };
 
+/** letters that stand for something: π and e are numbers */
+const unknowns = (n: Node) => symbols(n).some(s => s !== 'π' && s !== 'e');
+
 /** kept: forms you said to leave as written (q), by key. A piece that is or holds one is not offered. */
 export function simplifySpot(e: Eq, kept: Set<string> = new Set()): Spot | null {
   const skip = (n: Node) => { if (!kept.size) return false; let k = false; walk(n, m => { if (!k && kept.has(key(m))) k = true; }); return k; };
@@ -41,8 +44,8 @@ export function simplifySpot(e: Eq, kept: Set<string> = new Set()): Spot | null 
   if (!hit) return null;
   // plain arithmetic goes all the way in one press: the largest piece with no letters around it
   const found = hit as { n: Node; r: Node; h: ReturnType<typeof newHints> };
-  if (!symbols(found.n).length) {
-    const top = findPath(e, found.n.id)?.find(m => m.k !== 'eq' && !symbols(m).length && !hasCalcNode(m) && !isSubject(e, m));
+  if (!unknowns(found.n)) {
+    const top = findPath(e, found.n.id)?.find(m => m.k !== 'eq' && !unknowns(m) && !hasCalcNode(m) && !isSubject(e, m));
     if (top && top !== found.n && !skip(top)) {
       const h = newHints(), r = simplify(top, h);
       if (key(r) !== key(top) && toText(r) !== toText(top)) hit = { n: top, r, h };

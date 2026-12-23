@@ -3,7 +3,7 @@
 // can fly the absorbed pieces into their target instead of just deleting them.
 import { aVector, pointed, opened, MATS, isMatrix, Node, children, withChildren, num, sym, add, mul, neg, frac, pow, sqrt, fn, key, evaluate, hasSymbols, symbols, isDiff, DEFS, cloneFresh, oneToOne, LIMITS } from './ast';
 import { cancelPowers } from './powers';
-import { negate, coefOf, termInfo, buildTerm, gcd, rat, radd, rdiv, rmul, safe } from './terms';
+import { negate, coefOf, termInfo, buildTerm, powersOut, gcd, rat, radd, rdiv, rmul, safe, type Rat } from './terms';
 import { addedUp, crossRule, flatTriple, putIn, unitDot } from './vectors';
 import { UNITS, VECTORS } from './letters';
 
@@ -203,8 +203,11 @@ function rule(n: Node, h: Hints): Node | null {
         if (r.p === 1 && r.q === 1) return b;
         return pow(b, r.q === 1 ? num(r.p, base.exp.id) : frac(num(r.p), num(r.q), base.exp.id), n.id);
       }
-      // (−a)ⁿ = aⁿ for an even n
-      if (base.k === 'neg' && exp.k === 'num' && Number.isInteger(exp.v) && exp.v % 2 === 0) return pow(base.arg, exp, n.id);
+      // (−a)ⁿ = aⁿ for an even n, −aⁿ for an odd one
+      if (base.k === 'neg' && exp.k === 'num' && Number.isInteger(exp.v) && exp.v > 1) return exp.v % 2 ? neg(pow(base.arg, exp), n.id) : pow(base.arg, exp, n.id);
+      // (√3·|a|)² = 3a²: a root and a length go with an even power, so it is taken to each piece
+      if (base.k === 'mul' && exp.k === 'num' && exp.v > 0 && exp.v % 2 === 0 && !aVector(base) && base.factors.some(f => f.k === 'sqrt' || (f.k === 'fn' && f.name === 'abs' && !aVector(f.arg))))
+        return mul(base.factors.map((f, i) => pow(f, i ? num(exp.v) : exp)), n.id);
       return null;
     }
     case 'sqrt': {
@@ -382,6 +385,9 @@ function mulRule(fs: Node[], id: string, h: Hints): Node | null {
     if (c.v === 1) return mulOf(fs.filter(f => f !== c), id);
     if (fs[0] !== c) return mul([c, ...fs.filter(f => f !== c)], id);
   }
+  // 3(2x)² is 12x², and x(2x)² is 4x³: the number leaves its power when it meets another, or the letter does
+  const whole: Node = { k: 'mul', id, factors: fs }, bare = powersOut(whole);
+  if (bare !== whole && meets(fs.map(powersOut), (a, b) => !one(a) && !one(b))) return bare;
   // eˣ·eˣ → e²ˣ, xⁿ·x → xⁿ⁺¹: a letter power with the same base adds its exponents
   // (but eˣ·eʸ stays apart, as separating variables needs it)
   const oneLetter = (a: Node, b: Node) => new Set([...symbols(a), ...symbols(b)].filter(n => n !== 'e' && n !== 'π')).size <= 1;
@@ -448,6 +454,9 @@ function addRule(ts: Node[], id: string, h: Hints): Node | null {
     const left = rest.filter((_, k) => !used.has(k));
     return left.length === 0 ? num(0) : left.length === 1 ? left[0] : add(left, id);
   }
+  // (2x)² beside x² is 4x²: the number leaves its power when that makes a like term (alone, it is a form you chose)
+  const bare = ts.map(powersOut), keys = bare.map(t => termInfo(t).mkey);
+  ts = ts.map((t, i) => (bare[i] !== t && keys.some((k, j) => j !== i && k === keys[i]) ? bare[i] : t));
   const infos = ts.map(termInfo);
   const groups = new Map<string, number[]>();
   infos.forEach((inf, i) => {
@@ -472,6 +481,27 @@ function addRule(ts: Node[], id: string, h: Hints): Node | null {
   if (!changed) return null;
   if (out.length === 0) return num(0);
   return out.length === 1 ? out[0] : { k: 'add', id, terms: out };
+}
+
+const one = (r: Rat) => Math.abs(r.p) === 1 && r.q === 1;
+
+/** two of these have a letter in common, or numbers that go together */
+function meets(ns: Node[], together: (a: Rat, b: Rat) => boolean): boolean {
+  const of = ns.map(n => { const { coef, mono } = termInfo(n); return { coef, bases: mono.map(f => key(f.k === 'pow' && f.exp.k === 'num' ? f.base : f)) }; });
+  return of.some((a, i) => of.some((b, j) => j > i && (together(a.coef, b.coef) || a.bases.some(k => b.bases.includes(k)))));
+}
+
+/** r with A = r·B, for two sums with the same terms up to one number; null when there is none */
+function times(A: Node, B: Node): Rat | null {
+  if (A.k !== 'add' || B.k !== 'add' || A.terms.length !== B.terms.length) return null;
+  const b = B.terms.map(termInfo);
+  let r: Rat | null = null;
+  for (const t of A.terms.map(termInfo)) {
+    const m = b.find(x => x.mkey === t.mkey), q = m && rdiv(m.turn === t.turn ? t.coef : rmul(rat(-1), t.coef), m.coef);
+    if (!q || (r && (q.p !== r.p || q.q !== r.q))) return null;
+    r = q;
+  }
+  return r;
 }
 
 /** gcd of the integer coefficients (1 if any coefficient is fractional). */
@@ -588,7 +618,24 @@ function fracRule(a: Node, d: Node, id: string, h: Hints): Node | null {
     cancelled = true;
     break;
   }
+  // a letter in every term across the line, (x² + x)/x = x + 1, and the same bracket up to a number, (x − 2)/(4 − 2x) = −1/2
+  for (const [over, under] of [[nf, df], [df, nf]]) for (let i = under.length - 1; !cancelled && i >= 0; i--) {
+    const f = under[i], b = baseOf(f), j = over.findIndex(s => s.k === 'add' && (f.k === 'add' ? !!times(s, f) : f.k !== 'num' && s.terms.every(t => atoms(t.k === 'neg' ? t.arg : t).some(g => key(baseOf(g)) === key(b) && expOf(g) >= 1))));
+    if (j < 0) continue;
+    const s = over[j] as Extract<Node, { k: 'add' }>, r = f.k === 'add' ? times(s, f)! : null;
+    h.absorbs.set(r ? s.id : f.id, r ? f.id : s.id);
+    if (r) { over[j] = num(r.p); under[i] = num(r.q, f.id); }
+    else {
+      over[j] = { ...s, terms: s.terms.map(t => simplify(frac(t, cloneFresh(b)), h)) };
+      const left = expOf(f) - 1;
+      under.splice(i, 1, ...(left > 0 ? [left === 1 ? b : pow(b, expNode(left), f.id)] : []));
+    }
+    cancelled = true;
+  }
   if (cancelled) return frac(mulOf(nf, a.k === 'mul' ? a.id : undefined), mulOf(df, d.k === 'mul' ? d.id : undefined), id);
+  // (2x)²/2 is 2x²: the number leaves its power when it cancels with what is across the line, or the letter does
+  const A = powersOut(a), D = powersOut(d);
+  if ((A !== a || D !== d) && meets([A, D], (a, b) => gcd(a.p, b.p) > 1 && a.q === 1 && b.q === 1)) return frac(A, D, id);
   // a minus underneath goes on top: x/(−y) = −x/y
   if (d.k === 'neg') return fracRule(negate(a), d.arg, id, h) ?? frac(negate(a), d.arg, id);
   // a minus on top over a difference: turn the bottom round instead, −3/(2 − x) = 3/(x − 2)

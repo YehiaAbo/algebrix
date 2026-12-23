@@ -1,6 +1,6 @@
 // Sign handling and the coefficient × monomial view of a term.
 import { oriented } from './vectors';
-import { setApart, Node, Mul, num, neg, mul, frac, key, newId, allIds, cloneFresh, walk } from './ast';
+import { aVector, setApart, Node, Mul, num, neg, mul, frac, key, newId, allIds, cloneFresh, walk } from './ast';
 
 /** a copy written anew: its own ids, and no memory of the pieces it came from */
 export const fresh = <T extends Node>(n: T): T => { const c = cloneFresh(n); walk(c, m => { m.from = undefined; }); return c; };
@@ -91,6 +91,24 @@ export function termInfo(n: Node): TermInfo {
   };
   visit(n);
   return { coef, mono, ...(oriented(mono) ?? { mkey: mono.map(alike).sort().join('·'), turn: 1 }) };
+}
+
+/** a term with every whole power of a product in it opened: 3(2x)² as 3 · 4x². Itself when there is none */
+export function powersOut(n: Node): Node {
+  if (n.k === 'pow') return powerOut(n) ?? n;
+  if (n.k === 'neg') { const arg = powersOut(n.arg); return arg === n.arg ? n : { ...n, arg }; }
+  if (n.k === 'mul') { const factors = n.factors.map(powersOut); return factors.some((f, i) => f !== n.factors[i]) ? { ...n, factors: factors.flatMap(f => (f.k === 'mul' && !n.factors.includes(f) ? f.factors : [f])) } : n; }
+  if (n.k === 'frac') { const top = powersOut(n.num), under = powersOut(n.den); return top === n.num && under === n.den ? n : { ...n, num: top, den: under }; }
+  return n;
+}
+
+/** a whole power taken to each piece of a product: (2x)² as 4x², (x/2)³ as x³/8, (ab)² as a²b². Null when there is only one */
+function powerOut(n: Node): Node | null {
+  if (n.k !== 'pow' || n.exp.k !== 'num' || !Number.isInteger(n.exp.v) || n.exp.v < 2 || n.exp.v > 12) return null;
+  const { coef, mono } = termInfo(n.base), k = n.exp.v, p = coef.p ** k, q = coef.q ** k;
+  if (!mono.length || (Math.abs(coef.p) === 1 && coef.q === 1 && mono.length < 2) || !safe(p) || !safe(q) || mono.some(aVector)) return null;
+  const to = (f: Node, i: number): Node => (f.k === 'pow' && f.exp.k === 'num' ? { ...f, exp: num(f.exp.v * k, f.exp.id) } : { k: 'pow', id: i ? newId() : n.id, base: f, exp: i ? num(k) : n.exp });
+  return buildTerm({ p, q }, mono.map(to), n.base);
 }
 
 /** Build coef × mono, reusing the ids of `hint` (the term this result replaces) so it animates as the same object. */

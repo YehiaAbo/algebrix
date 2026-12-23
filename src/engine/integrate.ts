@@ -799,6 +799,17 @@ const asOne = (a: Node, b: Node): Node => {
   return minus ? neg(q) : q;
 };
 
+/** v for a dv you chose: read off, over a constant, or by one letter for its inside (cos t sin t is −cos² t/2) */
+function vOf(dv: Node, v: string): Node | null {
+  const over = (n: Node, x: string): Node | null => (n.k === 'frac' && !dependsOn(n.den, x) ? (F => F && tidy(frac(F, fresh(n.den))))(over(n.num, x)) : quick(n, x)?.F ?? null);
+  const read = (n: Node, x: string) => over(n, x) ?? over(tidy(n), x);
+  const F = read(dv, v);
+  if (F) return F;
+  const swapped = uSub(eq(int(v, fresh(dv)), num(0), 'expr'), null), I = isErr(swapped.move) ? null : swapped.move.eq.lhs;
+  const G = I?.k === 'int' && swapped.g ? read(I.arg, I.v) : null;
+  return G && I?.k === 'int' ? tidy(substitute(G, I.v, fresh(swapped.g!))) : null;
+}
+
 /** C + b: ∫ u dv = uv − ∫ v du. u is the aimed factor, or the first by LIATE */
 export function byParts(e: Eq, sel: string | null): CheckedResult {
   const V = target(e, sel, 'int');
@@ -825,7 +836,7 @@ export function byParts(e: Eq, sel: string | null): CheckedResult {
   const slope = aimed ? null : slopeOfExp(fs, v);
   const pairs = [...(slope ? [slope] : []), ...order.map(U => {
     const rest = fs.filter(f => f !== U), dv = rest.length === 0 ? num(1) : rest.length === 1 ? rest[0] : mul(rest);
-    return { U, V: (quick(dv, v) ?? quick(tidy(dv), v))?.F };
+    return { U, V: aimed ? vOf(dv, v) : (quick(dv, v) ?? quick(tidy(dv), v))?.F };
   })];
   for (const { U, V } of pairs) {
     if (!V) continue;

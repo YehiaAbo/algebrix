@@ -5,6 +5,7 @@ import { ALL, Eq, Node, find, findPath, children, symbols, relOf, key, isVector,
 import { exactSteps } from '../engine/exact';
 import { isIdentity, isProved } from '../engine/goals';
 import { Domain } from '../engine/moves';
+import { opensAs } from '../engine/levels';
 import { parseEquation, ParseError, setRedefining, SETS } from '../engine/parse';
 import { toText } from '../engine/print';
 import { applyMove, previewMove, isErr, CheckedResult, Checked, solvedFor } from '../engine/moves';
@@ -566,7 +567,10 @@ export class App {
     const parts: string[] = [];
     const what = this.aimHint();
     if (what) parts.push(what);
+    // a sign of calculus opens up a step
+    const opens = () => { const as = opensAs(this.eq, this.sel); if (as) parts.push(`<span class="hint"><kbd class="wide">⇧↑</kbd> <span class="ml">${escapeHtml(as)}</span></span>`); };
     if (!this.sel) {
+      opens();
       parts.push(`<span class="hint"><kbd class="wide">Space</kbd> aim</span><span class="hint"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> walk</span>`);
     } else {
       const m = moveAny(this.eq, this.sel);
@@ -582,6 +586,7 @@ export class App {
         const on = name === 'slideR' && !isErr(r) && r.label === 'reorder' ? placesFromD(this.eq, this.sel) : 0, far = on ? goUnder(this.eq, this.sel, true) : null;
         if (far && !('error' in far)) parts.push(`<span class="hint"><kbd class="wide">⇧${arrow.repeat(on + 1)}</kbd> <span class="ml">${escapeHtml(far.label)}</span></span>`);
         else if (!isErr(r) && r.label !== 'reorder') parts.push(`<span class="hint"><kbd class="wide">⇧${arrow}</kbd> <span class="ml">${escapeHtml(r.label)}</span></span>`);
+        else if (name === 'lift' && isErr(r)) opens();
       }
     }
     parts.push(`<span class="hint"><kbd>?</kbd> write it</span><span class="hint"><kbd>Tab</kbd> algebra</span><span class="hint"><kbd>C</kbd> calculus</span><span class="hint"><kbd>e</kbd> solve</span><span class="hint"><kbd>=</kbd><kbd>-</kbd><kbd>.</kbd><kbd>/</kbd> both sides</span><span class="hint"><kbd>f</kbd> functions</span>`);

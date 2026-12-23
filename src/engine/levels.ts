@@ -1,11 +1,12 @@
 // Shift ↑ / ↓ (user 2026-11-28): a piece on a level of the notation (above or below a bar, a bound)
 // travels; a whole object aimed opens up one level with ↑ (Σ written out, ∫ and d/dx one rule) and
 // closes back with ↓. Each step is the same checked move the C menu plays.
-import { Eq, Node, Int, Deriv, Lim, find, findPath, children, walk, replace, cloneFresh, int, deriv, add } from './ast';
+import { At, Eq, Node, Int, Deriv, Lim, Sum, find, findPath, children, walk, replace, cloneFresh, int, deriv, add } from './ast';
 import { applyMove, checked, CheckedResult, isErr } from './moves';
 import { newHints } from './simplify';
 import { writeOutDots, moreTerms, foldBack } from './series';
-import { intStep, plugBounds } from './integrate';
+import { intStep, plugBounds, quick } from './integrate';
+import { toText } from './print';
 import { plugIn } from './limits';
 import { derivStep } from './calcmoves';
 
@@ -13,8 +14,8 @@ const holdsDots = (n: Node) => (n.k === 'add' || n.k === 'mul') && (n.k === 'add
 const isInf = (n: Node | undefined) => !!n && n.k === 'sym' && n.name === '∞';
 
 /** ↑ (dir −1) opens the aimed object one level, ↓ (dir 1) closes it; null when it is not one */
-export function openClose(e: Eq, sel: string | null, dir: -1 | 1): CheckedResult | null {
-  const node = sel && sel !== 'eq' ? find(e, sel) : null;
+function openClose(e: Eq, sel: string | null, dir: -1 | 1): CheckedResult | null {
+  const node = sel ? find(e, sel) : null;
   if (!node) return null;
   const up = dir === -1;
   if (holdsDots(node) || (node.k === 'sum' && node.dots)) {
@@ -25,18 +26,39 @@ export function openClose(e: Eq, sel: string | null, dir: -1 | 1): CheckedResult
   const closed = (what: string) => ({ error: `${what} is as closed as it gets: Shift + ↑ opens it up, one step at a time.` });
   if (node.k === 'sum') return up ? writeOutDots(e, sel) : closed(node.prod ? 'This ∏' : 'This Σ');
   // a ∫ or d/dx aimed, or a piece still holding one (what the last ↑ left): the first one, one pure rule
-  let T: Node | null = null;
-  walk(node, n => { if (!T && (n.k === 'int' || n.k === 'deriv' || n.k === 'lim')) T = n; });
-  if (!T) {
-    // [F] from a to b left by the last ∫: ↑ puts the bounds in, F(b) − F(a)
-    let A: Node | null = null;
-    walk(node, n => { if (!A && n.k === 'at') A = n; });
-    if (!A) return null;
-    return up ? aimAt(e, node, plugBounds(e, (A as Node).id)) : closed('This');
-  }
-  const t = T as Int | Deriv | Lim;
+  const t = nextSign(node);
+  if (!t) return null;
+  // [F] from a to b left by the last ∫: ↑ puts the bounds in, F(b) − F(a)
+  if (t.k === 'at') return up ? aimAt(e, node, plugBounds(e, t.id)) : closed('This');
   if (!up) return closed(t.k === 'int' ? 'This integral' : t.k === 'lim' ? 'This limit' : 'This derivative');
   return aimAt(e, node, t.k === 'lim' ? plugIn(e, t.id) : pureRule(e, t));
+}
+
+/** the sign of calculus in a piece to do next: the first one, but in ∫∫ what is inside comes first, and its bounds */
+function nextSign(node: Node): Int | Deriv | Lim | At | null {
+  const first = (n: Node, ks: string[]) => { let hit: Node | null = null; walk(n, m => { if (!hit && ks.includes(m.k)) hit = m; }); return hit as Node | null; };
+  let t = first(node, ['int', 'deriv', 'lim']) ?? first(node, ['at']);
+  while (t?.k === 'int') { const inside = first(t.arg, ['int']) ?? first(t.arg, ['at']); if (!inside) break; t = inside; }
+  return t as Int | Deriv | Lim | At | null;
+}
+
+/** the sign a piece fills: the whole of what stands under an ∫, a lim, a d/dx or a Σ */
+function signOver(e: Eq, sel: string | null): Int | Deriv | Lim | Sum | null {
+  const path = sel ? findPath(e, sel) : null, over = path?.[path.length - 2], n = path?.[path.length - 1];
+  return over && n && 'arg' in over && over.arg === n && ['int', 'lim', 'deriv', 'sum'].includes(over.k) ? over as Int | Deriv | Lim | Sum : null;
+}
+
+/** what Shift ↑ does to the aimed piece (or, with none, the line) when it opens up rather than travels, in a few words; null when it
+ *  can't be told without working it out. Nothing is worked out here: the bar asks on every aim */
+export function opensAs(e: Eq, sel: string | null): string | null {
+  const node = sel && sel !== 'eq' ? find(e, sel) : e, over = signOver(e, sel);
+  const n = !node ? null : node.k === 'sum' ? node : nextSign(node) ?? over;
+  if (!n) return null;
+  if (n.k === 'sum') return 'written out';
+  if (n.k === 'at') return 'the bounds go in';
+  if (n.k === 'lim') return `${n.v} is ${toText(n.to)}`;
+  if (n.arg.k === 'add') return n.k === 'int' ? 'one ∫ for each term' : 'one d/dx for each term';
+  return n.k === 'deriv' ? 'one rule of it' : n.k === 'int' ? quick(n.arg, n.v)?.label ?? null : null;
 }
 
 /** one rule, nothing more: over a sum it only splits (sum rule); otherwise the rule C plays */
@@ -53,7 +75,9 @@ function pureRule(e: Eq, T: Int | Deriv): CheckedResult {
 export function shiftVertical(e: Eq, sel: string | null, dir: -1 | 1): CheckedResult {
   const travel = applyMove(dir === -1 ? 'lift' : 'drop', e, sel);
   if (!isErr(travel)) return travel;
-  const oc = openClose(e, sel, dir);
+  // nothing aimed: the line's own first sign. All that stands under a sign: the sign over it
+  const none = !sel || sel === 'eq' || sel === e.id, up = dir === -1;
+  const oc = none ? (up ? openClose(e, nextSign(e)?.id ?? null, dir) : null) : openClose(e, sel, dir) ?? (up ? openClose(e, signOver(e, sel)?.id ?? null, dir) : null);
   if (oc) return oc;
   // a worked-out piece with nothing left to open: say that, not why it cannot travel
   const node = sel && sel !== 'eq' ? find(e, sel) : null;

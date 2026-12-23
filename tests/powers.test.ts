@@ -70,10 +70,10 @@ describe('f i on a fractional power', () => {
 });
 
 describe('(−a)² = a²', () => {
-  it('drops the minus under an even power', () => {
+  it('drops the minus under an even power, and puts it in front of an odd one', () => {
     expect(simp('(-sqrt(x + 2))^2')).toBe('x + 2');
     expect(simp('(-y)^4')).toBe('y^4');
-    expect(simp('(-y)^3')).toBe('(−y)^3');
+    expect(simp('(-y)^3')).toBe('−y^3');
   });
 });
 

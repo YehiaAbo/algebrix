@@ -43,7 +43,8 @@ const PAGES: Page[] = [
       ['[Shift]+[←] [→]', 'past its neighbour, then out of a bracket, a root, a power, a logarithm, an integral or a sum; the other way takes it back in'],
       ['x^2 out of ∫(x^2 + 3x) dx', 'a term goes out with an ∫ of its own; the same for a Σ, a limit, a derivative, a fraction. Push it at one just like it and they are one again'],
       ['[Shift]+[↑] [↓]', 'across a fraction bar, a power down off a logarithm, a bound to the other end'], ['the start or the end of a Σ', 'pushed inwards lets its term out, pushed outwards takes the one beside it back in'],
-    ], tries: ['int (x^2 + 3x) dx', 'sum_(n=1)^9 n^2', 'ln(x^3)', '1/x^2'], tour: 'pick',
+      ['[Shift]+[↑] on an ∫, d/dx, lim or Σ', 'opens it up one step: a rule, then the bounds go in, then the next sign out. With nothing aimed, the first one in the line'],
+    ], tries: ['int_0^1 int_x^(2x) y dy dx', 'int (x^2 + 3x) dx', 'sum_(n=1)^9 n^2', 'ln(x^3)', '1/x^2'], tour: 'pick',
   },
   {
     name: 'Algebra menu', say: 'Hold Tab, or tap it to keep the menu open. It shows only what works here, already worked out. Arrows look at each one on the equation; Tab takes it.',

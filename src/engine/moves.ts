@@ -217,9 +217,9 @@ function simplifyMove(e: Eq, sel: string | null): MoveResult {
     if (r && !isErr(r)) { e = r.eq; folded = true; }
   }
   const target = sel && sel !== 'eq' ? find(e, sel) : null;
-  let next: Eq;
+  let next: Eq, whole: Node | null = null;
   if (!target) next = eq(simplify(e.lhs, h), simplify(e.rhs, h), e.rel);
-  else next = replace(e, target.id, simplify(target, h));
+  else next = replace(e, target.id, (whole = simplify(target, h)));
   if (folded && key(next) === key(e)) return { eq: e, label: 'back into one Σ', hints: h, factor: one, select: target?.id ?? null };
   // nothing to tidy: vectors written out are dotted and crossed
   const did: string[] = [];
@@ -228,7 +228,8 @@ function simplifyMove(e: Eq, sel: string | null): MoveResult {
     if (did.length) next = out;
   }
   if (key(next) === key(e)) return { error: unlike(target ?? e.lhs) ?? unlike(target ?? e.rhs) ?? 'Already as simple as it gets.' };
-  const keep = target && find(next, target.id) ? target.id : null;
+  // all of what it became stays aimed: 5r(π/4) is 5πr/4, not the top of it
+  const keep = [whole?.id, target?.id].find(id => id && find(next, id)) ?? null;
   return { eq: next, label: did.length ? did[0] : said(e, next), hints: h, factor: one, select: target ? keep : null };
 }
 

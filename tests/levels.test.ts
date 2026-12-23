@@ -4,8 +4,9 @@ import { describe, it, expect } from 'vitest';
 import { parseEquation } from '../src/engine/parse';
 import { toText } from '../src/engine/print';
 import { walk, find, Eq } from '../src/engine/ast';
-import { isErr } from '../src/engine/moves';
-import { shiftVertical } from '../src/engine/levels';
+import { applyMove, isErr } from '../src/engine/moves';
+import { opensAs, shiftVertical } from '../src/engine/levels';
+import { aimAfter } from '../src/ui/nav';
 
 const aimed = (e: Eq, piece: string) => { let id: string | null = null; walk(e, n => { if (!id && n.k !== 'eq' && toText(n) === piece) id = n.id; }); if (!id) throw new Error(`no ${piece} in ${toText(e)}`); return id; };
 /** press Shift ↑/↓ several times, following the aim the move leaves */
@@ -50,6 +51,43 @@ describe('Shift ↑ ↓ open and close', () => {
   });
   it('↓ on an integral or derivative says it is closed', () => {
     expect(press('y = int x^2 dx', '∫ x^2 dx', [1])[0]).toMatch(/^error: .*closed/);
+  });
+  it('∫∫: the inside one, its bounds, then the outside one, with the same key', () => {
+    expect(press('int_0^1 int_0^1 x y dy dx', '∫_{0}^{1} ∫_{0}^{1} xy dy dx', [-1, -1])).toEqual(['∫_{0}^{1} [xy^2/2]_{y=0}^{1} dx', '∫_{0}^{1} (x·1^2/2 − x·0^2/2) dx']);
+  });
+  it('what is under the sign, aimed whole, opens the sign; a part of it does not', () => {
+    expect(press('int_0^1 3x^2/2 dx', '3x^2/2', [-1, -1])).toEqual(['([x^3]_{x=0}^{1})/2', '(1^3 − 0^3)/2']);
+    expect(press('y = lim_(x->2) (x^2 + 1)', 'x^2 + 1', [-1])[0]).toBe('y = 2^2 + 1');
+    expect(press('y = d/dx x^3', 'x^3', [-1])[0]).toBe('y = 3x^2');
+    expect(press('y = int (x^2 + 3x) dx', '3x', [-1])[0]).toMatch(/^error/);
+  });
+  it('with nothing aimed it opens the first sign of the line; with none there it says to aim', () => {
+    const r = shiftVertical(parseEquation('y = int_0^1 x dx'), null, -1);
+    expect(isErr(r) ? r.error : toText(r.eq)).toBe('y = [x^2/2]_{x=0}^{1}');
+    expect(isErr(r) ? null : !!r.select).toBe(true);
+    expect(isErr(shiftVertical(parseEquation('y = x + 1'), null, -1))).toBe(true);
+  });
+  it('a whole double integral is one key and s, the aim going along', () => {
+    let e = parseEquation('int_0^1 int_x^(2x) y dy dx', true), sel: string | null = null;
+    const s = () => { const r = applyMove('simplify', e, sel); if (isErr(r)) throw new Error(r.error); sel = aimAfter(e, r.eq, sel, r.select); e = r.eq; };
+    const up = () => { const r = shiftVertical(e, sel, -1); if (isErr(r)) throw new Error(r.error); sel = aimAfter(e, r.eq, sel, r.select); e = r.eq; };
+    up(); up(); s(); up(); up(); s();
+    expect(toText(e)).toBe('1/2');
+    e = parseEquation('int_2^3 int_0^(pi/4) int_1^6 r dz dtheta dr'.replace('dtheta', 'dθ'), true); sel = null;
+    for (let k = 0; k < 3; k++) { up(); up(); s(); }
+    expect(toText(e)).toBe('25π/8');
+  });
+  it('says what it will do, for the bar at the bottom', () => {
+    const say = (line: string, piece: string) => { const e = parseEquation(line, !line.startsWith('y =')); return opensAs(e, aimed(e, piece)); };
+    expect(say('int_0^1 x^2 dx', '∫_{0}^{1} x^2 dx')).toBe('power rule');
+    expect(say('int_0^1 x^2 dx', 'x^2')).toBe('power rule');
+    expect(say('int x cos(x) dx', '∫ x cos(x) dx')).toBeNull();
+    expect(say('int (x + sin(x)) dx', '∫ (x + sin(x)) dx')).toBe('one ∫ for each term');
+    expect(say('lim_(x->2) x^2', 'lim_{x→2} x^2')).toBe('x is 2');
+    expect(say('sum_(n=1)^9 n^2', 'Σ_{n=1}^{9} n^2')).toBe('written out');
+    expect(say('d/dx x^3', 'd/dx(x^3)')).toBe('one rule of it');
+    expect(say('int_0^1 (x^2 + 3x) dx', 'x^2')).toBeNull();
+    expect(say('y = x + 1', 'x + 1')).toBeNull();
   });
   it('a factor under a bar still travels first', () => {
     expect(press('y = 1/x^2', 'x^2', [-1])[0]).toBe('y = x^(−2)');
