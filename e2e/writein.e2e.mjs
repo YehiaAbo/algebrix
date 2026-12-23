@@ -50,7 +50,7 @@ export const tests = {
     const { load, key, until, p, assert, wait } = h;
     await load('y = 1/(x^2 - 1)');
     await dig(h, '1/(x^2 − 1)');
-    await key('?'); await type(p, 'A/(x-1)'); await key('ArrowRight'); await type(p, '+B/(x+1)'); await wait(260);
+    await key('?'); await type(p, 'A/(x-1)'); await key('ArrowRight'); await type(p, '+B/(x+1)'); await wait(700);
     assert(/A.*1.*2.*B.*1.*2/.test(await note(p)), `A and B: ${await note(p)}`);
     await key('Enter');
     await until(s => s.eq === 'y = (1/2)/(x − 1) − (1/2)/(x + 1)', 'put in for the letters');

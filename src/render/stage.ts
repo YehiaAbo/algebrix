@@ -69,6 +69,11 @@ export class Stage {
     return r ? { x: r.x + this.ox, y: r.y + this.oy, w: r.w, h: r.h } : null;
   }
 
+  /** the top of what is drawn between two places across, from y up (y when nothing is) */
+  topOver(left: number, right: number, y: number): number {
+    return (this.layout?.glyphs ?? []).reduce((top, g) => (g.x + this.ox < right && g.x + g.w + this.ox > left ? Math.min(top, g.y + this.oy) : top), y);
+  }
+
   /** where the line stands */
   get baseline(): number { return this.oy + (this.layout?.asc ?? 0); }
   /** the room left for the piece being written, if one is */

@@ -246,13 +246,13 @@ export const tests = {
   },
 
   async 'C hub marks the shortcuts as chains'({ load, p, key, assert, wait }) {
-    await load('int 2x cos(x^2) dx');
-    await p.keyboard.down('c'); await wait(150);
+    await load('f(x) = x^3 - 3x');
+    await p.keyboard.down('c'); await wait(150); await key('ArrowLeft'); await wait(100);
     const chips = await p.evaluate(() => [...document.querySelectorAll('#forms .pal-items button')].map(b => ({ t: b.querySelector('.cname')?.textContent ?? '', chain: !!b.querySelector('.short') })));
     await p.keyboard.up('c'); await key('Escape');
-    const u = chips.find(c => c.t.includes('u-substitution'));
-    assert(u && u.chain, `u-substitution is tagged as a chain: ${JSON.stringify(chips)}`);
-    assert(chips.filter(c => c.chain).length < chips.length, 'the single rules are not tagged');
+    const at = name => chips.find(c => c.t.includes(name));
+    assert(at('critical points')?.chain, `the critical points are a chain: ${JSON.stringify(chips)}`);
+    assert(at('tangent line')?.chain === false, 'one step is not tagged');
   },
 
   async 'C on a sum shows the general moves of a sum (they live in C, not Tab)'({ load, p, key, assert, wait }) {

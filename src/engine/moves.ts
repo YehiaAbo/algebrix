@@ -376,6 +376,7 @@ function slideIn(W: Node, c: Node, fromRight = false): Slid | null {
 
 /** Shift + ← →  through ∫, Σ, d/dx and lim: a constant factor slides out of one or into one,
  *  and d/dt slides into an integral over another letter (Leibniz) or back out. */
+const melting = (into: [string, string][] = []) => ({ ...newHints(), absorbs: new Map(into) });
 function slideCalc(e: Eq, sel: string | null, dir: -1 | 1): MoveResult | null {
   const at = locate(e, sel);
   if (!at) return null;
@@ -398,7 +399,7 @@ function slideCalc(e: Eq, sel: string | null, dir: -1 | 1): MoveResult | null {
   }
   // a term past the edge goes out with a copy of what holds it, or into the next one just like it
   const own = pushApart(e, path, dir);
-  if (own) return { eq: own.eq, ...label(own.label), select: own.select };
+  if (own) return { eq: own.eq, ...label(own.label), hints: melting(own.into), select: own.select };
   // out: the first factor inside a wrapper (∫ Σ d/dx lim, a fraction, √, a power, |…|, ln) slides
   // out past it, one level per press; a first term of an exponent comes out as its own power
   const inner = parent.k === 'mul' ? parent : null;
@@ -484,13 +485,13 @@ function vertical(e: Eq, sel: string | null, dir: -1 | 1): MoveResult {
   const negPow = (f: Node) => f.k === 'pow' && (isNeg(f.exp) || (f.exp.k === 'num' && f.exp.v < 0));
   // an end of a Σ: the term there falls out, or the one beside it goes in
   const E = pushEnd(e, path, dir);
-  if (E) return 'error' in E ? E : done(E.eq, E.label, E.select);
+  if (E) return 'error' in E ? E : { ...done(E.eq, E.label, E.select), hints: melting(E.into) };
   // a bound: over to the other end, and the integral turns round
   const I = parent;
   if (I.k === 'int' && I.lo && I.hi && (node === I.lo || node === I.hi)) {
     if ((dir === -1 && node !== I.lo) || (dir === 1 && node !== I.hi)) return { error: dir === -1 ? 'The top bound is already up: Shift + ↓ takes it down.' : 'The bottom bound is already down: Shift + ↑ takes it up.' };
     const turned = neg({ ...I, lo: I.hi, hi: I.lo });
-    return done(replace(e, I.id, turned) as Eq, `${toText(node)} to the ${dir === -1 ? 'top' : 'bottom'}: ∫ₐᵇ = −∫ᵇₐ`);
+    return done(replace(e, I.id, turned) as Eq, `${toText(node)} to the ${dir === -1 ? 'top' : 'bottom'}, for a minus`);
   }
   // a power down in front of its log, and back up
   const L = path[path.length - 3];

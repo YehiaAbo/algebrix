@@ -456,7 +456,7 @@ function calcSections(app: App, h: Hub): Section[] {
 function hubSpec(app: App, h: Hub): MenuSpec {
   const had = SPEC.get(h);
   if (had) return had;
-  const spec: MenuSpec = h.given ? { id: 'given', openKey: ';', sections: [{ name: 'Givens', live: true, rows: [h.techs.map(techCard)] }] } : h.calc
+  const spec: MenuSpec = h.given ? { id: 'given', openKey: ';', sections: [{ name: 'Givens', live: true, rows: [[], h.techs.map(techCard)] }] } : h.calc
     ? { id: 'calc', openKey: 'c', sections: calcSections(app, h) }
     : { id: 'tab', openKey: 'Tab', sections: [{ name: 'Tab', rows: [
       // what has no result to show yet (it asks first: solve for a letter, take out a factor) is a slim chip

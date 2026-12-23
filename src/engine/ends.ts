@@ -12,7 +12,7 @@ const termAt = (S: Sum, at: Node) => tidy(substitute(fresh(S.arg), S.v, at));
 const same = (a: Node, b: Node) => key(a) === key(b) || key(simplify(fresh(a), newHints())) === key(simplify(fresh(b), newHints())) || (!symbols(a).length && !symbols(b).length && Math.abs(evaluate(a, {}) - evaluate(b, {})) < 1e-12);
 
 /** path: from the equation down to the end that is pushed (dir −1 is up). null when it isn't an end of a Σ or ∏ */
-export function pushEnd(e: Eq, path: Node[], dir: -1 | 1): { eq: Eq; label: string; select: string } | { error: string } | null {
+export function pushEnd(e: Eq, path: Node[], dir: -1 | 1): { eq: Eq; label: string; select: string; into?: [string, string][] } | { error: string } | null {
   const end = path[path.length - 1], S = path[path.length - 2];
   if (S?.k !== 'sum' || S.dots || (end !== S.lo && end !== S.hi)) return null;
   const start = end === S.lo, sign = S.prod ? '∏' : 'Σ', name = S.prod ? 'factor' : 'term', which = start ? 'first' : 'last', k = S.prod ? 'mul' : 'add';
@@ -31,7 +31,7 @@ export function pushEnd(e: Eq, path: Node[], dir: -1 | 1): { eq: Eq; label: stri
   }
   // in: the term it would start (or end) with has to be there, unless it is nothing
   const at = step(end, start ? -1 : 1), t = termAt(S, at), S2 = with_(at), there = row.find(p => p !== S && same(p, t));
-  if (there) return put(row.flatMap(p => (p === there ? [] : p === S ? [S2] : [p])), S2, at, `${toText(there)} into the ${sign}`);
+  if (there) return { ...put(row.flatMap(p => (p === there ? [] : p === S ? [S2] : [p])), S2, at, `${toText(there)} into the ${sign}`), into: [[there.id, S.arg.id]] };
   if (isNum(simplify(fresh(t), newHints()), S.prod ? 1 : 0)) return put(row.map(p => (p === S ? S2 : p)), S2, at, `${start ? 'from' : 'to'} ${toText(at)}: that ${name} is ${S.prod ? 1 : 0}`);
   return { error: `At ${S.v} = ${toText(at)} the ${name} is ${toText(t)}. Put it beside the ${sign} and this end takes it in.` };
 }

@@ -1,7 +1,7 @@
 // A term pushed past the edge of something that works term by term (∫, Σ, lim, d/dx, a fraction) goes out with a copy
 // of it: ∫(x² + 3x) dx is ∫x² dx + ∫3x dx. Pushed at one just like it, it goes in there. A factor does the same with ∏.
 // So splitting and joining are one motion there and back, on the piece you hold. Pure.
-import { Eq, Node, add, cloneFresh, key, mul, neg, num, replace } from './ast';
+import { Eq, Node, add, children, cloneFresh, key, mul, neg, num, replace } from './ast';
 import { toText } from './print';
 
 type Holder = Extract<Node, { k: 'int' | 'sum' | 'lim' | 'deriv' | 'frac' }>;
@@ -15,12 +15,15 @@ const bare = (n: Node): Node => (!taken(n) ? n : n.k === 'neg' ? n.arg : n.k ===
 const turned = (n: Node): Node => (taken(n) ? bare(n) : neg(n));
 const NAME: Record<Holder['k'], string> = { int: 'integral', sum: 'Σ', lim: 'limit', deriv: 'derivative', frac: 'fraction' };
 
+/** one holder and the other just like it, piece by piece: the sign, its ends, what is below the bar */
+const pairs = (a: Holder, b: Holder): [string, string][] => { const bs = children(b); return [[a.id, b.id], ...children(a).flatMap((c, i): [string, string][] => (c === inside(a) ? [] : [[c.id, bs[i].id]]))]; };
 /** the parts of a sum (or a product, for ∏), and the sum of them again */
 const partsOf = (n: Node, k: 'add' | 'mul'): Node[] => (n.k === 'add' && k === 'add' ? n.terms : n.k === 'mul' && k === 'mul' ? n.factors : [n]);
 const joined = (ns: Node[], k: 'add' | 'mul', id?: string) => (ns.length === 1 ? ns[0] : k === 'add' ? add(ns, id) : mul(ns, id));
 
-/** path: from the equation down to the piece that is pushed (dir −1 is left). null when this isn't what a push does there */
-export function pushApart(e: Eq, path: Node[], dir: -1 | 1): { eq: Eq; label: string; select: string } | null {
+/** path: from the equation down to the piece that is pushed (dir −1 is left). into: what melts into what, when two become
+ *  one. null when this isn't what a push does there */
+export function pushApart(e: Eq, path: Node[], dir: -1 | 1): { eq: Eq; label: string; select: string; into?: [string, string][] } | null {
   const node = path[path.length - 1];
   let at = path.length - 2;
   const S = path[at] && (path[at].k === 'add' || path[at].k === 'mul') ? path[at--] : null, W = path[at];
@@ -38,7 +41,7 @@ export function pushApart(e: Eq, path: Node[], dir: -1 | 1): { eq: Eq; label: st
     const t = !!minus === (next.k === 'neg') ? node : turned(node), had = partsOf(inside(beside), k);
     const into = holding(beside, joined(dir === 1 ? [t, ...had] : [...had, t], k)), put = next.k === 'neg' ? { ...next, arg: into } : into;
     const line = row.flatMap(p => (p === next ? [put] : p === unit ? (left ? [minus ? { ...minus, arg: left } : left] : []) : [p]));
-    return { eq: replace(e, host.id, joined(line, k, host.id)) as Eq, label: rest.length ? `${toText(node)} into the next ${NAME[W.k]}` : `one ${NAME[W.k]} for both`, select: t.id };
+    return { eq: replace(e, host.id, joined(line, k, host.id)) as Eq, label: rest.length ? `${toText(node)} into the next ${NAME[W.k]}` : `one ${NAME[W.k]} for both`, select: bare(t).id, ...(left ? {} : { into: pairs(W, beside) }) };
   }
   if (!left) return null;
   // out with a copy of its own (a term taken away stays taken away)

@@ -1315,8 +1315,10 @@ export class App {
     const r = (b.id ? this.stage.box(b.id) : null) ?? this.stage.box('eq');
     if (!r) return;
     const W = $('stage').clientWidth, half = 12 + b.w / 2;
-    b.el.style.left = `${Math.max(half, Math.min(W - half, r.x + r.w / 2))}px`;
-    b.el.style.top = `${r.y - 14}px`;
+    const x = Math.max(half, Math.min(W - half, r.x + r.w / 2)), clear = this.stage.topOver(x - half, x + half, r.y);
+    b.el.style.left = `${x}px`;
+    // over the line, never on it: a bound under a Σ has the Σ above it
+    b.el.style.top = `${(clear > 44 ? clear : r.y) - 14}px`;
   }
 
   bubble(text: string, bad: boolean, id: string | null = this.sel) {

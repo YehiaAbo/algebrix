@@ -30,7 +30,7 @@ try {
       if (at++ % parts !== part - 1) continue;
       const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
       const errors = [];
-      page.on('pageerror', e => errors.push(String(e)));
+      page.on('pageerror', e => errors.push(`${e} ${(e.stack ?? '').split('\n').slice(1, 4).map(l => l.trim().replace(/https?:\/\/[^/]+/, '')).join(' < ')}`));
       const t0 = Date.now();
       try {
         const h = await helpers(page, url);
