@@ -47,9 +47,9 @@ export const tests = {
     await until(s => s.eq === '(x^2 − 1)/(x − 1) = 5' && s.mode === 'solve', 'Esc leaves the work as it was');
   },
 
-  async 'the manual: ? opens it, / searches it, an example goes to the stage, Esc closes it'({ load, key, type, until, assert, p }) {
+  async 'the manual: F1 opens it, / searches it, an example goes to the stage, Esc closes it'({ load, key, type, until, assert, p }) {
     await load('x^2 = 4');
-    await key('?');
+    await key('F1');
     await p.waitForSelector('#help:not([hidden]) .man-body dl');
     const heads = () => p.evaluate(() => [...document.querySelectorAll('.man-body h3')].map(h => h.textContent));
     const [first] = await heads();
@@ -61,7 +61,7 @@ export const tests = {
     await p.locator('.man-list button', { hasText: 'Matrices' }).click();
     await p.locator('.man-try button').first().click();
     await until(s => s.mode === 'solve' && s.eq.includes('[') && s.slots === 2, 'its example is on the stage, beside your work');
-    await key('?'); await key('Escape');
+    await key('F1'); await key('F1');
     assert(await p.evaluate(() => document.getElementById('help').hidden), 'closed');
   },
 };

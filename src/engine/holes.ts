@@ -4,12 +4,13 @@
 // sides agree everywhere, or written in the other letters (x² + bx as (x + ?)² − ?). A letter that
 // stands nowhere in the line is an unknown too, the same each time it is written, as books do it:
 // A/(x − 1) + B/(x + 1), (x + a)² + b. A whole line in a form is holeline.ts. Pure.
-import { EVAL, Env, LETS, Node, add, children, cloneFresh as fresh, evaluate, findPath, eq as mkEq, frac, fn, isMatrix, isVector, mul, neg, num, pow, sqrt, sym, symbols, walk, withChildren, CONSTS } from './ast';
+import { EVAL, Env, LETS, Node, add, children, cloneFresh as fresh, evaluate, findPath, eq as mkEq, frac, fn, int, isMatrix, isVector, mul, neg, num, pow, sqrt, sym, symbols, walk, withChildren, CONSTS } from './ast';
 import { counts, derivative } from './calculus';
 import { compile } from './compile';
 import { parseExpr } from './parse';
 import { divideOut } from './polytools';
 import { coeffsIn, expandAll } from './rewrite';
+import { byPythagoras, opened } from './opened';
 import { newHints, simplify } from './simplify';
 import { sampleIn } from './moves';
 import { reduced } from './multipoly';
@@ -49,8 +50,10 @@ export function fillHoles(target: Node, text: string, here = symbols(target), st
   if (form.k === 'sym' && names.includes(form.name)) return { error: 'Write some of the form around the ?.' };
   // an integral with no ends is known by its derivative: ∫ x eˣ dx as (?x + ?)eˣ
   const [T, F] = byDerivative(target, form) ?? [target, form];
-  const found = numbers(gapOf(T, F, names), names, 0, starts), one = found.values || names.length > 1 ? null : undo(T, F, names[0]);
-  const values = found.values ?? one ?? byEntries(T, F, names) ?? inLetters(T, F, names);
+  const v = T === target ? null : endless(target), found = numbers(gapOf(T, F, names), names, 0, starts), one = found.values || names.length > 1 ? null : undo(T, F, names[0]);
+  // (what is found from the derivatives is a number to the letter of the integral)
+  const plain = (vs: Node[] | null) => (v && vs?.some(x => symbols(x).includes(v)) ? null : vs);
+  const values = found.values ?? plain(one) ?? byEntries(T, F, names) ?? plain(inLetters(T, F, names)) ?? (v ? leftOver(T, form, names, v) : null);
   if (!values) return { error: found.many || open(T, F, names) ? 'More than one way to fill that in: give one of the ? a value.' : `Nothing in place of ? makes that ${toText(target)}.` };
   const { is, put } = settled(form, names, values);
   return { form: is, put, values, names: shown, dull: !!one && says(target, form, names[0], one[0]) };
@@ -84,6 +87,19 @@ function byDerivative(target: Node, form: Node): [Node, Node] | null {
   if (!v) return null;
   const a = derivative(target, v), b = derivative(form, v);
   return a && b ? [a, b] : null;
+}
+
+/** a ? added to part of an integral is the integral of what is left: ∫ x eˣ dx as x eˣ + ? is − ∫ eˣ dx (slope: of the whole) */
+function leftOver(slope: Node, form: Node, names: string[], v: string): Node[] | null {
+  const at = form.k === 'add' ? form.terms.findIndex(t => { const s = t.k === 'neg' ? t.arg : t; return s.k === 'sym' && names.includes(s.name); }) : -1;
+  if (form.k !== 'add' || at < 0 || names.length > 1) return null;
+  const mine = derivative(add([...form.terms.filter((_, i) => i !== at), num(0)]), v);
+  if (!mine) return null;
+  const left = neat(add([...(slope.k === 'add' ? slope.terms.map(t => fresh(t)) : [fresh(slope)]), neg(mine)]));
+  if (left.k === 'num' && left.v === 0) return [sym('C')];
+  // (a minus stands in front of the ∫, and two make a plus)
+  const turned = tidy(neg(fresh(left))), minus = long(turned) < long(left), is = int(v, minus ? turned : left);
+  return [minus === (form.terms[at].k === 'neg') ? is : neg(is)];
 }
 
 /** the values put in the way a hand writes them: − −5 as + 5, + −3x as − 3x, 1x as x, 0x left out */
@@ -296,8 +312,20 @@ function volume(G: number[][]): number {
 
 /* ---------- anything ---------- */
 
-/** the shortest way to write it: as it is, or multiplied out */
+/** the shortest way to write it: as it is, multiplied out, or with its logs and angles opened */
 export function neat(n: Node): Node {
+  const is = shortest(n), wide = opened(is);
+  if (toText(wide) === toText(is) && is.k !== 'add') return is;
+  const open = byPythagoras(shortest(wide));
+  return plusFirst(long(open) < long(is) ? open : is);
+}
+/** −c + b²/(4a) as b²/(4a) − c */
+function plusFirst(n: Node): Node {
+  const down = (t: Node) => t.k === 'neg' || (t.k === 'num' && t.v < 0), at = n.k === 'add' && down(n.terms[0]) ? n.terms.findIndex(t => !down(t)) : -1;
+  return n.k === 'add' && at > 0 ? { ...n, terms: [n.terms[at], ...n.terms.filter((_, i) => i !== at)] } : n;
+}
+const long = (m: Node) => toText(m).replace(/\s/g, '').length;
+function shortest(n: Node): Node {
   // (b/2)² as b²/4, (2a)² as 4a²
   const apart = (m0: Node): Node => {
     const m = withChildren(m0, children(m0).map(apart));
@@ -306,15 +334,14 @@ export function neat(n: Node): Node {
     return m.base.k === 'frac' ? frac(up(m.base.num), up(m.base.den)) : m.base.k === 'mul' ? mul(m.base.factors.map(up)) : m.base.k === 'num' && Math.abs(m.exp.v) < 9 && m.exp.v > 0 ? num(m.base.v ** m.exp.v) : m;
   };
   const plain = tidy(fresh(n)), out = tidy(simplify(expandAll(simplify(apart(fresh(n)), newHints()), newHints()), newHints())), whole = reduced(out);
-  const len = (m: Node) => toText(m).replace(/\s/g, '').length;
-  return [plain, ...(whole ? [tidy(whole)] : [])].reduce((a, b) => (len(b) < len(a) ? b : a), out);
+  return [plain, ...(whole ? [tidy(whole)] : [])].reduce((a, b) => (long(b) < long(a) ? b : a), out);
 }
 
 const same = (a: Node, b: Node): boolean => {
-  const vars = [...new Set([...symbols(a), ...symbols(b)])].filter(v => !(v in CONSTS));
+  const vars = [...new Set([...symbols(a), ...symbols(b)])].filter(v => !(v in CONSTS)), whole = counts([a, b]);
   let seen = 0;
   for (let i = 0; i < 24 && seen < 8; i++) {
-    const env = Object.fromEntries(vars.map((v, j) => [v, sampleIn(v, i * 3 + j)])), x = evaluate(a, env), y = evaluate(b, env);
+    const env = Object.fromEntries(vars.map((v, j) => [v, whole.has(v) ? 1 + ((i * (j + 1) + j) % 9) : sampleIn(v, i * 3 + j)])), x = evaluate(a, env), y = evaluate(b, env);
     if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
     if (Math.abs(x - y) > 1e-7 * (1 + Math.abs(x) + Math.abs(y))) return false;
     seen++;
@@ -370,9 +397,8 @@ export function undo(target: Node, form: Node, name: string): Node[] | null {
 
 /** the lone ? of the form, and little said by it: x² + 6x as x + (x² + 5x) adds as much as the whole */
 function says(target: Node, form: Node, name: string, is: Node): boolean {
-  const len = (n: Node) => toText(n).replace(/\s/g, '').length;
   const added = (n: Node): boolean => (n.k === 'add' && n.terms.some(t => (t.k === 'neg' ? t.arg : t).k === 'sym' && symbols(t)[0] === name)) || children(n).some(added);
-  return len(is) >= len(target) && added(form);
+  return long(is) >= long(target) && added(form);
 }
 
 /** each ? in the other letters: both sides in powers of one letter, power by power */

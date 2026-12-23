@@ -31,10 +31,10 @@ interface Entry {
 const KEYS: [string, string, string?][] = [
   ['e', 'solve it', 'work it all out'], ['=', 'add to both sides', 'plus'], ['-', 'subtract from both sides', 'minus take away'], ['.', 'multiply both sides', 'times'], ['/', 'divide both sides'], ['^', 'raise both sides to a power', 'square'],
   ['b', 'name the aimed piece', 'let u substitution letter'], ['p', 'put in a value', 'plug in evaluate at'], ['q', 'keep it in this form', 'do not simplify'],
-  ['n', 'new equation', 'add another system'], ['i', 'type over this equation', 'edit change'], ['I', 'write the aimed piece another way', 'rewrite as in place type ? fill in'], ['Delete', 'remove this equation', 'delete'], [' ', 'aim with letters', 'select pick'], ['a', 'aim at all of it', 'select whole'],
+  ['n', 'new equation', 'add another system'], ['i', 'type over this equation', 'edit change'], ['?', 'write it another way', 'rewrite as in place form fill in unknown the rest what is missing'], ['Delete', 'remove this equation', 'delete'], [' ', 'aim with letters', 'select pick'], ['a', 'aim at all of it', 'select whole'],
   ['u', 'undo'], ['r', 'redo'], ['P', 'play the steps back', 'replay watch'], ['R', 'put every equation back at its start', 'reset restart'], ['v', 'see the whole tree', 'steps history'],
   ['y', 'put your steps on the page', 'copy write'], ['Y', 'add a curve, a point or a value to the graph', 'plot draw function'], ['V', 'walk on the graph', 'trace curve point keys stand slope tangent move'], ['G', 'move the graph', 'dock float hide show'], ['[', 'graph: zoom out'], [']', 'graph: zoom in'],
-  ['w', 'your work', 'workspaces files'], [',', 'settings', 'preferences options'], ['t', 'dark or light', 'theme mode'], ['M', 'sound on or off'], ['z', 'flash speed on or off'], ['g', 'tours', 'learn tutorial'], ['?', 'manual', 'every key'],
+  ['w', 'your work', 'workspaces files'], [',', 'settings', 'preferences options'], ['t', 'dark or light', 'theme mode'], ['M', 'sound on or off'], ['z', 'flash speed on or off'], ['g', 'tours', 'learn tutorial'], ['F1', 'manual', 'every key help'],
 ];
 /** techniques that need something else on the stage: found by name, they say what: [name, keys, what it needs] */
 const ELSEWHERE: [string, string[], string][] = [

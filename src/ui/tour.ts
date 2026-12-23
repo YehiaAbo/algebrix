@@ -119,7 +119,9 @@ export const TOURS: TourDef[] = [
       { load: '3x + 6 = 18', say: 'Take the <b>6</b> with the mouse: press on it, carry it over the = and let go. The line shows what it will be while you hold it.', done: t => !lhs(t.app).includes('6') },
       { say: 'Now the <b>3</b>, the same way. Where a piece lands decides what happens to it: a factor goes under the other side.', done: t => lhs(t.app) === 'x' },
       { load: 'y = x^2 + 6x', say: 'When you know what a piece becomes, write it. Aim at <b>x² + 6x</b> with <kbd>→</kbd> <kbd>→</kbd>.', ...aimAt('x^2 + 6x') },
-      { say: `Press ${kb('Shift', 'I')} and type <b>(x+?)^2-?</b>. Each ? is what you don’t know yet: it is worked out while you type. <kbd>Enter</kbd> puts it in.`, done: t => rhs(t.app) === '(x + 3)^2 − 9' },
+      { say: 'Press <kbd>?</kbd> and type <b>(x+3)^2</b>. What is missing comes after it by itself. <kbd>Enter</kbd> puts it in.', done: t => rhs(t.app) === '(x + 3)^2 − 9' },
+      { load: 'y = 1/(x^2 - 1)', say: 'And a <b>?</b> stands for what you don’t know. Aim at the fraction, press <kbd>?</kbd> and type <b>?/(x-1) + ?/(x+1)</b>, then <kbd>Enter</kbd>.', done: t => rhs(t.app).includes('x − 1') && !rhs(t.app).includes('x^2') },
+      { load: 'int x e^x dx', say: 'The same way through an integral: press <kbd>?</kbd> and type the part you see, <b>x e^x</b>. The integral of what is left comes after it, and that is by parts.', done: t => text(t.app).startsWith('xe^x −') },
     ],
   },
   {

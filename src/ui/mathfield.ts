@@ -20,6 +20,7 @@ import { latexToText } from '../engine/latex';
 import { OPERATORS } from '../engine/parse';
 import { matrixTyping, Cell, Editor, Grid } from './matrixfield';
 import { letterTyping } from './letterfield';
+import { FieldNode, Found, showFound } from './foundfield';
 
 /** MathQuill's editable field, as far as this file uses it */
 interface MQField {
@@ -56,6 +57,9 @@ export interface MathField {
   blur(): void;
   select(): void;
   placeholder: string;
+  /** what was worked out, drawn in place of each ? and after the end; nothing typed changes. The function
+   *  it gives back plays it in, once the box has its new size (ui/foundfield.ts) */
+  shown(found: (Found | null)[], tail?: string): () => void;
 }
 
 /** the letters a curve goes by, as LaTeX and as they are drawn */
@@ -88,9 +92,22 @@ export function forMQ(s: string): string {
 /** what MathQuill writes, as a book would: \{ and \} for its braces */
 const fromMQ = (s: string) => s.replace(/\\lbrace\s?/g, '\\{').replace(/\\rbrace\s?/g, '\\}').replace(/\\Vert\s?/g, '\\|');
 
+/** LaTeX as the elements the editor draws it with, to stand in a box as if typed */
+let slate: { el: HTMLElement; mq: { latex(s: string): void } } | null = null;
+function drawn(tex: string): Element[] {
+  if (!slate) {
+    const el = document.createElement('span');
+    el.hidden = true;
+    document.body.append(el);
+    slate = { el, mq: window.MathQuill.getInterface(3).StaticMath(el) };
+  }
+  slate.mq.latex(forMQ(tex));
+  return [...slate.el.querySelector('.mq-root-block')!.children].map(c => c.cloneNode(true) as Element);
+}
+
 const FIELDS = new WeakMap<HTMLElement, MathField>();
 
-declare global { interface Window { MathQuill: { getInterface(v: 3): { MathField(el: HTMLElement, o: object): MQField }; Matrix: new (...a: never[]) => MQMatrix } } }
+declare global { interface Window { MathQuill: { getInterface(v: 3): { MathField(el: HTMLElement, o: object): MQField; StaticMath(el: HTMLElement): { latex(s: string): void } }; Matrix: new (...a: never[]) => MQMatrix } } }
 /** a matrix, cases or aligned grid (vendor/mathquill: Algebrix additions): its cells row by row */
 interface MQMatrix extends MQNode { env: string; spec: string; rows: number; cols: number; blocks: MQNode[] }
 
@@ -426,6 +443,7 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
     select: () => mq.select(),
     get placeholder() { return host.dataset.placeholder ?? ''; },
     set placeholder(p: string) { host.dataset.placeholder = p; },
+    shown: (found, tail = '') => { let root: MQNode = cur().parent; while (root.parent) root = root.parent; return showFound(host, root as unknown as FieldNode, drawn, found, tail); },
   };
   f.placeholder = opts.placeholder ?? '';
   host.classList.add('mf-empty');

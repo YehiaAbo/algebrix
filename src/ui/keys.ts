@@ -73,6 +73,8 @@ export function bind(this: App) {
     this.onType();
   });
   window.addEventListener('keydown', e => { if (e.key === 'Control' || e.key === 'Meta') document.body.classList.add('ctrl'); this.key(e); });
+  // F1, the help key everywhere: the manual, from any place but a box you are typing maths in (it would close it)
+  window.addEventListener('keydown', e => { if (e.key !== 'F1') return; e.preventDefault(); e.stopImmediatePropagation(); if (this.manual.isOpen) this.manual.close(); else if (!TYPING.has(this.mode)) this.manual.open(); }, true);
   window.addEventListener('keyup', e => { if (e.key === 'Control' || e.key === 'Meta') document.body.classList.remove('ctrl'); });
   window.addEventListener('blur', () => document.body.classList.remove('ctrl'));
   window.addEventListener('keyup', e => {
@@ -150,10 +152,12 @@ export function toggleSound(this: App) {
   this.say(m ? 'Sound off.' : 'Sound on.');
 }
 
+/** a box has the keys */
+const TYPING = new Set(['write', 'op', 'in', 'fnask']);
 export function key(this: App, e: KeyboardEvent) {
   if (this.mode === 'carry') { e.preventDefault(); if (e.key === 'Escape') this.putDown(true); return; }
   if (this.looking) this.lookAt(null);
-  if (this.mode === 'write' || this.mode === 'op' || this.mode === 'in' || this.mode === 'fnask') {
+  if (TYPING.has(this.mode)) {
     // the box has the keys while it has focus; one that lost it (a click on the tree, a resize)
     // must never leave the app stuck: Esc closes it, anything else brings the focus back
     if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return;
@@ -237,11 +241,11 @@ export function key(this: App, e: KeyboardEvent) {
     case 'c': case 'C': handled(); if (!e.repeat) this.openHub(false, true); return;
     case ';': handled(); if (!e.repeat) this.openGivens(false); return;
     case 'i': handled(); return this.edit(false);
-    case 'I': handled(); return this.openWriteIn();
+    case '?': case 'I': handled(); return this.openWriteIn();
+    case 'F1': handled(); return this.manual.open();
     case 'n': handled(); return this.edit(true);
     case 'Delete': case 'Backspace': handled(); return this.removeCurrent();
     case 't': handled(); return this.toggleTheme();
-    case '?': handled(); return this.manual.open();
     case 'M': handled(); return this.toggleSound();
     case 'g': handled(); return this.tour.menu();
     case 'v': handled(); return this.openTree();

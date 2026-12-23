@@ -278,12 +278,36 @@ kbd {
 .op .mf { display: inline-flex; align-items: center; min-width: 170px; max-width: 420px; min-height: 34px; border: 1px solid var(--sel); border-radius: 8px; padding: 0 10px; font: 19px var(--math-font); background: var(--bg); color: var(--ink); outline: none; }
 .op.bad .mf { border-color: var(--bad); }
 
-/* a piece written where it stands (Shift + I): the field is the line itself, so no box of its own; the
+/* a piece written where it stands (?): the field is the line itself, so no box of its own; the
    aim opens around it, and closes in its colour once what is written is equal */
 .writein { position: absolute; z-index: 2; white-space: nowrap; line-height: 1; font-family: var(--math-font); color: var(--ink); }
 .writein .mf { display: inline-block; vertical-align: baseline; overflow: visible; min-width: .5em; outline: none; border: 0; background: none; }
 .writein .mf.mq-editable-field { border: 0 !important; font-size: 1em; }
 .writein .plain { visibility: hidden; font-style: italic; margin-right: -1em; pointer-events: none; }
+/* what was worked out for it: each ? as its value, and what goes after the end (ui/foundfield.ts) */
+.mf-found { display: inline-block; pointer-events: none; color: var(--sel); transition: color .16s var(--ease); }
+.mf-q, .mf-tail { color: var(--sel); }
+.mf-tail { display: inline-block; transform-origin: 0 100%; pointer-events: none; font-size: 1em; }
+.writein .mf .mq-root-block { display: inline-block; width: auto; overflow: visible; vertical-align: baseline; }
+/* its letters are the line's own: the face, and the size and place of powers, fractions, signs and brackets
+   that render/layout.ts gives them, so nothing jumps when it goes in */
+.writein .mq-math-mode, .writein .mq-math-mode :is(var, big, .mq-nonSymbola, .mq-operator-name, .mq-paren, .mq-large-operator) { font-family: var(--math-font); }
+.writein .mf .mq-root-block { padding: 0; }
+.writein .mq-math-mode .mq-supsub { font-size: 62%; }
+.writein .mq-math-mode .mq-supsub.mq-sup-only { vertical-align: .82em; }
+.writein .mq-math-mode .mq-supsub.mq-sup-only > .mq-sup { vertical-align: baseline; }
+.writein .mq-math-mode .mq-binary-operator { padding: 0 .16em; }
+.writein .mq-math-mode var:not(.mq-operator-name) + var:not(.mq-operator-name) { margin-left: .08em; }
+.writein .mq-math-mode var + .mq-supsub { margin-left: .06em; }
+.writein .mq-math-mode .mq-digit + var { margin-left: .04em; }
+.writein .mq-math-mode .mq-fraction { font-size: 80%; padding: 0 .03em; }
+.writein .mq-math-mode .mq-numerator { padding-bottom: .17em; }
+.writein .mq-math-mode .mq-bracket-middle { margin-left: .37em !important; margin-right: .37em !important; }
+.writein .mq-math-mode .mq-scaled.mq-paren { width: .34em !important; }
+.writein .mq-math-mode .mq-sqrt-prefix { width: .58em; }
+.writein .mq-math-mode .mq-sqrt-stem { margin-left: .5em; padding-left: .1em; }
+.mf-hid { display: none !important; }
+.writein.late .mf-found { color: var(--faint); }
 .writein .base { display: inline-block; width: 0; height: 0; vertical-align: baseline; }
 .sel.open { --fill: transparent; }
 .sel.open .sf { box-shadow: none; }

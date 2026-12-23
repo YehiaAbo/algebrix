@@ -84,6 +84,8 @@ function oneSide(e: Eq, text: string): FilledLine | { error: string } {
   for (const side of ['rhs', 'lhs'] as const) {
     const r = fillHoles(e[side], text, symbols(e));
     if ('error' in r) { why ||= r.error; continue; }
+    // (x² + 6x + 2 = 0 as (x + ?)²: 0 is (x − x)², which is no way to say 0)
+    if (r.values.some(v => symbols(v).some(l => !symbols(e[side]).includes(l)))) continue;
     const step = lineAfter(e, { ...e, [side]: r.form });
     if (!isErr(step)) return { step, values: r.values, names: r.names, put: r.put, dull: r.dull };
   }

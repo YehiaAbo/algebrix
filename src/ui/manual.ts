@@ -23,6 +23,14 @@ const PAGES: Page[] = [
     ], tries: ['3x + 7 = 22', '2(x + 1) = x + 5'], tour: 'basics',
   },
   {
+    name: 'Write it', say: 'Aim at a piece, or at nothing for the whole line, and write what it becomes right where it stands. The part you know is enough: what is missing is worked out as you type.',
+    lines: [
+      ['[?]', 'open the aimed piece, or the line'], ['(x + 3)^2', 'for x^2 + 6x + 2: − 7 comes after it. For a whole line, the other side does'], ['(x - 1)', 'for x^3 − 1: what it is times comes after it'], ['x e^x', 'for ∫ x e^x dx: the integral of what is left, which is by parts'],
+      ['(x + ?)^2', 'a ? is what you don’t know there; its value stands in its place'], ['A/(x - 1) + B/(x + 1)', 'a new letter is found too'],
+      ['[↓] [↑]', 'the usual forms of it'], ['[Enter]', 'puts in what you see'], ['[Tab]', 'makes it yours, to type on from'], ['[Esc]', 'as it was'],
+    ], tries: ['x^2 + 6x + 2 = 0', 'y = 1/(x^2 - 1)', 'int x cos(x) dx'], tour: 'write',
+  },
+  {
     name: 'Both sides', say: 'Do one thing to both sides and watch it before you say yes. No Shift needed.',
     lines: [
       ['[=] [-]', 'add to both sides, or take away'], ['[.] [/]', 'multiply, or divide'], ['[^]', 'raise to a power'],
@@ -61,7 +69,7 @@ const PAGES: Page[] = [
   {
     name: 'Several equations', say: 'The one you work on has the stage. The tree on top has every equation as a column of its steps, with an arrow where one came from another.',
     lines: [
-      ['[n]', 'a new equation'], ['[i]', 'type over this one'], ['[Shift]+[I]', 'write the aimed piece another way, right where it stands; ? for what you don’t know yet'], ['[1] to [9]', 'go to that equation'], ['[Alt]+[←] [→]', 'the one before, or after'], ['[Tab]+[k]', 'take a letter out with another equation'],
+      ['[n]', 'a new equation'], ['[i]', 'type over this one'], ['[1] to [9]', 'go to that equation'], ['[Alt]+[←] [→]', 'the one before, or after'], ['[Tab]+[k]', 'take a letter out with another equation'],
       ['[Delete] twice', 'remove this one'], ['[v]', 'the whole tree, big; click a step to go back to it'], ['rest on a step in the tree', 'or on an equation in the list: the stage and the graph go there, and come back when you leave; a click stays'], ['[Shift]+[P]', 'play the steps from the start'], ['[Shift]+[R] twice', 'every equation back at its start'],
     ], tries: ['x + y = 10'], tour: 'systems',
   },
@@ -124,7 +132,7 @@ const PAGES: Page[] = [
   {
     name: 'Find, work, settings', say: 'When you don’t know the key: Ctrl K, and type what you want to do. It shows it on the equation and tells you its key.',
     lines: [
-      ['[Ctrl]+[K]', 'find any move, key, setting or tour'], ['[w]', 'your work: open, rename, copy'], ['[g]', 'tours'], ['[,]', 'settings: theme, look, size, speed, sounds'], ['[z]', 'flash speed'], ['[t]', 'dark or light'], ['[Shift]+[M]', 'sound on or off'],
+      ['[Ctrl]+[K]', 'find any move, key, setting or tour'], ['[F1]', 'this manual'], ['[w]', 'your work: open, rename, copy'], ['[g]', 'tours'], ['[,]', 'settings: theme, look, size, speed, sounds'], ['[z]', 'flash speed'], ['[t]', 'dark or light'], ['[Shift]+[M]', 'sound on or off'],
       ['drag a gap', 'resize the panels; a double click puts it back'], ['[`]', 'how smoothly it draws here'],
     ], tour: 'work',
   },
@@ -137,6 +145,8 @@ const keysHtml = (s: string) => s.replace(/\[ (\S) \]/g, '\u0001$1\u0002').repla
 export class Manual {
   private el = document.getElementById('help')!;
   private at = 0;
+  /** what had the keys before it opened (a line of the page) */
+  private from: HTMLElement | null = null;
   private input = this.el.querySelector<HTMLInputElement>('.man-find')!;
 
   constructor(private app: App) {
@@ -158,13 +168,13 @@ export class Manual {
   }
 
   get isOpen() { return !this.el.hidden; }
-  open() { this.app.closeModes(); this.el.hidden = false; this.draw(); sound.tick(1); }
-  close() { this.el.hidden = true; this.input.blur(); }
+  open() { this.app.closeModes(); this.from = document.activeElement as HTMLElement | null; this.from?.blur(); this.el.hidden = false; this.draw(); sound.tick(1); }
+  close() { this.el.hidden = true; this.input.blur(); this.from?.focus(); this.from = null; }
   private tours() { this.close(); this.app.tour.menu(); }
 
   key(e: KeyboardEvent) {
     e.preventDefault();
-    if (e.key === 'Escape' || e.key === '?') return this.close();
+    if (e.key === 'Escape') return this.close();
     if (e.key === 'g') return this.tours();
     if (e.key === '/') return this.input.focus();
     if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'j') this.go((this.at + 1) % PAGES.length);
