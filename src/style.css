@@ -563,6 +563,9 @@ kbd.wide { padding: 0 7px; }
 .calc-empty { color: var(--muted); font-size: 12.5px; padding: 6px 4px; }
 .pal-items .chip { flex-direction: column; align-items: center; gap: 3px; height: auto; padding: 24px 10px 6px; min-width: 78px; position: relative; }
 .pal-items .chip kbd { position: absolute; left: 5px; top: 5px; }
+/* the same move without the menu, by pushing the piece */
+.pal-items .chip .by-hand { position: absolute; right: 7px; top: 6px; font: 500 10.5px var(--ui-font, inherit); letter-spacing: .04em; color: var(--faint); transition: color .18s var(--ease); }
+.pal-items .chip.on .by-hand { color: var(--sel); }
 .pal-items .chip .fx { line-height: 1.1; }
 .pal-items .chip .mini { color: var(--ink); margin: 2px 0; }
 .pal-name { font-size: 11px; color: var(--muted); }

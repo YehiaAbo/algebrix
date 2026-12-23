@@ -541,6 +541,8 @@ export class App {
     }
     if (h ? h.asking || h.typing : this.pal.ask) return hint('<kbd class="wide">Enter</kbd>', 'do it') + hint('<kbd>Esc</kbd>', 'back');
     const on = `<span class="hint">${!h ? 'Functions of both sides' : `${h.given ? 'What is given, for' : h.calc ? 'Calculus on' : 'Algebra on'}`}</span>${h ? this.aimHint() || whatHtml('whole equation', false) : ''}`;
+    const by = h && hubPart.onCard(this)?.push;
+    if (by) return `<span class="hint">By hand: aim at ${by[1]}, then</span>` + hint(`<kbd class="wide">${by[0]}</kbd>`, '') + (h!.sticky ? hint(cap, 'take it') : `<span class="hint">release ${cap} to take it</span>`);
     return on + hint('<kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd>', 'look') + ((h ?? this.pal.menu).sticky ? hint(cap, 'take it') + hint('<kbd>Esc</kbd>', 'close') : `<span class="hint">release ${cap} to take it</span>`);
   }
 
@@ -646,7 +648,7 @@ export class App {
     els.forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { transform: 'none' }], { duration: ms(300), delay: ms(i * step), easing: SMOOTH, fill: 'backwards' }));
   }
 
-  apply(r: CheckedResult, pitch = 1, opts: { quietLabel?: boolean; typed?: string; wrote?: Transition['wrote']; /** the line shows it already (a piece put down): nothing flies in again */ held?: boolean } = {}) {
+  apply(r: CheckedResult, pitch = 1, opts: { quietLabel?: boolean; typed?: string; wrote?: Transition['wrote']; /** the line shows it already (a piece put down): nothing flies in again */ held?: boolean; /** more steps play after it */ midway?: boolean } = {}) {
     if (isErr(r)) { this.refuse(r.error); return false; }
     this.fromHere();
     // a group that lands inside a sum (or product) of its own kind melts into it; remember its ends,
@@ -661,7 +663,7 @@ export class App {
     this.linkNext = null;
     const { answer } = sheet.addStep(this, r, { link, out, by });
     // the aim follows the work, so the arrows keep going without a fresh Space
-    this.sel = nav.aimAfter(before, this.eq, this.sel, out.back ? (r.select ? nav.carryAim(r.eq, this.eq, r.select) : undefined) : r.select);
+    this.sel = nav.aimAfter(before, this.eq, this.sel, out.back ? (r.select ? nav.carryAim(r.eq, this.eq, r.select) : undefined) : r.select) ?? (r.auto || opts.midway ? null : nav.stillToDo(before, this.eq));
     if (run && find(this.base, run[0]) && find(this.base, run[1])) {
       const g = group(this.base, run);
       if (!('error' in g) && g.eq !== this.base) { this.grouped = { base: this.base, eq: g.eq, id: g.id, anchor: run[0], head: run[1] }; this.sel = g.id; }
@@ -736,7 +738,7 @@ export class App {
     const next = () => {
       const s = steps[i++];
       // a tidy that changes nothing isn't a step
-      if (!(s.auto && key(s.eq) === key(this.eq))) this.apply(s, 1.05 + 0.03 * i, { quietLabel: !!s.auto });
+      if (!(s.auto && key(s.eq) === key(this.eq))) this.apply(s, 1.05 + 0.03 * i, { quietLabel: !!s.auto, midway: i < steps.length });
       if (i < steps.length) this.later(ms(s.auto ? 300 : gap), next);
       else if (done) this.later(ms(gap + 40), done);
     };

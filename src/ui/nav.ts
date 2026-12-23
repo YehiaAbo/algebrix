@@ -2,7 +2,7 @@
 // ← → walk to neighbours. A fraction is vertical: ↓ from its top goes to its bottom and
 // ↑ from its bottom goes to its top. Each returns the id to aim at, or null at an edge
 // (where nothing happens: the edge isn't a mistake, so nothing shakes).
-import { Node, Eq, Mat, Row, findPath, relOf, children as kidsOf } from '../engine/ast';
+import { Node, Eq, Mat, Row, findPath, key, relOf, walk, children as kidsOf } from '../engine/ast';
 
 export interface NavView {
   root: Eq;
@@ -166,3 +166,14 @@ export function aimAfter(before: Eq, after: Eq, sel: string | null, select?: str
   }
   return anc?.id ?? 'eq';
 }
+
+/** Nothing was aimed, and the move left something of calculus still to work out (by parts leaves an ∫, u an ∫ in u): the
+ *  first such piece it made or changed is what you go on with. null when it left none */
+export function stillToDo(before: Eq, after: Eq): string | null {
+  const had = new Map<string, string>();
+  walk(before, n => { if (SIGNS.includes(n.k)) had.set(n.id, key(n)); });
+  let at: string | null = null;
+  walk(after, n => { if (!at && SIGNS.includes(n.k) && had.get(n.id) !== key(n)) at = n.id; });
+  return at;
+}
+const SIGNS = ['int', 'sum', 'lim', 'deriv', 'at'];

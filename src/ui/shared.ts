@@ -71,8 +71,10 @@ export interface Tech {
   /** its key works in its own section only */
   near?: boolean;
   /** C's general moves (ui/toolbox.ts): its place in its tab, and the move itself as its card draws it, u = □ (the line
-   *  shows what it makes). A card with a place is there also when it can't be used: it says why */
+   *  shows what it makes) */
   at?: number; shape?: Eq; /** the sign isn't there yet: it goes over the line first */ over?: true;
+  /** the same move by hand: the keys, and the piece to aim at first */
+  push?: [string, string];
   /** it has a question first (solve for which letter?), so the menu stays open for the answer */
   asks?: boolean;
 }

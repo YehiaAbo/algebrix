@@ -291,11 +291,18 @@ export function peekAt(this: App, form: Form) {
 
 export { cardMath } from './mathlabel';
 
+/** the technique whose card you are on, if you are on one */
+export function onCard(app: App): Tech | undefined {
+  const h = app.hub, card = h && h.menu.at !== null ? cardsOf(hubSpec(app, h).sections[h.menu.section])[h.menu.at] : undefined;
+  return card && TECH.get(card);
+}
+
 /** C, browsing: the stage plays what the technique would do, as Tab does for forms */
 export function peekTech(this: App, card: Card | null) {
   const t = card ? TECH.get(card) : null;
   this.playStep(t?.ok && t.move && !isErr(t.move) ? t.move : null);
   this.renderHub();
+  this.renderHints();
 }
 
 export function closeHub(this: App, animateBack: boolean) {
@@ -321,7 +328,10 @@ export function calcKey(this: App, e: KeyboardEvent) {
   const nav = /^Arrow/.test(e.key) || e.key === 'Enter';
   if (e.key === '=' && !h.given && spec.sections.some(s => SIGNS.includes(s.name as never))) return this.calcType('');
   if (/^Arrow(Up|Down)$|^Enter$/.test(e.key) && !sec.rows.flat().length) return this.refuse(sec.empty ?? nothingHere(h));
-  // only what applies is shown: a key whose step doesn't apply here still says why
+  // only what applies is shown: a key whose step doesn't apply here still says why (a tool of this tab's box first: its
+  // key is its own here, and never another tab's card)
+  const mine = nav ? undefined : h.techs.filter(t => t.shape && t.group === sec.name && t.key === e.key);
+  if (mine?.length && !mine.some(t => t.ok)) return this.refuse(mine[0].why ?? `${mine[0].label} doesn't apply here.`);
   if (!nav && !cardFor(spec, st.section, e.key)) {
     const off = h.techs.find(t => t.key === e.key && !t.ok);
     if (off) return this.refuse(off.why ?? `${off.label} doesn't apply here.`);
@@ -396,7 +406,7 @@ const FORM = new WeakMap<Card, Form>();
 const SPEC = new WeakMap<Hub, MenuSpec>();
 
 const techCard = (t: Tech): Card => {
-  const c: Card = { key: t.key, label: t.label, ok: t.ok, why: t.why, near: t.near, fixed: !!t.shape, run: t.run, tag: t.shortcut ? 'chain' : undefined, ask: t.ask && { prompt: t.ask.prompt, hint: t.ask.hint, commit: t.ask.run } };
+  const c: Card = { key: t.key, label: t.label, ok: t.ok, why: t.why, near: t.near, run: t.run, tag: t.shortcut ? 'chain' : undefined, ask: t.ask && { prompt: t.ask.prompt, hint: t.ask.hint, commit: t.ask.run } };
   TECH.set(c, t);
   return c;
 };
@@ -420,7 +430,7 @@ function calcTopic(app: App, h: Hub): string | undefined {
 function calcSections(app: App, h: Hub): Section[] {
   const all = CALC_GROUPS.map((g): Section => {
     const seen = new Set<string>();
-    const ts = h.techs.filter(t => t.group === g.name && (t.ok || t.shape)).filter(t => {
+    const ts = h.techs.filter(t => t.group === g.name && t.ok).filter(t => {
       if (t.ask || t.near || t.shape) return true;
       const s = techShows(t);
       if (!s) return true;
@@ -561,7 +571,7 @@ function renderCalcHub(this: App, host: HTMLElement) {
     const card = document.createElement('button');
     card.className = 'chip';
     card.dataset.k = t.key;
-    if (t.key) card.innerHTML = `<kbd>${t.key}</kbd>`;
+    if (t.key) card.innerHTML = `<kbd>${t.key}</kbd>${t.push ? `<span class="by-hand" title="or by hand: aim at ${t.push[1]}, then ${t.push[0]}">${t.push[0]}</span>` : ''}`;
     const label = document.createElement('span');
     label.className = 'cname';
     label.append(mathLabel(t.label + (t.ask && !/→$/.test(t.label) ? ' …' : ''), 11));

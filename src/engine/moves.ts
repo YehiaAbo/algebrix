@@ -19,6 +19,8 @@ import { checkSets } from './sets';
 import { toText } from './print';
 import { parseExpr, SETS } from './parse';
 import { foldBack } from './series';
+import { pushApart } from './apart';
+import { pushEnd } from './ends';
 import { comeOut, goUnder, loneD, partsAt, readOff, trade } from './under';
 
 export interface MoveOk {
@@ -394,6 +396,9 @@ function slideCalc(e: Eq, sel: string | null, dir: -1 | 1): MoveResult | null {
     if ((node.lo && symbols(node.lo).includes(t)) || (node.hi && symbols(node.hi).includes(t))) return { error: `A bound moves with ${t}, so d/d${t} can't just slide out.` };
     return { eq: replace(e, node.id, deriv(t, { ...node, id: node.arg.id, arg: node.arg.arg }, undefined, node.id)), ...label(`d/d${t} out of the integral (Leibniz)`) };
   }
+  // a term past the edge goes out with a copy of what holds it, or into the next one just like it
+  const own = pushApart(e, path, dir);
+  if (own) return { eq: own.eq, ...label(own.label), select: own.select };
   // out: the first factor inside a wrapper (∫ Σ d/dx lim, a fraction, √, a power, |…|, ln) slides
   // out past it, one level per press; a first term of an exponent comes out as its own power
   const inner = parent.k === 'mul' ? parent : null;
@@ -461,7 +466,7 @@ function slide(e: Eq, sel: string | null, dir: -1 | 1): MoveResult {
 /* ---------- Shift + ↑ ↓: up and down through the notation ---------- */
 /** a factor across the fraction bar flips the sign of its power (1/x² ↑ is x⁻², e⁻ˣ ↓ is 1/eˣ);
  *  a power comes down in front of its log (ln x³ ↓ is 3 ln x) and goes back up (3 ln x ↑);
- *  a bound of an integral goes over to the other end (∫ₐᵇ = −∫ᵇₐ). dir −1 is up, 1 is down. */
+ *  a bound of an integral goes over to the other end (∫ₐᵇ = −∫ᵇₐ); an end of a Σ lets a term out or takes one in. dir −1 is up, 1 is down. */
 function vertical(e: Eq, sel: string | null, dir: -1 | 1): MoveResult {
   const at = locate(e, sel);
   if (!at) return { error: 'Aim at a piece first: Shift + ↑ lifts it, Shift + ↓ drops it.' };
@@ -477,6 +482,9 @@ function vertical(e: Eq, sel: string | null, dir: -1 | 1): MoveResult {
     return pow(f, num(-1));
   };
   const negPow = (f: Node) => f.k === 'pow' && (isNeg(f.exp) || (f.exp.k === 'num' && f.exp.v < 0));
+  // an end of a Σ: the term there falls out, or the one beside it goes in
+  const E = pushEnd(e, path, dir);
+  if (E) return 'error' in E ? E : done(E.eq, E.label, E.select);
   // a bound: over to the other end, and the integral turns round
   const I = parent;
   if (I.k === 'int' && I.lo && I.hi && (node === I.lo || node === I.hi)) {
