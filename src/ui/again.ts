@@ -36,8 +36,8 @@ export function restored(this: App, was: Slot) {
 /** your own move: the problem as it stands now is what the next change is measured from */
 export function fromHere(this: App) { before(this).clear(); }
 
-/** Tab's and C's moves for a line that isn't on the stage, for the replay to look through */
-function menus(a: App): More {
+/** Tab's and C's moves for a line that isn't on the stage, for the replay to look through (and to have them warm) */
+export function menusOn(a: App): More {
   return (e, sel) => {
     // the app as it would be on that line: the same everything, another equation
     const there = Object.create(a) as App;
@@ -84,7 +84,7 @@ function played(a: App, was: Slot, first: Eq | null, facts: Lean[], all: Slot[],
   }
   const both = (e: Eq, t: string) => a.bothTyped(e, t), path = was.steps.slice(k);
   const from = first ? sameIds(first, was.steps[0].eq).eq : was.steps[k - 1].eq;
-  const r = playAgain(was.steps[k - 1].eq, path, from, says, both, menus(a));
+  const r = playAgain(was.steps[k - 1].eq, path, from, says, both, menusOn(a));
   // a changed first line is a new problem: its steps keep their places in the tree, and undo has the old
   // one. Another given is another way from the same start: a branch beside the way it went before
   const steps: Step[] = first ? [{ ...was.steps[0], eq: from }] : was.steps.slice(0, k);
