@@ -80,3 +80,23 @@ lim (1 + 1/n)ⁿ · lim (eˣ − 1 − x)/x² · x + 1/x = 3, find x³ + 1/x³ �
 | the aim was on e^(…), not on the limit left to do | nothing said which piece comes next | the limit is aimed |
 | s on a telescoping sum written out folds it up again | asked for on 11-28: written-out terms are a pattern, not numbers to add | left as it is: `C o` crosses out what cancels |
 | Tab on sin(2 sin⁻¹ x) has "double angle" with no key | one of many trig forms, by number | open: say it as √ and x in one step |
+
+## Problems from the Calculus 3 book, by hand (2026-12-23)
+
+615 and 656 (limits) · 637 (a limit of vectors) · 1061 (∂⁴h/∂x∂y²∂z at a point) · 1086 (∇) · 1115 (∂z/∂y of an equation) · 225 (unit vector) · 1473 (Lagrange) ·
+1492, 1493, 1494, 1514 (boxes) · 1701 (cylinder) · 1735 (half a disk) · 1775, 1776, 1847 (along a path); and ∫₀¹ x sin(πx) dx, which none of them is.
+
+| What annoyed | Why | Now |
+|---|---|---|
+| ∫ sin(πx) dx = −cos(πx)/3.14159…, and 281474976710656/884279719003555 for 1/π | the number in front of x was worked out before it was written | a fraction is a number, anything else (π, e, √2, π/2) stays as it is written; no "π ≠ 0" beside it |
+| by parts: x(2 sin(πx/2)/π) − …, then −2(2 cos(πx/2)/π) | u·v was one fraction only when a letter was below | always one fraction, and − ∫ −1/x² is + ∫ 1/x² |
+| C k on f(x, y) = xy: y dx + x dy = y dx + x dy | the d of the name was worked out through its rule | df = y dx + x dy, along its own letters only |
+| ∂/∂x(…) lost the name: which of four lines is h_xyy? | only f(x) had a name for its slope | f_x(x, y), f_xy, h_xyyz(0, −4, 5) = …; the a of f(x) = ax² is held still |
+| p with 0, −4, 5 on an expression: "−128000 expr 0, false, it doesn't" | an expression was read as an equation that some x solve | it is worked out there, as a line of its own |
+| ∫(sin² t + cos² t + t + cos t) dt opened into four integrals | the sum was split before anyone looked at it | sin² + cos² = 1 first, as when it stands alone |
+| s: nothing happened, and nothing was said | −(sin(2t)/4) became (−sin(2t))/4, which reads the same | a change you can't see isn't one: it says what goes on |
+| s: "The algebra is done. What is left is calculus: hold C" on (y⁴ − 16)/(y² − 4) at −2 | it only knew that there was calculus | the key that goes on ("Shift + ↑ goes on: the bounds go in"), or what is in the way ("gives 0/0: factor and cancel, or L'Hôpital") |
+| ⟨…⟩ dot ⟨…⟩ pasted: d·o·t | the word was only known while typing | read the same both ways; ⟨1, 2⟩ . ⟨3, 4⟩ too |
+| [e^(…)] four times over: Shift + ↑ once for each term | a term at a time, by design | asked: open every term at once? |
+| x·x after the ends go in reads xx | what is typed as xx has to stay xx | open |
+

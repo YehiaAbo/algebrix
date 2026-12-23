@@ -136,7 +136,7 @@ export function putIn(this: App, v: string, text: string) {
   if (this.mode === 'op') this.closeOp();
   if (this.slots.length >= sheet.MAX_EQUATIONS) return this.refuse('Nine equations is the limit for now.');
   const parts = valueParts(text, v, this.eq);
-  const at = 'error' in parts ? text.trim() : parts.map(([w, t]) => `${w} = ${t.trim()}`).join(', ');
+  const at = 'error' in parts ? text.trim() : parts.map(([w, t]) => `${w} = ${t.trim().replace(/-/g, '−')}`).join(', ');
   this.slots.push({ steps: [{ eq: r, label: `at ${at}`, conditions: [], rule: 'put in a value', dir: '⇒' }], at: 0, sel: null, from: here(this.slot!) });
   this.cur = this.slots.length - 1;
   sound.commit();

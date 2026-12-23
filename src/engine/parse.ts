@@ -54,7 +54,9 @@ function plain(src: string): string {
     // <1, 2, 3> is the vector ⟨1, 2, 3⟩ (a comma inside, so never a less-than), as is \langle … \rangle
     .replace(/\\langle\s*/g, '⟨').replace(/\s*\\rangle/g, '⟩')
     .replace(/<([^<>=]*,[^<>=]*)>/g, '⟨$1⟩')
-    .replace(/=</g, '≤').replace(/=>/g, '≥');
+    .replace(/=</g, '≤').replace(/=>/g, '≥')
+    // f_xy(x, y): the small letters are all f's, when the brackets hold them
+    .replace(/([a-zA-Z])_([a-z]{2,6})(?=\(([^()]*,[^()]*)\))/g, (m, f: string, under: string, of: string) => ([...under].every(w => of.includes(w)) ? `${f}_{${under}}` : m));
 }
 
 function inRadians(d: string): string {

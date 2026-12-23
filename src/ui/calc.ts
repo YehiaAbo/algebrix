@@ -298,7 +298,7 @@ export function addWork(this: App, e: Eq | { error: string }, why: string, done 
   this.renderAll(null);
   this.entrance();
   this.save();
-  this.say(`Equation ${this.cur + 1}: the ${why}.${done ? '' : ' Hold C for the next rule, or press e to work it all out.'}`);
+  this.say(`Equation ${this.cur + 1}: the ${why}.${done ? '' : ' Shift + ↑ does the next rule, e all of it.'}`);
 }
 
 /** e with calculus in it: every derivative and limit, one step after another, then the usual */

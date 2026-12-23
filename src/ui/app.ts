@@ -675,7 +675,7 @@ export class App {
     else if (rel === '≟') this.say('Both sides agree for every value: an identity. Prove it by rewriting one side at a time until they match.');
     else if (rel === 'def' && eq.lhs.k === 'call') this.say(`Defined ${eq.lhs.name}. Use ${eq.lhs.name}(…) in other equations; hold Tab + u to unfold it, Tab + b for its inverse.`);
     else if (rel === 'expr' && eq.lhs.k === 'mat') this.say(eq.lhs.bar ? 'Arrows walk it. 0 clears an entry, + − . / work on its row, and e solves the system one row operation at a time.' : 'Arrows walk it. 0 clears an entry, + − . / work on its row, e reduces it all the way. C has its determinant, inverse and eigenvalues.');
-    else if (rel === 'expr' && hasCalc(eq)) this.say('Hold C for the next rule (its name shows on the key), or press e to work it all out.');
+    else if (rel === 'expr' && hasCalc(eq)) this.say('Shift + ↑ does the next rule, e all of it, and C has the rest.');
     else if (rel === 'expr') this.say('An expression: rewrite it with s, d, e and f, or hold C for calculus. Add “= …” to make it an equation.');
     else if (this.slots.length > 1) this.say(`Equation ${this.cur + 1}. Press 1–${this.slots.length} to switch between them.`);
   }

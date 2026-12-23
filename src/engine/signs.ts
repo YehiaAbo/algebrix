@@ -1,7 +1,7 @@
 // The signs of calculus put over a line: d/dx, ∫, Σ, ∏ and lim, as the cards of C draw them and as its box reads them
 // (int_0^1, d/dt, 2π int_0^1 x, where □ is the line); and the choices inside one that are yours to make: your u, your
 // parts, where it is cut, where it starts. A sign over a line is a new question, written out and never answered. Pure.
-import { Env, Eq, Node, Int, add, call, children, deriv, eq as mkEq, evaluate, findPath, fn, frac, int, isDiff, key, lim, mul, neg, num, partial, pow, primed, relOf, replace, sqrt, sum, sym, symbols, varOrder, walk, withChildren } from './ast';
+import { Env, Eq, Node, Int, add, call, children, deriv, eq as mkEq, evaluate, findPath, fn, frac, int, isDiff, key, lim, mul, neg, num, partial, pow, primed, relOf, replace, slopeAlongName, sqrt, sum, sym, symbols, varOrder, walk, withChildren } from './ast';
 import { hasCalc } from './calcmoves';
 import { counts, dependsOn, substitute, unknowns } from './calculus';
 import { changeVariable, differentialsBoth, onlySome } from './general';
@@ -22,8 +22,8 @@ const zero = (n: Node): Eq => mkEq(n, num(0));
 const COUNTS = /^[nkijm]$/;
 /** what a sign goes over: the expression, a function's rule, the x² of y = x². gap: an equation that holds only at some x
  *  (x² = 2x + 3) is two curves, and what is between them. v: its letter, the aimed one first; vs: all of them;
- *  called: the f of f(x) = …, whose slope has a name, f′(x) */
-export interface Ground { f: Node; v: string; vs: string[]; gap?: true; called?: string }
+ *  called: the f of f(x) = …, whose slope has a name, f′(x), or f_x(x, y) with several letters (of: what stands in its brackets) */
+export interface Ground { f: Node; v: string; vs: string[]; gap?: true; called?: string; of?: Node }
 export function groundOf(e: Eq, aimed: string | null = null): Ground | null {
   const of = (f: Node, gap?: true): Ground | null => {
     if (['vec', 'mat', 'set', 'grad'].includes(f.k)) return null;
@@ -35,7 +35,16 @@ export function groundOf(e: Eq, aimed: string | null = null): Ground | null {
   const r = relOf(e);
   if (symbols(e).some(w => /[′″‴]$/.test(w) || isDiff(w))) return null; // (y′ = x y: how y changes, not a height)
   if (r === 'expr') return of(e.lhs);
-  if (r === 'def') { const G = of(e.rhs); return G && e.lhs.k === 'call' && G.vs.length === 1 && e.lhs.arg.k === 'sym' && e.lhs.arg.name === G.v ? { ...G, called: e.lhs.name } : G; }
+  if (r === 'def') {
+    const G = of(e.rhs), L = e.lhs.k === 'call' ? e.lhs : null, own = L ? symbols(L.arg) : [], vs = G?.vs.filter(w => own.includes(w)) ?? [];
+    // it moves with its own letters: the a of f(x) = ax² is held still, unless you aim at it
+    if (!G || !L || !vs.length || (aimed && G.v === aimed && !own.includes(aimed))) return G;
+    const mine = { ...G, vs, v: vs.includes(G.v) ? G.v : vs[0], called: L.name, of: L.arg };
+    if (L.arg.k === 'sym') return mine;
+    // (a small letter under the name already says along what: f_x goes on as f_xy, but f_1 is a name of its own)
+    const under = L.name.split('_')[1] ?? '';
+    return L.arg.k === 'vec' && L.arg.items.every(x => x.k === 'sym') && [...under].every(w => own.includes(w)) ? mine : { ...G, vs };
+  }
   if (r !== '=') return null;
   const y = solvedFor(e);
   if (y) return of(e.lhs.k === 'sym' && e.lhs.name === y ? e.rhs : e.lhs);
@@ -58,8 +67,8 @@ export function signsFor(G: Ground): Sign[] {
 }
 /** what the line is called on the cards: f */
 export const nameOf = (G: Ground) => G.called ?? ['f', 'g', 'p'].find(c => !symbols(G.f).includes(c))!;
-function over({ f, v, vs, gap, called }: Ground): Sign[] {
-  const out: Sign[] = [], F = () => fresh(f), many = vs.length > 1, D = (n: Node, w = v) => (many ? partial(w, n) : deriv(w, n));
+function over({ f, v, vs, gap, called, of }: Ground): Sign[] {
+  const out: Sign[] = [], F = () => fresh(f), many = vs.length > 1 || of?.k === 'vec', D = (n: Node, w = v) => (many ? partial(w, n) : deriv(w, n));
   const A = sym('a'), B = sym('b'), N = sym('n'), inf = () => sym('∞');
   const now = (tab: Tab, key: string, label: string, why: string, e: Eq) => out.push({ tab, key, label, why, shows: e, make: () => e });
   const ask = (tab: Tab, key: string, label: string, why: string, prompt: string, hint: string, like: Node[], make: (g: Node[]) => Eq) =>
@@ -67,13 +76,15 @@ function over({ f, v, vs, gap, called }: Ground): Sign[] {
   const put = (n: Node) => tidy(substitute(F(), v, n));
 
   /* derivatives */
-  const slope = (n: Node, name = called && primed(called)) => (name ? mkEq(call(name, sym(v)), n, 'def') : expr(n));
+  // (f(x) = … gives f′(x) = …, and f(x, y) = … gives f_x(x, y) = …)
+  const slope = (n: Node, ...along: string[]) => (called && of ? mkEq(call(along.reduce(many ? slopeAlongName : primed, called), fresh(of)), n, 'def') : expr(n));
   const h = vs.includes('h') ? 'k' : 'h', rise = (from: Node, to: Node) => lim(h, num(0), frac(add([to, neg(from)]), sym(h)));
-  now('Derivatives', gap ? 'j' : 'd', gap ? 'slope of left − right' : many ? `∂/∂${v}` : 'derivative', many ? `partial derivative in ${v}` : 'derivative', slope(D(F())));
+  now('Derivatives', gap ? 'j' : 'd', gap ? 'slope of left − right' : many ? `∂/∂${v}` : 'derivative', many ? `partial derivative in ${v}` : 'derivative', slope(D(F()), v));
   if (!gap) out[0].first = true;
-  for (const w of vs.filter(w => w !== v).slice(0, 3)) now('Derivatives', w, `∂/∂${w}`, `partial derivative in ${w}`, expr(partial(w, F())));
-  now('Derivatives', '2', many ? `∂²/∂${v}²` : 'second derivative', 'second derivative', slope(D(D(F())), called && primed(primed(called))));
-  if (many) now('Derivatives', 'b', 'mixed second derivative', 'mixed second derivative', expr(partial(vs.find(w => w !== v)!, partial(v, F()))));
+  for (const w of vs.filter(w => w !== v).slice(0, 3)) now('Derivatives', w, `∂/∂${w}`, `partial derivative in ${w}`, slope(partial(w, F()), w));
+  now('Derivatives', '2', many ? `∂²/∂${v}²` : 'second derivative', 'second derivative', slope(D(D(F())), v, v));
+  const other = vs.find(w => w !== v);
+  if (other) now('Derivatives', 'b', 'mixed second derivative', 'mixed second derivative', slope(partial(other, partial(v, F())), v, other));
   if (!many) {
     now('Derivatives', 'h', 'definition (h → 0)', 'derivative, by its definition', expr(rise(F(), fresh(substitute(f, v, add([sym(v), sym(h)]))))));
     ask('Applications', 's', 'slope at a point', 'slope there', `at ${v} =`, '2', [A], ([a]) => expr(rise(put(a), fresh(substitute(f, v, add([fresh(a), sym(h)]))))));

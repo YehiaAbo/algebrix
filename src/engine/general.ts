@@ -525,7 +525,7 @@ export function putValue(e: Eq, v: string, text: string): Eq | { error: string }
   let zero: Node | null = null;
   walk(e, n => { if (!zero && n.k === 'frac' && symbols(n.den).includes(v)) { const d = substitute(n.den, v, a); if (!symbols(d).length && evaluate(d, {}) === 0) zero = n.den; } });
   if (zero) return { error: `${v} = ${toText(a)} makes ${toText(zero)} 0, and it is on a bottom here. Multiply it out first, or pick another value.` };
-  return eq(next.lhs, next.rhs);
+  return relOf(e) === 'expr' ? eq(next.lhs, next.rhs, 'expr') : eq(next.lhs, next.rhs);
 }
 
 /** p on an equation that says which v works (x² = 4): trying a value checks it, nothing more.
@@ -575,10 +575,10 @@ export function pointOf(e: Eq): string[] {
   return varOrder(symbols(e).filter(w => w !== 'C' && !isDiff(w) && !(w in CONSTS) && w !== (gives as { name?: string } | undefined)?.name));
 }
 
-/** a definition, an equation about a function of v (I(t) = …), or a relation between v and other
- *  letters: something to put a value of v into */
+/** a definition, an expression, an equation about a function of v (I(t) = …), or a relation between v and
+ *  other letters: something to put a value of v into */
 export function holdsForEvery(e: Eq, v: string): boolean {
-  if (relOf(e) === 'def' || relOf(e) === '≟') return true;
+  if (relOf(e) === 'def' || relOf(e) === '≟' || relOf(e) === 'expr') return true;
   // a relation with other letters (1 = A(x + 1) + B(x − 1), x² + y² = 25): what follows at a value
   // of v is a consequence (⇒), not a claim that v is that value
   if (relOf(e) === '=' && symbols(e).some(w => w !== v && w !== 'C' && !isDiff(w))) return true;

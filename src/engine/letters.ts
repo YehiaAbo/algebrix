@@ -107,8 +107,8 @@ export const longName = (name: string) => /^[∫∮]/.test(name);
 /** letters LaTeX sets upright: capital Greek, and the other alphabets */
 export const upright = (c: string) => /^[ΓΔΘΛΞΦΨΩ∅∞]$/.test(c) || BACK.has(c);
 
-/** a word under a name (x_max, v_rms), which stands upright; a_ijk has three indices */
-export const wordUnder = (sub: string) => /^[a-zA-Z]{3,}$/.test(sub) && !/^[ijklmn]+$/.test(sub);
+/** a word under a name (x_max, v_rms), which stands upright; a_ijk has three indices, and h_xyyz is h along x, y, y and z */
+export const wordUnder = (sub: string) => /^[a-zA-Z]{3,}$/.test(sub) && !/^(?:[ijklmn]+|[xyzt]+)$/.test(sub);
 
 /** ∂z/∂x is z_x, ∂²z/∂x² is z_xx, ∂²z/∂x∂y is z_yx (the letter beside z was first); null when it isn't one */
 export function partialName(top: string, bottom: string): string | null {
