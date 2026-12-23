@@ -30,7 +30,7 @@ export interface Card {
 }
 
 /** a section: C's Derivatives, Limits …; f's families. Tab has one. rows: forced line breaks in the drawing */
-export interface Section { name: string; rows: Card[][]; live?: boolean; /** what it says when it has no cards */ empty?: string }
+export interface Section { name: string; rows: Card[][]; live?: boolean; /** what it says when it has no cards */ empty?: string; /** a name in front of each row, when they are kinds of thing */ heads?: string[] }
 
 export interface MenuSpec { id: 'tab' | 'calc' | 'fn' | 'given'; openKey: string; sections: Section[] }
 
@@ -51,22 +51,23 @@ export type Effect =
 
 export type Dir = 'left' | 'right' | 'up' | 'down';
 
-/** the drawn lines of cards, top to bottom, each left to right: two cards share a line when their
- *  vertical middles are within half a card of each other */
+/** the drawn lines of cards, top to bottom, each left to right: two cards share a line when the middle of
+ *  one is level with the other (so do two chips, one over the other, beside a card) */
 export function linesOf(rects: Rect[]): number[][] {
   const order = rects.map((_, i) => i).sort((a, b) => rects[a].y - rects[b].y || rects[a].x - rects[b].x);
   const lines: number[][] = [];
   for (const i of order) {
     const mid = rects[i].y + rects[i].h / 2;
-    const line = lines.find(l => Math.abs(rects[l[0]].y + rects[l[0]].h / 2 - mid) < Math.min(rects[l[0]].h, rects[i].h) / 2);
+    const line = lines.find(l => l.some(j => Math.abs(rects[j].y + rects[j].h / 2 - mid) < Math.max(rects[j].h, rects[i].h) / 2));
     if (line) line.push(i); else lines.push([i]);
   }
-  for (const l of lines) l.sort((a, b) => rects[a].x - rects[b].x);
+  for (const l of lines) l.sort((a, b) => rects[a].x - rects[b].x || rects[a].y - rects[b].y);
   return lines.sort((a, b) => rects[a[0]].y - rects[b[0]].y);
 }
 
 /** where an arrow goes from card `at`: ← → step through the cards in reading order (and wrap),
- *  ↑ ↓ go to the nearest card (by its middle) in the line above or below. 'out': ↑ from the top line.
+ *  ↑ ↓ go to the one stacked over or under it, else the nearest card (by its middle) in the line above or
+ *  below. 'out': ↑ from the top line.
  *  null: ↓ from the bottom line (an edge: nothing happens) */
 export function nextCard(rects: Rect[], at: number, dir: Dir): number | 'out' | null {
   const lines = linesOf(rects);
@@ -75,11 +76,14 @@ export function nextCard(rects: Rect[], at: number, dir: Dir): number | 'out' | 
     const i = reading.indexOf(at), n = reading.length;
     return reading[(i + (dir === 'right' ? 1 : -1) + n) % n];
   }
-  const li = lines.findIndex(l => l.includes(at));
-  const to = lines[li + (dir === 'down' ? 1 : -1)];
+  const li = lines.findIndex(l => l.includes(at)), down = dir === 'down' ? 1 : -1, me = rects[at], cx = me.x + me.w / 2;
+  const stacked = lines[li].find(j => Math.abs(rects[j].x - me.x) < 2 && (rects[j].y - me.y) * down > me.h / 2);
+  if (stacked !== undefined) return stacked;
+  const to = lines[li + down];
   if (!to) return dir === 'up' ? 'out' : null;
-  const cx = rects[at].x + rects[at].w / 2;
-  return to.reduce((best, j) => (Math.abs(rects[j].x + rects[j].w / 2 - cx) < Math.abs(rects[best].x + rects[best].w / 2 - cx) ? j : best), to[0]);
+  // (of two stacked, the one you come to first)
+  const off = (j: number) => Math.abs(rects[j].x + rects[j].w / 2 - cx) + (rects[j].y * down) / 1e4;
+  return to.reduce((best, j) => (off(j) < off(best) ? j : best), to[0]);
 }
 
 /** the card a key names: in the section shown first, then in any section, one that applies first */

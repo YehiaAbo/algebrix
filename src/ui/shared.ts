@@ -70,6 +70,8 @@ export interface Tech {
   brief?: Eq;
   /** its key works in its own section only */
   near?: boolean;
+  /** the line of its tab it stands on, by name (Substitute, By parts): what kind of move it is */
+  row?: string;
   /** it has a question first (solve for which letter?), so the menu stays open for the answer */
   asks?: boolean;
 }

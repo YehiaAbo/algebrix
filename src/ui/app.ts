@@ -58,6 +58,7 @@ import * as keysPart from './keys';
 import * as persistPart from './persist';
 import * as calcPart from './calc';
 import * as signsPart from './calcsigns';
+import * as integralPart from './integralkeys';
 import * as generalPart from './general';
 import * as replayPart from './replay';
 import * as matrixPart from './matrixkeys';
@@ -1382,8 +1383,8 @@ function runOf(e: Eq, id: string | null): [string, string] | null {
 
 /** the methods that live in their own files */
 type Part<M> = { [K in keyof M]: M[K] };
-export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof signsPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart>, Part<typeof vectorPart>, Part<typeof setPart>, Part<typeof graphPart>, Part<typeof givensPart>, Part<typeof againPart>, Part<typeof writeInPart>, Part<typeof carryPart> {}
-for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, signsPart, generalPart, replayPart, matrixPart, vectorPart, setPart, graphPart, givensPart, againPart, writeInPart, carryPart]) Object.assign(App.prototype, part);
+export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof signsPart>, Part<typeof integralPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart>, Part<typeof vectorPart>, Part<typeof setPart>, Part<typeof graphPart>, Part<typeof givensPart>, Part<typeof againPart>, Part<typeof writeInPart>, Part<typeof carryPart> {}
+for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, signsPart, integralPart, generalPart, replayPart, matrixPart, vectorPart, setPart, graphPart, givensPart, againPart, writeInPart, carryPart]) Object.assign(App.prototype, part);
 
 /** what a solved line's letter equals, as a number: NaN with letters in it, or no finite value. Worked out once */
 const amounts = new Map<string, number>();

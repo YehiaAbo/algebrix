@@ -1,6 +1,6 @@
 // The calculus hub (C): derivatives a rule at a time, limits, both sides, critical points.
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
-import { find, relOf, key, Eq, Node, Sum, sym, symbols, walk, num, cloneFresh, dOf, eq as mkEq, grad, findPath, replace } from '../engine/ast';
+import { find, relOf, key, Eq, Node, Sum, sym, symbols, walk, num, cloneFresh, eq as mkEq, grad, findPath, replace } from '../engine/ast';
 import { toText } from '../engine/print';
 import { parseExpr } from '../engine/parse';
 import { odeKind, separate, linearSteps, generalSolution } from '../engine/ode';
@@ -14,22 +14,12 @@ import { tidy } from '../engine/isolate';
 import { asQuotient, conjugateLim, divideHighest, expLog, lhopital, limTarget, plugIn } from '../engine/limits';
 import { criticalOf, levelsOff, valueThere } from '../engine/extremes';
 import { derivStep, finishCalc, hasCalc, calcVar, bothSides, heldStill, definitionForm, calcVars, gradStep, crossStep, dotStep, hasCross, gradientZero, lagrange, components } from '../engine/calcmoves';
-import { dependsOn } from '../engine/calculus';
 import { ratioTest, taylor } from '../engine/seriesmoves';
-import { intStep, uSub, uCandidate, byParts, plugBounds } from '../engine/integrate';
-import { averaged, reflect, target } from '../engine/symmetry';
-import { underD } from '../engine/under';
-import { newD, restIn } from '../engine/halfway';
-import { cameBackFrom } from '../engine/cameback';
 import { asCurve, crossingOf, newtonStep, nextGuess } from '../engine/newton';
 import { slopeAlong, surfaceOf, tangentPlane, volumeUnder } from '../engine/surfaces';
 import { tangentLine, touchedBy } from '../engine/tangent';
-import { otherAxis } from '../engine/substitutions';
 import { overPath } from '../engine/fields';
-import { otherOrder, polarFits, regionOf, toPolar } from '../engine/regions';
 import { waysFor, Way } from '../engine/ways';
-import { knownIntegral } from '../engine/knownint';
-import { backwardsStep } from '../engine/backwards';
 import { bothVar, differentialsBoth, integrateBoth, ratesChain } from '../engine/general';
 import { knownSum, sumForms } from '../engine/sums';
 import { leadingStep } from '../engine/leading';
@@ -49,6 +39,7 @@ export const CALC_GROUPS: { name: string; example: string }[] = [
   { name: 'Sums', example: 'sum_{n=1}^∞ 1/n^2' },
   { name: 'Products', example: 'prod_{k=1}^5 k' },
   { name: 'Limits', example: 'lim x->0 sin(x)/x' },
+  { name: 'Applications', example: 'y = x^2 - 4x + 3: where it is level, the line that touches it, the area under it' },
   { name: 'Differential equations', example: "y' = x y, or y'' + 4y = cos(x)" },
   { name: 'Vectors', example: 'a path <cos(t), sin(t)>, an arrow <3, 4>, or a field <-y, x>' },
   { name: 'Matrices', example: '[1 2; 3 4], or [1 2 | 5; 3 4 | 6]' },
@@ -107,16 +98,16 @@ export function calcTechniques(this: App): Tech[] {
   }
   // y = x², x² + y² = 25: the line that touches it at a point (Shift + V finds one by walking there)
   const by = rate || field ? null : touchedBy(eq);
-  if (by) add('Derivatives', { key: 'l', label: 'tangent line', ok: true, face: () => tangentFace(by), run: () => {}, ask: this.asks(`at ${by.join(', ')} =`, by.length > 1 ? 'a point on it' : 'a number, like 2', text => { const p = listed(text); return 'error' in p ? p : tangentLine(this.eq, p); }, 'line that touches it', true) });
+  if (by) add('Applications', { key: 'l', label: 'tangent line', ok: true, face: () => tangentFace(by), run: () => {}, ask: this.asks(`at ${by.join(', ')} =`, by.length > 1 ? 'a point on it' : 'a number, like 2', text => { const p = listed(text); return 'error' in p ? p : tangentLine(this.eq, p); }, 'line that touches it', true) });
   // x² = 2x + 3: the curve it is a crossing of, and Newton's method down its tangents, a line at a time
   const X = isEq ? crossingOf(eq) : null, more = isEq && !X ? nextGuess(eq, this.slots.flatMap(s => s.steps.map(t => t.eq))) : null;
   if (X) {
-    add('Derivatives', { key: 'y', label: `its curve: ${X.v} where it crosses 0`, ok: true, makes: () => asCurve(X), run: () => this.addWork(asCurve(crossingOf(this.eq)!), 'curve of it') });
-    add('Derivatives', { key: 'n', label: "Newton's method", ok: true, face: () => newtonFace(X.v), run: () => {}, ask: this.asks(`${X.v} is near`, 'a guess, like 2', text => { const p = listed(text); return 'error' in p ? p : p.length === 1 ? newtonStep(crossingOf(this.eq)!, p[0]) : { error: 'One number is enough, like 2.' }; }, 'next guess, where the tangent meets the axis', true) });
+    add('Applications', { key: 'y', label: `its curve: ${X.v} where it crosses 0`, ok: true, makes: () => asCurve(X), run: () => this.addWork(asCurve(crossingOf(this.eq)!), 'curve of it') });
+    add('Applications', { key: 'n', label: "Newton's method", ok: true, face: () => newtonFace(X.v), run: () => {}, ask: this.asks(`${X.v} is near`, 'a guess, like 2', text => { const p = listed(text); return 'error' in p ? p : p.length === 1 ? newtonStep(crossingOf(this.eq)!, p[0]) : { error: 'One number is enough, like 2.' }; }, 'next guess, where the tangent meets the axis', true) });
   }
   if (more) {
     const step = () => { const g = nextGuess(this.eq, this.slots.flatMap(s => s.steps.map(t => t.eq))); return g ? newtonStep(g.of, g.from, g.n) : { error: 'The equation it is a guess of is gone.' }; };
-    add('Derivatives', { lead: true, key: 'n', label: "the next guess, by Newton's method", ok: true, makes: step, run: () => this.addWork(step(), 'next guess', true) });
+    add('Applications', { lead: true, key: 'n', label: "the next guess, by Newton's method", ok: true, makes: step, run: () => this.addWork(step(), 'next guess', true) });
   }
   // the differentials of both sides: u = x² gives du = 2x dx; y′ = f gives dy = f dx
   if (isEq && !diffs && !hasCalc(eq)) {
@@ -125,12 +116,12 @@ export function calcTechniques(this: App): Tech[] {
   }
   // A′ = 100 − 4x: where A peaks or bottoms out, as an equation of its own
   const L0 = isEq && !high && !hasCalc(eq) ? levelsOff(eq) : null;
-  if (L0) add('Derivatives', { lead: true, key: 'm', label: `critical points (${L0.y}′ = 0)`, ok: true, makes: () => L0.eq, run: () => { const l = levelsOff(this.eq); if (l) this.addWork(l.eq, `critical points of ${l.y}`); } });
+  if (L0) add('Applications', { lead: true, key: 'm', label: `critical points (${L0.y}′ = 0)`, ok: true, makes: () => L0.eq, run: () => { const l = levelsOff(this.eq); if (l) this.addWork(l.eq, `critical points of ${l.y}`); } });
   // V = x(12 − 2x)²: the same in one go; and on x = 2, what V is there and whether it is a peak
   const run = isEq && rel === '=' && !high && !hasCalc(eq) && bv ? criticalOf(eq, bv) : { error: '' }, there = isEq && !high && !hasCalc(eq) ? valueThere(eq, this.slots.flatMap(s => s.steps.map(t => t.eq))) : null;
-  if (!('error' in run)) add('Derivatives', { key: 'm', label: `critical points (slope = 0)`, shortcut: true, ok: true, makes: () => run, run: () => this.addWork(criticalOf(this.eq, bv!), 'critical points') });
-  if (there) add('Derivatives', { lead: true, key: 'v', label: there.kind ? `${there.name} at this ${there.kind}` : `${there.name} there`, ok: true, makes: () => there.eq, run: () => this.addWork(there.eq, `value of ${there.name} there${there.kind ? `, a ${there.kind}` : ''}`) });
-  if (fresh) add('Derivatives', { key: 'm', label: 'critical points (f′ = 0)', shortcut: true, ok: true, makes: () => criticalOf(eq, v!), run: () => this.addWork(criticalOf(this.eq, v!), 'critical points') });
+  if (!('error' in run)) add('Applications', { key: 'm', label: `critical points (slope = 0)`, shortcut: true, ok: true, makes: () => run, run: () => this.addWork(criticalOf(this.eq, bv!), 'critical points') });
+  if (there) add('Applications', { lead: true, key: 'v', label: there.kind ? `${there.name} at this ${there.kind}` : `${there.name} there`, ok: true, makes: () => there.eq, run: () => this.addWork(there.eq, `value of ${there.name} there${there.kind ? `, a ${there.kind}` : ''}`) });
+  if (fresh) add('Applications', { key: 'm', label: 'critical points (f′ = 0)', shortcut: true, ok: true, makes: () => criticalOf(eq, v!), run: () => this.addWork(criticalOf(this.eq, v!), 'critical points') });
 
   // Limits
   if (has(eq, 'lim')) {
@@ -149,55 +140,10 @@ export function calcTechniques(this: App): Tech[] {
   }
 
   // Integrals
-  if (has(eq, 'int')) {
-    // (what is under it is still to be worked out: that comes first)
-    const inner = has(eq, 'deriv') && !hasDifferentials(eq);
-    const r = intStep(eq, this.sel), b = byParts(eq, this.sel), held = target(eq, this.sel), inD = !!held && !!dOf(held), u = inD ? null : uCandidate(eq, this.sel);
-    add('Integrals', { lead: !inner, key: 'i', label: isErr(r) ? 'integrate' : r.label, ok: !isErr(r), why: isErr(r) ? r.error : undefined, move: r, run: () => this.apply(intStep(this.eq, this.sel), 1.1) });
-    add('Integrals', { key: 'b', label: isErr(b) ? 'by parts' : b.label, ok: !isErr(b), why: isErr(b) ? b.error : undefined, move: b, run: () => this.apply(byParts(this.eq, this.sel), 1.1) });
-    // by parts with each other factor as u: you choose, the card shows where each one leads (it was Tab's)
-    const aimed = this.sel && this.sel !== 'eq' ? find(eq, this.sel) : null;
-    let I: Node | null = aimed?.k === 'int' ? aimed : null;
-    if (!I) walk(eq, n => { if (!I && n.k === 'int') I = n; });
-    const T = I as Extract<Node, { k: 'int' }> | null;
-    // a factor under the d: the aimed one, or the one that is the d of something written beside it
-    const D = underD(eq, this.sel);
-    // the integral this work started from, back again after by parts twice: solved for like an unknown
-    const before = () => this.steps.slice(0, this.slot!.at).map(s => s.eq), back = cameBackFrom(eq, before());
-    if (back) add('Integrals', { lead: true, key: 'o', label: 'it came back: solve for it', ok: true, move: back, run: () => { const r = cameBackFrom(this.eq, before()); if (r) this.apply(r, 1.15); } });
-    // half in a letter you named: dx as du, then what is left of x, a piece at a time
-    for (const [key, go] of [['k', newD], ['x', restIn]] as const) { const m = go(eq, this.sel); if (!isErr(m)) { add('Integrals', { lead: true, key, label: m.label, ok: true, move: m, run: () => this.applyTidy(go(this.eq, this.sel), 1.15) }); break; } }
-    if (D) add('Integrals', { lead: true, key: out.some(t => t.key === 'd') ? '' : 'd', label: D.label, ok: true, move: D, run: () => { const d = underD(this.eq, this.sel); if (d) this.apply(d, 1.1); } });
-    if (T && !inD && T.arg.k === 'mul') for (const f of T.arg.factors.filter(f => dependsOn(f, T.v))) {
-      const o = byParts(eq, f.id);
-      if (!isErr(o) && (isErr(b) || key(o.eq) !== key(b.eq))) { const id = f.id; add('Integrals', { key: '', label: o.label, ok: true, move: o, run: () => this.apply(byParts(this.eq, id), 1.1) }); }
-    }
-    // the symmetry of a definite integral, tan(x/2), and the ones known by name
-    const known = knownIntegral(eq, this.sel);
-    if (known) add('Integrals', { lead: true, key: 'k', label: known.label, ok: true, move: known, run: () => { const m = knownIntegral(this.eq, this.sel); if (m) this.apply(m, 1.1); } });
-    // (its mirror image tells nothing new about a region: the two ways of cutting it do)
-    const over = regionOf(eq, this.sel), avg = averaged(eq, this.sel), refl = reflect(eq, this.sel);
-    if (!isErr(avg) && (!over || avg.constant || avg.simpler)) add('Integrals', { lead: !inner && (!!avg.constant || !!avg.simpler), key: 'v', label: avg.label, ok: true, move: avg, run: () => this.apply(averaged(this.eq, this.sel), 1.1) });
-    if (!isErr(refl) && !over) add('Integrals', { key: 'r', label: refl.label, ok: true, move: refl, run: () => this.apply(reflect(this.eq, this.sel), 1.05) });
-    // no rule for it as it stands: its answer read backwards, when it is made of its own pieces
-    const whole = isErr(r) ? backwardsStep(eq, this.sel) : r;
-    if (isErr(r) && !isErr(whole)) add('Integrals', { key: 'g', label: 'read backwards', ok: true, move: whole, run: () => this.apply(backwardsStep(this.eq, this.sel), 1.1) });
-    // the same area with x and y changing places, when the inside can be undone
-    // two integrals over a region: the other order, and polar where it helps
-    const swap = over && otherOrder(eq, this.sel), polar = over && toPolar(eq, this.sel);
-    if (swap && !isErr(swap)) add('Integrals', { lead: isErr(r), key: 'y', label: swap.label, ok: true, move: swap, run: () => this.apply(otherOrder(this.eq, this.sel), 1.1) });
-    if (polar && !isErr(polar) && polarFits(polar)) add('Integrals', { lead: true, key: has(eq, 'at') ? '' : 'p', label: 'polar: r and θ', ok: true, move: polar, run: () => this.apply(toPolar(this.eq, this.sel), 1.1) });
-    const turned = isErr(r) && T?.lo && !over ? otherAxis(eq, T) : null;
-    if (turned && !isErr(turned)) add('Integrals', { key: 'y', label: 'read along the other axis', ok: true, move: turned, run: () => { const I = target(this.eq, this.sel); if (I) this.apply(otherAxis(this.eq, I), 1.1); } });
-    if (T && !inD) this.addWays(T, w => add('Integrals', w));
-    if (!inD) add('Integrals', { key: 'u', label: u ? `u-substitution: u = ${toText(u)}` : 'u-substitution', shortcut: true, ok: !!u, move: u ? uSub(eq, this.sel).move : undefined, why: u ? undefined : (() => { const m = uSub(eq, this.sel).move; return isErr(m) ? m.error : undefined; })(), run: () => this.uSubShortcut() });
-  } else if (isEq && !diffs && bv) {
+  if (has(eq, 'int') || has(eq, 'at')) this.integralWork(eq, this.sel, t => add('Integrals', t));
+  else if (isEq && !diffs && bv) {
     const r = integrateBoth(eq, bv);
     add('Integrals', { key: 'i', label: `∫ both sides d${bv}`, ok: !isErr(r), why: isErr(r) ? r.error : undefined, move: r, run: () => this.integrateBothKey() });
-  }
-  if (has(eq, 'at')) {
-    const p = plugBounds(eq, this.sel);
-    add('Integrals', { lead: true, key: 'p', label: 'plug in the bounds', ok: !isErr(p), move: p, run: () => this.apply(plugBounds(this.eq, this.sel), 1.1) });
   }
 
   // Σ and ∏: everything Tab has for one, and the written-out form with ⋯
@@ -240,18 +186,18 @@ export function calcTechniques(this: App): Tech[] {
   // more letters than one: its slopes all at once, the plane that touches it, what lies under it
   if (multi) {
     add('Derivatives', { key: 'n', label: 'gradient ∇', ok: true, makes: () => mkEq(grad(cloneFresh(body(eq)), vs), num(0), 'expr'), run: () => this.addWork(mkEq(grad(cloneFresh(body(this.eq)), vs), num(0), 'expr'), 'gradient') });
-    add('Derivatives', { key: 'm', label: 'critical points (∇ = 0)', shortcut: true, ok: true, makes: () => gradientZero(eq), run: () => this.addWork(gradientZero(this.eq), 'critical points: every partial is 0') });
+    add('Applications', { key: 'm', label: 'critical points (∇ = 0)', shortcut: true, ok: true, makes: () => gradientZero(eq), run: () => this.addWork(gradientZero(this.eq), 'critical points: every partial is 0') });
     if (S && vs.length <= 3) {
       const like = (n: number) => Array.from({ length: n }, (_, i) => (n > vs.length ? (i % 2 ? 1 + (i >> 1) : 0) : i + 1)).join(', ');
-      if (vs.length > 1) add('Derivatives', { key: 'p', label: 'tangent plane', ok: true, face: vs.length === 2 ? () => planeFace : undefined, run: () => {}, ask: this.asks(`at ${vs.join(', ')} =`, `a point, like ${like(vs.length)}`, text => { const p = listed(text); return 'error' in p ? p : tangentPlane(surfaceOf(this.eq)!, p); }, 'tangent plane', true) });
-      if (vs.length > 1) add('Integrals', { key: 'a', label: `volume under it${vs.length === 2 ? '' : ' (a box)'}`, ok: true, face: vs.length === 2 ? () => volumeFace : undefined, run: () => {}, ask: this.asks(vs.map(v => `${v} from, to`).join(', '), `like ${like(2 * vs.length)}`, text => { const p = listed(text); return 'error' in p ? p : volumeUnder(surfaceOf(this.eq)!, p); }, 'volume under it') });
+      if (vs.length > 1) add('Applications', { key: 'p', label: 'tangent plane', ok: true, face: vs.length === 2 ? () => planeFace : undefined, run: () => {}, ask: this.asks(`at ${vs.join(', ')} =`, `a point, like ${like(vs.length)}`, text => { const p = listed(text); return 'error' in p ? p : tangentPlane(surfaceOf(this.eq)!, p); }, 'tangent plane', true) });
+      if (vs.length > 1) add('Applications', { key: 'a', label: `volume under it${vs.length === 2 ? '' : ' (a box)'}`, ok: true, face: vs.length === 2 ? () => volumeFace : undefined, run: () => {}, ask: this.asks(vs.map(v => `${v} from, to`).join(', '), `like ${like(2 * vs.length)}`, text => { const p = listed(text); return 'error' in p ? p : volumeUnder(surfaceOf(this.eq)!, p); }, 'volume under it') });
     }
     // the wall over a path
     const on = isFn ? overPath(eq, vs.length) : null;
     if (on && vs.length <= 3) add('Integrals', { key: 'w', ...this.alongCard(vs.length, () => overPath(this.eq, vs.length) ?? on, 'added up along') });
     const j = this.slots.findIndex((_, i) => i !== this.cur && !('error' in lagrange(eq, this.eqOf(i))));
     // (k is the differentials of both sides for an equation: z = f gives dz = … dx + … dy)
-    if (!high || j >= 0) add('Derivatives', { key: high ? 'l' : 'k', label: j >= 0 ? `Lagrange condition, with (${j + 1})` : 'Lagrange (type a constraint first)', ok: j >= 0, run: () => this.addWork(lagrange(this.eq, this.eqOf(j)), `Lagrange condition with equation ${j + 1}`) });
+    if (!high || j >= 0) add('Applications', { key: high ? 'l' : 'k', label: j >= 0 ? `Lagrange condition, with (${j + 1})` : 'Lagrange (type a constraint first)', ok: j >= 0, run: () => this.addWork(lagrange(this.eq, this.eqOf(j)), `Lagrange condition with equation ${j + 1}`) });
   }
   if (has(eq, 'grad')) add('Derivatives', { lead: true, key: 'n', label: 'work out ∇', ok: true, run: () => this.apply(gradStep(this.eq, this.sel), 1.1) });
   if (hasCross(eq)) { const r = crossStep(eq, sel); add('Vectors', { lead: true, key: 'o', label: 'cross product', ok: !isErr(r), why: isErr(r) ? r.error : undefined, move: r, run: () => this.apply(crossStep(this.eq, this.sel), 1.1) }); }

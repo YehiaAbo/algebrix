@@ -1,7 +1,7 @@
 // The signs of calculus put over a line: d/dx, ∫, Σ, ∏ and lim, as the cards of C draw them and as its box reads them
 // (int_0^1, d/dt, 2π int_0^1 x, where □ is the line); and the choices inside one that are yours to make: your u, your
 // parts, where it is cut, where it starts. A sign over a line is a new question, written out and never answered. Pure.
-import { Env, Eq, Node, Int, Sum, add, call, children, deriv, eq as mkEq, evaluate, findPath, fn, frac, int, isDiff, lim, mul, neg, num, partial, pow, relOf, replace, sqrt, sum, sym, symbols, varOrder, walk, withChildren } from './ast';
+import { Env, Eq, Node, Int, Sum, add, call, children, deriv, eq as mkEq, evaluate, findPath, fn, frac, int, isDiff, key, lim, mul, neg, num, partial, pow, relOf, replace, sqrt, sum, sym, symbols, varOrder, walk, withChildren } from './ast';
 import { hasCalc } from './calcmoves';
 import { dependsOn, substitute, unknowns } from './calculus';
 import { changeVariable, differentialsBoth, onlySome } from './general';
@@ -45,7 +45,7 @@ export function groundOf(e: Eq, aimed: string | null = null): Ground | null {
 /** is there a w in n that no Σ, ∫, ∏ or lim runs over? */
 const free = (n: Node, w: string): boolean => { let f = false; walk(n, m => { if (!f && m.k === 'sym' && m.name === w) f = !(findPath(expr(n), m.id) ?? []).some(p => (p.k === 'sum' || p.k === 'lim' || p.k === 'at' || (p.k === 'int' && !!p.lo)) && p.v === w); }); return f; };
 
-export type Tab = 'Derivatives' | 'Integrals' | 'Limits' | 'Sums' | 'Products';
+export type Tab = 'Derivatives' | 'Integrals' | 'Limits' | 'Sums' | 'Products' | 'Applications';
 /** a card: what it writes (shows: with a, b and n for what is still to be said), and the numbers it asks for first */
 export interface Sign { /** the same over f(x), as a book writes it: what its card draws when the real one is too long for it */ brief?: Eq; tab: Tab; key: string; label: string; why: string; shows: Eq; ask?: { prompt: string; hint: string }; first?: true; make: (given: Node[]) => Eq | { error: string } }
 
@@ -74,24 +74,24 @@ function over({ f, v, vs, gap }: Ground): Sign[] {
   if (many) now('Derivatives', 'b', 'mixed second derivative', 'mixed second derivative', expr(partial(vs.find(w => w !== v)!, partial(v, F()))));
   if (!many) {
     now('Derivatives', 'h', 'definition (h → 0)', 'derivative, by its definition', expr(rise(F(), fresh(substitute(f, v, add([sym(v), sym(h)]))))));
-    ask('Derivatives', 's', 'slope at a point', 'slope there', `at ${v} =`, '2', [A], ([a]) => expr(rise(put(a), fresh(substitute(f, v, add([fresh(a), sym(h)]))))));
-    now('Derivatives', 'b', 'inflection (f″ = 0)', 'places where the bend changes', zero(D(D(F()))));
+    ask('Applications', 's', 'slope at a point', 'slope there', `at ${v} =`, '2', [A], ([a]) => expr(rise(put(a), fresh(substitute(f, v, add([fresh(a), sym(h)]))))));
+    now('Applications', 'b', 'inflection (f″ = 0)', 'places where the bend changes', zero(D(D(F()))));
   }
 
   /* integrals */
   const from = (g: Node, a: Node, b: Node) => int(v, g, fresh(a), fresh(b)), like = COUNTS.test(v) ? '1, ∞' : '0, 2';
   now('Integrals', 'i', many ? `antiderivative in ${v}` : 'antiderivative', 'antiderivative', expr(int(v, F())));
-  ask('Integrals', 'a', gap ? 'area between its sides' : many ? `${v} from a to b` : 'area from a to b', 'definite integral', 'from, to', like, [A, B], ([a, b]) => expr(from(F(), a, b)));
+  ask('Integrals', 'a', gap ? 'area between its sides' : many ? `${v} from a to b` : 'from a to b', 'definite integral', 'from, to', like, [A, B], ([a, b]) => expr(from(F(), a, b)));
   for (const w of vs.filter(w => w !== v).slice(0, 2)) now('Integrals', w, `antiderivative in ${w}`, `antiderivative in ${w}`, expr(int(w, F())));
   if (!many) {
     const wide = (a: Node, b: Node) => tidy(add([fresh(b), neg(fresh(a))]));
-    ask('Integrals', 'v', 'average height', 'average', 'from, to', '0, 2', [A, B], ([a, b]) => expr(isNum(wide(a, b), 1) ? from(F(), a, b) : mul([frac(num(1), wide(a, b)), from(F(), a, b)])));
+    ask('Applications', 'v', 'average height', 'average', 'from, to', '0, 2', [A, B], ([a, b]) => expr(isNum(wide(a, b), 1) ? from(F(), a, b) : mul([frac(num(1), wide(a, b)), from(F(), a, b)])));
     if (!gap) {
-      ask('Integrals', 'g', 'length of the curve', 'length of the curve', 'from, to', '0, 2', [A, B], ([a, b]) => expr(from(sqrt(add([num(1), pow(deriv(v, F()), num(2))])), a, b)));
-      ask('Integrals', 'r', `around the ${v}-axis`, 'volume it sweeps out', 'from, to', '0, 2', [A, B], ([a, b]) => expr(mul([sym('π'), from(pow(F(), num(2)), a, b)])));
-      ask('Integrals', 'y', v === 'x' ? 'around the y-axis' : 'around the other axis', 'volume it sweeps out, in shells', 'from, to', '0, 2', [A, B], ([a, b]) => expr(mul([num(2), sym('π'), from(mul([sym(v), F()]), a, b)])));
+      ask('Applications', 'g', 'length of the curve', 'length of the curve', 'from, to', '0, 2', [A, B], ([a, b]) => expr(from(sqrt(add([num(1), pow(deriv(v, F()), num(2))])), a, b)));
+      ask('Applications', 'r', `around the ${v}-axis`, 'volume it sweeps out', 'from, to', '0, 2', [A, B], ([a, b]) => expr(mul([sym('π'), from(pow(F(), num(2)), a, b)])));
+      ask('Applications', 'y', v === 'x' ? 'around the y-axis' : 'around the other axis', 'volume it sweeps out, in shells', 'from, to', '0, 2', [A, B], ([a, b]) => expr(mul([num(2), sym('π'), from(mul([sym(v), F()]), a, b)])));
     }
-    ask('Integrals', 'n', 'n rectangles', 'area in rectangles', 'from, to, how many', '0, 2, n', [A, B, N], ([a, b, n]) => {
+    ask('Applications', 'n', 'n rectangles', 'area in rectangles', 'from, to, how many', '0, 2, n', [A, B, N], ([a, b, n]) => {
       const i = ['i', 'k', 'j'].find(c => !vs.includes(c) && !symbols(n).includes(c))!, w = tidy(frac(wide(a, b), fresh(n)));
       return expr(sum(i, num(1), fresh(n), mul([fresh(substitute(f, v, tidy(add([fresh(a), tidy(mul([sym(i), fresh(w)]))])))), w])));
     });
@@ -168,9 +168,9 @@ export function signAt<K extends 'int' | 'sum' | 'lim' | 'deriv'>(e: Eq, sel: st
   if (!t) walk(e, n => { if (!t && n.k === k) t = n; });
   return t as Extract<Node, { k: K }> | null;
 }
-const swap = (e: Eq, n: Node, to: Node, label: string, conditions?: string[]): CheckedResult =>
+export const swap = (e: Eq, n: Node, to: Node, label: string, conditions?: string[]): CheckedResult =>
   checked(e, { eq: replace(e, n.id, to) as Eq, label, hints: newHints(), factor: one, select: to.id, rule: label, ...(conditions ? { conditions } : {}) });
-const typed = (text: string): Node | { error: string } => { try { return parseExpr(text.replace(/^\s*(-?)inf(inity)?\s*$/i, '$1∞')); } catch (err) { return { error: (err as Error).message }; } };
+export const typed = (text: string): Node | { error: string } => { try { return parseExpr(text.replace(/^\s*(-?)inf(inity)?\s*$/i, '$1∞')); } catch (err) { return { error: (err as Error).message }; } };
 
 /** your own letter for an ∫: u = x² + 1 (or only x² + 1), or x = 3 sin θ. side: what to put back at the end */
 export function ownLetter(e: Eq, sel: string | null, text: string, taken: string[] = []): { move: Checked; side?: Eq } | { error: string } {
@@ -186,6 +186,31 @@ export function ownLetter(e: Eq, sel: string | null, text: string, taken: string
   const solved = (c: string) => (c === w ? g : solvedForm(name, [c])?.expr), r = changeVariable(e, T, d.eq, 'd' + X, 'd' + W, `${w} = ${toText(g)}`, { g: solved(W), h: solved(X) });
   return isErr(r) ? r : { move: { ...r, label: `${w} = ${toText(g)}` }, ...(T.lo ? {} : { side: name }) };
 }
+
+/** your own letter for a limit: u = 1/x (or x = 2 + u), and where u goes when x goes there */
+export function limitLetter(e: Eq, sel: string | null, text: string, taken: string[] = []): CheckedResult {
+  const L = signAt(e, sel, 'lim'), m = /^\s*([a-zA-Zα-ω])\s*=(.+)$/.exec(text), said = typed(m ? m[2] : text), used = [...symbols(e), ...taken];
+  if (!L || L.v.includes(',')) return { error: 'There is no limit in one letter here.' };
+  if ('error' in said) return said;
+  const x = L.v, back = m?.[1] === x, u = back ? symbols(said).find(c => !used.includes(c)) : m?.[1] ?? ['u', 'w', 's', 'p'].find(c => !used.includes(c))!;
+  if (!u || (!back && !dependsOn(said, x))) return { error: back ? `Say ${x} with one new letter, like ${x} = 1/u.` : `Your ${u} should have ${x} in it, like ${u} = 1/${x}.` };
+  if (used.includes(u)) return { error: `${u} is in use already. Pick another letter.` };
+  const solved = solvedForm(mkEq(sym(back ? x : u), fresh(said)), [back ? u : x])?.expr;
+  if (!solved) return { error: `${toText(said)} can't be undone, so ${x} stays in it.` };
+  const [g, h] = back ? [solved, said] : [said, solved], a = evaluate(L.to, {}), at = (x0: number) => evaluate(g, { [x]: x0 });
+  // where u goes: read off g close to the end, and exactly where g has a value there
+  const near = [1e-4, 1e-5, 1e-6].map(d => (Number.isFinite(a) ? [at(a - d), at(a + d)] : [at(Math.sign(a) / d)])).map(ys => (L.side && ys.length > 1 ? [ys[L.side === '+' ? 1 : 0]] : ys)), last = near[2];
+  if (last.some(y => !Number.isFinite(y)) || Number.isNaN(a)) return { error: `${toText(g)} has no value close to ${toText(L.to)}.` };
+  const grows = last.every((y, i) => Math.abs(y) > 1e3 && Math.abs(y) > 5 * Math.abs(near[1][i]) * 0.9), away = last.every(y => Math.sign(y) === Math.sign(last[0]));
+  if (grows && !away) return { error: `${toText(g)} goes to ∞ on one side of ${toText(L.to)} and −∞ on the other. Take one side first.` };
+  const exact = Number.isFinite(a) ? tidy(substitute(fresh(g), x, fresh(L.to))) : null, goal = grows ? (last[0] < 0 ? neg(sym('∞')) : sym('∞')) : exact && Number.isFinite(evaluate(exact, {})) ? exact : Math.abs(last[0] - Math.round(last[0])) < 1e-3 ? num(Math.round(last[0])) : null;
+  if (!goal) return { error: `Where ${toText(g)} goes isn't a number I can write.` };
+  const c = evaluate(goal, {}), sides = last.map(y => Math.sign(y - c)), side = grows || !sides.every(s => s === sides[0] && s) ? undefined : sides[0] > 0 ? '+' as const : '-' as const;
+  const said1 = tidy(swapOut(L.arg, g, sym(u))), arg = dependsOn(said1, x) ? tidy(substitute(said1, x, h)) : said1;
+  return swap(e, L, lim(u, goal, arg, side), back ? `${x} = ${toText(h)}` : `${u} = ${toText(g)}`);
+}
+/** every place that is written g, as w */
+const swapOut = (n: Node, g: Node, w: Node): Node => (key(n) === key(g) ? fresh(w) : withChildren(n, children(n).map(c => swapOut(c, g, w))));
 
 /** by parts with the u you say: the rest of it is dv */
 export function ownParts(e: Eq, sel: string | null, text: string): CheckedResult {

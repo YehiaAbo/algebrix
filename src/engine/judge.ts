@@ -5,7 +5,7 @@
 // (divided by x) "loses", one that picks some up (squared both sides) "gains", one that does both
 // is "wrong"; and what can't be compared numerically is "unknown", never refused.
 // Pure: LaTeX in, a verdict and the values that show it out (tests/judge.test.ts).
-import { fromLatex, toLatex } from './latex';
+import { fromLatex } from './latex';
 import { Eq, Env, Node, asVectors, eq, evaluate, symbols, EVAL } from './ast';
 import { asSets, parseEquation } from './parse';
 import { toText } from './print';
@@ -184,6 +184,8 @@ const scale = (e: Eq) => (env: Env) => Math.abs(val(e.lhs, env)) + Math.abs(val(
 function roots(f: (env: Env) => number, size: (env: Env) => number, u: string, env: Env): number[] {
   const out: number[] = [];
   const at = (x: number) => f({ ...env, [u]: x });
+  // how big the sides are a step away: beside a pole both are huge, and huge numbers cancel to nothing
+  const near = (x: number) => { const s = size({ ...env, [u]: x }); return Number.isFinite(s) ? s : 0; };
   // (from −60 to 60, a tenth apart: x = 25 is found as well as x = 2)
   const N = 1200, lo = -60.07, hi = 60.13;
   let x0 = lo, f0 = at(x0);
@@ -195,11 +197,24 @@ function roots(f: (env: Env) => number, size: (env: Env) => number, u: string, e
         let a = x0, b = x1, fa = f0;
         for (let j = 0; j < 60; j++) { const m = (a + b) / 2, fm = at(m); if (!Number.isFinite(fm)) break; if (fa * fm <= 0) b = m; else { a = m; fa = fm; } }
         const r = (a + b) / 2;
-        // a sign change across a pole (1/x) is no root
-        if (Math.abs(at(r)) <= 1e-6 * (1 + size({ ...env, [u]: r }))) out.push(r);
+        // a sign change across a pole (1/x) is no root, nor is the pole itself, where both sides are endless
+        const here = size({ ...env, [u]: r }), beside = 1 + near(x0) + near(x1);
+        if (here < 1e6 * beside && Math.abs(at(r)) <= 1e-6 * (1 + Math.min(here, beside))) out.push(r);
       }
     }
     x0 = x1; f0 = f1;
+  }
+  return out;
+}
+
+/** places where an equation holds, found numerically: every one there is when it has one letter */
+export function pointsOn(e: Eq, most = 24): Env[] {
+  const vars = symbols(e), whole = counts([e]), out: Env[] = [];
+  seed = 7;
+  // each letter in turn is the one found, so an upright line (x = 3 in x and y) has its places too
+  for (let i = 0; i < (vars.length > 1 ? 12 : 1) && out.length < most; i++) for (const u of vars) {
+    const env = sample(vars.filter(v => v !== u), i, whole);
+    for (const r of roots(diff(e), scale(e), u, env).slice(0, 4)) out.push({ ...env, [u]: r });
   }
   return out;
 }
@@ -281,8 +296,12 @@ function inequalities(p: Eq, q: Eq): Verdict {
 export function nextLine(e: Eq, text: string): CheckedResult {
   let next: Eq;
   try { next = parseEquation(text); } catch (err) { return { error: (err as Error).message }; }
-  const v = judge(toLatex(e), toLatex(next)), at = 'at' in v ? Object.entries(v.at).map(([l, x]) => `${l} = ${String(+x.toFixed(3)).replace('-', '−')}`).join(', ') : '';
-  if (v.k === 'unknown') return { error: `No way to tell if that says the same: ${v.why}` };
+  return lineAfter(e, next);
+}
+/** sure: known to be so many times the line, so no values to compare (some f(x)) is no objection */
+export function lineAfter(e: Eq, next: Eq, sure = false): CheckedResult {
+  const v = noVectors(() => numbersOnly(asVectors([e, next], () => same(e, next)))), at = 'at' in v ? Object.entries(v.at).map(([l, x]) => `${l} = ${String(+x.toFixed(3)).replace('-', '−')}`).join(', ') : '';
+  if (v.k === 'unknown' && !sure) return { error: `No way to tell if that says the same: ${v.why}` };
   if (v.k === 'loses' || v.k === 'wrong') return { error: `That loses an answer: ${at} fits the line, not what you wrote.` };
   return { eq: next, label: `written: ${toText(next)}`, rule: 'written', hints: newHints(), factor: () => 1, select: null, implies: v.k === 'gains' } as unknown as Checked;
 }

@@ -578,4 +578,10 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     beside Σ 1/n²). A sign that is in the line has the choices in it that are yours: u, parts, where to cut, where to start.
     A card too long for its line is drawn over f(x), as a book has it, and the box says it in full. The old keys are where
     they were and work from every tab; a new card's key is its own tab's. The picture is a tile beside the cards now.
+  - *C's tabs are techniques, not applications* (12-22 23:33, on seeing the cards above: "you are finding the curve, avg,
+    around the x axis, I meant techniques there and stuff to do the integral, how to move it around, not do special problems
+    on it"). A tab is a bench now: a row for each kind of move, its name in front (Work it out, Substitute, By parts,
+    Rewrite it, Move it), and on every row a card that is yours to fill in. The same moves are there over a line with no
+    sign yet; taking one puts the sign first. Area, length, average, tangent and the rest have a last tab of their own.
+    The picture is not on a bench: the rows need its place, and each card draws its own result.
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").

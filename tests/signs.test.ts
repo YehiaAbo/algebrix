@@ -21,15 +21,15 @@ describe('what a sign goes over', () => {
 
 describe('the cards', () => {
   it.each([
-    ['Derivatives', 'd', [], 'd/dx(x^2)'], ['Derivatives', '2', [], 'd/dx(d/dx(x^2))'], ['Derivatives', 'h', [], 'lim_{h→0} ((x + h)^2 − x^2)/h'], ['Derivatives', 's', ['3'], 'lim_{h→0} ((3 + h)^2 − 9)/h'],
-    ['Integrals', 'a', ['0', '2'], '∫_{0}^{2} x^2 dx'], ['Integrals', 'v', ['0', '2'], '(1/2) ∫_{0}^{2} x^2 dx'], ['Integrals', 'v', ['0', '1'], '∫_{0}^{1} x^2 dx'], ['Integrals', 'g', ['0', '1'], '∫_{0}^{1} sqrt(1 + (d/dx(x^2))^2) dx'],
-    ['Integrals', 'r', ['0', '1'], 'π ∫_{0}^{1} (x^2)^2 dx'], ['Integrals', 'y', ['0', '1'], '2π ∫_{0}^{1} xx^2 dx'], ['Integrals', 'n', ['0', '2', 'n'], 'Σ_{i=1}^{n} (2i/n)^2(2/n)'], ['Integrals', 'n', ['0', '2', '4'], 'Σ_{i=1}^{4} (i/2)^2(1/2)'],
+    ['Derivatives', 'd', [], 'd/dx(x^2)'], ['Derivatives', '2', [], 'd/dx(d/dx(x^2))'], ['Derivatives', 'h', [], 'lim_{h→0} ((x + h)^2 − x^2)/h'], ['Applications', 's', ['3'], 'lim_{h→0} ((3 + h)^2 − 9)/h'],
+    ['Integrals', 'a', ['0', '2'], '∫_{0}^{2} x^2 dx'], ['Applications', 'v', ['0', '2'], '(1/2) ∫_{0}^{2} x^2 dx'], ['Applications', 'v', ['0', '1'], '∫_{0}^{1} x^2 dx'], ['Applications', 'g', ['0', '1'], '∫_{0}^{1} sqrt(1 + (d/dx(x^2))^2) dx'],
+    ['Applications', 'r', ['0', '1'], 'π ∫_{0}^{1} (x^2)^2 dx'], ['Applications', 'y', ['0', '1'], '2π ∫_{0}^{1} xx^2 dx'], ['Applications', 'n', ['0', '2', 'n'], 'Σ_{i=1}^{n} (2i/n)^2(2/n)'], ['Applications', 'n', ['0', '2', '4'], 'Σ_{i=1}^{4} (i/2)^2(1/2)'],
     ['Sums', 's', ['1', 'n'], 'Σ_{k=1}^{n} k^2'], ['Sums', 'z', [], 'Σ_{k=1}^{∞} k^2'], ['Sums', 'j', ['0', '∞'], 'Σ_{k=0}^{∞} k^2x^k'], ['Products', 'p', ['1', '5'], '∏_{k=1}^{5} k^2'],
     ['Limits', 'l', ['2'], 'lim_{x→2} x^2'], ['Limits', 'r', ['0'], 'lim_{x→0⁺} x^2'], ['Integrals', 'a', ['1'], '!! Two values, with commas between them here, like 0, 2.'],
   ])('%s %s %j over x²', (tab, key, given, want) => expect(card('x^2', tab, key, ...given)).toBe(want));
   it('a k that is there already is the one it counts by, next to an x', () => expect(card('x^n/n!', 'Sums', 's', '0', '5')).toBe('Σ_{n=0}^{5} x^n/n!'));
   it('two letters: ∂ by each, and twice across', () => { expect(card('x^2 y', 'Derivatives', 'y')).toBe('∂/∂y(x^2y)'); expect(card('x^2 y', 'Derivatives', 'b')).toBe('∂/∂y(∂/∂x(x^2y))'); });
-  it('no key twice on one tab', () => { for (const l of ['x^2', 'x^2 y', 'x^n/n!', 'π r^2 h', 'x^2 = 2x + 3']) for (const tab of ['Derivatives', 'Integrals', 'Limits', 'Sums', 'Products']) { const ks = signsFor(groundOf(P(l))!).filter(s => s.tab === tab).map(s => s.key); expect(new Set(ks).size, `${l} ${tab}: ${ks}`).toBe(ks.length); } });
+  it('no key twice on one tab', () => { for (const l of ['x^2', 'x^2 y', 'x^n/n!', 'π r^2 h', 'x^2 = 2x + 3']) for (const tab of ['Derivatives', 'Integrals', 'Limits', 'Sums', 'Products', 'Applications']) { const ks = signsFor(groundOf(P(l))!).filter(s => s.tab === tab).map(s => s.key); expect(new Set(ks).size, `${l} ${tab}: ${ks}`).toBe(ks.length); } });
 });
 
 describe('a sign typed', () => {

@@ -526,9 +526,20 @@ kbd.wide { padding: 0 7px; }
 .forms.calc .pal-items { gap: 6px; }
 .forms.calc .menu-line:not(.tab-chips) { flex: 1; grid-auto-rows: 1fr; }
 .forms.calc .pal-items .chip:not(.tech) { min-height: 68px; padding: 14px 6px 5px; }
+/* the bench: a line for each kind of move, its name in front; a card is two rows high, a chip one */
+.forms.calc .bench { gap: 6px; }
+.forms.calc.tabmenu .bench .menu-line { flex: none; display: grid; grid-template-columns: 66px repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(25px, auto); gap: 4px 5px; align-items: stretch; }
+.forms.calc .bench .menu-line + .menu-line { border-top: 1px solid var(--line); padding-top: 6px; }
+.bench-name { grid-area: 1 / 1; align-self: center; font-size: 11.5px; line-height: 1.3; color: var(--muted); }
+.forms.calc.tabmenu .bench .chip { min-height: 0; padding: 6px 6px 4px; gap: 1px; }
+.forms.calc.tabmenu .bench .chip.tech { flex-direction: row; justify-content: flex-start; gap: 5px; padding: 0 3px 0 4px; font-size: 11.5px; color: var(--ink); max-width: none; }
+.forms.calc.tabmenu .bench .chip.tech kbd { position: static; }
 /* longer than its card even at the smallest: it goes out softly */
 .mini.cut { overflow: hidden; mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
 .forms.tight .lens { min-height: 112px; }
+/* what the card that asks gives, as you say it: faint until you have */
+.calc-made { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; border-radius: 9px; background: var(--bg); color: var(--faint); transition: color .18s var(--ease); }
+.calc-made.real { color: var(--ink); }
 .lens[hidden] { display: none; }
 .lens canvas { flex: 1 1 0; min-height: 0; width: 100%; display: block; }
 .lens-say { min-height: 25px; padding: 0 10px 8px; font-size: 11.5px; line-height: 1.35; color: var(--muted); text-align: center; text-wrap: balance; }

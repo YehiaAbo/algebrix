@@ -61,6 +61,22 @@ export function packed(need: number[], cols: number, full = false): [number, num
   return out;
 }
 
+/** one line of a bench: cards, then the ones that are yours to fill in. They stay cards while they take no more
+ *  rows; else they are slim chips, two to a column at the end of the cards (an odd one left is a card), or a row of
+ *  their own under them (drawn: they have a picture; without one they are never cards). A row of cards is two rows of the grid high, a chip one. Pure: the place of each, from 1 */
+export function benched(need: number[], asks: number, cols: number, drawn = true): { row: number; col: number; span: number; chip: boolean }[] {
+  const cards = (n: number[], wide: number) => packed(n, wide, true).map(([l, col, span]) => ({ row: 2 * l - 1, col, span, chip: false }));
+  const sum = need.reduce((a, b) => a + Math.min(b, cols), 0), rows = (n: number[]) => Math.max(...packed(n, cols).map(p => p[0])), all = [...need, ...Array(asks).fill(1)];
+  if (drawn && need.length && rows(all) === rows(need)) return cards(all, cols);
+  const stacks = Math.ceil(asks / 2);
+  if (need.length && sum + stacks <= cols) return [...cards(need, cols - stacks), ...Array.from({ length: asks }, (_, i) => {
+    const alone = drawn && i === asks - 1 && asks % 2 === 1;
+    return { row: alone ? 1 : 1 + (i % 2), col: cols - stacks + 1 + (i >> 1), span: 1, chip: !alone };
+  })];
+  const top = need.length ? cards(need, cols) : [], under = Math.max(0, ...top.map(c => c.row + 1));
+  return [...top, ...Array.from({ length: asks }, (_, i) => ({ row: under + 1 + Math.floor(i / cols), col: 1 + (i % cols), span: 1, chip: true }))];
+}
+
 /** the cards' boxes as drawn, in the order of cardsOf(section): every [data-i] in `host`, wherever the menu put it */
 export function rectsOf(host: Element | null): Rect[] {
   if (!host) return [];
