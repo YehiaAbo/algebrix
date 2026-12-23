@@ -2,17 +2,18 @@
 // top that takes any of them typed (int_0^1, d/dt, u = x² + 1). The maths is engine/signs.ts; these are its cards and box.
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
 import { Eq, Node, add as plus, call, cloneFresh as fresh, deriv, eq as mkEq, evaluate, find, frac, int, isDiff, mul, neg, num, relOf, sym, symbols, walk } from '../engine/ast';
-import { bothSides, derivStep, hasCalc } from '../engine/calcmoves';
-import { unknowns } from '../engine/calculus';
+import { bothSides, hasCalc } from '../engine/calcmoves';
+import { dependsOn, unknowns } from '../engine/calculus';
 import { bothVar, integrateBoth } from '../engine/general';
-import { Checked, CheckedResult, isErr } from '../engine/moves';
+import { Checked, isErr } from '../engine/moves';
 import { parseEquation, parseExpr } from '../engine/parse';
 import { Ground, Sign, Tab, cutAt, eachTerm, groundOf, limitLetter, numberOut, ownLetter, signAt, signOf, signed, signsFor, startAt, takeOut, throughLog, turned } from '../engine/signs';
 import { Inside, addAndTake, insideAs, insideShapes, topAndBottom } from '../engine/inside';
 import { toText } from '../engine/print';
 import { taylor } from '../engine/seriesmoves';
 import { listed } from './calc';
-import { Card, PLUS, TIMES, hands } from './calchands';
+import { hands } from './calchands';
+import { IDEAS, intoBox } from './toolbox';
 import { cardMath, mathLabel } from './mathlabel';
 import { mathField, field } from './mathfield';
 import { sound } from './sound';
@@ -53,14 +54,24 @@ export function signTechniques(this: App, add: Add, there: Tech[]) {
     const same = taken(s.tab, s.key);
     // d and i of an equation are of both its sides, and they are there already
     if (same && (same.label === s.label || (ANYWHERE.includes(s.key) && !(s.key === 'a' && G.vs.length > 1)))) continue;
-    add(s.tab, this.signCard(s, [s.key, G.v, ''].find(k => !k || !taken(s.tab, k))!));
+    const card = this.signCard(s, [s.key, G.v, ''].find(k => !k || !taken(s.tab, k))!);
+    // l is the line that touches it, where there is one; lim's own l is for its tab then
+    if (s.key === 'l' && taken('Applications', 'l')) card.near = true;
+    add(s.tab, card);
   }
   if (!written(this.eq, 'Sums') && G.vs.length === 1) {
     const poly = (text: string) => { const p = listed(text); if ('error' in p) return p; const n = p.length === 2 && p[1].k === 'num' ? p[1].v : NaN; if (!(n >= 1 && n <= 12 && Number.isInteger(n))) return { error: 'About which number, and to which power: like 0, 5.' }; const t = taylor(mkEq(G.f, num(0), 'expr'), G.v, n, p[0]); return 'error' in t ? t : t.poly; };
     add('Sums', { key: 'o', near: true, label: 'Taylor about a', ok: true, face: () => mkEq(parseExpr(`sum_{k=0}^n c_k (${G.v} - a)^k`), num(0), 'expr'), run: () => {}, ask: this.asks('about, to the power', 'like 0, 5', poly, 'Taylor polynomial') });
   }
-  // what you could do once the sign is there: a key that puts one over the line stays with that
-  this.overIt((tab, t) => add(tab, taken(tab, t.key) || signsFor(G).some(q => q.tab === tab && q.key === t.key) ? Object.assign(t, { key: '' }) : t), G);
+  // the moves there are once the sign is there: a key that puts one over the line stays with that
+  this.overIt((tab, t) => { if (!there.some(q => q.group === tab && q.key === t.key)) add(tab, t); }, G);
+}
+export function boxed(this: App, techs: Tech[]) {
+  const V = { Derivatives: 'deriv', Integrals: 'int', Sums: 'sum', Products: 'sum', Limits: 'lim' } as const;
+  for (const tab of Object.keys(V) as (keyof typeof V)[]) {
+    const T = written(this.eq, tab) ? signAt(this.eq, this.sel, V[tab]) : null;
+    intoBox(techs, tab, T?.v ?? this.ground()?.v ?? 'x', T?.k === 'int' && !!T.lo, !!T);
+  }
 }
 export function signCard(this: App, s: Sign, key: string): Omit<Tech, 'group'> {
   const made = (text: string) => { const p = listed(text); return 'error' in p ? p : s.make(p); };
@@ -71,73 +82,58 @@ export function signCard(this: App, s: Sign, key: string): Omit<Tech, 'group'> {
 
 /** what is yours to do with the d/dx, Σ, ∏ or limit that is there (an ∫ has a file of its own: integralkeys.ts) */
 export function ownTechniques(this: App, add: Add, e = this.eq, sel = this.sel) {
-  const S = signAt(e, sel, 'sum'), L = signAt(e, sel, 'lim'), D = signAt(e, sel, 'deriv');
-  const drawn = (r: CheckedResult) => (isErr(r) ? null : r.eq);
-  const on = (tab: Tab) => hands(this, e, sel, (row, t) => add(tab, Object.assign(t, { row })));
-  /** the inside written another way: what a book would try, and three that are yours */
-  const inside = (tab: Tab, k: Inside) => {
-    const { step, says } = on(tab), at = (name: string) => (e: Eq, sel: string | null) => insideShapes(e, sel, k).find(q => q.name === name)?.move ?? { error: 'That is gone.' };
-    for (const q of insideShapes(e, sel, k).slice(0, 2)) step(REWRITE, '', q.name, at(q.name));
-    says(REWRITE, '.', 'top and bottom ×', 'times', 'x + 1', () => TIMES, (e, s, text) => topAndBottom(e, s, k, text));
-    says(REWRITE, '+', 'add and subtract', 'add', '1', () => PLUS, (e, s, text) => addAndTake(e, s, k, text));
-    says(REWRITE, '?', 'in your form', 'as', '? + ?/(x + 1)', () => mkEq({ ...signAt(e, sel, k)!, arg: sym('□') }, num(0), 'expr'), (e, s, text) => insideAs(e, s, k, text));
+  const S = signAt(e, sel, 'sum'), L = signAt(e, sel, 'lim'), D = signAt(e, sel, 'deriv'), { step, says } = hands(this, e, sel, add);
+  /** the inside written another way: by what you type, and among the ideas what a book would try */
+  const inside = (tab: Tab, k: Inside, like: string) => {
+    says(tab, '.', 'top and bottom ×', 'times', like, (e, s, text) => topAndBottom(e, s, k, text));
+    says(tab, '+', 'add and subtract', 'add', '1', (e, s, text) => addAndTake(e, s, k, text));
+    says(tab, '?', 'in your form', 'as', '? + ?/(x + 1)', (e, s, text) => insideAs(e, s, k, text));
+    for (const { name } of insideShapes(e, sel, k).slice(0, 3)) step(IDEAS, '', name, (e, s) => insideShapes(e, s, k).find(q => q.name === name)?.move ?? { error: 'That is gone.' });
   };
   if (S && !S.dots) {
-    const tab: Tab = S.prod ? 'Products' : 'Sums', k = S.v, { step, says } = on(tab);
-    says(MOVE, 'a', 'count from', `${k} from`, '0', () => drawn(startAt(e, sel, 'a')), startAt);
-    says(MOVE, 'q', 'cut in two', `after ${k} =`, '3', () => drawn(cutAt(e, sel, 'sum', k === 'm' ? 'c' : 'm')), (e, s, text) => cutAt(e, s, 'sum', text));
-    says(MOVE, 'u', 'the first few out', 'how many', '3', () => drawn(takeOut(e, sel, '2')), takeOut);
-    step(MOVE, 'y', 'from its other end', turned, { near: true });
-    inside(tab, 'sum');
+    const tab: Tab = S.prod ? 'Products' : 'Sums', k = S.v;
+    says(tab, 'a', 'count from', `${k} from`, '0', startAt);
+    says(tab, 'q', 'cut in two', `after ${k} =`, '3', (e, s, text) => cutAt(e, s, 'sum', text));
+    step(tab, 'y', 'from the other end', turned, { near: true, off: true });
+    inside(tab, 'sum', k);
+    says(IDEAS, 'u', 'the first few out', 'how many', '3', takeOut);
   }
   if (L) {
-    const { step, says } = on('Limits'), x = L.v, used = [...symbols(e), ...this.lettersInUse()], u = ['u', 'w', 's', 'p'].find(c => !used.includes(c))!, a = evaluate(L.to, {}), letter = (text: string) => (e: Eq, sel: string | null) => limitLetter(e, sel, text, this.lettersInUse());
-    // a letter that goes to 0 (or, from 0, one that goes to ∞), and your own
-    if (!Number.isFinite(a) && !Number.isNaN(a)) step('Substitute', '', `${u} = 1/${x}`, letter(`${u} = 1/${x}`), { near: true });
-    else if (a) step('Substitute', '', `${u} = ${toText(plus([sym(x), neg(fresh(L.to))]))}`, letter(`${u} = ${x} - (${toText(L.to)})`), { near: true });
-    says('Substitute', 'u', 'your own letter', `${u} =`, `1/${x}, or ${x} = 1/${u}`, () => mkEq(sym(u), sym('□')), (e, s, text) => limitLetter(e, s, text, this.lettersInUse()));
-    step(MOVE, 's', 'one for each term', (e, s) => eachTerm(e, s, 'lim'), { near: true });
-    step(MOVE, 'n', 'the number out', (e, s) => numberOut(e, s, 'lim'), { near: true });
-    inside('Limits', 'lim');
+    const x = L.v, used = [...symbols(e), ...this.lettersInUse()], u = ['u', 'w', 's', 'p'].find(c => !used.includes(c)) ?? 'q', a = evaluate(L.to, {});
+    const letter = (text: string) => (e: Eq, s: string | null) => limitLetter(e, s, text, this.lettersInUse()), at = find(L.arg, sel ?? '');
+    if (at && at.k !== 'sym' && dependsOn(at, x)) step('Limits', 'u', 'this piece as a letter', letter(`${u} = ${toText(at)}`), { near: true, off: true, shape: mkEq(sym(u), at) });
+    else says('Limits', 'u', 'a letter for a piece', `${u} =`, `1/${x}`, (e, s, text) => letter(text)(e, s));
+    step('Limits', 's', 'one for each term', (e, s) => eachTerm(e, s, 'lim'), { near: true, off: true });
+    step('Limits', 'n', 'the number out', (e, s) => numberOut(e, s, 'lim'), { near: true, off: true });
+    inside('Limits', 'lim', `${x} + 1`);
+    // a letter that goes to 0
+    if (!Number.isFinite(a) && !Number.isNaN(a)) step(IDEAS, '', `${u} = 1/${x}`, letter(`${u} = 1/${x}`));
+    else if (a) step(IDEAS, '', `${u} = ${toText(plus([sym(x), neg(fresh(L.to))]))}`, letter(`${u} = ${x} - (${toText(L.to)})`));
   }
   if (D) {
-    const { step } = on('Derivatives');
-    step(MOVE, 's', 'one for each term', (e, s) => eachTerm(e, s, 'deriv'), { near: true });
-    step(MOVE, 'n', 'the number out', (e, s) => numberOut(e, s, 'deriv'), { near: true });
-    step(REWRITE, 'l', 'through its log', throughLog, { near: true });
-    inside('Derivatives', 'deriv');
+    step('Derivatives', 's', 'one for each term', (e, s) => eachTerm(e, s, 'deriv'), { near: true, off: true });
+    step('Derivatives', 'n', 'the number out', (e, s) => numberOut(e, s, 'deriv'), { near: true, off: true });
+    step('Derivatives', 'g', 'through its log', throughLog, { near: true, off: true });
+    says('Derivatives', '?', 'in your form', 'as', '? + ?/(x + 1)', (e, s, text) => insideAs(e, s, 'deriv', text));
+    for (const { name } of insideShapes(e, sel, 'deriv').slice(0, 3)) step(IDEAS, '', name, (e, s) => insideShapes(e, s, 'deriv').find(q => q.name === name)?.move ?? { error: 'That is gone.' });
   }
 }
 
-export const [PUT, WORK, REWRITE, MOVE] = ['Put it over', 'Work it out', 'Rewrite it', 'Move it'];
-/** the lines of a tab, top to bottom */
-export const LINES = [PUT, WORK, 'Substitute', 'By parts', REWRITE, MOVE];
-/** the line a card stands on when it doesn't say: by its key, on the tab whose sign is in the line */
-const ON: Partial<Record<string, Record<string, string>>> = {
-  Derivatives: { h: REWRITE }, Limits: { h: REWRITE, j: REWRITE, q: REWRITE, g: REWRITE },
-  Sums: { s: MOVE, n: MOVE, f: MOVE, l: MOVE, h: MOVE, H: MOVE, j: MOVE, '[': MOVE, ']': MOVE, '{': MOVE, '}': MOVE, m: REWRITE, '': REWRITE }, Products: { s: MOVE, n: MOVE, f: MOVE, l: MOVE, h: MOVE, H: MOVE, '[': MOVE, ']': MOVE, '{': MOVE, '}': MOVE, m: REWRITE, g: REWRITE },
-};
-export const rowOf = (e: Eq, t: Tech): string => t.row ?? (written(e, t.group!) ? (/^known/.test(t.label) ? WORK : ON[t.group!]?.[t.key] ?? WORK) : PUT);
-
-/** no sign in the line yet: what you could do once it is over it. Taking one puts the sign there first, a line of its
+/** no sign in the line yet: the moves there are once it is over it. Taking one puts the sign there first, a line of its
  *  own, and does it there */
 export function overIt(this: App, add: Add, G: Ground) {
-  const lay = (tab: Tab, V: Eq, why: string, of: (V: Eq, put: (t: Card) => void) => void) => of(V, t => {
-    const name = t.label, then = (go: (t: Tech) => void) => { this.addWork(V, why); const now = this.calcTechniques().find(q => q.group === tab && q.row === t.row && q.label === name); if (now) go(now); };
-    const ask = t.ask;
-    // (its picture stays as the engine worked it out: only what it does when taken is its own)
-    Object.defineProperties(t, { near: { value: true }, lead: { value: false }, over: { value: true }, run: { value: () => then(q => q.run()) }, ...(ask ? { ask: { value: { ...ask, run: (text: string) => then(q => q.ask!.run(text)) } } } : {}) });
-    add(tab, t);
+  const lay = (tab: Tab, V: Eq, why: string, of: (add: Add) => void) => of((t, card) => {
+    if (t !== tab) return;
+    const then = (go: (t: Tech) => void) => { this.addWork(V, why); const now = this.calcTechniques().find(q => q.group === tab && q.key === card.key); if (now?.ok) go(now); }, { ask } = card;
+    add(tab, { ...card, near: true, lead: false, over: true, run: () => then(q => q.run()), ...(ask ? { ask: { ...ask, run: (text: string) => then(q => q.ask!.run(text)), ...(ask.bare ? { bare: () => then(q => q.ask!.bare?.()) } : {}) } } : {}) });
   });
   if (G.gap || G.vs.length !== 1) return;
-  if (!written(this.eq, 'Integrals')) lay('Integrals', mkEq(int(G.v, fresh(G.f)), num(0), 'expr'), 'antiderivative', (V, put) => this.integralWork(V, null, put));
-  if (!written(this.eq, 'Derivatives')) lay('Derivatives', mkEq(deriv(G.v, fresh(G.f)), num(0), 'expr'), 'derivative', (V, put) => {
-    hands(this, V, null, (row, t) => put(Object.assign(t, { row }))).step(WORK, 'd', null, derivStep);
-    this.ownTechniques((_, t) => put(t), V, null);
-  });
+  if (!written(this.eq, 'Integrals')) { const V = mkEq(int(G.v, fresh(G.f)), num(0), 'expr'); lay('Integrals', V, 'antiderivative', put => this.integralWork(V, null, put)); }
+  if (!written(this.eq, 'Derivatives')) { const V = mkEq(deriv(G.v, fresh(G.f)), num(0), 'expr'); lay('Derivatives', V, 'derivative', put => this.ownTechniques(put, V, null)); }
 }
 
 /** your own choice, taken: a letter of yours gets an equation of its own, to put back at the end */
+export function takeOwnFrom(this: App, r: { move: Checked; side?: Eq } | { error: string }) { if ('error' in r) this.refuse(r.error); else this.takeOwn(r); }
 export function takeOwn(this: App, r: { move: Checked; side?: Eq }) {
   if (r.side && this.slots.length >= 9) return this.refuse('Nine equations is the limit for now.');
   if (this.apply(r.move, 1.1) && r.side) this.addDefinition(r.side, 'letter');

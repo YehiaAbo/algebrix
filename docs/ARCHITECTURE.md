@@ -227,8 +227,9 @@ A new move in C gets its picture in `pick.ts`: by its key or rule, one line that
 | `writein.ts` | Shift + I: the aimed piece (or the whole line) written another way where it stands. The layout leaves a `Hole` for it, the maths field sits in it on the line, `rewriteAs`/`nextLine` judge it, and `Transition.wrote` lands the letters from where they were typed. |
 | `ops.ts`, `general.ts` | The small box (both sides, a value, a factor …); b, p, sub in, multiply by 1, chains. |
 | `hub.ts`, `calc.ts`, `calcforms.ts`, `fnpal.ts`, `fntabs.ts` | What Tab, C and f offer (6.2); `lens.ts` plays C's picture. |
-| `calcsigns.ts` | C wide open: a card for every sign that can go over the line, what is yours to do with a d/dx, Σ, ∏ or lim, the rows of a tab (`LINES`), and the box on top that takes any sign typed. |
-| `integralkeys.ts` | The Integrals tab: every way to work an ∫, a row for each kind of move. Also over a line with no ∫ yet (`overIt`). |
+| `calcsigns.ts` | C wide open: a card for every sign that can go over the line, what is yours to do with a d/dx, Σ, ∏ or lim, and the box on top that takes any sign typed. |
+| `toolbox.ts` | C's general moves, tab by tab: their keys, their order, and how each is drawn (`u = □`, never its result). What isn't in it goes to the Ideas tab. |
+| `integralkeys.ts` | Everything C has for an ∫: the general moves by the selected piece or by what is typed, and the ideas. Also over a line with no ∫ yet (`overIt`). |
 | `calchands.ts` | How a card of C is made from a move of the engine: worked out already, certain to go, or yours to fill in. |
 | `givens.ts` | What the page says, in hand under the equation (lit where it is written, ticked once used); `;` is C's menu over it. |
 | `again.ts` | The problem changed (a given or the first line on the page, or Alt ↑ ↓ on a number) and the work follows: its steps, its cases, the page's lines, in one undo. A step that can't be taken again stops it there and says why. |
@@ -360,7 +361,7 @@ than listed, the architecture is missing something: say so instead of patching a
   and a chord in its `CHORDS` table if it gets a key.
 - **A new calculus technique (C):** an entry in `calcTechniques()` (`ui/calc.ts`) under its section; a new sign over the
   line, or a choice inside one, in `engine/signs.ts` (its card is made from it); a way to work an ∫ in `ui/integralkeys.ts`
-  (`step`, `surely` or `says`, with the row it stands on). `near: true` keeps its key to its own tab. What a sign is used
+  (`step` or `says`, with its tab, or `IDEAS` for a trick), and its place and drawing in `ui/toolbox.ts`. `near: true` keeps its key to its own tab. What a sign is used
   for (area, length, average) is an application and goes in that tab, not among the techniques.
 - **A new function family (f):** `FN_TABS` in `ui/fntabs.ts`, and its wrap in `engine/wrap.ts` if it is a new kind.
 - **A new way to do an integral or a sum:** the file of its idea in section 4, tried from `isolate.ts`'s

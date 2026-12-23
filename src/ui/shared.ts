@@ -58,7 +58,7 @@ export const DOMAIN_TEXT: Record<Domain, string> = { real: 'real number', positi
 /** group: its section in the C hub. ask: it needs something typed first (a limit's target, bounds, a point);
  *  makes: what that gives, shown while it is typed */
 export interface Tech {
-  key: string; label: string; ok: boolean; why?: string; run: () => void; group?: string; lead?: boolean; shortcut?: boolean; ask?: { prompt: string; hint: string; run: (text: string) => void; makes?: (text: string) => Eq | { error: string } };
+  key: string; label: string; ok: boolean; why?: string; run: () => void; group?: string; lead?: boolean; shortcut?: boolean; ask?: { prompt: string; hint: string; run: (text: string) => void; makes?: (text: string) => Eq | { error: string }; /** Enter with nothing said: the choice is Algebrix's */ bare?: () => void };
   /** what it does to this equation, already worked out: drawn on its card, and played on the stage while you browse to it */
   move?: MoveResult;
   /** a new equation it adds instead (a derivative, a gradient): drawn on its card */
@@ -70,8 +70,9 @@ export interface Tech {
   brief?: Eq;
   /** its key works in its own section only */
   near?: boolean;
-  /** the line of its tab it stands on, by name (Substitute, By parts): what kind of move it is */
-  row?: string;
+  /** C's general moves (ui/toolbox.ts): its place in its tab, and the move itself as its card draws it, u = □ (the line
+   *  shows what it makes). A card with a place is there also when it can't be used: it says why */
+  at?: number; shape?: Eq; /** the sign isn't there yet: it goes over the line first */ over?: true;
   /** it has a question first (solve for which letter?), so the menu stays open for the answer */
   asks?: boolean;
 }

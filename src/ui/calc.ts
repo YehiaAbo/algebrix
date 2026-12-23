@@ -30,6 +30,7 @@ import * as sheet from './sheet';
 import { here } from './tree';
 import { newtonFace, planeFace, tangentFace, volumeFace } from './calcsigns';
 import { Tech } from './shared';
+import { IDEAS } from './toolbox';
 import type { App } from './app';
 
 /** the sections of the C hub, in order, with an example of what to type for each */
@@ -39,6 +40,7 @@ export const CALC_GROUPS: { name: string; example: string }[] = [
   { name: 'Sums', example: 'sum_{n=1}^∞ 1/n^2' },
   { name: 'Products', example: 'prod_{k=1}^5 k' },
   { name: 'Limits', example: 'lim x->0 sin(x)/x' },
+  { name: IDEAS, example: 'int_0^1 ln(x)/(x + 1) dx: what a book would try on it' },
   { name: 'Applications', example: 'y = x^2 - 4x + 3: where it is level, the line that touches it, the area under it' },
   { name: 'Differential equations', example: "y' = x y, or y'' + 4y = cos(x)" },
   { name: 'Vectors', example: 'a path <cos(t), sin(t)>, an arrow <3, 4>, or a field <-y, x>' },
@@ -140,7 +142,7 @@ export function calcTechniques(this: App): Tech[] {
   }
 
   // Integrals
-  if (has(eq, 'int') || has(eq, 'at')) this.integralWork(eq, this.sel, t => add('Integrals', t));
+  if (has(eq, 'int') || has(eq, 'at')) this.integralWork(eq, this.sel, add);
   else if (isEq && !diffs && bv) {
     const r = integrateBoth(eq, bv);
     add('Integrals', { key: 'i', label: `∫ both sides d${bv}`, ok: !isErr(r), why: isErr(r) ? r.error : undefined, move: r, run: () => this.integrateBothKey() });
@@ -221,6 +223,8 @@ export function calcTechniques(this: App): Tech[] {
   this.matrixTechniques(add);
   this.ownTechniques(add);
   this.signTechniques(add, out);
+  // each general move in its place in the box, and what else applies with the ideas
+  this.boxed(out);
   return out;
 }
 

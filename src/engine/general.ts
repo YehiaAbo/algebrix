@@ -346,8 +346,9 @@ export function changeVariable(e: Eq, T: Int, src: Eq, dX: string, dW: string, n
   let integrand = tidy(mul([fresh(T.arg), ratio]));
   // a name typed as its own equation (x = e^u, u = x²): the integral is written all in the new letter
   if (named.g || named.h) {
-    const body = named.g ? swapAll(T.arg, copiesOf(T.arg, named.g), () => sym(W)) : T.arg;
-    integrand = tidy(mul([fresh(body), cloneFresh(ratio)]));
+    // (in dx too: u = √(x + 1) has dx = 2√(x + 1) du, which is 2u du, not 2|u| du)
+    const inW = (n: Node) => (named.g ? swapAll(n, copiesOf(n, named.g), () => sym(W)) : n);
+    integrand = tidy(mul([fresh(inW(T.arg)), fresh(inW(cloneFresh(ratio)))]));
     if (dependsOn(integrand, X) && named.h) integrand = tidy(substitute(integrand, X, named.h));
     if (dependsOn(integrand, X)) return { error: `Couldn't write the integral all in ${W}: ${X} is left over. Name ${W} the other way round (${X} = …${W}…).` };
   }

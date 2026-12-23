@@ -25,12 +25,14 @@ export interface Card {
   run(): void;
   /** its key is this section's own: pressed from another one, it isn't it */
   near?: boolean;
+  /** always in this place in its section, also when it is off: there its key is its own */
+  fixed?: boolean;
   /** chain: a shortcut that plays general moves into the tree. suggested: what fits best here */
   tag?: 'chain' | 'suggested';
 }
 
 /** a section: C's Derivatives, Limits …; f's families. Tab has one. rows: forced line breaks in the drawing */
-export interface Section { name: string; rows: Card[][]; live?: boolean; /** what it says when it has no cards */ empty?: string; /** a name in front of each row, when they are kinds of thing */ heads?: string[] }
+export interface Section { name: string; rows: Card[][]; live?: boolean; /** what it says when it has no cards */ empty?: string }
 
 export interface MenuSpec { id: 'tab' | 'calc' | 'fn' | 'given'; openKey: string; sections: Section[] }
 
@@ -86,7 +88,7 @@ export function nextCard(rects: Rect[], at: number, dir: Dir): number | 'out' | 
   return to.reduce((best, j) => (off(j) < off(best) ? j : best), to[0]);
 }
 
-/** the card a key names: in the section shown first, then in any section, one that applies first */
+/** the card a key names: the one in the section shown (also when it is off, if its place there is fixed: it says why), then in any section, one that applies first */
 export function cardFor(spec: MenuSpec, section: number, key: string): { section: number; at: number; card: Card } | null {
   const order = [section, ...spec.sections.map((_, i) => i).filter(i => i !== section)];
   let found: { section: number; at: number; card: Card } | null = null;
@@ -95,6 +97,7 @@ export function cardFor(spec: MenuSpec, section: number, key: string): { section
     const at = cards.findIndex(c => c.key === key && c.ok);
     if (at >= 0) return { section: s, at, card: cards[at] };
     const off = cards.findIndex(c => c.key === key);
+    if (off >= 0 && s === section && cards[off].fixed) return { section: s, at: off, card: cards[off] };
     if (off >= 0 && !found) found = { section: s, at: off, card: cards[off] };
   }
   return found;

@@ -210,7 +210,7 @@ export function limitLetter(e: Eq, sel: string | null, text: string, taken: stri
   return swap(e, L, lim(u, goal, arg, side), back ? `${x} = ${toText(h)}` : `${u} = ${toText(g)}`);
 }
 /** every place that is written g, as w */
-const swapOut = (n: Node, g: Node, w: Node): Node => (key(n) === key(g) ? fresh(w) : withChildren(n, children(n).map(c => swapOut(c, g, w))));
+export const swapOut = (n: Node, g: Node, w: Node): Node => (key(n) === key(g) ? fresh(w) : withChildren(n, children(n).map(c => swapOut(c, g, w))));
 
 /** by parts with the u you say: the rest of it is dv */
 export function ownParts(e: Eq, sel: string | null, text: string): CheckedResult {

@@ -1,115 +1,112 @@
-// The Integrals tab of C as a workbench: what you can do with an ∫, a line for each kind of move. Work it out, bring in
-// a letter, by parts, write the inside another way, move the ∫ itself around. Every line has a card that is yours to
-// fill in (your u, your cut, your factor on top and bottom), so nothing waits for Algebrix to think of it. On a line with
-// no ∫ yet the same moves are there over it, and taking one puts the ∫ over the line first.
+// What C has for an ∫. The general moves (toolbox.ts): a letter of yours, by parts, one ∫ for each term, a number out, the
+// inside another way, its ends. The piece you have selected is your u; with nothing selected, you say it. The ideas:
+// what a book would try on this one (a trig letter, a reflection, a series), in a tab of their own.
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
-import { Eq, Node, dOf, eq as mkEq, key, num, sym, walk } from '../engine/ast';
+import { Eq, Node, cloneFresh, dOf, eq as mkEq, find, frac, key, sym, symbols, walk } from '../engine/ast';
 import { backwardsStep } from '../engine/backwards';
-import { dependsOn } from '../engine/calculus';
+import { dependsOn, derivative } from '../engine/calculus';
 import { cameBackFrom } from '../engine/cameback';
 import { newD, restIn } from '../engine/halfway';
 import { addAndTake, innerPieces, insideAs, insideShapes, topAndBottom } from '../engine/inside';
-import { byParts, intStep, plugBounds, uCandidate, uSub } from '../engine/integrate';
+import { byParts, intStep, plugBounds, uCandidate } from '../engine/integrate';
 import { knownIntegral } from '../engine/knownint';
-import { CheckedResult, isErr } from '../engine/moves';
-import { parseExpr } from '../engine/parse';
+import { isErr } from '../engine/moves';
 import { toText } from '../engine/print';
 import { otherOrder, polarFits, regionOf, toPolar } from '../engine/regions';
-import { asRectangles, cutAt, eachTerm, endsSwapped, numberOut, ownLetter, ownParts } from '../engine/signs';
+import { asRectangles, cutAt, eachTerm, endsSwapped, numberOut, ownLetter, ownParts, swapOut } from '../engine/signs';
+import { tidy } from '../engine/small';
 import { otherAxis } from '../engine/substitutions';
 import { averaged, reflect, target } from '../engine/symmetry';
 import { underD } from '../engine/under';
 import { waysFor } from '../engine/ways';
-import { Card, PLUS, TIMES, hands } from './calchands';
+import { Card, hands } from './calchands';
+import { IDEAS } from './toolbox';
 import type { App } from './app';
 
 type Int = Extract<Node, { k: 'int' }>;
-const line = (s: string) => mkEq(parseExpr(s), num(0), 'expr');
-const drawn = (r: CheckedResult) => (isErr(r) ? null : r.eq);
 /** a u that only makes it worse: arcsines and logs that were not there */
 const worse = (n: Node) => { let bad = false; walk(n, m => { if (m.k === 'fn' && (m.name === 'asin' || m.name === 'acos' || m.name === 'atan' || m.name === 'abs')) bad = true; }); return bad; };
 
-/** every move for the ∫ of this line, each on the line it belongs to */
-export function integralWork(this: App, eq: Eq, sel: string | null, put: (t: Card) => void) {
-  const out: Card[] = [], add = (row: string, t: Card) => { t.row = row; out.push(t); put(t); };
-  const T = target(eq, sel) as Int | null, x = T?.v ?? 'x', inner = hasDeriv(eq), inD = !!T && !!dOf(T);
-  const { step, says, surely } = hands(this, eq, sel, add);
+/** every move for the ∫ of this line. add: the tab it goes on, and its card */
+export function integralWork(this: App, eq: Eq, sel: string | null, add: (tab: string, t: Card) => void) {
+  const I = 'Integrals', { step, says } = hands(this, eq, sel, add);
+  const T = target(eq, sel) as Int | null, x = T?.v ?? 'x', inner = hasDeriv(eq), inD = !!T && !!dOf(T), ends = !!(T?.lo && T.hi), over = regionOf(eq, sel);
 
-  /* work it out */
-  const W = 'Work it out';
+  /* on the way: there only when they are next */
   // the integral this work started from, back again after by parts twice: solved for like an unknown
   const before = () => this.steps.slice(0, this.slot!.at).map(s => s.eq);
-  step(W, 'o', 'it came back: solve for it', e => cameBackFrom(e, before()) ?? { error: 'It is not back yet.' }, { lead: true, pitch: 1.15 });
+  step(I, 'o', 'it came back: solve for it', e => cameBackFrom(e, before()) ?? { error: 'It is not back yet.' }, { lead: true, pitch: 1.15 });
   // half in a letter you named: dx as du, then what is left of x, a piece at a time
-  const half = [['k', newD], ['x', restIn]].some(([k, go]) => step(W, k as string, null, go as typeof newD, { lead: true, tidies: true, pitch: 1.15 }));
-  const r = intStep(eq, sel);
-  step(W, 'i', null, intStep, { lead: !inner });
-  step(W, half || out.some(t => t.key === 'k') ? '' : 'k', null, (e, s) => knownIntegral(e, s) ?? { error: 'It has no name.' }, { lead: true });
+  const half = [newD, restIn].some(go => step(I, 'k', null, go, { lead: true, tidies: true, pitch: 1.15 }));
   // a factor under the d: the aimed one, or the one that is the d of something written beside it
-  step(W, 'd', null, (e, s) => underD(e, s) ?? { error: 'Nothing here is the d of the rest.' }, { lead: true });
-  // no rule for it as it stands: its answer read backwards, when it is made of its own pieces
-  if (isErr(r)) step(W, 'g', 'read backwards', backwardsStep);
-  if (hasAt(eq)) step(W, 'p', 'plug in the bounds', plugBounds, { lead: true });
+  step(I, 'd', null, (e, s) => underD(e, s) ?? { error: 'Nothing here is the d of the rest.' }, { lead: true });
+  if (hasAt(eq)) step(I, 'p', 'plug in the bounds', plugBounds, { lead: true });
+  const r = intStep(eq, sel);
+  step(I, 'i', null, intStep, { lead: !inner, ...(T ? { off: true } : {}) });
   if (!T) return;
 
-  /* bring in a letter */
-  const S = 'Substitute', taken = this.lettersInUse(), u = inD ? null : uCandidate(eq, sel), letters = new Set<string>();
-  if (u) { letters.add(key(u)); add(S, { key: 'u', label: `u = ${toText(u)}`, shortcut: true, ok: true, move: uSub(eq, sel).move, run: () => this.uSubShortcut() }); }
+  /* yours to choose: the piece you have selected, or what you type */
+  const taken = this.lettersInUse(), at = pieceIn(T, sel), free = ['u', 'w', 's', 'p'].find(c => c !== x && !taken.includes(c) && !symbols(eq).includes(c)) ?? 'q';
+  const parts = (e: Eq, s: string | null) => byParts(e, s);
+  if (inD) step(I, 'b', 'by parts', parts);
+  else {
+    if (at && at.k !== 'sym') {
+      // its d is there as well (x dx with x² + 1): the steps one by one, as by hand. Else in one go
+      const text = `${free} = ${toText(at)}`, got = ownLetter(eq, T.id, text, taken), d = derivative(at, x), rest = d && tidy(frac(cloneFresh(T.arg), d));
+      const easy = !!rest && toText(rest).length < toText(T.arg).length && !dependsOn(swapOut(rest, at, sym(free)), x);
+      add(I, { key: 'u', label: 'this piece as a letter', shape: mkEq(sym(free), at), ...('error' in got ? { ok: false, why: got.error } : { ok: true, move: got.move }), run: () => (easy ? void this.uSubShortcut() : this.takeOwnFrom(ownLetter(this.eq, T.id, text, this.lettersInUse()))) });
+    } else says(I, 'u', 'a letter for a piece', `${free} =`, `${x}^2 + 1`, (e, s, text) => ownLetter(e, s, /=/.test(text) ? text : `${free} = ${text}`, this.lettersInUse()), uCandidate(eq, sel) ? () => void this.uSubShortcut() : undefined);
+    says(I, 's', `${x} as something`, `${x} =`, '3 sin(θ)', (e, s, text) => ownLetter(e, s, `${x} = ${text}`, this.lettersInUse()));
+    if (at && T.arg !== at) step(I, 'b', 'by parts, with this as u', parts, { shape: mkEq(sym('u'), at), off: true });
+    else says(I, 'b', 'by parts', 'u =', x, ownParts, () => this.apply(byParts(this.eq, this.sel), 1.1));
+  }
+  step(I, 'l', 'one for each term', (e, s) => eachTerm(e, s, 'int'), { near: true, off: true });
+  step(I, 'n', 'the number out', (e, s) => numberOut(e, s, 'int'), { near: true, off: true });
+  says(I, '.', 'top and bottom ×', 'times', `1 - ${x}`, (e, s, text) => topAndBottom(e, s, 'int', text));
+  says(I, '+', 'add and subtract', 'add', '1', (e, s, text) => addAndTake(e, s, 'int', text));
+  says(I, '?', 'in your form', 'as', `? + ?/(${x} + 1)`, (e, s, text) => insideAs(e, s, 'int', text));
+  if (ends) {
+    says(I, 'm', 'cut in two', `at ${x} =`, '1', (e, s, text) => cutAt(e, s, 'int', text));
+    step(I, 'r', 'from the other end', reflect, { pitch: 1.05, off: true });
+    step(I, 'j', 'ends swapped', endsSwapped);
+  }
+  if (over) step(I, 'y', null, otherOrder, { lead: isErr(r) });
+
+  /* ideas: what a book would try on this one */
+  const letters = new Set(at ? [key(at)] : []);
+  if (!half) step(IDEAS, 'k', null, (e, s) => knownIntegral(e, s) ?? { error: 'It has no name.' });
+  // no rule for it as it stands: its answer read backwards, when it is made of its own pieces
+  if (isErr(r)) step(IDEAS, 'g', 'read backwards', backwardsStep);
   const ways = inD ? [] : waysFor(eq, T, taken);
-  for (const w of ways) if (w.u) { if (w.g) letters.add(key(w.g)); add(S, { key: w.key, label: w.name, ok: true, move: w.move, run: () => this.takeWay(w) }); }
+  for (const w of ways) { if (w.g) letters.add(key(w.g)); add(IDEAS, { key: w.key, label: w.name, ok: true, move: w.move, run: () => this.takeWay(w) }); }
   if (!inD) {
     const size = toText(T).length;
     let n = 0;
     for (const p of innerPieces(T.arg, x)) {
-      if (n > 1 || letters.has(key(p))) continue;
-      const w = x === 'u' ? 'w' : 'u', text = `${w} = ${toText(p)}`, got = ownLetter(eq, sel, text, taken);
+      const text = `${free} = ${toText(p)}`, got = n > 1 || letters.has(key(p)) ? { error: '' } : ownLetter(eq, sel, text, taken);
       if ('error' in got || worse(got.move.eq) || toText(target(got.move.eq, null) ?? got.move.eq).length > size * 1.5 + 6) continue;
       n++;
-      add(S, { key: '', label: got.move.label, ok: true, move: got.move, run: () => { const g = ownLetter(this.eq, this.sel, text, this.lettersInUse()); if ('error' in g) return this.refuse(g.error); this.takeOwn(g); } });
+      add(IDEAS, { key: '', label: got.move.label, ok: true, move: got.move, run: () => this.takeOwnFrom(ownLetter(this.eq, this.sel, text, this.lettersInUse())) });
     }
-    const w = x === 'u' ? 'w' : 'u';
-    says(S, 's', 'your own letter', `${w} =`, `${x}^2 + 1, or ${x} = 3 sin(θ)`, () => mkEq(parseExpr(w), parseExpr('□')), (e, s, text) => ownLetter(e, s, text, this.lettersInUse()));
+    if (T.arg.k === 'mul') for (const { id } of T.arg.factors.filter(f => dependsOn(f, x) && f !== at)) step(IDEAS, '', null, e => byParts(e, id));
   }
-
-  /* by parts, with each factor as u: the card shows where each one leads */
-  const P = 'By parts', b = byParts(eq, sel);
-  step(P, 'b', isErr(b) ? null : b.label.replace(/^by parts: /, ''), byParts);
-  if (!inD && T.arg.k === 'mul') for (const f of T.arg.factors.filter(f => dependsOn(f, x))) {
-    const o = byParts(eq, f.id);
-    if (!isErr(o) && (isErr(b) || key(o.eq) !== key(b.eq))) { const id = f.id; add(P, { key: '', label: o.label.replace(/^by parts: /, ''), ok: true, move: o, run: () => this.apply(byParts(this.eq, id), 1.1) }); }
-  }
-  says(P, 'w', 'your own u', 'u =', x, () => line(x === 'u' || x === 'v' ? 'f g - int g df' : 'u v - int v du'), ownParts);
-
-  /* the inside, written another way */
-  const I = 'Rewrite it';
-  for (const s of insideShapes(eq, sel, 'int').slice(0, 3)) add(I, { key: '', label: s.name, ok: true, move: s.move, run: () => { const now = insideShapes(this.eq, this.sel, 'int').find(q => q.name === s.name); if (now) this.apply(now.move, 1.1); } });
-  const inside = (l: string) => /series|sin²|cos²|tan²|sec²/.test(l);
-  for (const w of ways) if (!w.u && inside(w.name)) add(I, { key: w.key, label: w.name, ok: true, move: w.move, run: () => this.takeWay(w) });
-  says(I, '.', 'top and bottom ×', 'times', `1 - ${x}`, () => TIMES, (e, s, text) => topAndBottom(e, s, 'int', text));
-  says(I, '+', 'add and subtract', 'add', '1', () => PLUS, (e, s, text) => addAndTake(e, s, 'int', text));
-  says(I, '?', 'in your form', 'as', `? + ?/(${x} + 1)`, () => mkEq({ ...T, arg: sym('□') }, num(0), 'expr'), (e, s, text) => insideAs(e, s, 'int', text));
-
-  /* the ∫ itself, moved around */
-  const M = 'Move it', over = regionOf(eq, sel), avg = averaged(eq, sel);
-  // two integrals over a region: the other order, and polar where it helps
-  if (over) {
-    step(M, 'y', null, otherOrder, { lead: isErr(r) });
-    const polar = toPolar(eq, sel);
-    if (!isErr(polar) && polarFits(polar)) step(M, hasAt(eq) ? '' : 'p', 'polar: r and θ', toPolar, { lead: true });
-  }
-  if (T.arg.k === 'add') step(M, 'l', 'one for each term', (e, s) => eachTerm(e, s, 'int'), { near: true });
-  step(M, 'n', 'the number out', (e, s) => numberOut(e, s, 'int'), { near: true });
-  for (const w of ways) if (!w.u && !inside(w.name)) add(M, { key: w.key, label: w.name, ok: true, move: w.move, run: () => this.takeWay(w) });
-  if (T.lo && T.hi) {
+  for (const s of insideShapes(eq, sel, 'int').slice(0, 3)) step(IDEAS, '', s.name, (e, s0) => insideShapes(e, s0, 'int').find(q => q.name === s.name)?.move ?? { error: 'That is gone.' });
+  // two integrals over a region: polar where it helps
+  const polar = over ? toPolar(eq, sel) : { error: '' };
+  if (!isErr(polar) && polarFits(polar)) step(IDEAS, hasAt(eq) ? '' : 'p', 'polar: r and θ', toPolar);
+  if (ends) {
     // (its mirror image tells nothing new about a region: the two ways of cutting it do)
-    if (!isErr(avg) && (!over || avg.constant || avg.simpler)) step(M, 'v', null, averaged, { lead: !inner && (!!avg.constant || !!avg.simpler) });
-    if (!over) step(M, 'r', null, reflect, { pitch: 1.05 });
-    says(M, 'm', 'cut in two', `at ${x} =`, '1', () => drawn(cutAt(eq, sel, 'int', x === 'c' ? 'b' : 'c')), (e, s, text) => cutAt(e, s, 'int', text));
-    surely(M, 'j', 'ends swapped', endsSwapped);
+    const avg = averaged(eq, sel);
+    if (!isErr(avg) && (!over || avg.constant || avg.simpler)) step(IDEAS, 'v', null, averaged);
     // the same area with x and y changing places, when the inside can be undone
-    if (isErr(r) && !over) step(M, 'y', 'read along the other axis', (e, s) => { const J = target(e, s); return J ? otherAxis(e, J) : { error: 'There is no ∫ here.' }; });
-    step(M, 'z', 'as rectangles', asRectangles, { near: true });
+    if (isErr(r) && !over) step(IDEAS, 'y', 'read along the other axis', (e, s) => { const J = target(e, s); return J ? otherAxis(e, J) : { error: 'There is no ∫ here.' }; });
+    step(IDEAS, 'z', 'as rectangles', asRectangles);
   }
+}
+/** what is selected inside the ∫, when it has its letter in it */
+function pieceIn(T: Int, sel: string | null): Node | null {
+  const n = sel && sel !== 'eq' && sel !== T.id ? find(T.arg, sel) : null;
+  return n && dependsOn(n, T.v) ? n : null;
 }
 const hasDeriv = (e: Node) => { let f = false; walk(e, n => { if (n.k === 'deriv') f = true; }); return f; };
 const hasAt = (e: Node) => { let f = false; walk(e, n => { if (n.k === 'at') f = true; }); return f; };
