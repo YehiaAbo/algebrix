@@ -10,7 +10,7 @@ import { newD, restIn } from '../engine/halfway';
 import { insideShapes } from '../engine/inside';
 import { byParts, intStep, plugBounds } from '../engine/integrate';
 import { knownIntegral } from '../engine/knownint';
-import { isErr } from '../engine/moves';
+import { Checked, isErr } from '../engine/moves';
 import { toText } from '../engine/print';
 import { asOne, asTwo, isRadius, otherOrder, polarFits, regionOf, squaredUp, toPolar } from '../engine/regions';
 import { asRectangles, eachTerm, numberOut, ownLetter } from '../engine/signs';
@@ -54,7 +54,9 @@ export function integralWork(this: App, eq: Eq, sel: string | null, add: (tab: s
   // by parts: the piece you are on as the u, or each factor of it, unless a letter or a split does it outright
   if (inD || (at && T.arg !== at)) step('b', inD ? 'by parts' : null, (e, s) => byParts(e, s));
   else if (stuck && !letters.some(l => l.whole) && !shapes.some(s => s.key === 'a')) {
-    partsFor(eq, T).slice(0, 3).forEach((_, i) => step('b', null, e => partsFor(e, T)[i] ?? { error: 'That is gone.' }));
+    // (beside a letter that works, only one that leaves less to do: not sin³ x cos² x, whose rest is twice as long)
+    const plain = (m: Checked) => { const I = target(m.eq, null) as Int | null; return !letters.length || !I || toText(I.arg).length <= toText(T.arg).length * 1.5 + 4; };
+    partsFor(eq, T).slice(0, 3).forEach((m, i) => plain(m) && step('b', null, e => partsFor(e, T)[i] ?? { error: 'That is gone.' }));
     const all = partsToTheEnd(eq, T.id);
     if (Array.isArray(all)) { const n = all.filter(s => s.rule === 'by parts').length; put({ key: 'm', label: `by parts ${n === 2 ? 'twice' : `${n} times`}${all.some(s => /came back/.test(s.label)) ? ', then solve for it' : ''}`, shortcut: true, ok: true, move: all[all.length - 1], run: () => { const now = partsToTheEnd(this.eq, null); if (Array.isArray(now)) this.play(now); } }); }
   }
@@ -63,7 +65,8 @@ export function integralWork(this: App, eq: Eq, sel: string | null, add: (tab: s
   for (const s of shapes) if (isErr(r) || !r.label.includes(s.name)) step(s.key, s.name, e => insideShapes(e, T.id, 'int').find(q => q.name === s.name)?.move ?? { error: 'That is gone.' });
   if (!inD) step('j', null, otherHalf);
   // (with a rule for it, only the letters a book would name)
-  for (const w of ways) if ((stuck || w.key) && (w.key !== 'x' || toText(w.move.eq).length < toText(eq).length * 1.6)) put({ key: w.key, label: w.name, ok: true, move: w.move, run: () => this.takeWay(w) });
+  // (tan(x/2) when no letter of its own does it)
+  for (const w of ways) if ((stuck || w.key) && !(w.key === 'h' && letters.length) && (w.key !== 'x' || toText(w.move.eq).length < toText(eq).length * 1.6)) put({ key: w.key, label: w.name, ok: true, move: w.move, run: () => this.takeWay(w) });
   const over = regionOf(eq, sel), polar = over ? toPolar(eq, sel) : { error: '' };
   if (over) step('y', null, otherOrder, { lead: stuck });
   // (p until it is in r and θ: two integrals as one ∫∫, or one that has no formula by its square)

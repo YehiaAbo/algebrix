@@ -629,7 +629,8 @@ function renderCalcHub(this: App, host: HTMLElement) {
     if (shows.note) card.insertAdjacentHTML('beforeend', '<span class="makes" title="added as a new equation">+</span>');
     const { at, room } = spots.get(c)!;
     card.style.gridArea = at;
-    const math = cardMath(math1(c, colW), room > 150 ? 17 : 15, room, 40, 11);
+    // (a little air on the right as well: the key's corner is on the left)
+    const math = cardMath(math1(c, colW), room > 150 ? 17 : 15, room - 6, 40, 11);
     // the key keeps its corner to itself, as far as the maths leaves room for that
     // (and tall maths that leaves none stands under it)
     const spare = room + 20 - parseFloat(math.style.width);
