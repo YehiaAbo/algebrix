@@ -25,7 +25,7 @@ describe('the less common ways, on C', () => {
     expect(ways('int_0^3 sqrt(9 - x^2) dx').every(w => !w.u && !w.g)).toBe(true);
   });
   it('symmetry, a limit of sums, a sum as an integral', () => {
-    expect(shows('int_0^(2π) 1/(2 + cos(x)) dx')).toContain('the same on both sides of π → 2 ∫_{0}^{π} 1/(2 + cos(x)) dx');
+    expect(shows('int_0^(2π) 1/(2 + cos(x)) dx')).toContain('twice one half → 2 ∫_{0}^{π} 1/(2 + cos(x)) dx');
     expect(shows('lim_{n->inf} sum_{k=1}^n n/(n^2 + k^2)')).toContain('a Riemann sum → ∫_{0}^{1} 1/(x^2 + 1) dx');
     expect(shows('sum_{n=0}^inf (-1)^n/(3n + 1)').some(s => s.endsWith('→ ∫_{0}^{1} 1/(x^3 + 1) dx'))).toBe(true);
   });

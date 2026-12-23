@@ -5,7 +5,7 @@ import { Env, Eq, Lim, Node, add, children, cloneFresh, evaluate, find, findPath
 import { biggestPower, leading, leadingStep, outgrown } from './leading';
 import { combineFractions, expandAll, hasExpandable, polyOf } from './rewrite';
 import { combineLogs } from './isolate';
-import { dependsOn, limit2, substitute } from './calculus';
+import { countsTerms, dependsOn, limit2, substitute } from './calculus';
 import { newHints, simplify } from './simplify';
 import { partialFractions } from './polytools';
 import { ratNode } from './integrate';
@@ -124,6 +124,7 @@ export function plugIn(e: Eq, sel: string | null): CheckedResult {
   const env = sampleEnv(L);
   const a = evaluate(L.to, env);
   if (!Number.isFinite(a)) {
+    if (countsTerms(L.arg, L.v)) return { error: `${L.v} is how many terms there are, so it can't be put in. Work the sum out first, or read it as an integral.` };
     // toward ∞: the pieces that shrink go to 0. Only when the whole limit is a plain number.
     // ∞/∞, 0·∞, ∞ − ∞, 1^∞ somewhere inside: that is a form to work on, not a value to put in
     const form = formAtInf(L, env, a > 0 ? 1 : -1);

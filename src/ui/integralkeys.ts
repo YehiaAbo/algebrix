@@ -7,18 +7,21 @@ import { backwardsStep } from '../engine/backwards';
 import { dependsOn } from '../engine/calculus';
 import { cameBackFrom } from '../engine/cameback';
 import { newD, restIn } from '../engine/halfway';
+import { insideShapes } from '../engine/inside';
 import { byParts, intStep, plugBounds } from '../engine/integrate';
 import { knownIntegral } from '../engine/knownint';
 import { isErr } from '../engine/moves';
+import { toText } from '../engine/print';
 import { otherOrder, polarFits, regionOf, toPolar } from '../engine/regions';
 import { asRectangles, eachTerm, numberOut, ownLetter } from '../engine/signs';
 import { isInf } from '../engine/small';
 import { otherAxis } from '../engine/substitutions';
 import { averaged, reflect, target } from '../engine/symmetry';
-import { byParameter, lettersFor, otherHalf, partsFor, partsToTheEnd, shapesFor } from '../engine/tricks';
+import { byParameter, lettersFor, otherHalf, partsFor, partsToTheEnd } from '../engine/tricks';
 import { underD } from '../engine/under';
 import { waysFor } from '../engine/ways';
 import { Card, stepper } from './calchands';
+import { LAST } from './toolbox';
 import type { App } from './app';
 
 type Int = Extract<Node, { k: 'int' }>;
@@ -38,28 +41,29 @@ export function integralWork(this: App, eq: Eq, sel: string | null, add: (tab: s
   // half in a letter you named: dx as du, then what is left of x, a piece at a time
   const half = [newD, restIn].some(go => step('k', null, go, { lead: true, tidies: true, pitch: 1.15 }));
   if (has(eq, 'at')) step('p', 'plug in the bounds', plugBounds, { lead: true });
-  const r = intStep(eq, sel);
-  step('i', null, intStep, { lead: !has(eq, 'deriv'), near: false, ...(T ? { off: true } : {}) });
+  // (a number let out is no way on by itself: the tricks go first)
+  const r = intStep(eq, sel), stuck = isErr(r) || r.label === 'constant multiple';
+  step('i', null, intStep, { lead: !has(eq, 'deriv'), near: false, ...(T ? { off: true } : {}), ...(stuck ? { at: LAST } : {}) });
   if (!T) return;
 
   /* your piece as u, or the ones that go */
-  const at = pieceIn(T, sel), inD = !!dOf(T), stuck = isErr(r), letters = inD || (at && at.k === 'sym') ? [] : lettersFor(eq, T, taken, at), shapes = inD ? [] : shapesFor(eq, T.id), ways = inD ? [] : waysFor(eq, T, taken);
+  const at = pieceIn(T, sel), inD = !!dOf(T), letters = inD || (at && at.k === 'sym') ? [] : lettersFor(eq, T, taken, at), shapes = inD ? [] : insideShapes(eq, T.id, 'int'), ways = inD ? [] : waysFor(eq, T, taken);
   // (its d is there as well, x dx with x² + 1: the steps one by one, as by hand. Else in one go)
   for (const l of letters.slice(0, 3)) put({ key: 'u', label: l.move.label, ok: true, move: l.move, run: () => (l.whole && l.first ? void this.uSubShortcut() : this.takeOwnFrom(ownLetter(this.eq, T.id, l.text, this.lettersInUse()))) });
   step('d', null, (e, s) => underD(e, s) ?? { error: 'Nothing here is the d of the rest.' });
   // by parts: the piece you are on as the u, or each factor of it, unless a letter or a split does it outright
   if (inD || (at && T.arg !== at)) step('b', inD ? 'by parts' : null, (e, s) => byParts(e, s));
-  else if (!letters.some(l => l.whole) && !shapes.some(s => s.key === 'a')) {
-    for (const p of partsFor(eq, T).slice(0, 3)) step('b', null, e => byParts(e, p.id));
+  else if (stuck && !letters.some(l => l.whole) && !shapes.some(s => s.key === 'a')) {
+    partsFor(eq, T).slice(0, 3).forEach((_, i) => step('b', null, e => partsFor(e, T)[i] ?? { error: 'That is gone.' }));
     const all = partsToTheEnd(eq, T.id);
     if (Array.isArray(all)) { const n = all.filter(s => s.rule === 'by parts').length; put({ key: 'm', label: `by parts ${n === 2 ? 'twice' : `${n} times`}${all.some(s => /came back/.test(s.label)) ? ', then solve for it' : ''}`, shortcut: true, ok: true, move: all[all.length - 1], run: () => { const now = partsToTheEnd(this.eq, null); if (Array.isArray(now)) this.play(now); } }); }
   }
 
   /* the inside as a rule wants it, a trig letter, and the ends */
-  for (const s of shapes) if (stuck || !r.label.includes(s.name)) step(s.key, s.name, e => shapesFor(e, T.id).find(q => q.was === s.was)?.move ?? { error: 'That is gone.' });
+  for (const s of shapes) if (isErr(r) || !r.label.includes(s.name)) step(s.key, s.name, e => insideShapes(e, T.id, 'int').find(q => q.name === s.name)?.move ?? { error: 'That is gone.' });
   if (!inD) step('j', null, otherHalf);
   // (with a rule for it, only the letters a book would name)
-  for (const w of ways) if (stuck || w.key) put({ key: w.key, label: w.name, ok: true, move: w.move, run: () => this.takeWay(w) });
+  for (const w of ways) if ((stuck || w.key) && (w.key !== 'x' || toText(w.move.eq).length < toText(eq).length * 1.6)) put({ key: w.key, label: w.name, ok: true, move: w.move, run: () => this.takeWay(w) });
   const over = regionOf(eq, sel), polar = over ? toPolar(eq, sel) : { error: '' };
   if (over) step('y', null, otherOrder, { lead: stuck });
   if (!isErr(polar) && polarFits(polar)) step('p', 'polar: r and θ', toPolar);
@@ -78,8 +82,8 @@ export function integralWork(this: App, eq: Eq, sel: string | null, add: (tab: s
   /* one that is known, or read backwards; and what a sum or a number in it lets go of */
   if (!half) step('k', null, (e, s) => knownIntegral(e, s) ?? { error: 'It has no name.' });
   if (stuck) step('g', 'read backwards', backwardsStep);
-  step('l', 'one ∫ for each term', (e, s) => eachTerm(e, s, 'int'));
-  step('n', 'the number out', (e, s) => numberOut(e, s, 'int'));
+  step('l', 'one ∫ for each term', (e, s) => eachTerm(e, s, 'int'), { off: true });
+  step('n', 'the number out', (e, s) => numberOut(e, s, 'int'), { off: true });
 }
 /** of an ∫ of an ∫, the one inside */
 function innermost(T: Int): Int { let I = T; walk(T.arg, n => { if (n.k === 'int') I = n; }); return I; }

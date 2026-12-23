@@ -16,7 +16,7 @@ import { zetaSum } from './zeta';
  *  (an integral with bounds has nothing to put back) */
 export interface Way { name: string; key: string; move: Checked; u?: string; g?: Node }
 /** the ones with a key of their own on C, by their rule */
-const KEYS: Record<string, string> = { 'trig substitution': 't', 'half-angle substitution': 'h', 'trig identity': 'w', series: 's', 'swap the order': 'z', symmetry: '2', 'average with its reflection': 'x' };
+const KEYS: Record<string, string> = { 'trig substitution': 't', 'half-angle substitution': 'h', 'trig identity': 'w', series: 's', 'swap the order': 'z', symmetry: 'v', 'average with its reflection': 'x' };
 
 /** the ways that apply to this piece of calculus, each with a different result. taken: letters in use elsewhere */
 export function waysFor(e: Eq, t: Node, taken: string[] = []): Way[] {

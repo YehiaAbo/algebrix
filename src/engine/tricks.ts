@@ -5,13 +5,13 @@
 import { Env, Eq, Int, Lim, Node, add, children, cloneFresh as fresh, evaluate, frac, int, key, mul, neg, num, pow, replace, sym, symbols, walk, withChildren } from './ast';
 import { dependsOn, derivative } from './calculus';
 import { cameBackFrom } from './cameback';
-import { Inside, innerPieces, insideShapes } from './inside';
+import { innerPieces } from './inside';
 import { byParts, intStep, quick, uCandidate } from './integrate';
 import { Checked, CheckedResult, checked, isErr } from './moves';
 import { reduced } from './multipoly';
 import { toText } from './print';
 import { expandAll } from './rewrite';
-import { ownLetter, signAt, swap, swapOut } from './signs';
+import { ownLetter, ownParts, signAt, swap, swapOut } from './signs';
 import { newHints, simplify } from './simplify';
 import { tidy } from './small';
 import { target } from './symmetry';
@@ -68,14 +68,17 @@ export function partsToTheEnd(e: Eq, sel: string | null): Checked[] | { error: s
   const no = { error: 'By parts once is enough here, or it never ends.' }, T = target(e, sel);
   if (!T) return no;
   const steps: Checked[] = [], here = () => (steps.length ? steps[steps.length - 1].eq : e), take = (r: CheckedResult) => { if (isErr(r)) return false; steps.push(r); return true; };
-  let times = 0;
+  let times = 0, was = Infinity;
   for (let i = 0; i < 24; i++) {
     const at = here(), I = ownInt(at, T.v);
     if (!I) return times > 1 ? [...steps, ...gathered(at)] : no;
     const back = times > 1 ? cameBackFrom(at, [e, ...steps.map(s => s.eq)].slice(0, -1)) : null;
     if (back) return [...steps, back];
     if (take(intStep(at, I.id))) continue;
-    if (times > 7 || !take(byParts(at, I.id))) return no;
+    // each time round the ∫ left is plainer, or it is on its way back
+    const size = heft(I.arg, T.v);
+    if (times > 7 || (times > 1 && size >= was) || !take(byParts(at, I.id))) return no;
+    was = size;
     times++;
   }
   return no;
@@ -85,6 +88,8 @@ function gathered(e: Eq): Checked[] {
   const h = newHints(), side = simplify(expandAll(fresh(e.lhs), h), h), r = e.lhs.k === 'num' ? no : checked(e, { eq: { ...e, lhs: side }, label: 'brackets opened', hints: h, factor: one, select: null, rule: 'expand' });
   return isErr(r) || toText(side).length >= toText(e.lhs).length ? [] : [r];
 }
+/** how much there is to bring down: x⁴ sin x is 6, x³ cos x is 5 */
+const heft = (n: Node, v: string): number => (n.k === 'sym' ? Number(n.name === v) : n.k === 'pow' && n.exp.k === 'num' && n.exp.v > 0 ? n.exp.v * heft(n.base, v) : (n.k === 'fn' ? 1 : 0) + children(n).reduce((s, c) => s + heft(c, v), 0));
 const ownInt = (e: Eq, v: string): Int | null => { let T: Int | null = null; walk(e, n => { if (!T && n.k === 'int' && n.v === v) T = n; }); return T; };
 
 /* ---------- a letter in place of a number (Feynman) ---------- */
@@ -174,20 +179,20 @@ export function lettersFor(e: Eq, T: Int, taken: string[], aimed: Node | null = 
   return clean.length ? clean : all;
 }
 
+/** sec³ x is sec x beside sec² x, and sin⁴ x is sin³ x beside sin x: the one to be u */
+function partOfPower(f: Node, v: string): string | null {
+  const flat = f.k === 'pow' && f.base.k === 'frac' && isOne(f.base.num) ? frac(num(1), pow(f.base.den, f.exp)) : f, below = flat.k === 'frac' && isOne(flat.num) ? flat.den : null, p = below ?? flat;
+  if (p.k !== 'pow' || p.base.k !== 'fn' || !['sin', 'cos'].includes(p.base.name) || !dependsOn(p.base, v) || p.exp.k !== 'num' || !Number.isInteger(p.exp.v) || p.exp.v < (below ? 3 : 2)) return null;
+  const n = p.exp.v - (below ? 2 : 1), base = toText(p.base), up = n > 1 ? `${base}^${n}` : base;
+  return below ? `1/${up}` : up;
+}
 /** by parts with each factor as the u, the one a book takes first. (1/((x − 1)(x + 3)) is no u: its slope is worse) */
-export function partsFor(e: Eq, T: Int): { id: string | null; move: Checked }[] {
-  const first = byParts(e, T.id), out: { id: string | null; move: Checked }[] = isErr(first) || /u = 1\//.test(first.label) ? [] : [{ id: T.id, move: first }], seen = new Set(out.map(p => key(p.move.eq)));
+export function partsFor(e: Eq, T: Int): Checked[] {
+  const split = partOfPower(T.arg, T.v), first = split ? ownParts(e, T.id, split) : byParts(e, T.id), out: Checked[] = isErr(first) || (!split && /u = 1\//.test(first.label)) ? [] : [first], seen = new Set(out.map(p => key(p.eq)));
   if (T.arg.k === 'mul') for (const f of T.arg.factors) {
     const r = dependsOn(f, T.v) ? byParts(e, f.id) : no;
-    if (!isErr(r) && !seen.has(key(r.eq))) { seen.add(key(r.eq)); out.push({ id: f.id, move: r }); }
+    if (!isErr(r) && !seen.has(key(r.eq))) { seen.add(key(r.eq)); out.push(r); }
   }
   return out;
 }
 const no: CheckedResult = { error: '' };
-
-/** the inside written the way a rule wants it, by the name a book has for it, with the key C gives it. (Multiplying out and
- *  splitting a fraction are algebra: Tab has them, on the inside) */
-const SHAPES: Record<string, [string, string]> = { 'in parts': ['a', 'partial fractions'], 'divided out': ['a', 'long division'], 'square completed': ['q', 'complete the square'], 'powers brought down': ['w', 'lower the powers'], 'double angle': ['w', 'double angle'], 'as one wave': ['w', 'as one wave'] };
-export function shapesFor(e: Eq, sel: string | null, k: Inside = 'int'): { key: string; name: string; was: string; move: Checked }[] {
-  return insideShapes(e, sel, k).flatMap(s => (SHAPES[s.name] ? [{ key: SHAPES[s.name][0], name: SHAPES[s.name][1], was: s.name, move: s.move as Checked }] : []));
-}

@@ -11,7 +11,7 @@ import { Ground, Sign, Tab, eachTerm, groundOf, limitLetter, numberOut, ownLette
 import { toText } from '../engine/print';
 import { sumForms } from '../engine/sums';
 import { taylor } from '../engine/seriesmoves';
-import { shapesFor } from '../engine/tricks';
+import { insideShapes } from '../engine/inside';
 import { listed } from './calc';
 import { stepper } from './calchands';
 import { inOrder } from './toolbox';
@@ -82,7 +82,7 @@ export function ownTechniques(this: App, add: Add, e = this.eq, sel = this.sel) 
   if (S && !S.dots) {
     const tab: Tab = S.prod ? 'Products' : 'Sums';
     // (a fraction in parts is what telescopes)
-    if (!S.prod && !sumForms(S).some(f => f.name.startsWith('telescopes'))) for (const s of shapesFor(e, S.id, 'sum').slice(0, 1)) step(tab, 'a', s.name, e => shapesFor(e, S.id, 'sum').find(q => q.was === s.was)?.move ?? { error: 'That is gone.' }, { near: true });
+    if (!S.prod && !sumForms(S).some(f => f.name.startsWith('telescopes'))) for (const s of insideShapes(e, S.id, 'sum').slice(0, 1)) step(tab, s.key, s.name, e => insideShapes(e, S.id, 'sum').find(q => q.name === s.name)?.move ?? { error: 'That is gone.' }, { near: true });
     step(tab, 'y', 'from the other end', turned, { near: true });
   }
   if (L) {
@@ -90,12 +90,12 @@ export function ownTechniques(this: App, add: Add, e = this.eq, sel = this.sel) 
     const x = L.v, used = [...symbols(e), ...this.lettersInUse()], u = ['u', 'w', 's', 'p'].find(c => !used.includes(c)) ?? 'q', a = evaluate(L.to, {}), at = find(L.arg, sel ?? '');
     const text = at && at.k !== 'sym' && dependsOn(at, x) ? toText(at) : Number.isNaN(a) || !a ? '' : Number.isFinite(a) ? toText(plus([sym(x), neg(fresh(L.to))])) : `1/${x}`;
     if (text) step('Limits', 'u', `${u} = ${text}`, (e, s) => limitLetter(e, s, `${u} = ${text}`, this.lettersInUse()), { near: true });
-    step('Limits', 's', 'one limit for each term', (e, s) => eachTerm(e, s, 'lim'), { near: true });
-    step('Limits', 'n', 'the number out', (e, s) => numberOut(e, s, 'lim'), { near: true });
+    step('Limits', 's', 'one limit for each term', (e, s) => eachTerm(e, s, 'lim'), { near: true, off: true });
+    step('Limits', 'n', 'the number out', (e, s) => numberOut(e, s, 'lim'), { near: true, off: true });
   }
   if (D) {
-    step('Derivatives', 's', 'one for each term', (e, s) => eachTerm(e, s, 'deriv'), { near: true });
-    step('Derivatives', 'n', 'the number out', (e, s) => numberOut(e, s, 'deriv'), { near: true });
+    step('Derivatives', 's', 'one for each term', (e, s) => eachTerm(e, s, 'deriv'), { near: true, off: true });
+    step('Derivatives', 'n', 'the number out', (e, s) => numberOut(e, s, 'deriv'), { near: true, off: true });
     step('Derivatives', 'g', 'through its log', throughLog, { near: true });
   }
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Eq } from '../src/engine/ast';
 import { parseEquation } from '../src/engine/parse';
 import { toText } from '../src/engine/print';
-import { asRectangles, cutAt, eachTerm, endsSwapped, groundOf, numberOut, ownLetter, ownParts, signOf, signed, signsFor, startAt, takeOut, throughLog, turned } from '../src/engine/signs';
+import { asRectangles, eachTerm, groundOf, numberOut, ownLetter, ownParts, signOf, signed, signsFor, throughLog, turned } from '../src/engine/signs';
 
 const P = (s: string) => parseEquation(s, true);
 const T = (r: object): string => ('error' in r ? `!! ${r.error}` : toText(('move' in r ? (r.move as { eq: Eq }).eq : 'eq' in r ? r.eq : r) as Eq));
@@ -50,9 +50,8 @@ describe('what is yours to choose', () => {
     ['a letter in use', ownLetter(P('int a x dx'), null, 'a = x^2'), '!! a is in use already. Pick another letter.'],
     ['your parts', ownParts(P('int x^2 e^x dx'), null, 'x^2'), 'x^2e^x − ∫ 2xe^x dx'], ['the other way round', ownParts(P('int x e^x dx'), null, 'u = e^x'), 'x^2e^x/2 − ∫ x^2e^x/2 dx'], ['a rest that takes a letter of its own', ownParts(P('int t cos(t) sin(t) dt'), null, 't'), '−t cos(t)^2/2 + ∫ cos(t)^2/2 dt'], ['over a number', ownParts(P('int t sin(2t)/2 dt'), null, 't'), '−t cos(2t)/4 + ∫ cos(2t)/4 dt'], ['half of the square above', ownParts(P('int t^3 e^(t^2) dt'), null, 't^2'), 't^2e^(t^2)/2 − ∫ te^(t^2) dt'],
     ['ln x is all u', ownParts(P('int ln(x) dx'), null, 'ln(x)'), 'x ln(x) − ∫ 1 dx'],
-    ['an ∫ cut', cutAt(P('int_0^3 |x-1| dx'), null, 'int', '1'), '∫_{0}^{1} |x − 1| dx + ∫_{1}^{3} |x − 1| dx'], ['a Σ cut', cutAt(P('sum_{k=1}^n k^2'), null, 'sum', 'm'), 'Σ_{k=1}^{m} k^2 + Σ_{k=m + 1}^{n} k^2'], ['cut past its end', cutAt(P('sum_{k=1}^5 k'), null, 'sum', '7'), '!! Cut it at a whole number from 1 on, before 5.'],
-    ['counted from 1', startAt(P('sum_{n=2}^∞ 1/n^2'), null, '1'), 'Σ_{n=1}^{∞} 1/((n + 1)^2)'], ['three out', takeOut(P('sum_{n=1}^∞ 1/n^2'), null, '3'), '1 + 1/4 + 1/9 + Σ_{n=4}^{∞} 1/(n^2)'], ['from the other end', turned(P('sum_{k=1}^n k'), null), 'Σ_{k=1}^{n} (1 + n − k)'],
-    ['ends swapped', endsSwapped(P('int_0^2 x^2 dx'), null), '−∫_{2}^{0} x^2 dx'], ['one ∫ a term', eachTerm(P('int (x^2 - 3x) dx'), null, 'int'), '∫ x^2 dx + ∫ −3x dx'], ['the number out', numberOut(P('int_0^1 (x^2)/5 dx'), null, 'int'), '(1/5) ∫_{0}^{1} x^2 dx'],
+    ['from the other end', turned(P('sum_{k=1}^n k'), null), 'Σ_{k=1}^{n} (1 + n − k)'],
+    ['one ∫ a term', eachTerm(P('int (x^2 - 3x) dx'), null, 'int'), '∫ x^2 dx + ∫ −3x dx'], ['the number out', numberOut(P('int_0^1 (x^2)/5 dx'), null, 'int'), '(1/5) ∫_{0}^{1} x^2 dx'],
     ['xˣ through its log', throughLog(P('d/dx(x^x)'), null), 'x^x d/dx(ln(x^x))'], ['as rectangles', asRectangles(P('int_0^2 x^2 dx'), null), 'lim_{n→∞} Σ_{i=1}^{n} (2i/n)^2(2/n)'],
   ])('%s', (_, r, want) => expect(T(r)).toBe(want));
 });

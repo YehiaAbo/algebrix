@@ -207,14 +207,31 @@ export const tests = {
     assert(await p.evaluate(() => document.getElementById('calc-note').classList.contains('bad')), 'there is no h in x²');
     await key('Escape'); await key('Escape'); await until(s => s.mode === 'solve', 'Esc closes the box, then C');
   },
-  async 'inside an ∫ or a Σ the choices are yours: your u, your parts, where it is cut, where it starts'({ load, key, type, until, wait, assert, state }) {
-    const own = async (line, keys, text, want, why) => { await load(line); await key('c'); await wait(80); for (const k of keys) await key(k); if (text) { await wait(40); await type(text); await wait(80); await key('Enter'); } await until(s => s.eq === want || s.all?.includes(want), why); };
-    await own('int x (x^2+1)^5 dx', ['u'], 'x^2+1', '∫ u^5/2 du', 'your own u');
-    await own('int_0^1 x (x^2+1)^5 dx', ['='], 'w = x^2+1', '∫_{1}^{2} w^5/2 dw', 'typed in the box, its ends too');
-    await own('int x^2 e^x dx', ['b'], 'x^2', 'x^2e^x − ∫ 2xe^x dx', 'by parts with your u');
-    await own('int_0^3 x^2 dx', ['m'], '1', '∫_{0}^{1} x^2 dx + ∫_{1}^{3} x^2 dx', 'cut in two');
-    await own('sum_{n=2}^∞ 1/n^2', ['a'], '1', 'Σ_{n=1}^{∞} 1/((n + 1)^2)', 'counted from 1');
-    await own('sum_{n=1}^∞ 1/n^2', ['q'], '3', 'Σ_{n=1}^{3} 1/(n^2) + Σ_{n=4}^{∞} 1/(n^2)', 'cut after 3');
+  async 'on an ∫, C is the tricks for it, filled in: one key takes one, and none asks you to type'({ load, key, type, until, wait, assert, p }) {
+    const TRICKS = [['int x cos(x) dx', 'b', 'x sin(x) − ∫ sin(x) dx'], ['int x^3 e^x dx', 'm', 'x^3e^x − 3x^2e^x + 6xe^x − 6e^x + C'], ['int 1/(1+sin(x)) dx', 'j', '∫ (1 − sin(x))/(cos(x)^2) dx'], ['int sqrt(9-x^2) dx', 't', '∫ 9 cos(θ)^2 dθ'],
+      ['int_0^1 (x^2-1)/ln(x) dx', 'f', '∫_{0}^{2} ∫_{0}^{1} x^t dx dt'], ['int_-1^1 x^3 cos(x) dx', 'v', '0'], ['int 1/(x^2+4x+13) dx', 'q', '∫ 1/((x + 2)^2 + 9) dx'], ['int x cos(x) dx', '1', 'x^2 cos(x)/2 + ∫ x^2 sin(x)/2 dx'],
+      ['lim x->0 (1-cos(x))/x^2', 'j', 'lim_{x→0} sin(x)^2/(x^2(1 + cos(x)))']];
+    for (const [line, k, want] of TRICKS) {
+      await load(line); await key('c'); await wait(100);
+      const tab = await p.evaluate(() => ({ asks: [...document.querySelectorAll('#forms .cname')].filter(c => / …$/.test(c.textContent)).length, off: document.querySelectorAll('#forms .pal-items .off').length, tabs: [...document.querySelectorAll('#forms .pal-tab')].map(t => t.textContent) }));
+      assert(tab.asks === 0 && tab.off === 0 && !tab.tabs.includes('Ideas'), `${line}: nothing to fill in, nothing greyed: ${JSON.stringify(tab)}`);
+      await key(k); await until(s => s.eq === want, `${line}, C ${k}`, 9000);
+    }
+    // a piece you have aimed is the u; and your own letter still goes in the box
+    await load('int x (x^2+1)^5 dx'); await key('c'); await key('u'); await until(s => s.eq === '∫ u^5/2 du', 'the u a book takes', 6000);
+    await load('int_0^1 x (x^2+1)^5 dx'); await key('c'); await key('='); await wait(60); await type('w = x^2+1'); await wait(80); await key('Enter'); await until(s => s.eq === '∫_{1}^{2} w^5/2 dw', 'typed in the box, its ends too');
+  },
+  async 'the card you are on plays on the line, by arrows and by the mouse, and off it the line is back'({ load, p, key, until, assert, wait }) {
+    const line = () => p.evaluate(() => { const a = window.algebrix; return window.toText(a.peek ?? a.eq); }), over = async i => { const b = await p.evaluate(i => { const r = document.querySelectorAll('#forms .pal-items [data-i]')[i].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, i); await p.mouse.move(...b, { steps: 2 }); await wait(260); };
+    await p.mouse.move(4, 4);
+    await load('int x cos(x) dx'); await key('c'); await wait(100); await key('ArrowDown'); await wait(60);
+    assert(await line() === 'x sin(x) − ∫ sin(x) dx', `by the arrows: ${await line()}`);
+    await key('Escape'); await key('Escape'); await until(s => s.mode === 'solve', 'out'); assert(await line() === '∫ x cos(x) dx', 'and back');
+    await key('c'); await wait(100); await over(0); assert(await line() === 'x sin(x) − ∫ sin(x) dx', `under the mouse: ${await line()}`);
+    await p.mouse.move(4, 4, { steps: 2 }); await wait(260); assert(await line() === '∫ x cos(x) dx', `off the cards: ${await line()}`);
+    // a sign that goes over the line, and Tab's forms
+    await load('x cos(x)'); await key('c'); await wait(100); await over(0); assert(await line() === 'd/dx(x cos(x))', `a sign over it: ${await line()}`); await p.mouse.move(4, 4); await key('Escape'); await key('Escape');
+    await load('x^2 + 5x + 6'); await key('Tab'); await wait(100); await over(1); assert(/^\(x \+ [23]\)/.test(await line()), `Tab: ${await line()}`); await p.mouse.move(4, 4); await key('Escape');
   },
   async "aimed at y′, Tab opens it up as dy/dx and into differentials, and it integrates to y = C e^(x²/2)"({ load, key, aim, until, p }) {
     await load("y' = x y");
@@ -311,7 +328,7 @@ export const tests = {
   },
   async 'a card with a push in its corner is that push: the same line both ways'(h) {
     const { load, key, wait, p, until, assert, state } = h;
-    const PUSH = [['int_0^2 (x^2 + 3x) dx', 'l', 'x^2', 'Shift+ArrowLeft'], ['int_0^2 5x^2 dx', 'n', '5', 'Shift+ArrowLeft'], ['int_0^2 x^2 dx', 'j', '0', 'Shift+ArrowUp'], ['int_0^2 x^2 dx', 'i', '∫_{0}^{2} x^2 dx', 'Shift+ArrowUp'],
+    const PUSH = [['int_0^2 (x^2 + 3x) dx', 'l', 'x^2', 'Shift+ArrowLeft'], ['int_0^2 5x^2 dx', 'n', '5', 'Shift+ArrowLeft'], ['int_0^2 x^2 dx', 'i', '∫_{0}^{2} x^2 dx', 'Shift+ArrowUp'],
       ['sum_(n=1)^9 (n^2 + n)', 's', 'n^2', 'Shift+ArrowLeft'], ['sum_(n=1)^9 n^2', 'f', '1', 'Shift+ArrowUp'], ['sum_(n=1)^9 n^2', 'l', '9', 'Shift+ArrowDown'], ['sum_(n=1)^9 n^2', 'x', 'Σ_{n=1}^{9} n^2', 'Shift+ArrowUp'],
       ['d/dx (x^2 + sin(x))', 's', 'sin(x)', 'Shift+ArrowRight'], ['lim x->2 (x^2 + 3x)', 's', 'x^2', 'Shift+ArrowLeft']];
     for (const [line, card, piece, push] of PUSH) {

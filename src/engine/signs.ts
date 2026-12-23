@@ -1,7 +1,7 @@
 // The signs of calculus put over a line: d/dx, ∫, Σ, ∏ and lim, as the cards of C draw them and as its box reads them
 // (int_0^1, d/dt, 2π int_0^1 x, where □ is the line); and the choices inside one that are yours to make: your u, your
 // parts, where it is cut, where it starts. A sign over a line is a new question, written out and never answered. Pure.
-import { Env, Eq, Node, Int, Sum, add, call, children, deriv, eq as mkEq, evaluate, findPath, fn, frac, int, isDiff, key, lim, mul, neg, num, partial, pow, primed, relOf, replace, sqrt, sum, sym, symbols, varOrder, walk, withChildren } from './ast';
+import { Env, Eq, Node, Int, add, call, children, deriv, eq as mkEq, evaluate, findPath, fn, frac, int, isDiff, key, lim, mul, neg, num, partial, pow, primed, relOf, replace, sqrt, sum, sym, symbols, varOrder, walk, withChildren } from './ast';
 import { hasCalc } from './calcmoves';
 import { dependsOn, substitute, unknowns } from './calculus';
 import { changeVariable, differentialsBoth, onlySome } from './general';
@@ -225,53 +225,11 @@ export function ownParts(e: Eq, sel: string | null, text: string): CheckedResult
   return checked(e, r);
 }
 
-/** cut in two at c: ∫ from a to c and on to b; Σ and ∏ up to c, and from the one after it */
-export function cutAt(e: Eq, sel: string | null, k: 'int' | 'sum', text: string): CheckedResult {
-  const T = signAt(e, sel, k), c = typed(text);
-  if (!T) return { error: 'There is nothing here to cut.' };
-  if ('error' in c) return c;
-  if (T.k === 'int') {
-    if (!T.lo || !T.hi) return { error: 'Only an ∫ with ends can be cut.' };
-    return swap(e, T, add([int(T.v, fresh(T.arg), fresh(T.lo), c), int(T.v, fresh(T.arg), fresh(c), fresh(T.hi))]), `cut at ${T.v} = ${toText(c)}`);
-  }
-  const S = T as Sum, part = (lo: Node, hi: Node) => sum(S.v, lo, hi, fresh(S.arg), undefined, !!S.prod), [x, lo, hi] = [c, S.lo, S.hi].map(n => evaluate(n, {}));
-  if (Number.isFinite(x) && (!Number.isInteger(x) || x < lo || x >= hi)) return { error: `Cut it at a whole number from ${toText(S.lo)} on, before ${toText(S.hi)}.` };
-  const two = [part(fresh(S.lo), c), part(tidy(add([fresh(c), num(1)])), fresh(S.hi))];
-  return swap(e, S, S.prod ? mul(two) : add(two), `cut after ${S.v} = ${toText(c)}`);
-}
-
-/** Σ and ∏ counted from another number: every k inside moves with it */
-export function startAt(e: Eq, sel: string | null, text: string): CheckedResult {
-  const S = signAt(e, sel, 'sum'), lo = typed(text);
-  if (!S) return { error: 'There is no Σ or ∏ here.' };
-  if ('error' in lo) return lo;
-  const by = tidy(add([fresh(S.lo), neg(fresh(lo))]));
-  if (isNum(by, 0)) return { error: `It starts at ${toText(lo)} already.` };
-  return swap(e, S, sum(S.v, lo, isInf(S.hi) ? fresh(S.hi) : tidy(add([fresh(S.hi), neg(fresh(by))])), tidy(substitute(fresh(S.arg), S.v, add([sym(S.v), by]))), undefined, !!S.prod), `counted from ${toText(lo)}`);
-}
-
-/** the first so many taken out and written in front */
-export function takeOut(e: Eq, sel: string | null, text: string): CheckedResult {
-  const S = signAt(e, sel, 'sum'), n = Number(text.trim()), lo = S ? evaluate(S.lo, {}) : NaN, hi = S ? evaluate(S.hi, {}) : NaN;
-  if (!S) return { error: 'There is no Σ or ∏ here.' };
-  if (!Number.isInteger(n) || n < 1 || n > 12) return { error: 'How many to take out: a whole number from 1 to 12.' };
-  if (!Number.isInteger(lo)) return { error: `It has to start at a number: this one starts at ${toText(S.lo)}.` };
-  if (Number.isFinite(hi) && lo + n > hi) return { error: `There are only ${hi - lo + 1} of them.` };
-  const first = Array.from({ length: n }, (_, i) => tidy(substitute(fresh(S.arg), S.v, num(lo + i)))), rest = sum(S.v, num(lo + n), fresh(S.hi), fresh(S.arg), undefined, !!S.prod);
-  return swap(e, S, S.prod ? mul([...first, rest]) : add([...first, rest]), `the first ${n} out`);
-}
-
 /** Σ and ∏ read from the other end: k is what is left of it (this is how 1 + 2 + … + n is added to itself) */
 export function turned(e: Eq, sel: string | null): CheckedResult {
   const S = signAt(e, sel, 'sum');
   if (!S || isInf(S.hi)) return { error: 'Only one that ends can be read from its other end.' };
   return swap(e, S, sum(S.v, fresh(S.lo), fresh(S.hi), tidy(substitute(fresh(S.arg), S.v, add([tidy(add([fresh(S.lo), fresh(S.hi)])), neg(sym(S.v))]))), undefined, !!S.prod), 'read from the other end');
-}
-
-/** ∫ with its ends the other way round: −∫ from b to a */
-export function endsSwapped(e: Eq, sel: string | null): CheckedResult {
-  const T = signAt(e, sel, 'int');
-  return T?.lo && T.hi ? swap(e, T, neg(int(T.v, fresh(T.arg), fresh(T.hi), fresh(T.lo))), 'ends the other way round') : { error: 'Only an ∫ with ends can be turned round.' };
 }
 
 /** a number in front, and one sign for each term: ∫, lim and d/dx all share these two */

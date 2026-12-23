@@ -2,8 +2,10 @@
 // always the same, so a hand learns where they are; and how the same move is done by hand, without the menu.
 import type { Tech } from './shared';
 
+/** after the ones that have a place, before the ones with a number */
+export const LAST = 40;
 const OVER = 'bo[]{}xktsnflhHaymjg';
-const ORDER: Record<string, string> = { Derivatives: 'dgsnh', Integrals: 'okpiudbmwaqjthsfvr2xzygln', Sums: OVER, Products: OVER, Limits: 'pljhqtgusn' };
+const ORDER: Record<string, string> = { Derivatives: 'dgsnh', Integrals: 'okpiuwdbmaqjthsfvrxzygln', Sums: OVER, Products: OVER, Limits: 'pljhqtgusn' };
 /** the same move by hand, without the menu: [the keys, what to aim at]. Pushing it is the first way (user, 2026-11-23);
  *  its card says so in its corner, and the bar in words while you are on it */
 const [OUT, UP, DOWN] = ['⇧←', '⇧↑', '⇧↓'], TERM = 'a term at the edge', NUMBER = 'the number';
@@ -22,7 +24,7 @@ export function inOrder(techs: Tech[], tab: string, there: boolean) {
   for (const t of techs) {
     if (t.group !== tab || (!there && !t.over)) continue;
     const at = ORDER[tab].indexOf(t.key || '?');
-    t.at ??= at < 0 ? ORDER[tab].length : at;
+    t.at ??= at < 0 ? LAST + 1 : at;
     if (there && !(splits && 'id'.includes(t.key))) t.push = PUSH[tab][t.key];
   }
 }

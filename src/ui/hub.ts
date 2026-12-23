@@ -454,7 +454,8 @@ function calcTopic(app: App, h: Hub): string | undefined {
 function calcSections(app: App, h: Hub): Section[] {
   const all = CALC_GROUPS.map((g): Section => {
     const seen = new Set<string>();
-    const ts = h.techs.filter(t => t.group === g.name && t.ok).filter(t => {
+    // (of two that make the same thing, the one with a key)
+    const ts = h.techs.filter(t => t.group === g.name && t.ok).sort((a, b) => Number(!a.key) - Number(!b.key)).filter(t => {
       if (t.ask || (t.near && t.at === undefined)) return true;
       const s = techShows(t);
       if (!s) return true;

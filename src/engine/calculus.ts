@@ -185,8 +185,8 @@ function derive(n: Deriv): Node | null {
 }
 
 /** Ridders' extrapolation of g(h) as h → 0+, with its error estimate */
-function extrapolate(g: (h: number) => number, h0: number): { value: number; err: number } {
-  const CON = 1.6, N = 14;
+function extrapolate(g: (h: number) => number, h0: number, CON = 1.6): { value: number; err: number } {
+  const N = 14;
   let best = { value: NaN, err: Infinity };
   let prev: number[] = [];
   let h = h0;
@@ -200,11 +200,19 @@ function extrapolate(g: (h: number) => number, h0: number): { value: number; err
       if (err <= best.err) best = { value: row[j], err };
     }
     if (i > 0 && Math.abs(row[i] - prev[i - 1]) >= 2 * best.err && i > 4) break;
+    if (best.err < 1e-13 * Math.abs(best.value)) break;
     prev = row;
   }
   return best;
 }
 
+/** does the letter say how many terms a Σ or ∏ in it has? */
+export const countsTerms = (n: Node, v: string): boolean => { let yes = false; walk(n, m => { if (m.k === 'sum' && symbols(m.hi).includes(v)) yes = true; }); return yes; };
+/** more and more terms, 32, 64, 128, …: whole numbers of them, and never so many that it takes a while to add them up */
+function manyTerms(f: (n: number) => number): number {
+  const r = extrapolate(h => (h < 1e-4 ? NaN : f(Math.round(1 / h))), 1 / 32, 2);
+  return r.err <= 1e-8 * (1 + Math.abs(r.value)) ? r.value : NaN;
+}
 /** one side of a limit: a number, ±Infinity when it clearly blows up, NaN when it isn't clear */
 function oneSide(f: (x: number) => number, a: number, s: 1 | -1): number {
   const at = Number.isFinite(a) ? (h: number) => f(a + s * h * (1 + Math.abs(a))) : (h: number) => f(Math.sign(a) / h);
@@ -240,6 +248,7 @@ function limit(n: Lim, env: Env): number {
   const f = (x: number) => evaluate(n.arg, { ...env, [n.v]: x });
   // the limit of partial sums Σ_{k=a}^{N} as N → ∞ is the series itself (N only counts terms)
   if (a === Infinity && n.arg.k === 'sum' && n.arg.hi.k === 'sym' && n.arg.hi.name === n.v && !symbols(n.arg.arg).includes(n.v) && !symbols(n.arg.lo).includes(n.v)) return evaluate({ ...n.arg, hi: { k: 'sym', id: n.arg.hi.id, name: '∞' } }, env);
+  if (a === Infinity && countsTerms(n.arg, n.v)) return manyTerms(f);
   if (!Number.isFinite(a)) return oneSide(f, a, a > 0 ? -1 : 1);
   if (n.side) return oneSide(f, a, n.side === '+' ? 1 : -1);
   const l = oneSide(f, a, -1), r = oneSide(f, a, 1);
@@ -407,7 +416,7 @@ function corners(n: Int, env: Env, a: number, b: number): number[] {
 
 const SHAPE = new WeakMap<Node, { key: string; vars: string[] }>();
 const WORTH = new Map<string, number>();
-/** what a sum or an integral is worth, remembered by its shape and the values it depends on: a menu
+/** what a sum, an integral or a limit is worth, remembered by its shape and the values it depends on: a menu
  *  checks a dozen moves on one equation, and a triple integral is thousands of the same inner ones */
 function worth(n: Node, env: Env, work: () => number): number {
   let shape = SHAPE.get(n);
@@ -535,5 +544,5 @@ CALC.series = series;
 CALC.gamma = gamma;
 CALC.derive = derive;
 CALC.partialOf = (n, v) => derivative(n, v);
-CALC.limit = limit;
+CALC.limit = (n, env) => worth(n, env, () => limit(n, env));
 CALC.primeDef = primeDef;
