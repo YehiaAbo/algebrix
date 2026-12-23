@@ -91,18 +91,17 @@ describe('brick sounds', () => {
     writeFileSync(`${dir}/5-aiming-taps.wav`, wav([0, 1, 2, 3, 4].map(d => tap(d + 1, d)(SR)), 0.18));
     writeFileSync(`${dir}/6-solved-rummage.wav`, wav([1, 2].map(s => rummage(s)(SR)), 0.6));
     // the Build pack: moves on their own, moves made fast, and the rest
-    writeFileSync(`${dir}/build-1-moves.wav`, wav([0, 1, 2, 3].map(k => Build.snap(k + 1, k)(SR)), 0.3));
-    writeFileSync(`${dir}/build-2-moves-fast.wav`, mixed([...Array(10)].map((_, k) => Build.handful(k % 4 + 1, k % 5)(SR)), 0.13));
-    writeFileSync(`${dir}/build-3-enter.wav`, wav([1, 2].map(k => Build.assemble(k)(SR))));
-    writeFileSync(`${dir}/build-4-undo.wav`, wav([1, 2, 3].map(k => Build.pop(k)(SR))));
-    writeFileSync(`${dir}/build-5-wont-fit.wav`, wav([1, 2].map(k => Build.nope(k)(SR))));
-    writeFileSync(`${dir}/build-6-aiming.wav`, wav([1, 2, 3, 4, 5].map(d => Build.tick(d, d)(SR)), 0.16));
-    writeFileSync(`${dir}/build-7-solved.wav`, wav([1, 2].map(k => Build.complete(k)(SR)), 0.5));
+    writeFileSync(`${dir}/build-1-moves.wav`, mixed([...Array(10)].map((_, k) => Build.handful(k % 4 + 1, k % 4)(SR)), 0.14));
+    writeFileSync(`${dir}/build-2-enter.wav`, wav([1, 2].map(k => Build.built(k, 2)(SR))));
+    writeFileSync(`${dir}/build-3-undo.wav`, wav([1, 2, 3].map(k => Build.pop(k)(SR))));
+    writeFileSync(`${dir}/build-4-wont-fit.wav`, wav([1, 2].map(k => Build.nope(k)(SR))));
+    writeFileSync(`${dir}/build-5-aiming.wav`, wav([1, 2, 3, 4, 5].map(d => Build.tick(d, d)(SR)), 0.16));
+    writeFileSync(`${dir}/build-6-solved.wav`, wav([1, 2].map(k => Build.built(k, 4)(SR)), 0.5));
   });
 });
 
 describe('build sounds (the brick-game pack)', () => {
-  const ALL_B = { ...Object.fromEntries(Build.RUN.map((_, k) => [`handful ${k}`, Build.handful(1, k)])), snap: Build.snap(1, 0), assemble: Build.assemble(1), pop: Build.pop(1), nope: Build.nope(1), tick: Build.tick(1, 2), patter: Build.patter(1), complete: Build.complete(1) };
+  const ALL_B = { ...Object.fromEntries(Build.RUN.map((_, k) => [`handful ${k}`, Build.handful(1, k)])), 'a line': Build.built(1, 2), solved: Build.built(1, 4), pop: Build.pop(1), nope: Build.nope(1), tick: Build.tick(1, 2), patter: Build.patter(1) };
   for (const [name, render] of Object.entries(ALL_B)) {
     it(`${name}: finite, never clipping, and silent by its end`, () => {
       const d = render(SR);
@@ -122,12 +121,17 @@ describe('build sounds (the brick-game pack)', () => {
     expect(a.some((x, i) => Math.abs(x - b[i]) > 0.05)).toBe(true);
   });
   it('a refusal is dull beside a move', () => expect(brightness(Build.nope(1)(SR))).toBeLessThan(brightness(Build.handful(1, 0)(SR)) * 0.75));
-  it('solved: a burst, then notes going up', () => {
-    const d = Build.complete(1)(SR), at = (a: number, b: number) => rms(d, Math.round(a * SR), Math.round(b * SR));
-    expect(at(0, 0.3)).toBeGreaterThan(1.3 * at(0.4, 0.55));
-    // the strongest pitch above 4 kHz, as each note starts
-    const top = (t: number) => { let best = 0, most = -1; for (let f = 4300; f <= 10600; f += 50) { let re = 0, im = 0; for (let i = 0, n = Math.round(0.03 * SR), s = Math.round(t * SR); i < n; i++) { const a = 2 * Math.PI * f * i / SR; re += d[s + i] * Math.cos(a); im += d[s + i] * Math.sin(a); } if (re * re + im * im > most) { most = re * re + im * im; best = f; } } return best; };
-    const notes = Build.SPARKLE.map(([hz], k) => [hz, top(0.584 + 0.0435 * k)]).slice(2);
-    for (const [want, got] of notes) expect(Math.abs(got - want)).toBeLessThan(120);
+  it('each handful is loud at once, at the key, and its clicks come when they come in the game', () => {
+    Build.RUN.forEach(({ clicks }, k) => {
+      const d = Build.handful(1, k)(SR), heard = onsets(d).map(t => t * 1000);
+      expect(peak(d.subarray(0, Math.round(0.004 * SR)))).toBeGreaterThan(0.4);
+      const loud = clicks.filter(c => c.at > 9 && Math.max(...c.rings.map(r => r[1])) > 0.25);
+      for (const c of loud) expect(Math.min(...heard.map(t => Math.abs(t - c.at))), `${k}, at ${c.at} ms: ${heard}`).toBeLessThan(5);
+    });
+  });
+  it('solved is the whole run and one firm click, and nothing after it', () => {
+    const d = Build.built(1, 4)(SR), end = Build.RUN.reduce((t, h) => t + h.next, 0) / 1000;
+    expect(rms(d, Math.round(end * SR), Math.round((end + 0.004) * SR))).toBeGreaterThan(0.1);
+    expect(rms(d, Math.round((end + 0.06) * SR), d.length)).toBeLessThan(0.02);
   });
 });

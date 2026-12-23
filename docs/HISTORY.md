@@ -617,4 +617,8 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     milliseconds each, in twos and threes, in a run of 0.62 s; then a burst with air and weight in it, and a sparkle up a
     major scale. Each was measured and made again from scratch (`packs/sounds/build.ts`; no recording is in the repo). Fast
     moves are the next handful of the run each, so working quickly is the sound of building.
+    Sent, and not it yet (07:35: "I wanted the actual building sound, make it more accurate, not that end part"). The run was
+    five made-up handfuls; in the clip it is four, always in the same order, 0.62 s. Each of its 32 clicks was measured again,
+    by how it goes over time and pitch (`packs/sounds/buildclicks.ts`), and the burst and the sparkle are gone: solved is the
+    run and one firm click. Over the whole run it is 2.5 dB from the clip on average, where the one before was 4.3.
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").

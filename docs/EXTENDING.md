@@ -42,7 +42,8 @@ brick as a few damped plate modes), with several variants per sound so no two cl
 `WAV_OUT=dir npx vitest run tests/bricks.test.ts` writes them out to listen to.
 The Build pack (`src/packs/sounds/build.ts`, listed by `buildpack.ts`) is made from measurements of a building game's sound:
 for each kind of click the pitches it rings at, how strong and how long, and the hiss in it; and for the run, when each comes.
-It is dry, with nothing above 11 kHz. A move made soon after another plays only the next handful of the run.
+It is dry, with nothing above 11 kHz. A move plays two handfuls of the run, and one made while it sounds goes on from there.
+The numbers are in `buildclicks.ts`.
 
 ## A look
 
