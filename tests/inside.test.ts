@@ -19,7 +19,7 @@ describe('what is under a sign, as a rule wants it', () => {
   it.each([
     ['int (3x+5)/((x-1)(x+3)) dx', ['a partial fractions: ∫ (2/(x − 1) + 1/(x + 3)) dx']],
     ['int (x^2 + 1)/(x - 1) dx', ['a long division: ∫ (x + 1 + 2/(x − 1)) dx']],
-    ['int sin(x)^2 dx', ['w lower the powers: ∫ (1/2 − (1/2) cos(2x)) dx']], ['int sin(x) cos(x) dx', ['w double angle: ∫ (1/2) sin(2x) dx']],
+    ['int sin(x)^2 dx', ['w lower the powers: ∫ (1/2 − cos(2x)/2) dx']], ['int sin(x) cos(x) dx', ['w double angle: ∫ sin(2x)/2 dx']],
     ['int 1/(x^2 + 4x + 13) dx', ['q complete the square: ∫ 1/((x + 2)^2 + 9) dx']],
     // nothing to change, and algebra is not for here
     ['int e^x dx', []], ['int 1/x^2 dx', []], ['int (x + 1)^2 dx', []],

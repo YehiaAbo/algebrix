@@ -4,6 +4,7 @@
 // its slope (calculus.ts and verify in moves.ts).
 import { Node, Eq, Int, At, num, sym, add, mul, neg, frac, pow, fn, call, int, at, lim, eq, findPath, replace, walk, cloneFresh, evaluate, symbols, key, Env, children, withChildren, sqrt as sqrtN, linkedTo, CONSTS, LETS, dOf, vec, isVector, asVectors, vectorValue } from './ast';
 import { readOff, trade } from './under';
+import { spread } from './trigint';
 import { toText } from './print';
 import { dependsOn, derivative, substitute } from './calculus';
 import { checked, MoveOk, CheckedResult, isErr, indefiniteVars, sampleIn, domainOf, neverZero } from './moves';
@@ -14,6 +15,7 @@ import { negate } from './terms';
 import { partialFractions, partialLetters, longDivide, oneInside, slopeSplit } from './polytools';
 import { expandAll } from './rewrite';
 import { isNum, isZero, newLetter, tidy } from './small';
+import { reduced } from './multipoly';
 
 export const one = () => 1;
 /** a letter raised, for labels: eˣ, eʸ, eᵗ */
@@ -598,20 +600,14 @@ export function uSub(e: Eq, sel: string | null, taken: string[] = []): { move: C
   // nor is the cos in sin⁵ x, whose slope is one of the five, or the tan in 1/cos⁴ x
   const partner = (part: Node, of: Record<string, string>) => walk(part, n => { if (n.k === 'pow' && n.base.k === 'fn' && of[n.base.name]) consider(fn(of[n.base.name] as 'sin', fresh(n.base.arg))); });
   if (!chosen) { partner(f.k === 'frac' ? f.num : f, { sin: 'cos', cos: 'sin' }); if (f.k === 'frac') partner(f.den, { cos: 'tan' }); }
+  if (!chosen) walk(f, n => { if (n.k === 'fn' && n.name === 'tan') consider(fn('cos', fresh(n.arg))); });
   for (const g of cands) {
     const dg = derivative(g, v);
     if (!dg) continue;
     const slope = tidy(dg);
     if (isZero(slope)) continue; // sin²x + cos²x never changes, so it can't be u
-    const swap = (n: Node): Node => (key(n) === key(g) ? sym(u) : withKids(n, swap));
-    // (in its slope too: √(a² − x²) has −x/u)
-    let Q = tidy(frac(swap(fresh(f)), swap(slope)));
-    // what's left may be a power of g: x² with u = x² (∫ x³ e^(x²)), e^(2x) with u = eˣ
-    if (dependsOn(Q, v)) Q = tidy(powersOf(Q, g, v, u));
-    // x is still written there but doesn't change anything ((x + 1)/(u(2x + 2)) is 1/(2u)): put
-    // in a value of x where it is defined, and the numbers check it
-    if (dependsOn(Q, v)) Q = idleIn(Q, v, u) ?? Q;
-    if (dependsOn(Q, v)) continue;
+    let Q = allIn(f, g, slope, v, u);
+    if (!Q) continue;
     // √(tan x) as √u/(1 + u²) only goes back to where x = tan θ came from
     if (g.k === 'fn' && g.name === 'tan' && !chosen && Q.k === 'frac' && dependsOn(Q.den, u)) continue;
     const def = !!(T.lo && T.hi);
@@ -633,6 +629,23 @@ export function uSub(e: Eq, sel: string | null, taken: string[] = []): { move: C
   const other = aimed ? uSub(e, null, taken) : null;
   const hint = other && !isErr(other.move) && other.g ? ` u = ${toText(other.g)} works: aim at it (or at nothing).` : ' Aim at another inside piece.';
   return { move: { error: aimed ? `Its derivative isn't there, so u = ${toText(aimed)} doesn't work.${hint}` : 'No inside function whose derivative is also there. Try by parts (C + b).' } };
+}
+
+/** f dv with u = g: f over g's slope, all in u, or null when some of v is left */
+export function allIn(f: Node, g: Node, slope: Node, v: string, u: string): Node | null {
+  const swap = (n: Node): Node => (key(n) === key(g) ? sym(u) : withKids(n, swap));
+  // tan x/cos³ x with u = cos x is sin x/cos⁴ x
+  let hasTan = false;
+  const untan = (n: Node): Node => (n.k === 'fn' && n.name === 'tan' && dependsOn(n, v) ? ((hasTan = true), frac(fn('sin', fresh(n.arg)), fn('cos', fresh(n.arg)))) : withKids(n, untan));
+  const opened = g.k === 'fn' && g.name === 'cos' ? untan(f) : f;
+  // (u in its slope too: √(a² − x²) has −x/u)
+  let Q = tidy(frac(swap(fresh(hasTan ? tidy(spread(tidy(fresh(opened)))) : f)), swap(fresh(slope))));
+  // what's left may be a power of g: x² with u = x² (∫ x³ e^(x²)), e^(2x) with u = eˣ
+  if (dependsOn(Q, v)) Q = tidy(powersOf(Q, g, v, u));
+  // x is still written there but doesn't change anything ((x + 1)/(u(2x + 2)) is 1/(2u)): put
+  // in a value of x where it is defined, and the numbers check it
+  if (dependsOn(Q, v)) Q = idleIn(Q, v, u) ?? Q;
+  return dependsOn(Q, v) ? null : Q;
 }
 
 /** where a new letter's end lands: g at the old end, and at ∞ the number it heads to (cos⁻¹(1/x) → π/2) */
@@ -715,7 +728,7 @@ export function asWritten(n: Node): Node {
     const terms = minus.terms.map(t => negate(t));
     return add([...terms.filter(t => t.k !== 'neg'), ...terms.filter(t => t.k === 'neg')]);
   }
-  if (n.k === 'neg') return neg(asWritten(n.arg));
+  if (n.k === 'neg') { const m = asWritten(n.arg); return m.k === 'mul' ? mul([num(-1), ...m.factors]) : m.k === 'pow' ? mul([num(-1), m]) : neg(m); }
   // ((b − u)/a)² is (b − u)²/a²
   if (n.k === 'pow' && n.base.k === 'frac' && n.exp.k === 'num' && n.exp.v > 0) return frac(pow(n.base.num, n.exp), tidy(pow(n.base.den, fresh(n.exp))));
   if (n.k !== 'mul') return n;
@@ -871,13 +884,20 @@ function slopeOfExp(fs: Node[], v: string): { U: Node; V: Node } | null {
 
 /** a product where one part is a fraction, as one fraction: x e^(ax)/a, 2x sin(πx/2)/π */
 const asOne = (a: Node, b: Node): Node => {
-  const p = times(a, b), minus = p.k === 'neg', n = minus ? p.arg : p;
+  const p = times(a, b), minus = p.k === 'neg', half = minus ? p.arg : p, n = half.k === 'frac' ? half.num : half;
   if (n.k !== 'mul') return p;
   const under = n.factors.filter((f): f is Extract<Node, { k: 'frac' }> => f.k === 'frac');
   if (under.length !== 1) return p;
-  const F = under[0], q = frac(times(...n.factors.map(f => (f === F ? F.num : f))), F.den);
+  const F = under[0], q = frac(times(...n.factors.map(f => (f === F ? F.num : f))), half.k === 'frac' ? times(half.den, F.den) : F.den);
   return minus ? neg(q) : q;
 };
+/** (e^(2x) + 2x e^(2x))/(1 + 2x) is e^(2x): a sum below that goes into the top is taken out of it */
+function cancelled(n: Node, v: string): Node {
+  const q = n.k === 'neg' ? n.arg : n;
+  if (q.k !== 'frac' || !(q.den.k === 'mul' ? q.den.factors : [q.den]).some(d => d.k === 'add' && dependsOn(d, v))) return n;
+  const r = reduced(n);
+  return r && !(r.k === 'frac' && dependsOn(r.den, v)) ? r : n;
+}
 
 /** v for a dv you chose: read off, over a constant, or by one letter for its inside (cos t sin t is −cos² t/2) */
 function vOf(dv: Node, v: string): Node | null {
@@ -916,14 +936,17 @@ export function byParts(e: Eq, sel: string | null): CheckedResult {
   const slope = aimed ? null : slopeOfExp(fs, v);
   const pairs = [...(slope ? [slope] : []), ...order.map(U => {
     const rest = fs.filter(f => f !== U), dv = rest.length === 0 ? num(1) : rest.length === 1 ? rest[0] : mul(rest);
-    return { U, V: aimed ? vOf(dv, v) : (quick(dv, v) ?? quick(tidy(dv), v))?.F };
-  })];
+    // (a log or an arc is the u even when what is left takes a letter of its own: x/√(x² − 1) beside ln x)
+    return { U, V: aimed || (rest.length > 1 && LIATE(U) < 2) ? vOf(dv, v) : (quick(dv, v) ?? quick(tidy(dv), v))?.F };
+  }),
+  // all of the top: x e^(2x)/(1 + 2x)², whose slope has the bottom in it
+  ...(!aimed && A.k === 'frac' && A.num.k === 'mul' && fs.length > 2 ? [{ U: A.num as Node, V: quick(fs[fs.length - 1], v)?.F }] : [])];
   for (const { U, V } of pairs) {
     if (!V) continue;
     const du = fresh(prettyDerivative(U, v));
     const def = !!(T.lo && T.hi);
     const uv = asOne(fresh(U), fresh(V));
-    const vdu = tidy(asOne(fresh(V), du));
+    const vdu = cancelled(tidy(asOne(fresh(V), du)), v);
     // an end where uv blows up: the whole answer can't be right, so don't work it out
     if (def && blowsUp(uv, v, T.lo!, T.hi!)) continue;
     // − ∫ −cos x dx is + ∫ cos x dx

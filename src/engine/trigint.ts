@@ -11,7 +11,7 @@ import { times } from './calcmoves';
 import { toText } from './print';
 
 /** (3 sin θ)³ is 27 sin³ θ and (sin/cos)² is sin²/cos², so the rules can see the powers */
-function spread(x: Node): Node {
+export function spread(x: Node): Node {
   const y = withKids(x, spread);
   if (y.k !== 'pow' || y.exp.k !== 'num' || !Number.isInteger(y.exp.v)) return y;
   const n = (y.exp as Extract<Node, { k: 'num' }>).v;
@@ -52,6 +52,8 @@ export function trigSub(e: Eq, sel: string | null, bottoms = false, taken: strin
   // a bottom a² + x² beside a log or a root (∫₀¹ ln(1 + x)/(1 + x²) dx) opens the same way
   const flat = !R && bottoms;
   if (flat) walk(f, n => { if (!R && n.k === 'frac' && dependsOn(n.num, v)) for (const d of n.den.k === 'mul' ? n.den.factors : [n.den]) if (!R && d.k === 'add' && quadK(d, v, 1)) R = d; });
+  // or a power of one below: 1/(x² + a²)²
+  if (flat) walk(f, n => { if (!R && n.k === 'frac') for (const d of n.den.k === 'mul' ? n.den.factors : [n.den]) if (!R && d.k === 'pow' && d.exp.k === 'num' && d.exp.v > 1 && d.base.k === 'add' && shapeOf(d.base, v)?.kind === 'tan') R = d.base; });
   if (!R) return { move: { error: 'No √(a² − x²), √(a² + x²) or √(x² − a²) here.' } };
   if (flat) { const r2 = R as Node; R = sqrtN(r2, r2.id); }
   const r = R as Node;
@@ -281,6 +283,15 @@ export function trigRewrite(e: Eq, sel: string | null): CheckedResult {
   if (root && out) {
     const r = root as Extract<Node, { k: 'sqrt' }>;
     return done(tidy(replace(f, r.id, out)), `1 ${r.arg.k === 'add' && toText(r.arg).includes('−') ? '− cos A = 2 sin²' : '+ cos A = 2 cos²'}(A/2), under the root`, 'trig identity');
+  }
+  // twice an angle that is there too: sin 2x/cos x is 2 sin x
+  let twice: Node | null = null;
+  const angles = new Set<string>();
+  walk(f, n => { if (n.k === 'fn' && ['sin', 'cos'].includes(n.name) && dependsOn(n, v)) angles.add(key(tidy(times(num(2), fresh(n.arg))))); });
+  walk(f, n => { if (!twice && n.k === 'fn' && n.name === 'sin' && angles.has(key(tidy(fresh(n.arg))))) twice = n; });
+  if (twice) {
+    const s = twice as Extract<Node, { k: 'fn' }>, A = () => tidy(frac(fresh(s.arg), num(2)));
+    return done(tidy(replace(f, s.id, mul([num(2), fn('sin', A()), fn('cos', A())]))), 'sin 2A = 2 sin A cos A', 'trig identity');
   }
   return { error: 'No trig identity helps here.' };
 }

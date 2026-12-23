@@ -49,7 +49,13 @@ function halfOf(n: Node, T: Int | Lim): { by: Node; comes: Node } | null {
 /** 1/(1 + sin x) with 1 − sin x on both, 1/(√(x + 1) − √x) with the plus, 1/(1 + eˣ) with e⁻ˣ: the bottom becomes one
  *  piece. In a limit the top does: (1 − cos x)/x² is sin² x/(x²(1 + cos x)) */
 export function otherHalf(e: Eq, sel: string | null, k: 'int' | 'lim' = 'int'): CheckedResult {
-  const T = k === 'int' ? target(e, sel) : (signAt(e, sel, 'lim') as Lim | null), f = T?.arg, no = { error: 'It needs two terms that make one with their other half, like 1 + sin(x) or √(x + 1) − √x.' };
+  const T = k === 'int' ? target(e, sel) : (signAt(e, sel, 'lim') as Lim | null), f = T?.arg;
+  // √((1 + x)/(1 − x)) is (1 + x)/√(1 − x²)
+  if (T && f?.k === 'sqrt' && f.arg.k === 'frac' && [f.arg.num, f.arg.den].every(n => dependsOn(n, T.v))) {
+    const h = newHints(), under = simplify(expandAll(mul([fresh(f.arg.num), fresh(f.arg.den)]), h), h);
+    return swap(e, f, frac(fresh(f.arg.num), { k: 'sqrt', id: fresh(f).id, arg: under }), `top and bottom times √(${toText(f.arg.num)})`);
+  }
+  const no = { error: 'It needs two terms that make one with their other half, like 1 + sin(x) or √(x + 1) − √x.' };
   if (!T || f?.k !== 'frac') return no;
   const up = k === 'lim' && !!halfOf(f.num, T), half = halfOf(up ? f.num : f.den, T), rest = up ? f.den : f.num;
   // (e⁻ˣ on top beside other things only moves the trouble)

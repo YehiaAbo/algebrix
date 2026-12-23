@@ -4,8 +4,10 @@ import type { Int } from '../src/engine/ast';
 import { isErr } from '../src/engine/moves';
 import { parseEquation } from '../src/engine/parse';
 import { toText } from '../src/engine/print';
+import { insideShapes } from '../src/engine/inside';
 import { target } from '../src/engine/symmetry';
 import { uSub } from '../src/engine/integrate';
+import { waysFor } from '../src/engine/ways';
 import { byParameter, lettersFor, otherHalf, partsFor, partsToTheEnd } from '../src/engine/tricks';
 
 const P = (s: string) => parseEquation(s, true), of = (s: string) => { const e = P(s); return [e, target(e, null) as Int] as const; };
@@ -69,11 +71,31 @@ describe('which u, which parts', () => {
 describe('a u that isn’t written there', () => {
   const next = (l: string) => { const r = uSub(P(l), null).move; return isErr(r) ? r.error : toText(r.eq); };
   it('sin⁵ x and cos³ x have the slope of the other one in them, 1/cos⁴ x that of tan x', () => {
-    expect(next('int sin(x)^5 dx')).toBe('∫ (−(1 − u^2)^2) du');
+    expect(next('int sin(x)^5 dx')).toBe('∫ −(1 − u^2)^2 du');
     expect(next('int cos(x)^3 dx')).toBe('∫ (1 − u^2) du');
     expect(next('int 1/cos(x)^4 dx')).toBe('∫ (1 + u^2) du');
   });
   it('but not an even power, and not √(tan x), which would go back to where tan θ came from', () => {
     for (const l of ['int sin(x)^2 dx', 'int cos(x)^4 dx', 'int_0^(π/2) sqrt(tan(x)) dx']) expect(next(l)).toMatch(/^No inside function/);
+  });
+});
+
+// 110 integrals in the style of Stewart, chapter 7, were asked what C has for them; on these it had nothing a book would do
+describe('the way a book takes is there', () => {
+  const line = (r: { eq: { lhs: unknown } } | { error: string }) => ('error' in r ? r.error : toText((r as { eq: Parameters<typeof toText>[0] & { lhs: Parameters<typeof toText>[0] } }).eq.lhs));
+  it('by parts with all of the top, or with the log beside a root', () => {
+    expect(partsFor(...of('int x e^(2x)/(1+2x)^2 dx')).map(line)).toContain('−xe^(2x)/(2(1 + 2x)) + ∫ e^(2x)/2 dx');
+    expect(partsFor(...of('int x ln(x)/sqrt(x^2-1) dx')).map(line)[0]).toMatch(/^ln\(x\) sqrt\(x\^2 − 1\) − ∫/);
+  });
+  it('tan beside 1/cos has u = cos x', () => {
+    expect(lettersFor(...of('int tan(x)/cos(x)^3 dx'), []).map(l => `${l.text}: ${line(l.move)}`)).toEqual(['u = cos(x): ∫ −1/(u^4) du']);
+    expect(lettersFor(...of('int tan(x)^3/cos(x) dx'), []).map(l => `${l.text}: ${line(l.move)}`)).toEqual(['u = cos(x): ∫ −(1 − u^2)/(u^4) du']);
+  });
+  it('√((1 + x)/(1 − x)) is (1 + x)/√(1 − x²)', () => expect(T(otherHalf(P('int sqrt((1+x)/(1-x)) dx'), null))).toBe('∫ (1 + x)/sqrt(1 − x^2) dx'));
+  it('a power lowered beside something else, twice an angle opened, a triangle under a power', () => {
+    const [e, I] = of('int x sin(x)^2 dx');
+    expect(insideShapes(e, I.id, 'int').map(s => [s.key, line(s.move)])).toEqual([['w', '∫ x(1/2 − cos(2x)/2) dx']]);
+    expect(waysFor(...of('int sin(2x)/cos(x) dx')).map(w => [w.key, line(w.move)])).toContainEqual(['w', '∫ 2 sin(x) dx']);
+    expect(waysFor(...of('int 1/(x^2+a^2)^2 dx')).map(w => [w.key, w.name])).toEqual([['t', 'x = a tan(θ)']]);
   });
 });

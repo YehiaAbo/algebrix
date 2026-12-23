@@ -462,7 +462,7 @@ function expandInside(e: Eq, t: Node, all = false): Checked | null {
   if (a && a.k === 'frac' && a.num.k === 'add') { const d = a.den; a = add(a.num.terms.map(x => frac(x, cloneFresh(d)))); }
   if (!a || a.k !== 'add') return null;
   const plain = simplify(a, h);
-  const r = checked(e, { eq: replace(e, t.arg.id, plain.k === 'add' ? { ...plain, terms: plain.terms.map(asWritten) } : plain) as Eq, label: 'multiply out the inside', hints: h, factor: one, select: null });
+  const r = checked(e, { eq: replace(e, t.arg.id, plain.k === 'add' ? { ...plain, terms: plain.terms.map(t => (t.k === 'neg' ? { ...t, arg: asWritten(t.arg) } : asWritten(t))) } : plain) as Eq, label: 'multiply out the inside', hints: h, factor: one, select: null });
   return isErr(r) ? null : r;
 }
 

@@ -14,7 +14,7 @@ import { fold } from './goals';
 import { toText } from './print';
 import { letters, toDifferentials, hasDifferentials, integrateDifferentials } from './leibniz';
 import { splitXY } from './ode';
-import { signedInf, endDepends, asWritten, endOf, powersOf } from './integrate';
+import { signedInf, endDepends, allIn, asWritten, endOf } from './integrate';
 import { expandAll } from './rewrite';
 import { finishCalc } from './calcmoves';
 import { fnTemplate, inverseOf, wrapNode } from './wrap';
@@ -399,7 +399,7 @@ export function changeVariable(e: Eq, T: Int, src: Eq, dX: string, dW: string, n
     const inW = (n: Node) => (named.g ? swapAll(n, copiesOf(n, named.g), () => sym(W)) : n);
     integrand = tidy(mul([fresh(inW(T.arg)), fresh(inW(cloneFresh(ratio)))]));
     // x² is u − 1 for u = x² + 1, on both sides of 0, where x = √(u − 1) is not
-    if (dependsOn(integrand, X) && named.g) { const all = tidy(powersOf(integrand, named.g, X, W)); if (!dependsOn(all, X)) integrand = all; }
+    if (dependsOn(integrand, X) && named.g) { const slope = derivative(named.g, X); integrand = (slope && allIn(T.arg, named.g, tidy(slope), X, W)) ?? integrand; }
     if (dependsOn(integrand, X) && named.h) integrand = tidy(substitute(integrand, X, named.h));
     if (dependsOn(integrand, X)) return { error: `Couldn't write the integral all in ${W}: ${X} is left over. Name ${W} the other way round (${X} = …${W}…).` };
   }

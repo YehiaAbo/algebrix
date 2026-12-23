@@ -106,6 +106,8 @@ lim (1 + 1/n)ⁿ · lim (eˣ − 1 − x)/x² · x + 1/x = 3, find x³ + 1/x³ �
 | Shift + ↑ on ∫ u²(1 − u²) du: "no rule fits, expand it under Tab" | it knew what to do and left it to you | it multiplies out (the bar says so), then a rule a press |
 | 2 ∫ … dw/2 after a number came out | it didn't look below | it meets the number below |
 | (2u^(5/2)/5 − 8u^(3/2)/3)/2 + C stayed after s | a number under a sum went into the sum only by Tab | fractions over a number: s puts it in, x³/6 − 2x/3 |
+| 110 integrals in the style of Stewart, chapter 7: on 10 of them C had nothing a book would do | each trick looked for one shape only | x e^(2x)/(1 + 2x)² and x ln x/√(x² − 1) by parts, tan x/cos³ x with u = cos x, x sin² x lowered, sin 2x opened, 1/(x² + a²)² as a triangle, √((1 + x)/(1 − x)) times its top |
+| by parts left (e^(2x) + 2x e^(2x))/(2(1 + 2x)) to do | the slope brings back what stands below, and nothing cancelled it | ∫ e^(2x)/2 dx |
 | the list of functions said every equation again, and ran out of its panel | f_x and f′ were functions of their own there | only the ones you defined, set as on the page |
 | the name of the last move stood on the box that p opened | nothing told it to go | it makes way for a menu or a box |
 | x·x after the ends go in reads xx | what is typed as xx has to stay xx | open |
