@@ -45,7 +45,7 @@ import { unknowns } from '../engine/calculus';
 import { fitting, keysOf, longName } from '../engine/letters';
 import { odeKind } from '../engine/ode';
 import { letterCard, fnCard, mathEl, kindOf, eqRows } from './railinfo';
-import { asPrime, hasDifferentials, slopeVar } from '../engine/leibniz';
+import { asPrime, hasDifferentials, ratesIn, slopeVar, solvable } from '../engine/leibniz';
 import { TreeView, TreeBig, HeadInfo } from './treeview';
 import { treeOf, goto, here, visibleAt, between } from './tree';
 import { cameFrom } from '../engine/trace';
@@ -534,7 +534,7 @@ export class App {
     const h = this.mode === 'hub' ? this.hub : null, key = !h ? 'f' : h.given ? ';' : h.calc ? 'C' : 'Tab', cap = `<kbd${key === 'Tab' ? ' class="wide"' : ''}>${key}</kbd>`;
     const hint = (keys: string, what: string) => `<span class="hint">${keys} ${what}</span>`;
     if (h?.awaitVar) {
-      const typed = h.pending ?? '', { left, whole } = fitting(unknowns(this.eq), typed), take = h.letter ?? whole;
+      const typed = h.pending ?? '', { left, whole } = fitting(solvable(this.eq), typed), take = h.letter ?? whole;
       if (!typed && !take) return '<span class="hint">Solve for which letter? Press it.</span>' + hint('<kbd>Esc</kbd>', 'back');
       const nm = (v: string) => `for <span class="nm">${varHtml(v)}</span>`;
       const next = typed && !h.letter ? left.filter(v => v !== whole).slice(0, 4).map(v => hint(`<kbd>${keysOf(v)[typed.length] ?? ''}</kbd>`, nm(v))).join('') : '';
@@ -1023,10 +1023,8 @@ export class App {
   /** the one rate (dy/dt) left in an equation of values at an instant, the only unknown in it */
   instantRate(): string | null {
     if (this.slot?.steps[0].rule !== 'put in a value' || relOf(this.eq) !== '=') return null;
-    const rates = new Set<string>();
-    walk(this.eq, n => { if (n.k === 'frac' && n.num.k === 'sym' && n.den.k === 'sym' && isDiff(n.num.name) && isDiff(n.den.name)) rates.add(`${n.num.name}/${n.den.name}`); });
-    const loose = symbols(this.eq).filter(w => !isDiff(w));
-    return rates.size === 1 && !loose.length ? [...rates][0] : null;
+    const rates = ratesIn(this.eq);
+    return rates.length === 1 && symbols(this.eq).every(isDiff) ? rates[0] : null;
   }
 
   solveKey() {

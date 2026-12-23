@@ -13,7 +13,7 @@ import { ungroup } from './select';
 import { toText } from './print';
 import { Node, Eq, crossHeld, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, dotted, setApart, logBase } from './ast';
 import { isNeg, absOf } from './terms';
-import { ACCENTS, GREEK, TAILS, alphabetLatex, inAlphabet, letterAt, nameParts, wordUnder } from './letters';
+import { ACCENTS, GREEK, TAILS, alphabetLatex, inAlphabet, letterAt, nameParts, partialName, wordUnder } from './letters';
 import { OPERATORS, parseEquation } from './parse';
 
 const FROM_GREEK = Object.fromEntries(Object.entries(GREEK).map(([g, w]) => [w, g]));
@@ -291,7 +291,8 @@ function conv(ts: Tok[]): string {
       const a = slot(group(i + 1)), b = slot(group(i + 2)); i += 2;
       // Leibniz: d/dx, dy/dx, d²y/dx², ∂/∂x stay the notation they are
       if (LEIB_TOP.test(a) && LEIB_BOT.test(b)) { push(` ${a}/${b.replace(" ", "")} `); continue; }
-      push(`((${a})/(${b}))`);
+      const slope = partialName(a, b);
+      push(slope ? ` ${slope.replace(/_(.+)/, '_{$1}')} ` : `((${a})/(${b}))`);
       continue;
     }
     // \begin{bmatrix} a & b \\ c & d \end{bmatrix}: [a, b; c, d], and |…| around one is its determinant

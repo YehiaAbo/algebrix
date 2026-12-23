@@ -226,6 +226,16 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
     return /^(?:d|\\partial|d\^\{?2\}?|d[a-zA-Z]|d\^\{?2\}?[a-zA-Z])$/.test(top) && /^(?:d[a-zA-Z]|\\partial[a-zA-Z])(?:\^\{?2\}?)?$/.test(bottom) ? cmd : null;
   };
 
+  /** 2x dx/dt: / took all of 2x dx on top, but over a dt only dx goes there, so 2x steps out in front */
+  const rateAlone = (): boolean => {
+    const w = where();
+    if (w?.seq !== '\\frac' || !w.upper || !atEnd() || !/^(?:d|\\partial)[a-zA-Z]$/.test(w.block.latex().replace(/\s/g, ''))) return false;
+    const m = /^(.*\S)\s*((?:d|\\partial)\s*[a-zA-Z])$/.exec((w.cmd.ends[-1] as MQNode).latex().trim()), bottom = w.block.latex();
+    if (!m || /\\$/.test(m[1])) return false;
+    leave(w.cmd); mq.keystroke('Shift-Left'); mq.write(`${m[1]}\\frac{${m[2]}}{${bottom}}`); mq.keystroke('Left');
+    return true;
+  };
+
   /** standing under an ∫ or ∮ in the name of a curve, with nothing over it: ∫_C, ∮_γ, ∫_{C_1} */
   const along = (w: NonNullable<ReturnType<typeof where>>) => /^\\o?int$/.test(w.seq) && w.lower && !(w.cmd.ends[1] as MQNode).latex().trim() && CURVE.test(w.block.latex().replace(/\s/g, ''));
 
@@ -373,6 +383,7 @@ export function mathField(host: HTMLElement, opts: FieldOptions = {}): MathField
     // in a subscript (lim x → 0⁺), - and + belong to it
     if ((t === '-' || t === '+') && limSub) { mq.write(t); return; }
     mq.typedText(t);
+    if (/[a-zA-Z]/.test(t)) edit(rateAlone);
     // lim takes the cursor under it at once
     if (t === 'm' && /\\lim\s*$/.test(before())) mq.cmd('_');
   }

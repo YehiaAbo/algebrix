@@ -13,7 +13,7 @@ import { walk } from '../engine/ast';
 import { sound } from './sound';
 import { $, Tech, Hub, escapeHtml, varHtml } from './shared';
 import { fitting, keysOf } from '../engine/letters';
-import { unknowns } from '../engine/calculus';
+import { solvable } from '../engine/leibniz';
 import type { Form } from '../engine/forms';
 import { areCases } from './sheet';
 import { appearsIn } from '../engine/general';
@@ -180,9 +180,13 @@ function showHub(app: App, h: Hub) {
   app.renderHints();
 }
 
+/** y′, z_x, dy/dx */
+const isSlope = (v: string) => /[′″‴]$|^[a-zA-Z]_[xyzt]+$|^d.+\/d.+$/.test(v);
 export function askVar(this: App) {
   if (!this.hub) return;
   this.hub.awaitVar = true;
+  // a slope in the line is what it is solved for: Enter takes it
+  this.hub.letter = solvable(this.eq).find(isSlope);
   this.hub.sticky = true;
   this.hub.menu = { ...this.hub.menu, sticky: true };
   sound.tick(2);
@@ -200,7 +204,7 @@ export function hubKey(this: App, e: KeyboardEvent): unknown {
   if (e.repeat) return;
   if (h.awaitVar) {
     if (['Shift', 'Control', 'Alt', 'Meta'].includes(k)) return;
-    const vars = unknowns(this.eq), was = h.pending ?? '';
+    const vars = solvable(this.eq), was = h.pending ?? '';
     const pick = (v: string, rest = '') => { this.closeHub(false); this.unread = { keys: rest, till: performance.now() + 400 }; return this.solveFor(v); };
     if (k.length > 1 && vars.includes(k)) return pick(k);
     // ← → from one to the next, Enter takes it
@@ -690,10 +694,10 @@ export function renderHub(this: App) {
     return;
   }
   if (h.awaitVar) {
-    const left = fitting(unknowns(this.eq), h.pending ?? '').left;
+    const left = fitting(solvable(this.eq), h.pending ?? '').left;
     const row = document.createElement('div');
     row.className = 'hub-row';
-    row.innerHTML = `<span class="hub-title">Solve for</span>` + unknowns(this.eq).map(v => `<button class="chip var${left.includes(v) ? '' : ' off'}${v === h.letter ? ' at' : ''}" data-k="${v}"><kbd><span class="nm">${varHtml(v)}</span></kbd></button>`).join('');
+    row.innerHTML = `<span class="hub-title">Solve for</span>` + solvable(this.eq).map(v => `<button class="chip var${left.includes(v) ? '' : ' off'}${v === h.letter ? ' at' : ''}" data-k="${v}"><kbd><span class="nm">${varHtml(v)}</span></kbd></button>`).join('');
     host.append(row);
   } else {
     const spec = hubSpec(this, h), st = h.menu;

@@ -7,6 +7,7 @@ import { polyOf } from '../engine/rewrite';
 import { setDomains, Domain } from '../engine/moves';
 import { toText } from '../engine/print';
 import { sameEverywhere } from '../engine/general';
+import { isLeibniz, ratesIn } from '../engine/leibniz';
 import { isErr, solvedFor, checked, Checked, CheckedResult, introduced } from '../engine/moves';
 import { newHints } from '../engine/simplify';
 import { absorbConstant, shareExponential, renameConstant } from '../engine/ode';
@@ -26,12 +27,11 @@ import type { App } from './app';
 export function solveFor(this: App, v: string) {
   const rel = relOf(this.eq);
   if (rel === 'expr') { this.refuse('An expression has nothing to solve. Add “= …” to make it an equation.'); return; }
-  // a rate at one instant (12 + 8 dy/dt = 0): solved for like a letter, and it stays written dy/dt
-  const rate = /^(d.+)\/(d.+)$/.exec(v);
-  if (rate) {
-    const isRate = (n: Node) => n.k === 'frac' && n.num.k === 'sym' && n.num.name === rate[1] && n.den.k === 'sym' && n.den.name === rate[2];
-    const there = (n: Node): Node => (isRate(n) ? sym(v, n.id) : withChildren(n, children(n).map(there)));
-    const back = (n: Node): Node => (n.k === 'sym' && n.name === v ? frac(sym(rate[1]), sym(rate[2]), n.id) : withChildren(n, children(n).map(back)));
+  // a rate (12 + 8 dy/dt = 0): solved for like a letter, and it stays written dy/dt, and so do the others in the line
+  const rates = ratesIn(this.eq);
+  if (rates.includes(v)) {
+    const there = (n: Node): Node => (isLeibniz(n) ? sym(toText(n), n.id) : withChildren(n, children(n).map(there)));
+    const back = (n: Node): Node => { const r = n.k === 'sym' && rates.includes(n.name) ? n.name.split('/') : null; return r ? frac(sym(r[0]), sym(r[1]), n.id) : withChildren(n, children(n).map(back)); };
     const r = isolate(there(this.eq) as Eq, v);
     if (!Array.isArray(r)) { this.refuse(r.error); return; }
     if (!r.length) { this.refuse(`Already solved for ${v}.`); return; }

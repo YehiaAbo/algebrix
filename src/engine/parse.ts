@@ -13,7 +13,7 @@ const isFnName = (name: string): boolean => FUNC_NAMES.includes(name) || DEFS.ha
 /** Φ(x), 𝔼(X), ℒ(f), f̂(ξ), g₁(x): letters papers write functions with (Δ aside: Δ(x + 1) is a product) */
 const ofFunctions = (name: string): boolean => { const p = nameParts(name); return !!p && !p.delta && (/^[ΓΘΛΞΦΨ]$/.test(p.base) || p.base !== 'Ω' && !!alphabetLatex(p.base) && !vectorName(p.base) || (!!p.accent || !!p.sub) && FUNC_NAMES.includes(p.base)); };
 import { negate, gcd, isNeg } from './terms';
-import { LETTERISH, alphabetLatex, ONE, letterAt, nameParts, subscript, vectorName } from './letters';
+import { LETTERISH, alphabetLatex, ONE, letterAt, nameParts, partialName, subscript, vectorName } from './letters';
 import { simplify, newHints } from './simplify';
 import { toText } from './print';
 
@@ -97,8 +97,39 @@ function named(s: string): { name: string; length: number } | null {
   return { name: `${sign}_${on} ${toText(parts.length > 1 ? add(parts) : parts[0])}`, length: m[0].length + length };
 }
 
+/** the dx or dy that closes an ∫ */
+const isD = (t: Tok | undefined) => t?.t === 'op' && /^d:[^(]/.test(t.v);
+const isOp = (t: Tok | undefined, v: string) => t?.t === 'op' && t.v === v;
+/** ∫ (x dx)/(x² + 1), \\frac{dx}{x}: a d written on top of the fraction goes after it, ∫ x/(x² + 1) dx,
+ *  and one at the end of a bracket after the bracket, ∫ (2x) dx */
+function dsBelow(ts: Tok[]): Tok[] {
+  const closeOf = (at: number) => { let open = 0, k = at; for (; k < ts.length; k++) { if (isOp(ts[k], '(') || isOp(ts[k], '{')) open++; else if ((isOp(ts[k], ')') || isOp(ts[k], '}')) && !--open) break; } return k; };
+  for (let a = 0; a < ts.length; a++) {
+    const inFrac = isOp(ts[a], '{') && ts[a - 1]?.t === 'cmd' && /^[dt]?frac$/.test(ts[a - 1].v);
+    if (!inFrac && !isOp(ts[a], '(')) continue;
+    const shut = closeOf(a);
+    if (!isD(ts[shut - 1]) || ['/', '^', '_'].some(o => isOp(ts[a - 1], o))) continue;
+    // (∫ x dx)/2 keeps its own
+    const inside = ts.slice(a + 1, shut), spare = inside.filter(isD).length - inside.filter(t => t.t === 'cmd' && t.v === 'int').length;
+    let from = shut; while (shut - from < spare && isD(ts[from - 1])) from--;
+    // (nothing but a dx in a plain bracket is one still being typed)
+    const over = inFrac || isOp(ts[shut + 1], '/');
+    if (from === shut || (from === a + 1 && !over)) continue;
+    const after = (at: number) => (isOp(ts[at], '(') || isOp(ts[at], '{') ? closeOf(at) : at);
+    let end = inFrac ? after(shut + 1) : isOp(ts[shut + 1], '/') ? after(shut + 2) : shut;
+    if (isOp(ts[end + 1], '^')) end = after(end + 2);
+    const ds = ts.slice(from, shut), top = ts.slice(a + 1, from);
+    ts = [...ts.slice(0, a + 1), ...(top.length ? top : [{ t: 'num', v: '1' } as Tok]), ...ts.slice(shut, end + 1), ...ds, ...ts.slice(end + 1)];
+    a = -1; // (and out of the bracket around it)
+  }
+  return ts;
+}
+
+const UP = '(?:\\^?[({]?[23][)}]?|[²³])?', OF = `∂ ?[a-zA-Zα-ω]${UP} ?`;
+const PARTIAL = new RegExp(`^(\\(∂${UP} ?[a-zA-Zα-ω]\\)|∂${UP} ?[a-zA-Zα-ω])\\/(\\((?:${OF})+\\)|(?:${OF})+)`, 'u');
+const D_GREEK = /(?<![a-zA-Z\\])((?:d[a-zA-Z])*d)(theta|phi|psi|rho|sigma|tau|alpha|beta|gamma|lambda|omega)(?![a-zA-Z])/g;
 function tokenize(src: string): Tok[] {
-  const s = plain(src).replace(/\\?binom(?=\s*\()/g, 'C');
+  const s = plain(src).replace(/\\?binom(?=\s*\()/g, 'C').replace(D_GREEK, (_, d: string, g: string) => d + GREEK[g]);
   const out: Tok[] = [];
   let i = 0;
   // integrals still waiting for their dx
@@ -113,6 +144,9 @@ function tokenize(src: string): Tok[] {
     const cal = prevLetter ? null
       : /^(?:d\/d|\\frac\{d\}\{d)([a-zA-Zα-ω])\}?/.exec(rest) ?? /^(?:d\^2\/d|d²\/d|\\frac\{d\^\{?2\}?\}\{d)([a-zA-Zα-ω])(?:\^\{?2\}?|²)\}?/.exec(rest);
     if (cal) { out.push({ t: 'cmd', v: `${/2|²/.test(cal[0]) ? 'deriv2' : 'deriv'}:${cal[1]}` }); i += cal[0].length; continue; }
+    // ∂z/∂x, however its brackets fall, is z_x
+    const pz = PARTIAL.exec(rest), slope = pz && partialName(pz[1], pz[2]);
+    if (slope) { out.push({ t: 'id', v: slope }); i += pz![0].length; continue; }
     const par = /^(?:∂\/∂|\\frac\{\\partial\}\{\\partial ?)([a-zA-Zα-ω])\}?/.exec(rest);
     if (par) { out.push({ t: 'cmd', v: `pderiv:${par[1]}` }); i += par[0].length; continue; }
     // ∇· and ∇× (or div, curl) before plain ∇
@@ -259,7 +293,7 @@ function tokenize(src: string): Tok[] {
     else throw new ParseError(`I don't know the symbol “${c}”.`);
     i++;
   }
-  return out;
+  return out.some(isD) ? dsBelow(out) : out;
 }
 
 /** the letter an integral against d(g) is in: the one g holds, the one it shares with f when it holds several */

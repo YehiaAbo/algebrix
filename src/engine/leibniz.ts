@@ -6,6 +6,7 @@ import { Node, Eq, Env, runs, runsIn, sym, num, frac, pow, mul, eq, find, replac
 import { simplify, newHints } from './simplify';
 import { checked, MoveOk, CheckedResult } from './moves';
 import { splitXY } from './ode';
+import { unknowns } from './calculus';
 import { toText } from './print';
 
 const one = () => 1;
@@ -14,6 +15,18 @@ const S = (n: Node) => simplify(n, newHints());
 /** dy/dx as a fraction of two differentials */
 export const isLeibniz = (n: Node): n is Node & { k: 'frac' } =>
   n.k === 'frac' && n.num.k === 'sym' && isDiff(n.num.name) && n.den.k === 'sym' && isDiff(n.den.name) && n.num.name !== n.den.name;
+
+/** the rates written in it, dy/dt as one thing */
+export function ratesIn(e: Eq): string[] {
+  const out = new Set<string>();
+  walk(e, n => { if (isLeibniz(n)) out.add(toText(n)); });
+  return [...out];
+}
+/** what a line can be solved for: its rates whole (never dy and dt apart), then its letters */
+export function solvable(e: Eq): string[] {
+  const rates = ratesIn(e), within = new Set(rates.flatMap(r => r.split('/')));
+  return [...rates, ...unknowns(e).filter(v => !within.has(v))];
+}
 
 /** which letter is the function (y) and which the variable (x): from y′, dy/dx, or dy and dx */
 export function letters(e: Eq): { y: string; x: string } | null {

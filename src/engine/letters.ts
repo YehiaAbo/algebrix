@@ -110,6 +110,14 @@ export const upright = (c: string) => /^[ΓΔΘΛΞΦΨΩ∅∞]$/.test(c) || BA
 /** a word under a name (x_max, v_rms), which stands upright; a_ijk has three indices */
 export const wordUnder = (sub: string) => /^[a-zA-Z]{3,}$/.test(sub) && !/^[ijklmn]+$/.test(sub);
 
+/** ∂z/∂x is z_x, ∂²z/∂x² is z_xx, ∂²z/∂x∂y is z_yx (the letter beside z was first); null when it isn't one */
+export function partialName(top: string, bottom: string): string | null {
+  const t = /^∂(?:\^?\{?([23])\}?|([²³]))?([a-zA-Zα-ω])$/u.exec(top.replace(/[\s()]/g, '')), of = bottom.replace(/[\s()]/g, '');
+  if (!t || !/^(?:∂[a-zα-ω](?:\^?\{?[23]\}?|[²³])?)+$/u.test(of)) return null;
+  const by = [...of.matchAll(/∂([a-zα-ω])(?:\^?\{?([23])\}?|([²³]))?/gu)].map(m => m[1].repeat(Number(m[2] ?? (m[3] === '²' ? 2 : m[3] ? 3 : 1)))).reverse().join('');
+  return by.length === Number(t[1] ?? (t[2] === '²' ? 2 : t[2] ? 3 : 1)) ? `${t[3]}_${by}` : null;
+}
+
 /** what is written small under a name, as a name keeps it: letters and digits bare, anything longer in braces */
 export const subscript = (s: string): string => {
   const t = s.replace(/\s+/g, '').replace(/−/g, '-').replace(/_\{([^{}])\}/gu, '_$1');
