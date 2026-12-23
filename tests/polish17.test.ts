@@ -167,7 +167,7 @@ describe('every solution of a trig equation', () => {
     ['sin(2x) = 1/2', 'x = π/12 + kπ or x = 5π/12 + kπ'],
     ['cos(x) = 1', 'x = 2kπ'],
     ['sin(x) = 1', 'x = π/2 + 2kπ'],
-    ['cos(3x - 1) = 0', 'x = 1/3 + π/6 + 2kπ/3 or x = 1/3 − π/6 + 2kπ/3'],
+    ['cos(3x - 1) = 0', 'x = 1/3 + π/6 + 2kπ/3 or x = −π/6 + 1/3 + 2kπ/3'],
   ])('%s: %s', (src, want) => expect(every(src)).toBe(`every solution: ${want}, for any whole number k`));
 });
 
