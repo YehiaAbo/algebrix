@@ -420,7 +420,7 @@ export function intStep(e: Eq, sel: string | null): CheckedResult {
   const first = insideFirst(e, T);
   if (first) return first;
   const wrap = (F: Node): Node => (def ? at(v, F, fresh(T.lo!), fresh(T.hi!)) : F);
-  const piece = (w: Node): Node => { const q = quick(w, v); return q ? wrap(q.F) : int(v, fresh(w), T.lo && fresh(T.lo), T.hi && fresh(T.hi)); };
+  const piece = (w: Node): Node => { const q = quick(w, v); return q ? wrap(q.F) : w.k === 'frac' && !dependsOn(w.den, v) ? over(piece(w.num), w.den) : int(v, fresh(w), T.lo && fresh(T.lo), T.hi && fresh(T.hi)); };
   const u = T.arg;
   let next: Node, label: string;
   // |g| between bounds: split where g changes sign, then on each piece |g| is g or −g
@@ -981,6 +981,8 @@ export function plugBounds(e: Eq, sel: string | null): CheckedResult {
     return ks.length ? withChildren(n, ks.map(zeroPow)) : n;
   };
   const next = plus(zeroPow(side(A.hi, true, '-')), times(num(-1), zeroPow(side(A.lo, false, '+'))));
-  return checked(e, { eq: replace(e, A.id, next), label: 'plug in the bounds', hints: newHints(), factor: one, select: next.id, rule: 'fundamental theorem', conditions });
+  // the aim takes in what it stands over: ([…])/2, so that s has all of it
+  const under = findPath(e, A.id)?.at(-2);
+  return checked(e, { eq: replace(e, A.id, next), label: 'plug in the bounds', hints: newHints(), factor: one, select: under?.k === 'frac' && under.num.id === A.id ? under.id : next.id, rule: 'fundamental theorem', conditions });
 }
 const limOf = (A: At, b: Node): Node => lim(A.v, fresh(b), fresh(A.arg));

@@ -6,6 +6,7 @@ import { toText } from '../src/engine/print';
 import { walk, find, Eq } from '../src/engine/ast';
 import { applyMove, isErr } from '../src/engine/moves';
 import { opensAs, shiftVertical } from '../src/engine/levels';
+import { plugBounds } from '../src/engine/integrate';
 import { aimAfter } from '../src/ui/nav';
 
 const aimed = (e: Eq, piece: string) => { let id: string | null = null; walk(e, n => { if (!id && n.k !== 'eq' && toText(n) === piece) id = n.id; }); if (!id) throw new Error(`no ${piece} in ${toText(e)}`); return id; };
@@ -123,6 +124,24 @@ describe('a product of sums under an ∫ is multiplied out first, then a rule a 
   it('to the end', () => expect(steps('int u^2(1 - u^2) du', 4)[3]).toBe('u^3/3 − u^5/5 + C'));
   it('a number comes out before, and meets the one below', () => expect(steps('(int 2w^2(w^2-4) dw)/2', 2)).toEqual(['∫ w^2(w^2 − 4) dw', '∫ (w^4 − 4w^2) dw']));
   it('not where multiplying out leaves no rule', () => expect(steps('int (x+1)e^x dx', 1)[0]).toMatch(/^No rule fits/));
+});
+
+describe('Shift ↑ on ∇, and a number under an ∫ under a number', () => {
+  const steps = (l: string, n: number) => { let e = parseEquation(l, true); return Array.from({ length: n }, () => { const r = shiftVertical(e, null, -1); if (isErr(r)) return r.error; e = r.eq; return toText(e); }); };
+  it('∇f is one slope for each letter, then a rule a press', () => {
+    expect(opensAs(parseEquation('grad(x^2 y)', true), null)).toBe('one slope for each letter');
+    expect(steps('grad(x^2 y)', 3)).toEqual(['⟨∂/∂x(x^2y), ∂/∂y(x^2y)⟩', '⟨2xy, ∂/∂y(x^2y)⟩', '⟨2xy, x^2⟩']);
+  });
+  it('(x/2)/2 opens in one step, and the bounds going in leave all of it aimed', () => {
+    let e = parseEquation('int_0^1 (x/2)/2 dx', true);
+    const open = shiftVertical(e, null, -1);
+    if (isErr(open)) throw new Error(open.error);
+    e = open.eq;
+    expect(toText(e)).toBe('([x^2/2]_{x=0}^{1})/4');
+    const put = plugBounds(e, null);
+    if (isErr(put)) throw new Error(put.error);
+    expect(toText(find(put.eq, put.select!)!)).toBe('(1^2/2 − 0^2/2)/4');
+  });
 });
 
 describe('s never spends a press on what you could not see', () => {

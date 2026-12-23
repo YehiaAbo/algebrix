@@ -1,7 +1,7 @@
 // Shift ↑ / ↓ (user 2026-11-28): a piece on a level of the notation (above or below a bar, a bound)
 // travels; a whole object aimed opens up one level with ↑ (Σ written out, ∫ and d/dx one rule) and
 // closes back with ↓. Each step is the same checked move the C menu plays.
-import { At, Eq, Node, Int, Deriv, Lim, Sum, find, findPath, children, walk, replace, cloneFresh, int, deriv, partial, add } from './ast';
+import { At, Eq, Grad, Node, Int, Deriv, Lim, Sum, find, findPath, children, walk, replace, cloneFresh, int, deriv, partial, add } from './ast';
 import { applyMove, checked, CheckedResult, isErr } from './moves';
 import { newHints } from './simplify';
 import { writeOutDots, moreTerms, foldBack } from './series';
@@ -10,7 +10,7 @@ import { toText } from './print';
 import { plugIn } from './limits';
 import { ENDS_HOLD } from './nested';
 import { otherOrder, polarFits, toPolar } from './regions';
-import { derivStep, isProductOfSums, multipliedOut } from './calcmoves';
+import { derivStep, gradStep, isProductOfSums, multipliedOut } from './calcmoves';
 import { dependsOn } from './calculus';
 
 const holdsDots = (n: Node) => (n.k === 'add' || n.k === 'mul') && (n.k === 'add' ? n.terms : n.factors).some(t => t.k === 'sum' && t.dots);
@@ -33,7 +33,8 @@ function openClose(e: Eq, sel: string | null, dir: -1 | 1): CheckedResult | null
   if (!t) return null;
   // [F] from a to b left by the last ∫: ↑ puts the bounds in, F(b) − F(a)
   if (t.k === 'at') return up ? aimAt(e, node, plugBounds(e, t.id)) : closed('This');
-  if (!up) return closed(t.k === 'int' ? 'This integral' : t.k === 'lim' ? 'This limit' : 'This derivative');
+  if (!up) return closed(t.k === 'int' ? 'This integral' : t.k === 'lim' ? 'This limit' : t.k === 'grad' ? 'This ∇' : 'This derivative');
+  if (t.k === 'grad') return aimAt(e, node, gradStep(e, t.id));
   const r = aimAt(e, node, t.k === 'lim' ? plugIn(e, t.id) : pureRule(e, t));
   if (!isErr(r) || t.k !== 'int') return r;
   // (x² + y² in it: no rule in x and y, but there is one in r)
@@ -42,14 +43,14 @@ function openClose(e: Eq, sel: string | null, dir: -1 | 1): CheckedResult | null
 }
 
 /** the sign of calculus in a piece to do next: the first one, but in ∫∫ what is inside comes first, and its bounds */
-export function nextSign(node: Node): Int | Deriv | Lim | At | null {
+export function nextSign(node: Node): Int | Deriv | Lim | At | Grad | null {
   const first = (n: Node, ks: string[]) => { let hit: Node | null = null; walk(n, m => { if (!hit && ks.includes(m.k)) hit = m; }); return hit as Node | null; };
-  let t = first(node, ['int', 'deriv', 'lim']) ?? first(node, ['at']);
+  let t = first(node, ['int', 'deriv', 'lim', 'grad']) ?? first(node, ['at']);
   // (∫ of a derivative is read off as it stands)
   while (t?.k === 'int') { const inside = first(t.arg, ['int']) ?? first(t.arg, ['at']) ?? first(t.arg, ['lim']) ?? (t.arg.k === 'deriv' ? null : first(t.arg, ['deriv'])); if (!inside) break; t = inside; }
   // (a limit of a derivative, as L'Hôpital leaves it: the derivative first)
   if (t?.k === 'lim') t = first(t.arg, ['deriv']) ?? t;
-  return t as Int | Deriv | Lim | At | null;
+  return t as Int | Deriv | Lim | At | Grad | null;
 }
 
 /** the sign a piece fills: the whole of what stands under an ∫, a lim, a d/dx or a Σ */
@@ -67,6 +68,7 @@ export function opensAs(e: Eq, sel: string | null): string | null {
   if (n.k === 'sum') return 'written out';
   if (n.k === 'at') return 'the bounds go in';
   if (n.k === 'lim') return `${n.v} is ${toText(n.to)}`;
+  if (n.k === 'grad') return n.op ? null : 'one slope for each letter';
   const first = n.k === 'int' ? beforeRules(n.arg) : null;
   if (first) return first.label;
   if (n.arg.k === 'add' && !(n.k === 'int' && !dependsOn(n.arg, n.v))) return n.k === 'int' ? 'one ∫ for each term' : 'one d/dx for each term';
