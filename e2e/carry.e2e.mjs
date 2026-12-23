@@ -66,11 +66,18 @@ export const tests = {
     await load('[1 2 | 5; 3 4 | 6]');
     await lift(0, 0);
     let q = await entry(1, 0);
+    // what is added flies down from the row it comes from, over the matrix (watched frame by frame: it is over in a moment)
+    await p.evaluate(() => {
+      const seen = window.flew = new Map(), look = () => {
+        const S = document.querySelector('#stage').getBoundingClientRect(), all = window.algebrix.stage.box('eq');
+        for (const g of document.querySelectorAll('.g.carry')) { const r = g.getBoundingClientRect(); seen.set(g, r.top - S.top > all.y - 70 && r.bottom - S.top < all.y + all.h + 40 && r.left - S.left > all.x - 40 && r.right - S.left < all.x + all.w + 40); }
+        if (window.flew === seen) requestAnimationFrame(look);
+      };
+      look();
+    });
     await p.mouse.move(q.x, q.y, { steps: 5 });
-    await wait(120);
-    // what is added flies down from the row it comes from, over the matrix
-    const flying = await p.evaluate(() => { const S = document.querySelector('#stage').getBoundingClientRect(), all = window.algebrix.stage.box('eq'); return [...document.querySelectorAll('.g.carry')].map(g => { const r = g.getBoundingClientRect(); return r.top - S.top > all.y - 70 && r.bottom - S.top < all.y + all.h + 40 && r.left - S.left > all.x - 40 && r.right - S.left < all.x + all.w + 40; }); });
-    // (on a busy machine the first may have landed already)
+    await wait(300);
+    const flying = await p.evaluate(() => { const all = [...window.flew.values()]; window.flew = null; return all; });
     assert(flying.length > 0 && flying.length <= 3 && flying.every(Boolean), `the row's numbers on their way, at the matrix: ${flying}`);
     assert(await shown(p) === '[1, 2 ¦ 5; 0, −2 ¦ −9]', `the row is cleared while it is held: ${await shown(p)}`);
     await p.mouse.up();
