@@ -188,6 +188,15 @@ export function formsFor(e: Eq, sel: string | null): Form[] {
   at('exact value', () => exactTrig(target)?.node ?? null);
   at('one root', h => oneRoot(target, h));
   at('sum of squares', () => asSquares(target));
+  // one of several that go together: aimed at one e of eˣ·eʸ, or one log of a sum, the join is there too, without going up first
+  const over = findPath(e, target.id)?.at(-2);
+  if (over && (over.k === 'mul' || over.k === 'frac' || over.k === 'add')) {
+    const join = (name: string, make: (h: Hints) => Node | null) => { const h = newHints(), r = out.some(x => x.name === name) ? null : make(h); if (r) push(name, replace(e, over.id, r), h, one, r.id); return !!r; };
+    join('powers combined', h => (target.k === 'pow' || target.k === 'sym' ? joinPowers(over, n => simplify(n, h)) : null));
+    const both = target.k === 'fn' && over.k === 'add' ? combineLogs(over) : null;
+    if (both && join('one log', h => simplify(both.n, h))) { const f = out.find(x => x.name === 'one log'); if (f) f.conditions = both.conditions; }
+    join('one root', h => (target.k === 'sqrt' ? oneRoot(over, h) : null));
+  }
   // after the named rules, so a rule that also simplifies (ln 2^x → x ln 2) keeps its own name and key
   at('simplified', h => { const r = simplify(target, h); return key(r) === key(target) ? null : r; });
   at('long division', () => longDivide(target));

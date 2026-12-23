@@ -106,4 +106,10 @@ describe('letters in the exponent', () => {
     expect(formOf('8/2^x = 4', '8/(2^x)', 'powers combined')).toBe('2^(3 − x) = 4');
     expect(formOf('5*2^x*2^y = 4', '5·2^x·2^y', 'powers combined')).toBe('5·2^(x + y) = 4');
   });
+  it('with only one of them aimed too, and one of two logs or roots', () => {
+    expect(formOf('5*e^(-x^2)*e^(-y^2) = 4', 'e^(−x^2)', 'powers combined')).toBe('5e^(−x^2 − y^2) = 4');
+    expect(formOf('e^(2x)/e^y = 4', 'e^(2x)', 'powers combined')).toBe('e^(2x − y) = 4');
+    expect(formOf('ln(x) + ln(x + 1) = 4', 'ln(x)', 'one log')).toBe('ln(x(x + 1)) = 4');
+    expect(formOf('sqrt(x) sqrt(x + 1) = 4', 'sqrt(x)', 'one root')).toBe('sqrt(x^2 + x) = 4');
+  });
 });

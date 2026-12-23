@@ -379,11 +379,20 @@ function swinging(f: (x: number) => number, a: number): number {
 
 /** quad, and for waves out to ∞ (where halving the step never settles) the cut-off sum */
 function outTo(f: (x: number) => number, a: number, b: number, wavy: boolean): number {
+  if (!wavy && (stays(f, b) || stays(f, a))) return NaN;
   const v = quad(f, a, b);
   if (!wavy || !Number.isNaN(v) || (Number.isFinite(a) && Number.isFinite(b)) || a >= b) return v;
   if (Number.isFinite(a)) return swinging(f, a);
   const back = (x: number) => f(-x);
   return Number.isFinite(b) ? swinging(back, -b) : swinging(f, 0) + swinging(back, 0);
+}
+
+/** f does not die away towards an end at ±∞ (a constant, 1/x): there is no area to find, and looking for it asks for a
+ *  thousand values, each an integral itself in an ∫∫ */
+function stays(f: (x: number) => number, end: number): boolean {
+  if (Number.isFinite(end)) return false;
+  const [near, far, out] = [1e3, 1e5, 1e7].map(x => Math.abs(f(Math.sign(end) * x)) * x);
+  return near > 1e-9 && far >= near && out >= far && Number.isFinite(out);
 }
 
 /** how many values one integral may ask for, the ones inside it counted too: ∫∫ of waves out to ∞ would take minutes,

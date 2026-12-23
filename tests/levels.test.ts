@@ -55,6 +55,10 @@ describe('Shift ↑ ↓ open and close', () => {
   it('∫∫: the inside one, its bounds, then the outside one, with the same key', () => {
     expect(press('int_0^1 int_0^1 x y dy dx', '∫_{0}^{1} ∫_{0}^{1} xy dy dx', [-1, -1])).toEqual(['∫_{0}^{1} [xy^2/2]_{y=0}^{1} dx', '∫_{0}^{1} (1^2x/2 − 0^2x/2) dx']);
   });
+  it('an ∫∫ no rule opens, but round about the middle: it says to go round', () => {
+    const r = shiftVertical(parseEquation('int_-inf^inf int_-inf^inf e^(-x^2-y^2) dy dx', true), null, -1);
+    expect(isErr(r) && r.error).toMatch(/C p goes round/);
+  });
   it('what is under the sign, aimed whole, opens the sign; a part of it does not', () => {
     expect(press('int_0^1 3x^2/2 dx', '3x^2/2', [-1, -1])).toEqual(['([x^3]_{x=0}^{1})/2', '(1^3 − 0^3)/2']);
     expect(press('y = lim_(x->2) (x^2 + 1)', 'x^2 + 1', [-1])[0]).toBe('y = 2^2 + 1');

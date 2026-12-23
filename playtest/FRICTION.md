@@ -33,6 +33,14 @@ By hand: `f q`, `d`, `⇧←`, `← ⇧→`, `Tab p`, `b` Enter, `C p`, `C u`, `
 | a message stays through the steps after it | it had its own time, whatever you did | a new step ends what was said about the one before |
 | `⇧↑` once more, with every sign open: a lecture on what ⇧↑ lifts | the message was about the key, not the piece | "Nothing in here opens up any further. s tidies it." |
 
+With only the arrows (26 presses: `f q`, `→ →`, `d`, `⇧←`, `←`, `⇧→`, `Tab p`, `↓`, `b` Enter, `C p`, `C u`, `⇧↑` five times, `s`, `f r`, `s`):
+
+| What annoyed | Why | Now |
+|---|---|---|
+| e^(−x²) pushed in beside e^(−y²): Tab had nothing to put them together until you went ↑ to both | a join looked for its pieces in what was aimed | aimed at one, the others beside it count: powers, logs, roots |
+| `⇧↑` on ∫∫ e^(−x² − y²): "no rule fits, try by parts" | the hint knew one ∫ at a time | it says that `C p` goes round |
+| C on ∫∫ e^(u − y²): a second | an ∫ of a constant out to ∞ was looked for a thousand times | what never dies away has no area, and that takes three looks |
+
 ## In and out again (user, 2026-12-23)
 
 "You can bring it in but if you click the key to make it do the opposite it just switches the integral, you should always be

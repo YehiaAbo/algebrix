@@ -9,7 +9,7 @@ import { intStep, plugBounds, quick } from './integrate';
 import { toText } from './print';
 import { plugIn } from './limits';
 import { ENDS_HOLD } from './nested';
-import { otherOrder } from './regions';
+import { otherOrder, polarFits, toPolar } from './regions';
 import { derivStep } from './calcmoves';
 import { dependsOn } from './calculus';
 
@@ -34,7 +34,11 @@ function openClose(e: Eq, sel: string | null, dir: -1 | 1): CheckedResult | null
   // [F] from a to b left by the last ∫: ↑ puts the bounds in, F(b) − F(a)
   if (t.k === 'at') return up ? aimAt(e, node, plugBounds(e, t.id)) : closed('This');
   if (!up) return closed(t.k === 'int' ? 'This integral' : t.k === 'lim' ? 'This limit' : 'This derivative');
-  return aimAt(e, node, t.k === 'lim' ? plugIn(e, t.id) : pureRule(e, t));
+  const r = aimAt(e, node, t.k === 'lim' ? plugIn(e, t.id) : pureRule(e, t));
+  if (!isErr(r) || t.k !== 'int') return r;
+  // (x² + y² in it: no rule in x and y, but there is one in r)
+  const round = toPolar(e, t.id);
+  return !isErr(round) && polarFits(round) ? { error: 'No rule fits in these letters. C p goes round it instead, with r and θ.' } : r;
 }
 
 /** the sign of calculus in a piece to do next: the first one, but in ∫∫ what is inside comes first, and its bounds */

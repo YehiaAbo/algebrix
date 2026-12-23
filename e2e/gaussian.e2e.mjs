@@ -41,6 +41,26 @@ export const tests = {
     await until(s => s.eq === 'I = sqrt(π)', 'and with √π aimed, s goes on to √(I²)');
   },
 
+  async 'the same with nothing but keys: no piece picked by the test, 26 presses in all'({ load, key, until }) {
+    await load(ONE);
+    await key('f', 'q', 'ArrowRight', 'ArrowRight', 'd');
+    await until(s => /∫.*dx ∫.*dx$/.test(s.eq), 'one ∫ apart');
+    await key('Shift+ArrowLeft', 'ArrowLeft', 'Shift+ArrowRight');
+    await until(s => /e\^\(−x\^2\)e\^\(−y\^2\) dy dx$/.test(s.eq) && s.aim === 'e^(−x^2)', 'both e side by side, the one pushed in aimed');
+    await key('Tab', 'p');
+    await until(s => s.aim === 'e^(−x^2 − y^2)', 'put together from there');
+    await key('ArrowDown', 'b', 'Enter');
+    await until(s => /e\^\(−r\^2\) dy dx$/.test(s.eq), 'r²');
+    await key('c', 'p');
+    await until(s => /dr dθ$/.test(s.eq), 'round');
+    await key('c', 'u');
+    await until(s => /du|re\^u/.test(s.eq), 'u');
+    for (let i = 0; i < 5; i++) await key('Shift+ArrowUp');
+    await until(s => !/∫|lim|\[/.test(s.eq), 'opened, a sign at a time');
+    await key('s', 'f', 'r', 's');
+    await until(s => s.eq === 'I = sqrt(π)', '√π');
+  },
+
   async 'the same by its tricks: C p, C p, C u'({ load, key, until }) {
     await load(ONE);
     await key('c', 'p');
