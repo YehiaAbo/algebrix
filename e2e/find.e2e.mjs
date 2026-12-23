@@ -4,7 +4,10 @@ export const tests = {
     await load('x^2 + 6x + 1 = 0');
     await key('Control+k');
     await until(s => s.mode === 'find', 'the finder opens');
+    const bar = await p.evaluate(() => window.said(document.getElementById('hints')));
+    assert(/try each one/.test(bar), `the bar says how to go through it: ${bar}`);
     await type('complete the square');
+    assert(await p.evaluate(() => window.toText(window.algebrix.peek)) === '(x + 3)^2 − 8 = 0', 'the equation shows the first match');
     const first = await p.evaluate(() => document.querySelector('.fd-row.on')?.textContent ?? '');
     assert(/square/i.test(first), `the first match is the square: ${first}`);
     await key('Enter');
@@ -29,8 +32,13 @@ export const tests = {
     const first = async (line, words) => { await load(line); await key('Control+k'); await type(words); const r = await p.evaluate(() => { const n = document.querySelector('.fd-row'); return n ? `${window.said(n.querySelector('.fd-name'))} ${n.querySelector('.fd-keys').textContent}` : ''; }); await key('Escape'); return r; };
     for (const [line, words, is] of [
       ['x^2 + y^2 = 25', 'derivative', /d\/dx both sides.*Cd/], ['int_0^1 int_x^1 e^(y^2) dy dx', 'swap', /other order.*Cy/], ['int sqrt(9-x^2) dx', 'trig sub', /Ct$/],
-      ['1/x + 1/(x+1) = 2', 'cross multiply', /clear fractions.*Tabd/], ['d/dx(x^3)', 'next step', /power rule.*⇧↑/i], ['x^2 + 6x = 7', 'simplify', /^simplify.*s$/], ['x^2 + 6x = 7', 'square root', /square root of both sides.*fr/],
+      ['1/x + 1/(x+1) = 2', 'cross multiply', /clear fractions.*Tabd/], ['d/dx(x^3)', 'next step', /power rule.*⇧↑/i], ['d/dx(x^3 + sin(x))', 'derivative', /sum rule.*⇧↑/i], ['x^2 + 6x = 7', 'simplify', /^simplify.*s$/], ['x^2 + 6x = 7', 'square root', /square root of both sides.*fr/],
     ]) { const r = await first(line, words); assert(is.test(r), `“${words}” on ${line} finds: ${r}`); }
+    // what is here is never said to be missing
+    await load('int_0^1 int_x^1 e^(y^2) dy dx'); await key('Control+k'); await type('swap');
+    const rows = await p.evaluate(() => [...document.querySelectorAll('.fd-row')].map(r => r.textContent));
+    assert(rows.length === 1, `one row for the other order: ${rows.join(' | ')}`);
+    await key('Escape');
     // √ of both sides is shown on the equation before it is taken, and a push found by its name is that push
     await load('d/dx(x^3)'); await key('Control+k'); await type('power rule'); await key('Enter');
     await until(s => s.eq === '3x^2', 'pushed');

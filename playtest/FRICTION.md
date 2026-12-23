@@ -114,5 +114,6 @@ lim (1 + 1/n)ⁿ · lim (eˣ − 1 − x)/x² · x + 1/x = 3, find x³ + 1/x³ �
 | the name of the last move stood on the box that p opened | nothing told it to go | it makes way for a menu or a box |
 | Ctrl K, "derivative" on x² + y² = 25: four tours, no derivative; "swap", "trig sub", "cross multiply": nothing | a card was found by its own name only, and a tour counted as much as a move | everyday words for every card, what can be done to this line comes first, a push is found by what it does |
 | ? on 25, typing d of d/dx: the 25 turned into 5·5 under it | a letter nobody knows was given a value, and the rest worked out | a new letter alone says nothing yet |
+| Ctrl K: the bar kept the stage's keys; the row it found was lit but the equation did not show it until an arrow; "swap" on a ∫∫ also said it "needs a double integral" | three small things nobody had looked at since it was made | the bar says how to go through it, the first match shows as you type, and only what is really not here is said to be missing |
 | x·x after the ends go in reads xx | what is typed as xx has to stay xx | open |
 

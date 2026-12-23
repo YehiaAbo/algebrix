@@ -138,7 +138,7 @@ function buildHub(app: App, sticky: boolean, calc: boolean, given = false): Hub 
 }
 
 /** a card of Tab or C as Ctrl K lists it: what it makes, how to play it on the stage, how to take it */
-export interface MenuEntry { key: string; name: string; makes: Node | null; move: Playable | null; take: () => void }
+export interface MenuEntry { key: string; name: string; /** the tab it is in */ words: string; makes: Node | null; move: Playable | null; take: () => void }
 
 /** every card Tab or C has for what is aimed */
 export function menuEntries(this: App, calc: boolean): MenuEntry[] {
@@ -147,7 +147,7 @@ export function menuEntries(this: App, calc: boolean): MenuEntry[] {
     const form = FORM.get(card), tech = TECH.get(card), move = form ?? (tech?.move && !isErr(tech.move) ? tech.move : null);
     const piece = form?.select ? find(form.eq, form.select) : null;
     return {
-      key: card.key ?? '', name: card.label, move, makes: form ? piece ?? form.eq : tech && !tech.ask ? (techShows(tech)?.n ?? null) : null,
+      key: card.key ?? '', name: card.label, words: sec.name, move, makes: form ? piece ?? form.eq : tech && !tech.ask ? (techShows(tech)?.n ?? null) : null,
       take: () => { showHub(this, h); this.hubEffect({ state: { ...h.menu, section, at }, effect: pickCard(card) }); },
     };
   }));

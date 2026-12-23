@@ -11,8 +11,9 @@ const ALSO: [RegExp, string][] = [
   [/partial fraction/, 'apart split decompose'],
   [/one fraction/, 'common denominator together combine'],
   [/by parts/, 'integration uv ibp'],
-  [/u = |substitut|sub in|put back/, 'substitution u-sub replace plug'],
+  [/u = |substitut|sub in|put back/, 'substitution u-substitution u-sub replace plug'],
   [/d\/d|derivative|∂|differentials|slope|rates/, 'derivative differentiate slope implicit differentiation'],
+  [/∂/, 'partial'],
   [/rates/, 'related rates chain rule time'],
   [/other order/, 'swap reverse change order of integration fubini'],
   [/= .*(sin|tan|sec)\(θ\)/, 'trig sub trigonometric substitution triangle'],
@@ -22,6 +23,7 @@ const ALSO: [RegExp, string][] = [
   [/length of the curve/, 'arc length'],
   [/around the .-axis/, 'volume of revolution rotate disc shell'],
   [/rectangles/, 'riemann sum midpoint'],
+  [/p-series|geometric/, 'known sum'],
   [/test$|series|known sum/, 'converge diverge convergence'],
   [/from a to b/, 'bounds limits definite area'],
   [/leading terms/, 'series expansion small'],
@@ -75,6 +77,6 @@ export function ranked<T extends { name: string; words?: string; ok?: boolean; k
   const off = (it: T) => it.ok === false;
   return items.map((it, i) => ({ it, i, s: score(query, it.name, it.words) }))
     .filter(r => r.s > 0 && (query.trim() || !off(r.it)))
-    .map(r => ({ ...r, s: off(r.it) ? r.s - 5.5 : r.it.kind ? r.s - 8 : r.s }))
+    .map(r => ({ ...r, s: off(r.it) ? r.s - 6.5 : r.it.kind ? r.s - 8 : r.s }))
     .sort((a, b) => b.s - a.s || a.i - b.i).map(r => r.it);
 }

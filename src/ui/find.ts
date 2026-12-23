@@ -3,7 +3,7 @@
 // Each row shows its own keys, so the next time you don't need it. The matching is ui/menu/search.ts.
 import { Eq, Node, find, key } from '../engine/ast';
 import { applyMove, checked, isErr, MoveResult } from '../engine/moves';
-import { shiftSideways, shiftVertical } from '../engine/levels';
+import { nextSign, shiftSideways, shiftVertical } from '../engine/levels';
 import { moveAny, wrapBoth } from '../engine/wrap';
 import { parseEquation } from '../engine/parse';
 import type { App } from './app';
@@ -11,7 +11,7 @@ import { WRAPS } from './fntabs';
 import type { Playable } from './hub';
 import type { Way } from './push';
 import { cardMath, mathLabel } from './mathlabel';
-import { ranked } from './menu/search';
+import { ranked, score } from './menu/search';
 import { $, MOVE_KEYS } from './shared';
 import { sound } from './sound';
 import { TOURS } from './tour';
@@ -43,9 +43,9 @@ const ELSEWHERE: [string, string[], string][] = [
   ['simplify', ['s'], 'something in the line to work out'], ['move across', ['m'], 'a term you have aimed at'],
   ['factored', ['Tab', 'f'], 'a sum with a common factor, or a polynomial that factors'], ['completed square', ['Tab', 'h'], 'a quadratic'], ['quadratic formula', ['Tab', 'g'], 'a quadratic equation'],
   ['one fraction', ['Tab'], 'fractions added together'], ['partial fractions', ['Tab'], 'a fraction of polynomials whose bottom factors'], ['times the conjugate', ['C', 'j'], 'a root in a fraction or a limit'],
-  ["L'Hôpital", ['C', 'l'], 'a limit that gives 0/0 or ∞/∞'], ['by parts', ['C', 'b'], 'an integral of a product'], ['u-substitution', ['C', 'u'], 'an integral'], ['two integrals as one double integral', ['C', 'p'], 'two integrals with ends, multiplied'],
+  ["L'Hôpital", ['C', 'l'], 'a limit that gives 0/0 or ∞/∞'], ['by parts', ['C', 'b'], 'an integral where a part gets simpler: x eˣ, ln x'], ['u-substitution', ['C', 'u'], 'an integral with the slope of a piece of it beside that piece'], ['two integrals as one double integral', ['C', 'p'], 'two integrals with ends, multiplied'],
   ['derivative', ['C', 'd'], 'an expression or a function of x'], ['antiderivative', ['C', 'i'], 'an expression or a function of x'], ['definite integral (area)', ['C', 'a'], 'a function of x'],
-  ['Taylor polynomial', ['C', 't'], 'a function of x'], ['ratio test', ['C', 'r'], 'a Σ to infinity'], ['known sum', ['C', 'k'], 'a Σ'], ['write the sum out', ['C', 'x'], 'a Σ or a ∏'],
+  ['Taylor polynomial', ['C', 't'], 'a function of x'], ['ratio test', ['C', 'r'], 'a Σ to infinity'], ['known sum', ['C', 'k'], 'a Σ whose value is known'], ['write the sum out', ['C', 'x'], 'a Σ or a ∏'],
   ['separate the variables', ['C', 's'], 'an equation with y′ in it'], ['integrating factor', ['C', 'f'], 'an equation like y′ + P y = Q'], ['gradient ∇', ['C', 'n'], 'a function of several letters'], ['curl and divergence', ['C'], 'a vector field'],
   ['the other order of ∫∫', ['C', 'y'], 'a double integral'], ['polar', ['C', 'p'], 'a double integral over something round'], ['velocity', ['C', 'd'], 'a path, like ⟨cos t, sin t⟩'], ['arc length', ['C', 'a'], 'a path, like ⟨cos t, sin t⟩'], ['curvature', ['C', 'k'], 'a path, like ⟨t, t²⟩'],
   ['angle between two vectors', ['C', 'a'], 'a vector, like ⟨3, 4⟩'], ['projection', ['C', 'p'], 'a vector, like ⟨3, 4⟩'], ['cross product', ['C', 'x'], 'a vector, like ⟨1, 2, 3⟩'], ['work along a path (line integral)', ['C', 'a'], 'a field, like ⟨−y, x⟩'], ['integral over a curve C', ['C', 'p'], 'a line like the one int_C F . dr types'], ['potential', ['C', 'p'], 'a field, like ⟨2xy, x²⟩'],
@@ -53,6 +53,8 @@ const ELSEWHERE: [string, string[], string][] = [
   ['eliminate a letter', ['Tab', 'k'], 'two equations that share a letter'], ['compare coefficients', ['Tab', 'e'], 'an identity with unknown coefficients'],
 ];
 const PUSHES: [Way, string][] = [['lift', '⇧↑'], ['drop', '⇧↓'], ['slideL', '⇧←'], ['slideR', '⇧→']];
+/** what the sign ⇧↑ goes on with is called */
+const SIGN_WORDS: Record<string, string> = { deriv: 'derivative differentiate', int: 'integral integrate', lim: 'limit', at: 'bounds ends', grad: 'gradient' };
 const KEY_NAME: Record<string, string> = { ' ': 'Space', '-': '−', Delete: 'Del' };
 
 export class Finder {
@@ -73,6 +75,7 @@ export class Finder {
     this.query = '';
     this.all = this.entries();
     this.draw();
+    a.renderHints();
     sound.labels();
   }
 
@@ -101,13 +104,14 @@ export class Finder {
       // Shift + an arrow, said as what it does here: power rule, one ∫ for each term
       for (const [way, k] of PUSHES) {
         const r = way === 'lift' || way === 'drop' ? shiftVertical(a.eq, a.sel, way === 'lift' ? -1 : 1) : shiftSideways(a.eq, a.sel, way === 'slideL' ? -1 : 1);
-        if (!isErr(r) && r.label !== 'reorder') out.push({ name: r.label, words: `push${way === 'lift' ? ' rule next step open' : ''}`, keys: [k], makes: shownPart(r), move: r, take: () => a.push(way) });
+        if (!isErr(r) && r.label !== 'reorder') out.push({ name: r.label, words: `push${way === 'lift' ? ` rule next step open ${SIGN_WORDS[nextSign(a.eq)?.k ?? ''] ?? ''}` : ''}`, keys: [k], makes: shownPart(r), move: r, take: () => a.push(way) });
       }
       for (const calc of [false, true]) {
         for (const c of a.menuEntries(calc)) {
           // Tab's "sides swapped" is x, and a card may stand in two tabs: one row for one result
           if (c.move ? out.some(o => o.move && key(o.move.eq) === key(c.move!.eq)) : out.some(o => o.name === c.name && o.keys[1] === c.key)) continue;
-          out.push({ ...c, keys: c.key ? [calc ? 'C' : 'Tab', c.key] : [calc ? 'C' : 'Tab'] });
+          // (a card that only opens more cards is no move yet)
+          out.push({ ...c, ...(c.name.startsWith('the moves of ') ? { kind: 'more cards' } : {}), keys: c.key ? [calc ? 'C' : 'Tab', c.key] : [calc ? 'C' : 'Tab'] });
         }
       }
     }
@@ -120,8 +124,8 @@ export class Finder {
     a.settings.names().forEach((name, row) => out.push({ name, keys: [','], kind: 'setting', take: () => a.settings.open(row) }));
     for (const t of TOURS) out.push({ name: t.name, words: t.blurb, keys: ['g'], kind: 'tour', take: () => a.tour.start(t.id) });
     // not when the menus have it here already, by this name or by its key (eliminate y with x + y = 5)
-    const here = out.filter(o => o.ok !== false).map(o => ({ name: o.name.toLowerCase(), keys: o.keys.join() }));
-    for (const [name, keys, needs] of ELSEWHERE) if (!here.some(h => h.name.startsWith(name.toLowerCase()) || (h.keys === keys.join() && h.name.split(' ')[0] === name.split(' ')[0].toLowerCase()))) out.push({ name, keys, ok: false, kind: `needs ${needs}`, take: () => a.say(`${name[0].toUpperCase()}${name.slice(1)} needs ${needs}.`) });
+    const here = out.filter(o => o.ok !== false && !o.kind).map(o => ({ name: o.name.toLowerCase(), words: o.words, keys: o.keys.join() }));
+    for (const [name, keys, needs] of ELSEWHERE) if (!here.some(h => h.name.startsWith(name.toLowerCase()) || (h.keys === keys.join() && (h.name.split(' ')[0] === name.split(' ')[0].toLowerCase() || score(name, h.name, h.words) > 0)))) out.push({ name, keys, ok: false, kind: `needs ${needs}`, take: () => a.say(`${name[0].toUpperCase()}${name.slice(1)} needs ${needs}.`) });
     return out;
   }
 
@@ -161,7 +165,8 @@ export class Finder {
     list.replaceChildren(...this.shown.map((en, i) => this.row(en, i)));
     if (!this.shown.length) list.innerHTML = '<p class="fd-none">Nothing by that name. Try another word, or type an equation.</p>';
     list.scrollTop = 0;
-    this.app.playStep(null);
+    // the row it found is the one you are on: the equation shows it, as it does when you browse to one
+    this.app.playStep(this.query.trim() ? this.shown[0]?.move ?? null : null);
     this.mark();
   }
 
