@@ -25,12 +25,13 @@ import { knownSum, sumForms } from '../engine/sums';
 import { leadingStep } from '../engine/leading';
 import { writeOutDots, moreTerms, fewerTerms, foldBack, crossOut, foldTerms } from '../engine/series';
 import { ms } from './prefs';
+import { isInf } from '../engine/small';
+import { otherHalf } from '../engine/tricks';
 import { sound } from './sound';
 import * as sheet from './sheet';
 import { here } from './tree';
 import { newtonFace, planeFace, tangentFace, volumeFace } from './calcsigns';
 import { Tech } from './shared';
-import { IDEAS } from './toolbox';
 import type { App } from './app';
 
 /** the sections of the C hub, in order, with an example of what to type for each */
@@ -40,13 +41,13 @@ export const CALC_GROUPS: { name: string; example: string }[] = [
   { name: 'Sums', example: 'sum_{n=1}^∞ 1/n^2' },
   { name: 'Products', example: 'prod_{k=1}^5 k' },
   { name: 'Limits', example: 'lim x->0 sin(x)/x' },
-  { name: IDEAS, example: 'int_0^1 ln(x)/(x + 1) dx: what a book would try on it' },
   { name: 'Applications', example: 'y = x^2 - 4x + 3: where it is level, the line that touches it, the area under it' },
   { name: 'Differential equations', example: "y' = x y, or y'' + 4y = cos(x)" },
   { name: 'Vectors', example: 'a path <cos(t), sin(t)>, an arrow <3, 4>, or a field <-y, x>' },
   { name: 'Matrices', example: '[1 2; 3 4], or [1 2 | 5; 3 4 | 6]' },
 ];
 
+const first = (r: CheckedResult, or: () => CheckedResult): CheckedResult => { const s = isErr(r) ? or() : r; return isErr(s) ? r : s; };
 export function calcTechniques(this: App): Tech[] {
   const eq = this.eq;
   const aimed = this.sel && this.sel !== 'eq' ? find(eq, this.sel) : null;
@@ -134,9 +135,9 @@ export function calcTechniques(this: App): Tech[] {
     add('Limits', { lead: true, key: 'p', label: 'plug in', ok: !isErr(p), why: isErr(p) ? p.error : undefined, move: p, run: () => this.apply(plugIn(this.eq, this.sel), 1.1) });
     add('Limits', { key: 'l', label: "L'Hôpital", ok: !isErr(l), why: isErr(l) ? l.error : undefined, move: l, run: () => this.apply(lhopital(this.eq, this.sel), 1.1) });
     // the other forms made ready for L'Hôpital: 0·∞ as a fraction, 1^∞ (0⁰, ∞⁰) with the power brought down
-    const q = asQuotient(eq, this.sel), x = expLog(eq, this.sel), hp = divideHighest(eq, this.sel), cj = conjugateLim(eq, this.sel);
+    const q = asQuotient(eq, this.sel), x = expLog(eq, this.sel), hp = divideHighest(eq, this.sel), cj = first(conjugateLim(eq, this.sel), () => otherHalf(eq, this.sel, 'lim'));
     add('Limits', { key: 'h', label: isErr(hp) ? '÷ highest power' : hp.label, ok: !isErr(hp), why: isErr(hp) ? hp.error : undefined, move: hp, run: () => this.apply(divideHighest(this.eq, this.sel), 1.1) });
-    add('Limits', { key: 'j', label: 'times the conjugate', ok: !isErr(cj), why: isErr(cj) ? cj.error : undefined, move: cj, run: () => this.apply(conjugateLim(this.eq, this.sel), 1.1) });
+    add('Limits', { key: 'j', label: isErr(cj) ? 'times the conjugate' : cj.label, ok: !isErr(cj), why: isErr(cj) ? cj.error : undefined, move: cj, run: () => this.apply(first(conjugateLim(this.eq, this.sel), () => otherHalf(this.eq, this.sel, 'lim')), 1.1) });
     add('Limits', { key: 'q', label: '0·∞ as a fraction', ok: !isErr(q), why: isErr(q) ? q.error : undefined, move: q, run: () => this.apply(asQuotient(this.eq, this.sel), 1.1) });
     const L = limTarget(eq, this.sel), lt: CheckedResult = L ? leadingStep(eq, L) : { error: 'No limit here.' };
     add('Limits', { key: 't', label: 'leading terms', ok: !isErr(lt), why: isErr(lt) ? lt.error : undefined, move: lt, run: () => this.apply(leadingStep(this.eq, limTarget(this.eq, this.sel)!), 1.1) });
@@ -184,7 +185,7 @@ export function calcTechniques(this: App): Tech[] {
       add(tab, { key, label: f.name, ok: !isErr(r), move: r, run: () => this.apply(mk(this.eq, this.sel), 1.05) });
     }
     if (host) this.addWays(host, w => add(tab, w));
-    if (has(eq, 'sum') && !S0?.prod) add(tab, { key: 'r', label: 'ratio test', ok: true, run: () => { this.say(ratioTest(this.eq, this.sel)); this.tour.check(); } });
+    if (S0 && !S0.prod && isInf(S0.hi)) add(tab, { key: 'r', label: 'ratio test', ok: true, at: 90, run: () => { this.say(ratioTest(this.eq, this.sel)); this.tour.check(); } });
   }
   if (fresh) add('Sums', { key: 't', label: 'Taylor polynomial', shortcut: true, ok: true, makes: () => { const t = taylor(eq, v!); return 'error' in t ? t : t.poly; }, run: () => { const t = taylor(this.eq, v!); if ('error' in t) return this.refuse(t.error); this.addWork(t.poly, `Taylor polynomial of degree 5 about ${v} = ${t.about}`); } });
 
@@ -226,8 +227,7 @@ export function calcTechniques(this: App): Tech[] {
   this.matrixTechniques(add);
   this.ownTechniques(add);
   this.signTechniques(add, out);
-  // each general move in its place in the box, and what else applies with the ideas
-  this.boxed(out);
+  this.placeCards(out);
   return out;
 }
 

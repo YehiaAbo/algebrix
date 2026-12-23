@@ -6,6 +6,7 @@ import { find, symbols, relOf, DEFS, Eq, Node, key, num, eq as mkEq } from '../e
 import { unfold, fold } from '../engine/goals';
 import { applyMove, isErr, solvedFor } from '../engine/moves';
 import { formsFor } from '../engine/forms';
+import { newHints } from '../engine/simplify';
 import { polyTarget } from '../engine/polytools';
 import { splitCases, quadraticFormula } from '../engine/isolate';
 import { eliminate, compareCoefficients } from '../engine/systems';
@@ -24,7 +25,6 @@ import { givensScene } from '../story/givens';
 import { calcVar } from '../engine/calcmoves';
 import { nextSign } from '../engine/levels';
 import { SIGNS, written } from './calcsigns';
-import { IDEAS } from './toolbox';
 import { calcForms } from './calcforms';
 import type { App } from './app';
 import { mathLabel, cardMath, roomFor, stepShown, mathProse } from './mathlabel';
@@ -312,10 +312,19 @@ export function onCard(app: App): Tech | undefined {
   return card && TECH.get(card);
 }
 
+/** what a card does to the line, to play on the stage while you are on it: its step, or the sign it puts over the line */
+function playOf(card: Card | null | undefined): Playable | null {
+  const form = card && FORM.get(card), t = card && TECH.get(card);
+  if (form) return form;
+  if (!t?.ok) return null;
+  if (t.move && !isErr(t.move)) return t.move;
+  const n = SIGNS.includes(t.group as never) ? techShows(t)?.n as Node | Eq | undefined : undefined;
+  return n ? { eq: n.k === 'eq' ? n : mkEq(n, num(0), 'expr'), hints: newHints() } : null;
+}
+
 /** C, browsing: the stage plays what the technique would do, as Tab does for forms */
 export function peekTech(this: App, card: Card | null) {
-  const t = card ? TECH.get(card) : null;
-  this.playStep(t?.ok && t.move && !isErr(t.move) ? t.move : null);
+  this.playStep(playOf(card));
   this.renderHub();
   this.renderHints();
 }
@@ -343,9 +352,9 @@ export function calcKey(this: App, e: KeyboardEvent) {
   const nav = /^Arrow/.test(e.key) || e.key === 'Enter';
   if (e.key === '=' && !h.given && spec.sections.some(s => SIGNS.includes(s.name as never))) return this.calcType('');
   if (/^Arrow(Up|Down)$|^Enter$/.test(e.key) && !sec.rows.flat().length) return this.refuse(sec.empty ?? nothingHere(h));
-  // only what applies is shown: a key whose step doesn't apply here still says why (a tool of this tab's box first: its
-  // key is its own here, and never another tab's card)
-  const mine = nav ? undefined : h.techs.filter(t => t.shape && t.group === sec.name && t.key === e.key);
+  // only what applies is shown: a key whose step doesn't apply here still says why (this tab's own first, and never
+  // another tab's card)
+  const mine = nav ? undefined : h.techs.filter(t => t.at !== undefined && t.group === sec.name && t.key === e.key);
   if (mine?.length && !mine.some(t => t.ok)) return this.refuse(mine[0].why ?? `${mine[0].label} doesn't apply here.`);
   if (!nav && !cardFor(spec, st.section, e.key)) {
     const off = h.techs.find(t => t.key === e.key && !t.ok);
@@ -446,7 +455,7 @@ function calcSections(app: App, h: Hub): Section[] {
   const all = CALC_GROUPS.map((g): Section => {
     const seen = new Set<string>();
     const ts = h.techs.filter(t => t.group === g.name && t.ok).filter(t => {
-      if (t.ask || t.near || t.shape) return true;
+      if (t.ask || (t.near && t.at === undefined)) return true;
       const s = techShows(t);
       if (!s) return true;
       const k = key(s.n as Eq) + s.note;
@@ -457,7 +466,7 @@ function calcSections(app: App, h: Hub): Section[] {
     // (the general moves of a sign always in the same order; else what comes next is first)
     ts.sort((a, b) => (a.at ?? -1) - (b.at ?? -1) || Number(!!b.lead) - Number(!!a.lead));
     // (what is drawn is worked out for the tab you are on) many cards: the ones that ask are chips, so the rest have room
-    const card = (t: Tech) => (t.shape ? true : t.near ? !!t.face || !!t.makes || 'move' in t : !!t.face || !!techShows(t)), full = ts.filter(card).length > 9, chip = (t: Tech) => !card(t) || (full && !!t.here && !t.shape);
+    const card = (t: Tech) => (t.near ? !!t.face || !!t.makes || 'move' in t : !!t.face || !!techShows(t)), full = ts.filter(card).length > 9, chip = (t: Tech) => !card(t) || (full && !!t.here);
     return { name: g.name, live: ts.length > 0, rows: [ts.filter(chip).map(techCard), ts.filter(t => !chip(t)).map(techCard)], empty: ts.length ? undefined : h.techs.find(t => t.group === g.name && !t.ok && t.why)?.why ?? app.noGround() };
   }), sign = (s: Section) => SIGNS.includes(s.name as never);
   // a matrix or an arrow has its own moves, and no curve for a sign to go over
@@ -492,14 +501,13 @@ function hubSpec(app: App, h: Hub): MenuSpec {
 /** what a C card draws: the equation the step gives, or the new one it adds (worked out once) */
 const SHOWN = new WeakMap<Tech, { n: Node; note: string } | null>();
 const sideOf = (e: Eq): Node => (e.rel === 'expr' ? e.lhs : e);
-/** what taking it writes: the line it gives, also when its card draws the move itself */
-const techMakes = (t: Tech): Node | undefined => (t.shape && t.move && !isErr(t.move) ? stepShown(t.move, 84) : techShows(t)?.n);
+/** what taking it writes */
+const techMakes = (t: Tech): Node | undefined => techShows(t)?.n;
 function techShows(t: Tech): { n: Node; note: string } | null {
   if (SHOWN.has(t)) return SHOWN.get(t)!;
   let out: { n: Node; note: string } | null = null;
   const face = t.face?.();
-  if (t.shape) out = { n: sideOf(t.shape), note: '' };
-  else if (face) out = { n: sideOf(face), note: t.here ? '' : 'as a new one' };
+  if (face) out = { n: sideOf(face), note: t.here ? '' : 'as a new one' };
   else if (t.move && !isErr(t.move)) out = { n: stepShown(t.move, 84), note: '' };
   else if (t.makes) {
     try { const e = t.makes(); if (e && !('error' in e)) out = { n: sideOf(e as Eq), note: 'as a new one' }; } catch { out = null; }
@@ -530,15 +538,23 @@ function pictureOf(app: App, at: number | null, typed?: { text: string; eq: Eq }
   return sceneFor(name, on, on === app.eq ? app.sel : null, G?.v ?? calcVar(app.eq, null), told, [...app.facts(), ...app.slots.flatMap(s => s.steps)].map(t => t.eq), app.steps[0]?.eq);
 }
 
-/** the mouse moved over C: the card under it plays in the picture; off the cards, the one browsed is back */
+/** the mouse rests on a card of Tab or C: it plays on the line, and in C's picture, as browsing to it does; off the
+ *  cards, the one browsed is back. (The menu stays put under the mouse, unless the line grew into it) */
 export function hubHover(this: App, el: Element | null) {
   const h = this.hub;
-  if (!h?.calc || h.given || h.asking || h.typing) return;
-  const at = (el && cardAt(hubSpec(this, h), h.menu, el)?.at) ?? h.menu.at;
+  if (!h || h.given || h.asking || h.typing || h.awaitVar) return;
+  const spec = hubSpec(this, h), at = (el && cardAt(spec, h.menu, el)?.at) ?? h.menu.at;
   if (at === (h.shown ?? null)) return;
   h.shown = at;
-  if (h.lens?.el.isConnected) h.lens.show(pictureOf(this, at));
-  showMade(this, at);
+  if (h.calc && h.lens?.el.isConnected) h.lens.show(pictureOf(this, at));
+  if (h.calc) showMade(this, at);
+  clearTimeout(h.rest);
+  h.rest = window.setTimeout(() => {
+    if (this.hub !== h || h.shown !== at) return;
+    this.playStep(playOf(at === null ? null : cardsOf(spec.sections[h.menu.section])[at]));
+    const line = this.stage.box('eq'), menu = $('forms'), top = menu.offsetTop, bottom = top + menu.offsetHeight;
+    if (line && line.y < bottom && line.y + line.h > top) this.place(menu);
+  }, 60);
 }
 
 /** beside C's box: what the card you are on writes, in full */
@@ -547,10 +563,10 @@ function showMade(app: App, at: number | null) {
   document.querySelector('.forms.calc .hub-eg')?.replaceChildren(...app.calcEgs(sec.name, c && techMakes(TECH.get(c)!)));
 }
 
-/** the tab whose pictures a card has: an application is about the slope or about the area, an idea about the sign that is there */
+/** the tab whose pictures a card has: an application is about the slope or about the area */
 function pictured(app: App, tab: string, key?: string): string {
   if (tab === 'Applications') return key && 'avgrynx'.includes(key) && app.ground()?.vs.length === 1 ? 'Integrals' : 'Derivatives';
-  return tab === IDEAS ? SIGNS.find(s => written(app.eq, s)) ?? tab : tab;
+  return tab;
 }
 
 /** a card in C, as its picture needs it told */
@@ -620,21 +636,13 @@ function renderCalcHub(this: App, host: HTMLElement) {
   const body = document.createElement('div');
   body.className = 'calc-body';
   // the picture of what you are working on, small beside them; the card you are on plays what it does to it
-  // one of a sign's moves asked for: the rest makes way for what it gives, drawn as you say it
-  h.shown = st.at;
-  const asked = h.asking?.shape && h.asking, made = document.createElement('div');
-  if (!many || asked) {
+  if (!many) {
     h.lens ??= new Lens();
     h.lens.show(h.given ? givensScene(this.facts().map(f => f.eq), this.eq, st.at !== null) : pictureOf(this, st.at));
     body.append(h.lens.el);
   }
   host.append(body);
-  const give = (n: Node) => made.replaceChildren(cardMath(n, 24, 380, 110));
-  if (asked) {
-    made.className = 'calc-made';
-    give(sideOf(asked.shape!));
-    body.append(made);
-  } else if (cardsOf(sec).length) {
+  if (cardsOf(sec).length) {
     const el = cardsEl(sec, st, face, 'pal-items');
     el.style.setProperty('--cols', String(cols));
     if (sec.rows[0].length) el.querySelector('.menu-line')!.classList.add('tab-chips');
@@ -670,10 +678,8 @@ function renderCalcHub(this: App, host: HTMLElement) {
     const makes = h.asking.ask!.makes, note = $('calc-asked'), hint = note.textContent;
     if (makes) input.el.addEventListener('input', () => {
       const got = input.value.trim() ? makes(input.value) : null, shown = got && !('error' in got) ? got : null;
-      made.classList.toggle('real', !!shown);
-      note.classList.toggle('made', !!shown && !asked);
-      if (shown && asked) give(sideOf(shown));
-      else if (shown) note.replaceChildren(cardMath(sideOf(shown), 16, 420, 44));
+      note.classList.toggle('made', !!shown);
+      if (shown) note.replaceChildren(cardMath(sideOf(shown), 16, 420, 44));
       else note.textContent = hint;
       h.lens!.show(pictureOf(this, st.at, shown ? { text: input.value, eq: shown } : undefined));
       this.place(host);
@@ -684,6 +690,7 @@ function renderCalcHub(this: App, host: HTMLElement) {
 
 export function renderHub(this: App) {
   const h = this.hub!;
+  h.shown = h.menu.at;
   const host = $('forms');
   host.replaceChildren();
   host.className = 'forms hub';

@@ -70,9 +70,8 @@ export interface Tech {
   brief?: Eq;
   /** its key works in its own section only */
   near?: boolean;
-  /** C's general moves (ui/toolbox.ts): its place in its tab, and the move itself as its card draws it, u = □ (the line
-   *  shows what it makes) */
-  at?: number; shape?: Eq; /** the sign isn't there yet: it goes over the line first */ over?: true;
+  /** its place in its tab of C (ui/toolbox.ts) */
+  at?: number; /** the sign isn't there yet: it goes over the line first */ over?: true;
   /** the same move by hand: the keys, and the piece to aim at first */
   push?: [string, string];
   /** it has a question first (solve for which letter?), so the menu stays open for the answer */
@@ -80,7 +79,7 @@ export interface Tech {
 }
 /** calc: the calculus hub (C) rather than the algebra hub (Tab); there, menu is where you are in it
  *  (ui/menu/model.ts) and asking the technique waiting for typed input */
-export interface Hub { forms: Form[]; techs: Tech[]; sticky: boolean; awaitVar: boolean; /** what is typed of the letter asked for */ pending?: string; /** the one ← → are on */ letter?: string; calc?: boolean; /** ; : the same menu, over what is given (ui/givens.ts) */ given?: boolean; asking?: Tech; /** the card C's picture plays, pointed at or browsed */ shown?: number | null; /** C's picture of what you are working on */ lens?: Lens; menu: MenuState; typing?: boolean; typed?: string }
+export interface Hub { forms: Form[]; techs: Tech[]; sticky: boolean; awaitVar: boolean; /** what is typed of the letter asked for */ pending?: string; /** the one ← → are on */ letter?: string; calc?: boolean; /** ; : the same menu, over what is given (ui/givens.ts) */ given?: boolean; asking?: Tech; /** the card that plays, pointed at or browsed, and the wait before the line plays the one pointed at */ shown?: number | null; rest?: number; /** C's picture of what you are working on */ lens?: Lens; menu: MenuState; typing?: boolean; typed?: string }
 
 /** words that are on their way while you type them: their first letters shouldn't show as a·b */
 const WORDS = [...FNS, 'int', 'integral', 'iint', 'iiint', 'lim', 'sum', 'prod', 'pi', 'grad', 'div', 'curl', 'inf',

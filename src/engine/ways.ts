@@ -16,7 +16,7 @@ import { zetaSum } from './zeta';
  *  (an integral with bounds has nothing to put back) */
 export interface Way { name: string; key: string; move: Checked; u?: string; g?: Node }
 /** the ones with a key of their own on C, by their rule */
-const KEYS: Record<string, string> = { 'trig substitution': 't', 'half-angle substitution': 'h' };
+const KEYS: Record<string, string> = { 'trig substitution': 't', 'half-angle substitution': 'h', 'trig identity': 'w', series: 's', 'swap the order': 'z', symmetry: '2', 'average with its reflection': 'x' };
 
 /** the ways that apply to this piece of calculus, each with a different result. taken: letters in use elsewhere */
 export function waysFor(e: Eq, t: Node, taken: string[] = []): Way[] {
@@ -53,6 +53,8 @@ function sumWays(e: Eq, S: Sum): CheckedResult[] {
 
 /** a step's label says what was done and why; a card says only what: "x = 3 sin(θ)", "u = x − 1/x", "1/n as an integral" */
 const nameOf = (label: string) => {
+  const half = label.match(/^the same on both sides of (.*): twice one half$/);
+  if (half) return half[1] === '0' ? 'even: twice one half' : 'twice one half';
   const sub = label.match(/^(?:trig |u-)substitution: (.*?)(?:, so |$)/);
   return sub ? sub[1] : label.split(/:|, (?:so|and|each|keeping|then) /)[0];
 };

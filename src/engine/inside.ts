@@ -52,7 +52,7 @@ export function insideShapes(e: Eq, sel: string | null, k: Inside): { name: stri
   const f = T.arg, v = T.v, out: { name: string; move: CheckedResult & { eq: Eq } }[] = [], seen = new Set([key(f)]);
   const put = (name: string, at: Node, to: Node) => {
     const m = swap(e, at, to, name);
-    if (isErr(m) || seen.has(key(m.eq))) return;
+    if (isErr(m) || seen.has(key(m.eq)) || toText(to) === toText(at)) return;
     seen.add(key(m.eq));
     out.push({ name, move: m });
   };

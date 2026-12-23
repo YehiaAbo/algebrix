@@ -555,8 +555,6 @@ kbd.wide { padding: 0 7px; }
 .mini.cut { overflow: hidden; mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
 .forms.tight .lens { min-height: 112px; }
 /* what the card that asks gives, as you say it: faint until you have */
-.calc-made { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; border-radius: 9px; background: var(--bg); color: var(--faint); transition: color .18s var(--ease); }
-.calc-made.real { color: var(--ink); }
 .lens[hidden] { display: none; }
 .lens canvas { flex: 1 1 0; min-height: 0; width: 100%; display: block; }
 .lens-say { min-height: 25px; padding: 0 10px 8px; font-size: 11.5px; line-height: 1.35; color: var(--muted); text-align: center; text-wrap: balance; }

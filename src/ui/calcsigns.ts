@@ -7,13 +7,14 @@ import { dependsOn, unknowns } from '../engine/calculus';
 import { bothVar, integrateBoth } from '../engine/general';
 import { Checked, isErr } from '../engine/moves';
 import { parseEquation, parseExpr } from '../engine/parse';
-import { Ground, Sign, Tab, cutAt, eachTerm, groundOf, limitLetter, numberOut, ownLetter, signAt, signOf, signed, signsFor, startAt, takeOut, throughLog, turned } from '../engine/signs';
-import { Inside, addAndTake, insideAs, insideShapes, topAndBottom } from '../engine/inside';
+import { Ground, Sign, Tab, eachTerm, groundOf, limitLetter, numberOut, ownLetter, signAt, signOf, signed, signsFor, throughLog, turned } from '../engine/signs';
 import { toText } from '../engine/print';
+import { sumForms } from '../engine/sums';
 import { taylor } from '../engine/seriesmoves';
+import { shapesFor } from '../engine/tricks';
 import { listed } from './calc';
-import { hands } from './calchands';
-import { IDEAS, intoBox } from './toolbox';
+import { stepper } from './calchands';
+import { inOrder } from './toolbox';
 import { cardMath, mathLabel } from './mathlabel';
 import { mathField, field } from './mathfield';
 import { sound } from './sound';
@@ -66,13 +67,8 @@ export function signTechniques(this: App, add: Add, there: Tech[]) {
   // the moves there are once the sign is there: a key that puts one over the line stays with that
   this.overIt((tab, t) => { if (!there.some(q => q.group === tab && q.key === t.key)) add(tab, t); }, G);
 }
-export function boxed(this: App, techs: Tech[]) {
-  const V = { Derivatives: 'deriv', Integrals: 'int', Sums: 'sum', Products: 'sum', Limits: 'lim' } as const;
-  for (const tab of Object.keys(V) as (keyof typeof V)[]) {
-    const T = written(this.eq, tab) ? signAt(this.eq, this.sel, V[tab]) : null;
-    intoBox(techs, tab, T?.v ?? this.ground()?.v ?? 'x', T?.k === 'int' && !!T.lo, !!T);
-  }
-}
+/** each tab's cards in their places */
+export function placeCards(this: App, techs: Tech[]) { for (const tab of SIGNS) inOrder(techs, tab, written(this.eq, tab)); }
 export function signCard(this: App, s: Sign, key: string): Omit<Tech, 'group'> {
   const made = (text: string) => { const p = listed(text); return 'error' in p ? p : s.make(p); };
   return { key, near: !ANYWHERE.includes(s.key), lead: s.first, label: s.label, ok: true, brief: s.brief, ...(s.ask
@@ -80,42 +76,27 @@ export function signCard(this: App, s: Sign, key: string): Omit<Tech, 'group'> {
     : { makes: () => s.shows, run: () => this.addWork(s.shows, s.why) }) };
 }
 
-/** what is yours to do with the d/dx, Σ, ∏ or limit that is there (an ∫ has a file of its own: integralkeys.ts) */
+/** what there is to do with the d/dx, Σ, ∏ or limit that is there, each worked out (an ∫ has a file of its own: integralkeys.ts) */
 export function ownTechniques(this: App, add: Add, e = this.eq, sel = this.sel) {
-  const S = signAt(e, sel, 'sum'), L = signAt(e, sel, 'lim'), D = signAt(e, sel, 'deriv'), { step, says } = hands(this, e, sel, add);
-  /** the inside written another way: by what you type, and among the ideas what a book would try */
-  const inside = (tab: Tab, k: Inside, like: string) => {
-    says(tab, '.', 'top and bottom ×', 'times', like, (e, s, text) => topAndBottom(e, s, k, text));
-    says(tab, '+', 'add and subtract', 'add', '1', (e, s, text) => addAndTake(e, s, k, text));
-    says(tab, '?', 'in your form', 'as', '? + ?/(x + 1)', (e, s, text) => insideAs(e, s, k, text));
-    for (const { name } of insideShapes(e, sel, k).slice(0, 3)) step(IDEAS, '', name, (e, s) => insideShapes(e, s, k).find(q => q.name === name)?.move ?? { error: 'That is gone.' });
-  };
+  const S = signAt(e, sel, 'sum'), L = signAt(e, sel, 'lim'), D = signAt(e, sel, 'deriv'), step = stepper(this, e, sel, add);
   if (S && !S.dots) {
-    const tab: Tab = S.prod ? 'Products' : 'Sums', k = S.v;
-    says(tab, 'a', 'count from', `${k} from`, '0', startAt);
-    says(tab, 'q', 'cut in two', `after ${k} =`, '3', (e, s, text) => cutAt(e, s, 'sum', text));
-    step(tab, 'y', 'from the other end', turned, { near: true, off: true });
-    inside(tab, 'sum', k);
-    says(IDEAS, 'u', 'the first few out', 'how many', '3', takeOut);
+    const tab: Tab = S.prod ? 'Products' : 'Sums';
+    // (a fraction in parts is what telescopes)
+    if (!S.prod && !sumForms(S).some(f => f.name.startsWith('telescopes'))) for (const s of shapesFor(e, S.id, 'sum').slice(0, 1)) step(tab, 'a', s.name, e => shapesFor(e, S.id, 'sum').find(q => q.was === s.was)?.move ?? { error: 'That is gone.' }, { near: true });
+    step(tab, 'y', 'from the other end', turned, { near: true });
   }
   if (L) {
-    const x = L.v, used = [...symbols(e), ...this.lettersInUse()], u = ['u', 'w', 's', 'p'].find(c => !used.includes(c)) ?? 'q', a = evaluate(L.to, {});
-    const letter = (text: string) => (e: Eq, s: string | null) => limitLetter(e, s, text, this.lettersInUse()), at = find(L.arg, sel ?? '');
-    if (at && at.k !== 'sym' && dependsOn(at, x)) step('Limits', 'u', 'this piece as a letter', letter(`${u} = ${toText(at)}`), { near: true, off: true, shape: mkEq(sym(u), at) });
-    else says('Limits', 'u', 'a letter for a piece', `${u} =`, `1/${x}`, (e, s, text) => letter(text)(e, s));
-    step('Limits', 's', 'one for each term', (e, s) => eachTerm(e, s, 'lim'), { near: true, off: true });
-    step('Limits', 'n', 'the number out', (e, s) => numberOut(e, s, 'lim'), { near: true, off: true });
-    inside('Limits', 'lim', `${x} + 1`);
     // a letter that goes to 0
-    if (!Number.isFinite(a) && !Number.isNaN(a)) step(IDEAS, '', `${u} = 1/${x}`, letter(`${u} = 1/${x}`));
-    else if (a) step(IDEAS, '', `${u} = ${toText(plus([sym(x), neg(fresh(L.to))]))}`, letter(`${u} = ${x} - (${toText(L.to)})`));
+    const x = L.v, used = [...symbols(e), ...this.lettersInUse()], u = ['u', 'w', 's', 'p'].find(c => !used.includes(c)) ?? 'q', a = evaluate(L.to, {}), at = find(L.arg, sel ?? '');
+    const text = at && at.k !== 'sym' && dependsOn(at, x) ? toText(at) : Number.isNaN(a) || !a ? '' : Number.isFinite(a) ? toText(plus([sym(x), neg(fresh(L.to))])) : `1/${x}`;
+    if (text) step('Limits', 'u', `${u} = ${text}`, (e, s) => limitLetter(e, s, `${u} = ${text}`, this.lettersInUse()), { near: true });
+    step('Limits', 's', 'one limit for each term', (e, s) => eachTerm(e, s, 'lim'), { near: true });
+    step('Limits', 'n', 'the number out', (e, s) => numberOut(e, s, 'lim'), { near: true });
   }
   if (D) {
-    step('Derivatives', 's', 'one for each term', (e, s) => eachTerm(e, s, 'deriv'), { near: true, off: true });
-    step('Derivatives', 'n', 'the number out', (e, s) => numberOut(e, s, 'deriv'), { near: true, off: true });
-    step('Derivatives', 'g', 'through its log', throughLog, { near: true, off: true });
-    says('Derivatives', '?', 'in your form', 'as', '? + ?/(x + 1)', (e, s, text) => insideAs(e, s, 'deriv', text));
-    for (const { name } of insideShapes(e, sel, 'deriv').slice(0, 3)) step(IDEAS, '', name, (e, s) => insideShapes(e, s, 'deriv').find(q => q.name === name)?.move ?? { error: 'That is gone.' });
+    step('Derivatives', 's', 'one for each term', (e, s) => eachTerm(e, s, 'deriv'), { near: true });
+    step('Derivatives', 'n', 'the number out', (e, s) => numberOut(e, s, 'deriv'), { near: true });
+    step('Derivatives', 'g', 'through its log', throughLog, { near: true });
   }
 }
 
@@ -124,8 +105,8 @@ export function ownTechniques(this: App, add: Add, e = this.eq, sel = this.sel) 
 export function overIt(this: App, add: Add, G: Ground) {
   const lay = (tab: Tab, V: Eq, why: string, of: (add: Add) => void) => of((t, card) => {
     if (t !== tab) return;
-    const then = (go: (t: Tech) => void) => { this.addWork(V, why); const now = this.calcTechniques().find(q => q.group === tab && q.key === card.key); if (now?.ok) go(now); }, { ask } = card;
-    add(tab, { ...card, near: true, lead: false, over: true, run: () => then(q => q.run()), ...(ask ? { ask: { ...ask, run: (text: string) => then(q => q.ask!.run(text)), ...(ask.bare ? { bare: () => then(q => q.ask!.bare?.()) } : {}) } } : {}) });
+    const then = (go: (t: Tech) => void) => { this.addWork(V, why); const now = this.calcTechniques().find(q => q.group === tab && q.key === card.key); if (now?.ok) go(now); };
+    add(tab, { ...card, near: true, lead: false, over: true, run: () => then(q => q.run()) });
   });
   if (G.gap || G.vs.length !== 1) return;
   if (!written(this.eq, 'Integrals')) { const V = mkEq(int(G.v, fresh(G.f)), num(0), 'expr'); lay('Integrals', V, 'antiderivative', put => this.integralWork(V, null, put)); }

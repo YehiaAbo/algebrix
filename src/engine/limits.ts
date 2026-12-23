@@ -214,7 +214,7 @@ export function conjugateLim(e: Eq, sel: string | null): CheckedResult {
   if (!r) return { error: 'Times the conjugate needs a root in a sum, like √(x² + x) − x.' };
   const h = newHints();
   const next = r.k === 'frac' ? frac(simplify(expandAll(r.num, h), h), r.den) : r;
-  return checked(e, { eq: replace(e, L.arg.id, next), label: 'times the conjugate over itself', hints: h, factor: one, select: null, rule: 'conjugate' });
+  return checked(e, { eq: replace(e, L.arg.id, next), label: 'times the conjugate', hints: h, factor: one, select: null, rule: 'conjugate' });
 }
 
 /** C + h in a limit toward ±∞: top and bottom divided by the power of the letter the bottom grows
