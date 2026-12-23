@@ -20,19 +20,25 @@ function intWhere(e: Eq, sel: string | null, ok: (T: Int) => boolean): Int | nul
   return all.find(ok) ?? null;
 }
 
+/** the letters that change along a name (u = x² + a²): u, and what the integral it was made in runs over; undefined
+ *  when no line here has such an integral, so that any of them may */
+export function movingIn(def: Eq, lines: Eq[]): string[] | undefined {
+  if (def.lhs.k !== 'sym') return;
+  const w = def.lhs.name, inside = symbols(def.rhs), over = new Set<string>();
+  for (const e of lines) walk(e, n => { if (n.k === 'int') over.add(n.v); });
+  const v = inside.find(z => over.has(z)) ?? (over.has(w) ? runsIn(inside) : undefined);
+  return v ? [w, v] : undefined;
+}
+
 /** ∫ … dx with u = g(x) already in it: dx = du/g′, so the integral is against du. (Named the other way
  *  round, x = sin θ, dx is cos θ dθ.) What is left of x stays, to be written in u next */
 export function newD(e: Eq, sel: string | null): CheckedResult {
   const T = intWhere(e, sel, I => !!nameOf(I));
   if (!T) return { error: 'No integral here is half in another letter. Name a piece of it first (b).' };
-  const [w, E] = nameOf(T)!, def = eq(sym(w), cloneFresh(E)), d = differentialsBoth(def);
+  const [w, E] = nameOf(T)!, def = eq(sym(w), cloneFresh(E)), old = w === T.v ? runsIn(symbols(E)) : w, d = differentialsBoth(def, [T.v, old]);
   if (isErr(d)) return d;
-  // ∫ … dx, u = g(x): dx in du. ∫ … dx, x = h(θ): dx in dθ
-  const old = w === T.v ? runsIn(symbols(E)) : w;
-  let D = d.eq;
-  // the other letters of a name are held still: du = a dx + x da has da = 0
-  for (const z of symbols(E)) if (z !== T.v && z !== old) D = eq(tidy(substitute(D.lhs, 'd' + z, num(0))), tidy(substitute(D.rhs, 'd' + z, num(0))));
-  const swap = (e0: Eq, I: Int) => changeVariable(e0, I, D, 'd' + T.v, 'd' + old, toText(def));
+  // ∫ … dx, u = g(x): dx in du. ∫ … dx, x = h(θ): dx in dθ. The other letters of the name are held still
+  const swap = (e0: Eq, I: Int) => changeVariable(e0, I, d.eq, 'd' + T.v, 'd' + old, toText(def));
   if (!T.lo || !T.hi || w === T.v) return swap(e, T);
   // between bounds only one letter can run, so what is left of x is written in u in the same step
   const open = int(T.v, fresh(T.arg)), a = swap(eq(open, num(0), 'expr'), open);

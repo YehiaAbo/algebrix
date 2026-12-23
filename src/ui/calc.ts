@@ -117,7 +117,7 @@ export function calcTechniques(this: App): Tech[] {
   }
   // the differentials of both sides: u = x² gives du = 2x dx; y′ = f gives dy = f dx
   if (isEq && !diffs && !hasCalc(eq)) {
-    const r = slopes ? toDifferentials(eq) : differentialsBoth(eq);
+    const r = slopes ? toDifferentials(eq) : differentialsBoth(eq, this.moving());
     add('Derivatives', { key: 'k', label: slopes ? 'as differentials: dy = … dx' : 'differentials of both sides', ok: !isErr(r), move: r, run: () => (slopes ? this.apply(toDifferentials(this.eq), 1.1) : this.differentialsKey()) });
   }
   // A′ = 100 − 4x: where A peaks or bottoms out, as an equation of its own

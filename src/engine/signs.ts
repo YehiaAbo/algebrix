@@ -194,7 +194,7 @@ export function ownLetter(e: Eq, sel: string | null, text: string, taken: string
   const w = m?.[1] ?? ['u', 'w', 's', 'p'].find(c => !used.includes(c))!;
   if (w === T.v ? symbols(g).filter(c => !used.includes(c)).length !== 1 : !dependsOn(g, T.v)) return { error: w === T.v ? `Say ${T.v} with one new letter, like ${T.v} = 3 sin(θ).` : `Your ${w} should have ${T.v} in it, like ${w} = ${T.v}^2 + 1.` };
   if (w !== T.v && used.includes(w)) return { error: `${w} is in use already. Pick another letter.` };
-  const name = mkEq(sym(w), g), d = differentialsBoth(name), X = T.v, W = w === X ? symbols(g).find(c => !used.includes(c))! : w;
+  const name = mkEq(sym(w), g), X = T.v, W = w === X ? symbols(g).find(c => !used.includes(c))! : w, d = differentialsBoth(name, [X, W]);
   if (isErr(d)) return d;
   const solved = (c: string) => (c === w ? g : solvedForm(name, [c])?.expr), r = changeVariable(e, T, d.eq, 'd' + X, 'd' + W, `${w} = ${toText(g)}`, { g: solved(W), h: solved(X) });
   return isErr(r) ? r : { move: { ...r, label: `${w} = ${toText(g)}` }, ...(T.lo ? {} : { side: name }) };

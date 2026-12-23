@@ -99,6 +99,8 @@ lim (1 + 1/n)ⁿ · lim (eˣ − 1 − x)/x² · x + 1/x = 3, find x³ + 1/x³ �
 | ⟨…⟩ dot ⟨…⟩ pasted: d·o·t | the word was only known while typing | read the same both ways; ⟨1, 2⟩ . ⟨3, 4⟩ too |
 | [e^(…)] four times over: Shift + ↑ once for each term | a term at a time, by design | asked: open every term at once? |
 | ∫ 1/(1 + (ax)²) dx: "the engine refused this" | the slope of (ax)² holds the very same a twice, and a·a was collected once for each, again on every pass: a^536870912 | collected by place; and the square is read as it is written: (ax)², (x − a)², (x/a)², (3x + 1)², under a root too |
+| C u on ∫ x/(x² + a²) dx: "it would not keep the equation true" | the a stood in u = x² + a² only, so the check had no number for it | every letter gets one |
+| … and beside it du = x² da + 2ax dx | the a counted as a letter that moves | in a substitution only u and the letter the ∫ runs over do: du = 2ax dx |
 | the list of functions said every equation again, and ran out of its panel | f_x and f′ were functions of their own there | only the ones you defined, set as on the page |
 | the name of the last move stood on the box that p opened | nothing told it to go | it makes way for a menu or a box |
 | x·x after the ends go in reads xx | what is typed as xx has to stay xx | open |

@@ -297,9 +297,9 @@ export function subIn(e: Eq, src: Eq, sel: string | null, name: string): Checked
   const lets = symbols(src).filter(w => !here.includes(w));
   for (const X of lets) {
     const T = intIn(e, sel, X);
-    const W = symbols(src).filter(w => w !== X);
-    if (!T || W.length !== 1 || here.includes(W[0])) continue;
-    const d = differentialsBoth(src);
+    const W = symbols(src).filter(w => w !== X && !here.includes(w));
+    if (!T || W.length !== 1) continue;
+    const d = differentialsBoth(src, [X, W[0]]);
     if (isErr(d)) return d;
     const g = solvedForm(src, W)?.expr, h = solvedForm(src, [X])?.expr;
     return changeVariable(e, T, d.eq, 'd' + X, 'd' + W[0], name, { g, h });
@@ -459,6 +459,8 @@ export function changeVariable(e: Eq, T: Int, src: Eq, dX: string, dW: string, n
     // the old letter may be gone from both sides (∫ cos(u) dx with u = 3x): any value of it will do,
     // since the other letter is read off it
     const seed = Object.values(env)[0] ?? 0.53;
+    // (nor may a letter that stands in the name only, the a of u = x² + a², go without one)
+    if (g ?? h) symbols((g ?? h)!).forEach((w, i) => { at[w] ??= 0.3 + 0.7 * seed + 0.21 * i; });
     if (g) { if (!(X in at)) at[X] = 0.3 + 0.7 * seed; at[W] = evaluate(g, at); }
     else if (h) { if (!(W in at)) at[W] = 0.3 + 0.7 * seed; at[X] = evaluate(h, at); }
     else return [[NaN, NaN]];
@@ -669,8 +671,9 @@ export function bothVar(e: Eq, sel: string | null): string | null {
 
 /** d of both sides as differentials: u = x² gives du = 2x dx, x = sin θ gives dx = cos θ dθ,
  *  x² + y² = 1 gives 2x dx + 2y dy = 0. Every letter on a side brings its own d. A rule brings its name's,
- *  and changes with its own letters only: f(x, y) = axy gives df = ay dx + ax dy. */
-export function differentialsBoth(line: Eq): CheckedResult {
+ *  and changes with its own letters only: f(x, y) = axy gives df = ay dx + ax dy. moving: the letters that change, when
+ *  that is known (u = x² + a² in an ∫ over x: du = 2x dx), all of them otherwise */
+export function differentialsBoth(line: Eq, moving?: string[]): CheckedResult {
   const rule = relOf(line) === 'def' && line.lhs.k === 'call' ? line.lhs : null, e = rule ? eq(sym(rule.name, rule.id), line.rhs) : line;
   if (relOf(e) !== '=' && relOf(e) !== 'def') return { error: 'Take the differential of both sides of an equation (=).' };
   if (symbols(e).some(isDiff)) return { error: 'This is already in differentials.' };
@@ -678,7 +681,7 @@ export function differentialsBoth(line: Eq): CheckedResult {
   const [v, more] = symbols(e);
   if (v && !more && onlySome(e, v)) return { error: `This holds only at some ${v} (it is solved by particular values), so nothing in it changes with ${v}. Differentials are for letters that change together, like y = ${v}².` };
   // in the order they are written: πr²h changes with r first
-  const vars = (n: Node) => { const out = new Set<string>(); walk(n, m => { if (m.k === 'sym') out.add(m.name); }); const real = symbols(n); return [...out].filter(w => real.includes(w) && w !== 'C' && !w.endsWith('′') && (!rule || w === rule.name || symbols(rule.arg).includes(w))); };
+  const vars = (n: Node) => { const out = new Set<string>(); walk(n, m => { if (m.k === 'sym') out.add(m.name); }); const real = symbols(n); return [...out].filter(w => real.includes(w) && w !== 'C' && !w.endsWith('′') && (!rule || w === rule.name || symbols(rule.arg).includes(w)) && (!moving || moving.includes(w))); };
   const dOf = (n: Node): Node | null => {
     const parts: Node[] = [];
     for (const w of vars(n)) {

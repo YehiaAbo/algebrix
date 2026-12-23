@@ -10,7 +10,7 @@ import { newHints } from '../engine/simplify';
 import { isInf } from '../engine/small';
 import { toText } from '../engine/print';
 import { isErr, Checked, CheckedResult, checked, setDomains } from '../engine/moves';
-import { newD, restIn } from '../engine/halfway';
+import { movingIn, newD, restIn } from '../engine/halfway';
 import { cardMath } from './mathlabel';
 import { nameIt, subIn, putValue, tryValue, pointOf, valueParts, valueVar, holdsForEvery, integrateBoth, differentialsBoth, bothVar, Named, separateChain, ratesChain, characteristicChain, brief, timesOne, putBack, standsFor, knownPositive } from '../engine/general';
 import { mathLabel } from './mathlabel';
@@ -274,7 +274,12 @@ export function integrateBothKey(this: App) {
 
 /** C + k: take the differential of both sides (u = x² gives du = 2x dx) */
 export function differentialsKey(this: App) {
-  this.apply(differentialsBoth(this.eq), 1.1);
+  this.apply(differentialsBoth(this.eq, this.moving()), 1.1);
+}
+
+/** the letters that change along equation i: all of them, but with u named in an ∫ over x, those two */
+export function moving(this: App, i = this.cur): string[] | undefined {
+  return this.slots[i]?.named === 'letter' ? movingIn(this.eqOf(i), this.slots.map((_, k) => this.eqOf(k))) : undefined;
 }
 
 /** named letters in force, for the safety net and for putting them back at the end:
@@ -329,7 +334,7 @@ function dryUSub(named: Eq, def: Eq, letter: string): string | null {
   const had = LETS.get(letter);
   LETS.set(letter, def.rhs);
   try {
-    const d = differentialsBoth(def);
+    const d = differentialsBoth(def, movingIn(def, [named]));
     if (isErr(d)) return d.error;
     const s = newD(named, null);
     if (isErr(s)) return s.error;
@@ -364,7 +369,7 @@ export function uSubShortcut(this: App, then?: () => void, piece?: Node): boolea
   const j = this.slots.length - 1;
   this.later(ms(560), () => {
     this.syncLets();
-    const d = differentialsBoth(this.eqOf(j));
+    const d = differentialsBoth(this.eqOf(j), this.moving(j));
     if (isErr(d)) return this.refuse(d.error);
     this.stepIn(j, d);
     this.later(ms(560), () => {

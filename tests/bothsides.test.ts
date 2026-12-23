@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Eq } from '../src/engine/ast';
 import { bothSides, finishCalc, heldStill } from '../src/engine/calcmoves';
 import { bothVar, differentialsBoth, ratesChain } from '../src/engine/general';
+import { movingIn } from '../src/engine/halfway';
 import { isErr } from '../src/engine/moves';
 import { parseEquation as ex } from '../src/engine/parse';
 import { toText } from '../src/engine/print';
@@ -49,4 +50,15 @@ describe('the differential of a rule is its name\'s: C k on f(x, y) = …', () =
     // no rule, nothing held still
     ['z = a x', 'dz = x da + a dx'],
   ])('%s', (s, out) => { const r = differentialsBoth(ex(s)); expect(isErr(r) ? r.error : toText(r.eq)).toBe(out); });
+});
+
+describe('along a name made in an integral, only its letter and the one it runs over change', () => {
+  const d = (def: string, ...lines: string[]) => { const r = differentialsBoth(ex(def), movingIn(ex(def), lines.map(l => ex(l, true)))); return isErr(r) ? r.error : toText(r.eq); };
+  it('u = x² + a² in ∫ … dx, before and after the dx has gone over', () => {
+    expect(d('u = x^2 + a^2', 'int x/u dx')).toBe('du = 2x dx');
+    expect(d('u = a x^2', 'int cos(u)/(2a) du')).toBe('du = 2ax dx');
+    // the integral runs over r, though x is there too
+    expect(d('u = r^2 + x^2', 'int r e^u dr')).toBe('du = 2r dr');
+  });
+  it('with no integral there, any letter may', () => expect(d('u = a x^2', 'y = 3x')).toBe('du = x^2 da + 2ax dx'));
 });

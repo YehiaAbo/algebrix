@@ -678,4 +678,14 @@ export const tests = {
     await key('Shift+ArrowUp', 'Shift+ArrowUp', 'Shift+ArrowUp', 's');
     await until(s => s.eq === '1/π', 'the area');
   },
+
+  async 'C u with a letter that stands still: ∫ x/(x² + a²) dx goes over to u, and du = 2x dx says nothing of a'({ load, key, hold, until, assert, p }) {
+    await load('int x/(x^2 + a^2) dx');
+    await hold('c', 'u');
+    await until(s => s.eq === '∫ 1/(2u) du', 'all in u', 9000);
+    const side = await p.evaluate(() => window.algebrix.slots.map((_, i) => window.toText(window.algebrix.eqOf(i))));
+    assert(side.includes('du = 2x dx'), `its differentials: ${side.join(' ; ')}`);
+    await key('e');
+    await until(s => s.eq === 'ln|x^2 + a^2|/2 + C' || s.eq === 'ln(x^2 + a^2)/2 + C', 'and back in x', 9000);
+  },
 };

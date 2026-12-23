@@ -214,22 +214,19 @@ export const tests = {
     if (!said.includes('Defined I')) throw new Error(`says it defined I: ${said}`);
   },
 
-  async 'Frullani by Feynman: I(a) = ∫ (tan⁻¹(ax) − tan⁻¹ x)/x dx; the sign of a is asked for, then I′(a) = π/(2a)'(h) {
-    const { load, key, type, hold, until, p, wait } = h;
+  async 'Frullani by Feynman: I(a) = ∫ (tan⁻¹(ax) − tan⁻¹ x)/x dx; I′(a) = π/(2a) with a > 0 noted, and back in a'(h) {
+    const { load, key, type, hold, until, p, assert } = h;
     await load('y = 1');
     await key('i'); await p.keyboard.press('Control+a'); await key('Backspace');
     await type('I(a) = int_0^oo (tan^-1(ax) - tan^-1(x))/x dx'); await key('Enter');
     await until(s => s.eq.startsWith('I(a) ='), 'defined');
     await hold('c', 'd');
     await key('e');
-    await p.waitForFunction(() => document.getElementById('hints').textContent.includes('depending on the sign of a'), null, { timeout: 12000 });
-    await p.click('#vars li.ri .var'); await wait(150);
-    await p.click('#vars .ri-dom[data-d="positive"]'); await wait(150);
-    await key('e');
     await until(s => s.eq === 'I′(a) = π/(2a)', 'I′(a) = π/(2a)', 15000);
+    assert(await p.evaluate(() => window.algebrix.step.conditions.includes('a > 0')), 'and it says for which a');
     await hold('c', 'i');
     await key('e');
-    await until(s => s.eq === 'I(a) = π ln(a)/2 + C', 'integrated back in a', 12000);
+    await until(s => s.eq === 'I(a) = π ln|a|/2 + C', 'integrated back in a', 12000);
   },
 
   async 'p on an equation to solve tries the value and says whether it works'(h) {
