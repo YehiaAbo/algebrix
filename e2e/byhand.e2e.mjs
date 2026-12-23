@@ -655,4 +655,27 @@ export const tests = {
     await load('x^2 + y^2 = 25');
     await hold('c', 't'); await until(s => s.eq === '2x dx/dt + 2y dy/dt = 0' || /d[xy]\/dt/.test(s.eq), 'each with its rate');
   },
+
+  // (book problem 1061: ∂⁴h/∂x∂y²∂z at a point; every line used to be called nothing, and p said "expr 0, false")
+  async 'a rule keeps its name through its partials, and a point goes in at the end'({ p, load, key, hold, until }) {
+    await load('h(x, y, z) = -x^3 y^4 z + 10x y^5 z^2');
+    for (const [along, name] of [['d', 'h_x'], ['y', 'h_xy'], ['y', 'h_xyy'], ['z', 'h_xyyz']]) {
+      await hold('c', along);
+      await until(s => s.eq.startsWith(`${name}(x, y, z) = ∂/∂`), `${name} begins`);
+      await key('e');
+      await until(s => !s.eq.includes('∂'), `${name} worked out`);
+    }
+    await key('p');
+    await p.keyboard.type('0, -4, 5');
+    await key('Enter', 's');
+    await until(s => s.eq === 'h_xyyz(0, −4, 5) = −128000', 'its value there');
+  },
+
+  async '∫₀¹ x sin(πx) dx is 1/π: π stays π, and u·v is one fraction'({ load, key, hold, until }) {
+    await load('int_0^1 x sin(pi x) dx');
+    await hold('c', 'b');
+    await until(s => s.eq === '[−x cos(πx)/π]_{x=0}^{1} + ∫_{0}^{1} cos(πx)/π dx', 'by parts');
+    await key('Shift+ArrowUp', 'Shift+ArrowUp', 'Shift+ArrowUp', 's');
+    await until(s => s.eq === '1/π', 'the area');
+  },
 };

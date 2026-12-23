@@ -13,6 +13,7 @@ import { isErr, Checked, CheckedResult, checked, setDomains } from '../engine/mo
 import { newD, restIn } from '../engine/halfway';
 import { cardMath } from './mathlabel';
 import { nameIt, subIn, putValue, tryValue, pointOf, valueParts, valueVar, holdsForEvery, integrateBoth, differentialsBoth, bothVar, Named, separateChain, ratesChain, characteristicChain, brief, timesOne, putBack, standsFor, knownPositive } from '../engine/general';
+import { mathLabel } from './mathlabel';
 import { isRadius } from '../engine/regions';
 import { uCandidate, uSub } from '../engine/integrate';
 import { letters, asPrime } from '../engine/leibniz';
@@ -236,7 +237,8 @@ export function onNameType(this: App) {
     const text = field('op-input').value;
     // "t = 0" names its own letter, so the box only shows "t =" before a bare value
     const point = text.split(',').length;
-    symEl.textContent = /[=→>]/.test(text) ? 'put in' : `${point > 1 ? pointOf(this.eq).slice(0, point).join(', ') : this.valueOf} =`;
+    const at = point > 1 ? pointOf(this.eq).slice(0, point) : [this.valueOf!];
+    symEl.replaceChildren(...(/[=→>]/.test(text) ? ['put in'] : [...at.flatMap((w, i) => [i ? ', ' : '', mathLabel(w, 17)]), ' =']));
     if (this.valueCheck) {
       const t = text.trim() ? tryValue(this.eq, this.valueOf!, text) : { error: 'Type a value to try.' };
       $('op').classList.toggle('bad', 'error' in t);

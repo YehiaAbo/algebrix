@@ -273,6 +273,7 @@ kbd {
   animation: pop .16s var(--ease);
 }
 .op-sym { color: var(--ink); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.op-sym .mini { font-weight: 400; }
 .op-note { color: var(--faint); font-size: 12px; white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
 .op.bad .op-note { color: var(--bad); }
 .op .mf { display: inline-flex; align-items: center; min-width: 170px; max-width: 420px; min-height: 34px; border: 1px solid var(--sel); border-radius: 8px; padding: 0 10px; font: 19px var(--math-font); background: var(--bg); color: var(--ink); outline: none; }
@@ -1038,7 +1039,7 @@ body[data-mode="write"] .input-keys { display: flex; }
 .ri-def { font: 16px/1.35 var(--math-font); color: var(--ink); overflow-wrap: anywhere; }
 .ri-graph { width: 100%; height: 120px; display: block; border-radius: 6px; background: var(--bg); }
 .fns .var { font-size: 16px; white-space: nowrap; }
-.fns li { align-items: center; }
+.fns li { align-items: center; min-width: 0; }
 .fns .fn-body { color: var(--muted); overflow: hidden; min-width: 0; flex: 1; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
 .ri-def { overflow-x: auto; color: var(--ink); padding: 2px 0; }
 .ri-doms { display: flex; flex-wrap: wrap; gap: 4px; }

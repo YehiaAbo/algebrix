@@ -420,7 +420,7 @@ function mulRule(fs: Node[], id: string, h: Hints): Node | null {
     if (fs[i].k === 'num' || fs[i].k === 'vec') continue;
     const k = key(baseOf(fs[i]));
     if (!seen.has(k)) { seen.set(k, i); continue; }
-    const first = fs[seen.get(k)!];
+    const at = seen.get(k)!, first = fs[at];
     const group = fs.filter(f => f.k !== 'num' && key(baseOf(f)) === k);
     const total = group.reduce((s, f) => s + expOf(f), 0);
     group.slice(1).forEach(f => h.absorbs.set(f.id, baseOf(first).id));
@@ -428,8 +428,9 @@ function mulRule(fs: Node[], id: string, h: Hints): Node | null {
       : first.k === 'pow' && first.exp.k === 'num' ? pow(first.base, num(total, first.exp.id), first.id)
       : pow(first, num(total));
     const out: Node[] = [];
-    fs.forEach(f => {
-      if (f === first) out.push(total === 0 ? num(1) : merged);
+    // (by place: a derivative can hold the very same a twice, and aa is a² once)
+    fs.forEach((f, j) => {
+      if (j === at) out.push(total === 0 ? num(1) : merged);
       else if (!group.includes(f)) out.push(f);
     });
     return mulOf(out, id);

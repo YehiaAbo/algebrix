@@ -4,6 +4,8 @@ import { toText } from '../src/engine/print';
 import { shiftVertical } from '../src/engine/levels';
 import { isErr } from '../src/engine/moves';
 import { byParts } from '../src/engine/integrate';
+import { mul, sym } from '../src/engine/ast';
+import { tidy } from '../src/engine/small';
 
 const opened = (s: string) => { const r = shiftVertical(parseEquation(s, true), null, -1); return isErr(r) ? `! ${r.error}` : [toText(r.eq), ...(r.conditions ?? [])].join(' | '); };
 
@@ -46,4 +48,23 @@ describe('π, e and roots stay as they are written in an integral, never their d
     ['int x e^(sqrt(2) x) dx', 'xe^(sqrt(2)x)/sqrt(2) − ∫ e^(sqrt(2)x)/sqrt(2) dx'],
     ['int ln(x)/x^2 dx', '−ln(x)/x + ∫ 1/(x^2) dx'],
   ])('by parts writes u·v as one fraction: %s', (s, out) => { const r = byParts(parseEquation(s, true), null); expect(isErr(r) ? r.error : toText(r.eq)).toBe(out); });
+});
+
+// (the answer of ∫ 1/(1 + (ax)²) was refused: its two a's were one and the same, and a·a was collected twice a pass, a^536870912)
+describe('a square is read as it is written: 1/(1 + (ax)²) is the u² of the rule', () => {
+  it.each([
+    ['int 1/(1 + (a x)^2) dx', 'tan⁻¹(ax)/a + C'],
+    ['int 1/(b^2 + (a x)^2) dx', 'tan⁻¹(ax/b)/(ab) + C'],
+    ['int 1/(1 + (x/a)^2) dx', 'a tan⁻¹(x/a) + C'],
+    ['int 1/((x - a)^2 + b^2) dx', 'tan⁻¹((x − a)/b)/b + C'],
+    ['int 1/sqrt(1 - (3x + 1)^2) dx', 'sin⁻¹(3x + 1)/3 + C'],
+    ['int 1/(1 - (a x)^2) dx', 'ln|(1 + ax)/(1 − ax)|/(2a) + C'],
+    ['int 1/(1 + (pi x)^2) dx', 'tan⁻¹(πx)/π + C'],
+    ['int 1/(4 + (x - 1)^2) dx', 'tan⁻¹((x − 1)/2)/2 + C'],
+  ])('%s', (s, out) => expect(opened(s).split(' | ')[0]).toBe(out));
+
+  it('one piece standing twice in a product is squared once', () => {
+    const a = sym('a'), n = mul([a, sym('x'), a]);
+    expect(toText(tidy(n))).toBe('a^2x');
+  });
 });

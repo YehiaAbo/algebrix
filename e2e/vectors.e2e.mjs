@@ -20,7 +20,7 @@ export const tests = {
     await key('u'); await until(s => s.slots === 1, 'taken back');
     await C(h, 'a'); await wait(150); await type('0, 2pi'); await wait(100); await key('Enter');
     await until(s => s.eq === '∫_{0}^{2π} |d/dt(⟨cos(t), sin(t), t/3⟩)| dt', 'how long it is, written out');
-    await key('s'); assert(/hold C/.test(await said(p)), `s says what is left is calculus: ${await said(p)}`);
+    await key('s'); assert(/Shift \+ ↑ goes on/.test(await said(p)), `s says which key goes on with the calculus: ${await said(p)}`);
     for (const [k, want] of LENGTH) { await C(h, k); await until(s => s.eq === want, want); }
   },
 

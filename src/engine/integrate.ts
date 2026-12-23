@@ -181,6 +181,20 @@ const overWave = (u: Node): ['tan' | 'cot' | '', Node?] => {
 
 interface Known { F: Node; label: string; conditions?: string[] }
 
+/** 1/d where v stands only in the square of one line in it, (ax)² or (x − a)²: the rule for that line as one letter */
+function ofSquare(d: Node, v: string): Known | null {
+  const lines: Node[] = [];
+  const u = v === 'u' ? 'w' : 'u', put = (n: Node): Node => {
+    if (n.k !== 'pow' || !isNum(n.exp, 2) || n.base.k === 'sym' || !dependsOn(n.base, v)) return withKids(n, put);
+    lines.push(n.base);
+    return pow(sym(u), num(2));
+  };
+  const D = put(d), [L] = lines;
+  if (!L || dependsOn(D, v) || dependsOn(d, u) || lines.some(l => key(l) !== key(L))) return null;
+  const a = rate(L, v), q = a === null ? null : rule(frac(num(1), D), u);
+  return q && { ...q, F: tidy(over(substitute(q.F, u, L), a!)) };
+}
+
 /** the antiderivatives you'd just write down: xⁿ, 1/x, eˣ, sin, cos, sec², 1/(1+x²)…, with a
  *  linear inside (reverse chain), constant multiples and sums of them. A letter it had to divide by
  *  (the a of e^(ax)/a) must not be 0, and it says so */
@@ -276,6 +290,8 @@ function rule(u: Node, v: string): Known | null {
     else if (d.k === 'pow' && d.base.k === 'fn' && d.base.name === 'cos' && isNum(d.exp, 2)) { const a = rate(d.base.arg, v); if (a !== null) q = { F: over(fn('tan', fresh(d.base.arg)), a), label: `∫ 1/cos(${inside(d.base.arg)})² = tan(${inside(d.base.arg)})` }; }
     else if (d.k === 'pow' && d.base.k === 'fn' && d.base.name === 'sin' && isNum(d.exp, 2)) { const a = rate(d.base.arg, v); if (a !== null) q = { F: over(times(num(-1), frac(fn('cos', fresh(d.base.arg)), fn('sin', fresh(d.base.arg)))), a), label: `∫ 1/sin(${inside(d.base.arg)})² = −cos(${inside(d.base.arg)})/sin(${inside(d.base.arg)})` }; }
     else if (d.k === 'pow' && !dependsOn(d.exp, v)) { const n = exponent(d.exp); q = n !== null ? powerOf(d.base, -n) : rule(pow(fresh(d.base), tidy(neg(fresh(d.exp)))), v); }
+    // 1/(1 + (ax)²), 1/√(4 − (3x + 1)²): the square as it is written is the u² of the rule
+    else if ((q = ofSquare(d, v))) { /* read off in u, and put back */ }
     // k − x² under a root, k + x² below, in any order: sin⁻¹ and tan⁻¹ (scaled when k isn't 1)
     else if (d.k === 'sqrt' && quadK(d.arg, v, -1)) { const { k, m } = quadK(d.arg, v, -1)!; q = arcRule('asin', k, m, V, v); }
     // −x² + 10x is 25 − (x − 5)², x² + 2x + 10 is (x + 1)² + 9: the square completed, then the same rules

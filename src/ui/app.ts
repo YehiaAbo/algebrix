@@ -1,7 +1,7 @@
 // The App: the equations being worked on, what is aimed, and everything drawn for them. What it does is
 // in its parts (hub, keys, solving …), put on its prototype at the bottom of this file.
 
-import { ALL, Eq, Node, find, findPath, children, symbols, relOf, key, isVector, evaluate, isDiff, replace, defsSig, DEFS } from '../engine/ast';
+import { ALL, Eq, Node, find, findPath, children, symbols, call, sym, vec, relOf, key, isVector, evaluate, isDiff, replace, defsSig, DEFS } from '../engine/ast';
 import { exactSteps } from '../engine/exact';
 import { isIdentity, isProved } from '../engine/goals';
 import { Domain } from '../engine/moves';
@@ -479,13 +479,16 @@ export class App {
     // the functions you defined: click one for its definition and a small graph
     const fns = $('fns');
     fns.replaceChildren();
-    for (const [name, d] of DEFS) {
-      const li = document.createElement('li');
-      li.innerHTML = `<span class="var">${varHtml(name)}(${escapeHtml(d.param)})</span><span class="fn-body"></span>`;
+    // (f′ and f_xy stand among the equations, and say whose they are)
+    const listed = [...DEFS].filter(([name]) => !DEFS.has(name.replace(/[′″‴]+$|_[a-zα-ω]+$/u, '')) || !/[′″‴]$|_[a-zα-ω]+$/u.test(name));
+    for (const [name, d] of listed) {
+      const li = document.createElement('li'), ps = d.param.split(',').map(p => sym(p));
+      li.innerHTML = '<span class="var"></span><span class="fn-body"></span>';
+      li.querySelector('.var')!.append(mathEl(call(name, ps.length > 1 ? vec(ps) : ps[0]), 16));
       li.querySelector('.fn-body')!.append(mathEl(d.body, 14));
       fns.append(li, ...this.railItem(li, `f:${name}`, () => fnCard(this, name)));
     }
-    $('fns-sec').hidden = !DEFS.size;
+    $('fns-sec').hidden = !listed.length;
     const conds = $('conds');
     conds.replaceChildren();
     // "check the answers" is done once there is one: it is marked solved, or not a solution
@@ -1300,6 +1303,7 @@ export class App {
   /** a menu or box beside the equation, never on it: above if it fits, else below, else on the
    *  roomier side with its height capped there (it scrolls), so the math always stays in view */
   place(host: HTMLElement): void {
+    this.hushBubble();
     host.style.maxHeight = '';
     host.style.overflowY = '';
     $('stage').classList.remove('over');
@@ -1366,6 +1370,11 @@ export class App {
     b.el.style.left = `${x}px`;
     // over the line, never on it: a bound under a Σ has the Σ above it
     b.el.style.top = `${(clear > 44 ? clear : r.y) - 14}px`;
+  }
+
+  /** the name of the last move makes way for a menu or a box that opens where it stands */
+  private hushBubble() {
+    $('stage').querySelectorAll<HTMLElement>('.bubble').forEach(b => { b.animate([{ transform: 'translate(-50%, -100%)' }, { opacity: 0, transform: 'translate(-50%, -80%) scale(.92)' }], { duration: 120, easing: SMOOTH, fill: 'forwards' }).onfinish = () => b.remove(); });
   }
 
   bubble(text: string, bad: boolean, id: string | null = this.sel) {
