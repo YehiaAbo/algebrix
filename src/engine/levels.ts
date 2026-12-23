@@ -10,7 +10,7 @@ import { toText } from './print';
 import { plugIn } from './limits';
 import { ENDS_HOLD } from './nested';
 import { otherOrder, polarFits, toPolar } from './regions';
-import { derivStep } from './calcmoves';
+import { derivStep, isProductOfSums, multipliedOut } from './calcmoves';
 import { dependsOn } from './calculus';
 
 const holdsDots = (n: Node) => (n.k === 'add' || n.k === 'mul') && (n.k === 'add' ? n.terms : n.factors).some(t => t.k === 'sum' && t.dots);
@@ -70,7 +70,7 @@ export function opensAs(e: Eq, sel: string | null): string | null {
   const first = n.k === 'int' ? beforeRules(n.arg) : null;
   if (first) return first.label;
   if (n.arg.k === 'add' && !(n.k === 'int' && !dependsOn(n.arg, n.v))) return n.k === 'int' ? 'one ∫ for each term' : 'one d/dx for each term';
-  return n.k === 'deriv' ? 'one rule of it' : n.k === 'int' ? quick(n.arg, n.v)?.label ?? null : null;
+  return n.k === 'deriv' ? 'one rule of it' : n.k === 'int' ? quick(n.arg, n.v)?.label ?? (isProductOfSums(n) ? 'multiplied out' : null) : null;
 }
 
 /** one rule, nothing more: over a sum it only splits (sum rule), once sin² + cos² in it is 1; otherwise the rule C plays */
@@ -83,7 +83,9 @@ function pureRule(e: Eq, T: Int | Deriv): CheckedResult {
     const label = T.k === 'int' ? 'split over +: ∫(f + g) = ∫f + ∫g' : 'sum rule: (f + g)′ = f′ + g′';
     return checked(e, { eq: replace(e, T.id, add(parts)) as Eq, label, hints: newHints(), factor: () => 1, select: null, rule: 'sum rule' });
   }
-  return T.k === 'int' ? intStep(e, T.id) : derivStep(e, T.id);
+  if (T.k !== 'int') return derivStep(e, T.id);
+  const r = intStep(e, T.id);
+  return isErr(r) ? multipliedOut(e, T) ?? r : r;
 }
 
 /** is there a sign to open on the other side of the line from the piece at id? */

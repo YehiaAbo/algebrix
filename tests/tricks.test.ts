@@ -5,6 +5,7 @@ import { isErr } from '../src/engine/moves';
 import { parseEquation } from '../src/engine/parse';
 import { toText } from '../src/engine/print';
 import { target } from '../src/engine/symmetry';
+import { uSub } from '../src/engine/integrate';
 import { byParameter, lettersFor, otherHalf, partsFor, partsToTheEnd } from '../src/engine/tricks';
 
 const P = (s: string) => parseEquation(s, true), of = (s: string) => { const e = P(s); return [e, target(e, null) as Int] as const; };
@@ -51,11 +52,28 @@ describe('which u, which parts', () => {
   const u = (l: string) => lettersFor(...of(l), []).map(p => `${p.text}: ${toText(p.move.eq.lhs)}`), b = (l: string) => partsFor(...of(l)).map(p => p.label.replace('by parts: ', ''));
   it.each([
     ['int x/(x^2+1) dx', ['u = x^2 + 1: ∫ 1/(2u) du']], ['int ln(x)/x dx', ['u = ln(x): ∫ u du']], ['int sin(x)^3 cos(x) dx', ['u = sin(x): ∫ u^3 du']],
-    ['int e^x/(1+e^(2x)) dx', ['u = e^x: ∫ 1/(1 + u^2) du']], ['int 1/(1+sqrt(x)) dx', ['u = sqrt(x): ∫ 2u/(1 + u) du']],
-    ['int x sqrt(x+1) dx', ['u = sqrt(x + 1): ∫ 2(u^2 − 1)u^2 du', 'u = x + 1: ∫ (u − 1) sqrt(u) du']], ['int x cos(x) dx', []],
+    ['int e^x/(1+e^(2x)) dx', ['u = e^x: ∫ 1/(1 + u^2) du']], ['int 1/(1+sqrt(x)) dx', ['u = 1 + sqrt(x): ∫ (2(u − 1))/u du', 'u = sqrt(x): ∫ 2u/(1 + u) du']],
+    ['int x sqrt(x+1) dx', ['u = sqrt(x + 1): ∫ 2u^2(u^2 − 1) du', 'u = x + 1: ∫ (u − 1) sqrt(u) du']], ['int x cos(x) dx', []],
+    // what is left of x goes in with it: x² is u − 4, sin² x is 1 − u², 1/cos² x is 1 + u²
+    ['int x^3 sqrt(x^2 + 4) dx', ['u = x^2 + 4: ∫ ((u − 4) sqrt(u))/2 du', 'u = sqrt(x^2 + 4): ∫ u^2(u^2 − 4) du']],
+    ['int x^3/(a x^2 + b) dx', ['u = ax^2 + b: ∫ (u − b)/(2a^2u) du']], ['int x^3 e^(-a x^2) dx', ['u = −ax^2: ∫ ue^u/(2a^2) du']],
+    ['int x^3/sqrt(a^2 - x^2) dx', ['u = sqrt(a^2 − x^2): ∫ (u^2 − a^2) du', 'u = a^2 − x^2: ∫ (u − a^2)/(2 sqrt(u)) du']],
+    ['int sin(x)^3 cos(x)^2 dx', ['u = cos(x): ∫ −u^2(1 − u^2) du']], ['int tan(x)^2/cos(x)^4 dx', ['u = tan(x): ∫ u^2(1 + u^2) du']],
   ])('u in %s', (l, want) => expect(u(l)).toEqual(want));
   it.each([
     ['int x cos(x) dx', ['u = x', 'u = cos(x)']], ['int x^2 ln(x) dx', ['u = ln(x)']], ['int atan(x) dx', ['u = tan⁻¹(x)']],
     ['int sec(x)^3 dx', ['u = 1/cos(x)']], ['int sin(x)^4 dx', ['u = sin(x)^3']], ['int (3x+5)/((x-1)(x+3)) dx', []],
   ])('by parts in %s', (l, want) => expect(b(l)).toEqual(want));
+});
+
+describe('a u that isn’t written there', () => {
+  const next = (l: string) => { const r = uSub(P(l), null).move; return isErr(r) ? r.error : toText(r.eq); };
+  it('sin⁵ x and cos³ x have the slope of the other one in them, 1/cos⁴ x that of tan x', () => {
+    expect(next('int sin(x)^5 dx')).toBe('∫ (−(1 − u^2)^2) du');
+    expect(next('int cos(x)^3 dx')).toBe('∫ (1 − u^2) du');
+    expect(next('int 1/cos(x)^4 dx')).toBe('∫ (1 + u^2) du');
+  });
+  it('but not an even power, and not √(tan x), which would go back to where tan θ came from', () => {
+    for (const l of ['int sin(x)^2 dx', 'int cos(x)^4 dx', 'int_0^(π/2) sqrt(tan(x)) dx']) expect(next(l)).toMatch(/^No inside function/);
+  });
 });

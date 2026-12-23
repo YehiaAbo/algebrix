@@ -12,7 +12,7 @@ import { Origin, cameBack, originOf } from './cameback';
 import { newD, restIn } from './halfway';
 import { tangent, trigRewrite, trigSub } from './trigint';
 import { otherOrder, polarFits, regionOf, toPolar } from './regions';
-import { quick as known, intStep, uSub, byParts, plugBounds, backSub } from './integrate';
+import { asWritten, quick as known, intStep, uSub, byParts, plugBounds, backSub } from './integrate';
 import { toText } from './print';
 import { brief, onlySome, timesOne } from './general';
 import { distributeNode, expandAll } from './rewrite';
@@ -461,8 +461,19 @@ function expandInside(e: Eq, t: Node, all = false): Checked | null {
   // a sum over one thing: each term over it ((u² − 2u + 1)/(2√u))
   if (a && a.k === 'frac' && a.num.k === 'add') { const d = a.den; a = add(a.num.terms.map(x => frac(x, cloneFresh(d)))); }
   if (!a || a.k !== 'add') return null;
-  const r = checked(e, { eq: replace(e, t.arg.id, simplify(a, h)) as Eq, label: 'multiply out the inside', hints: h, factor: one, select: null });
+  const plain = simplify(a, h);
+  const r = checked(e, { eq: replace(e, t.arg.id, plain.k === 'add' ? { ...plain, terms: plain.terms.map(asWritten) } : plain) as Eq, label: 'multiply out the inside', hints: h, factor: one, select: null });
   return isErr(r) ? null : r;
+}
+
+/** ∫ u²(1 − u²) du, ∫ (u − 4)√u du: no rule takes a product of sums, but multiplied out each term has one */
+export const multipliedOut = (e: Eq, t: Node): Checked | null => (polyInside(t) ? expandInside(e, t, true) : null);
+/** would it be next (no number to take out first, nothing to divide): for the bar, nothing is worked out */
+export function isProductOfSums(t: Node): boolean {
+  if (t.k !== 'int' || !['mul', 'pow'].includes(t.arg.k) || !polyInside(t)) return false;
+  let sum = false, over = false;
+  walk(t.arg, n => { sum ||= n.k === 'add'; over ||= n.k === 'frac' && dependsOn(n, t.v); });
+  return sum && !over && (t.arg.k !== 'mul' || t.arg.factors.every(f => dependsOn(f, t.v)));
 }
 
 /** what a step leaves to tidy before the next one, as one step. The ends just plugged in (the piece

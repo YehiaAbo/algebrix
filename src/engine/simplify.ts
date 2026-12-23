@@ -568,6 +568,12 @@ function fracRule(a: Node, d: Node, id: string, h: Hints): Node | null {
     if (d.v < 0) return frac(negate(a), num(-d.v, d.id), id);
   }
   if (a.k === 'frac') return frac(a.num, mul([a.den, d]), id);
+  // fractions over a number: (x³/3 − 4x/3)/2 is x³/6 − 2x/3
+  if (a.k === 'add' && d.k === 'num' && Number.isInteger(d.v) && d.v > 1 && a.terms.some(t => (t.k === 'neg' ? t.arg : t).k === 'frac')) {
+    const over = a.terms.map(t => (t.k === 'neg' ? { ...t, arg: frac(t.arg, num(d.v)) } : frac(t, num(d.v))));
+    const minus = (t: Node): boolean => t.k === 'neg' || (coefOf(t)?.v ?? 0) < 0 || (t.k === 'frac' && minus(t.num));
+    return { ...a, terms: [...over.filter(t => !minus(t)), ...over.filter(minus)] };
+  }
   if (d.k === 'frac') return frac(mul([a, d.den]), d.num, id);
   const g = gcd(content(a), content(d));
   if (g > 1 && !(d.k === 'num' && d.v === 0)) return frac(divideContent(a, g), divideContent(d, g), id);

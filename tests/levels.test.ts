@@ -111,6 +111,20 @@ describe('what comes before the rules, in a sum too', () => {
   });
 });
 
+describe('a product of sums under an ∫ is multiplied out first, then a rule a press', () => {
+  const steps = (l: string, n: number) => { let e = parseEquation(l, true); return Array.from({ length: n }, () => { const r = shiftVertical(e, null, -1); if (isErr(r)) return r.error; e = r.eq; return toText(e); }); };
+  it.each([
+    ['int u^2(1 - u^2) du', '∫ (u^2 − u^4) du'], ['int (x+1)(x-2) dx', '∫ (x^2 − x − 2) dx'], ['int (x^2+1)^2 dx', '∫ (x^4 + 2x^2 + 1) dx'],
+    ['int (u - a) sqrt(u) du', '∫ (u^(3/2) − a sqrt(u)) du'],
+  ])('%s, and the bar says so', (l, out) => {
+    expect(opensAs(parseEquation(l, true), null)).toBe('multiplied out');
+    expect(steps(l, 1)).toEqual([out]);
+  });
+  it('to the end', () => expect(steps('int u^2(1 - u^2) du', 4)[3]).toBe('u^3/3 − u^5/5 + C'));
+  it('a number comes out before, and meets the one below', () => expect(steps('(int 2w^2(w^2-4) dw)/2', 2)).toEqual(['∫ w^2(w^2 − 4) dw', '∫ (w^4 − 4w^2) dw']));
+  it('not where multiplying out leaves no rule', () => expect(steps('int (x+1)e^x dx', 1)[0]).toMatch(/^No rule fits/));
+});
+
 describe('s never spends a press on what you could not see', () => {
   // −(sin(2t)/4) and (−sin(2t))/4 read the same
   it.each(['[t/2 - sin(2t)/4]_{t=0}^{2pi} + [t^2/2]_{t=0}^{2pi}', 'y = x/2 - sin(2x)/4'])('%s', s => {

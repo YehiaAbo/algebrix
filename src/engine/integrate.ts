@@ -2,7 +2,7 @@
 // the bounds of a definite integral, and series (geometric sums, Taylor polynomials, the ratio
 // test). Checked like everything else: a definite integral by its value, an indefinite one by
 // its slope (calculus.ts and verify in moves.ts).
-import { Node, Eq, Int, At, num, sym, add, mul, neg, frac, pow, fn, call, int, at, lim, eq, findPath, replace, walk, cloneFresh, evaluate, symbols, key, Env, children, withChildren, sqrt as sqrtN, linkedTo, LETS, dOf, vec, isVector, asVectors, vectorValue } from './ast';
+import { Node, Eq, Int, At, num, sym, add, mul, neg, frac, pow, fn, call, int, at, lim, eq, findPath, replace, walk, cloneFresh, evaluate, symbols, key, Env, children, withChildren, sqrt as sqrtN, linkedTo, CONSTS, LETS, dOf, vec, isVector, asVectors, vectorValue } from './ast';
 import { readOff, trade } from './under';
 import { toText } from './print';
 import { dependsOn, derivative, substitute } from './calculus';
@@ -474,6 +474,8 @@ export function intStep(e: Eq, sel: string | null): CheckedResult {
   // a minus that comes out meets the one in front of the integral: −∫ −2x dx is 2 ∫ x dx
   const above = findPath(e, T.id)?.at(-2), minus = next.k === 'neg' || (next.k === 'mul' && next.factors[0].k === 'num' && next.factors[0].v < 0);
   if (label === 'constant multiple' && minus && above?.k === 'neg') return finish(e, { ...T, id: above.id }, negate(next), label);
+  // and a number meets the one below: (∫ 2w² dw)/2 is ∫ w² dw
+  if (label === 'constant multiple' && above?.k === 'frac' && above.num.id === T.id) return finish(e, { ...T, id: above.id }, tidy(frac(next, fresh(above.den))), label);
   return finish(e, T, next, label);
 }
 
@@ -593,21 +595,28 @@ export function uSub(e: Eq, sel: string | null, taken: string[] = []): { move: C
   cands.push(...exps.filter(x => !cands.some(c => key(c) === key(x))));
   // a power that isn't written: x/(1 + x⁴) is made of x², and its slope is there
   if (!chosen) for (const k of [4, 3, 2]) consider(pow(sym(v), num(k)));
+  // nor is the cos in sin⁵ x, whose slope is one of the five, or the tan in 1/cos⁴ x
+  const partner = (part: Node, of: Record<string, string>) => walk(part, n => { if (n.k === 'pow' && n.base.k === 'fn' && of[n.base.name]) consider(fn(of[n.base.name] as 'sin', fresh(n.base.arg))); });
+  if (!chosen) { partner(f.k === 'frac' ? f.num : f, { sin: 'cos', cos: 'sin' }); if (f.k === 'frac') partner(f.den, { cos: 'tan' }); }
   for (const g of cands) {
     const dg = derivative(g, v);
     if (!dg) continue;
     const slope = tidy(dg);
     if (isZero(slope)) continue; // sin²x + cos²x never changes, so it can't be u
     const swap = (n: Node): Node => (key(n) === key(g) ? sym(u) : withKids(n, swap));
-    let Q = tidy(frac(swap(fresh(f)), slope));
+    // (in its slope too: √(a² − x²) has −x/u)
+    let Q = tidy(frac(swap(fresh(f)), swap(slope)));
     // what's left may be a power of g: x² with u = x² (∫ x³ e^(x²)), e^(2x) with u = eˣ
     if (dependsOn(Q, v)) Q = tidy(powersOf(Q, g, v, u));
     // x is still written there but doesn't change anything ((x + 1)/(u(2x + 2)) is 1/(2u)): put
     // in a value of x where it is defined, and the numbers check it
     if (dependsOn(Q, v)) Q = idleIn(Q, v, u) ?? Q;
     if (dependsOn(Q, v)) continue;
+    // √(tan x) as √u/(1 + u²) only goes back to where x = tan θ came from
+    if (g.k === 'fn' && g.name === 'tan' && !chosen && Q.k === 'frac' && dependsOn(Q.den, u)) continue;
     const def = !!(T.lo && T.hi);
     const bound = (b: Node) => endOf(g, v, b);
+    Q = asWritten(Q);
     const next = def ? int(u, Q, bound(T.lo!), bound(T.hi!)) : int(u, Q);
     const unsure = def ? endDepends((next as Int).lo, (next as Int).hi, u, g) : null;
     if (unsure) return { move: { error: unsure } };
@@ -697,8 +706,43 @@ function idleIn(n: Node, v: string, u: string): Node | null {
   return null;
 }
 
+/** an integrand in its new letter as you would write it: u² − a², not −(a² − u²), and u e^u, not e^u u */
+export function asWritten(n: Node): Node {
+  if (n.k === 'frac') return frac(asWritten(n.num), n.den);
+  if (n.k === 'neg' && n.arg.k === 'frac') return asWritten(frac(mul([num(-1), n.arg.num]), n.arg.den));
+  const fs = n.k === 'neg' ? [num(-1), n.arg] : n.k === 'mul' ? n.factors : [n], minus = fs.length === 2 && isNum(fs[0], -1) ? fs[1] : null;
+  if (minus?.k === 'add' && minus.terms.some(t => t.k === 'neg')) {
+    const terms = minus.terms.map(t => negate(t));
+    return add([...terms.filter(t => t.k !== 'neg'), ...terms.filter(t => t.k === 'neg')]);
+  }
+  if (n.k === 'neg') return neg(asWritten(n.arg));
+  // ((b − u)/a)² is (b − u)²/a²
+  if (n.k === 'pow' && n.base.k === 'frac' && n.exp.k === 'num' && n.exp.v > 0) return frac(pow(n.base.num, n.exp), tidy(pow(n.base.den, fresh(n.exp))));
+  if (n.k !== 'mul') return n;
+  if (n.factors.some(f => f.k === 'pow' && f.base.k === 'frac')) { const flat = tidy(mul(n.factors.map(asWritten))); return flat.k === 'mul' ? flat : asWritten(flat); }
+  const rank = (f: Node) => (f.k === 'num' ? 0 : f.k === 'sym' || (f.k === 'pow' && f.base.k === 'sym' && f.exp.k === 'num') ? 1 : 2);
+  return mul([...n.factors].sort((a, b) => rank(a) - rank(b)));
+}
+
+/** g = a·h + b, where h holds only v, and a or b the letters (ax² + b, x + a), or the root of one. of(u): h with u for g */
+function lineIn(g: Node, v: string): { h: Node; of(u: Node): Node } | null {
+  if (g.k === 'sqrt') { const under = lineIn(g.arg, v); return under && { h: under.h, of: u => under.of(pow(u, num(2))) }; }
+  const terms = g.k === 'add' ? g.terms : [g], moving = terms.filter(t => dependsOn(t, v)), still = terms.filter(t => !dependsOn(t, v));
+  if (moving.length !== 1) return null;
+  const [m, sign] = moving[0].k === 'neg' ? [moving[0].arg, -1] : [moving[0], 1], fs = m.k === 'mul' ? m.factors : [m];
+  const h = fs.filter(f => dependsOn(f, v)), a = fs.filter(f => !dependsOn(f, v));
+  if (h.length !== 1 || symbols(h[0]).some(w => w !== v && !(w in CONSTS))) return null;
+  return { h: h[0], of: u => {
+    const top = tidy(sign < 0 ? add([...still.map(fresh), neg(u)]) : add([u, ...still.map(t => neg(fresh(t)))]));
+    return a.length ? frac(top, a.length > 1 ? mul(a.map(fresh)) : fresh(a[0])) : top;
+  } };
+}
+
 /** every piece of n that is c·gᵏ (checked at a few points) written c·uᵏ */
 export function powersOf(n: Node, g: Node, v: string, u: string): Node {
+  // u = ax² + b with letters: what is a power of x² first, then x² as (u − b)/a
+  const line = symbols(g).some(w => w !== v && !(w in CONSTS)) && lineIn(g, v);
+  if (line) return substitute(powersOf(n, line.h, v, '□'), '□', line.of(sym(u))) as Node;
   const xs = [0.37, 0.71, 1.13];
   const gv = xs.map(x => evaluate(g, { [v]: x }));
   if (!gv.every(y => Number.isFinite(y) && Math.abs(Math.abs(y) - 1) > 1e-6)) return n;
@@ -717,15 +761,17 @@ export function powersOf(n: Node, g: Node, v: string, u: string): Node {
           return isNum(c, 1) ? p : mul([c, p]);
         }
       }
-      // or a line in g, or a power of one: y³ with u = 1 − y³ is 1 − u, x⁴ with u = x² + 1 is (u − 1)²
-      for (const k of [1, 2, 3]) {
-        const rv = mv.map(y => (k === 2 ? Math.sqrt(y) : Math.cbrt(y) ** (k === 1 ? 3 : 1)));
-        const b1 = (rv[1] - rv[0]) / (gv[1] - gv[0]), a1 = rv[0] - b1 * gv[0];
-        if (!(Number.isFinite(b1) && Math.abs(b1) > 1e-12 && Math.abs(a1 + b1 * gv[2] - rv[2]) < 1e-9 * (1 + Math.abs(rv[2])))) continue;
+      // or a line in g, or a power of one: y³ with u = 1 − y³ is 1 − u, x⁴ with u = x² + 1 is (u − 1)².
+      // Or a line in g²: sin² x with u = cos x is 1 − u², x² with u = √(x² + 1) is u² − 1. Or 1 over one: cos² x
+      // with u = tan x is 1/(1 + u²)
+      for (const q of [1, 2]) for (const k of [1, 2, 3, -1, -2]) {
+        const rv = mv.map(y => (k === 1 ? y : k === 2 ? Math.sqrt(y) : k === 3 ? Math.cbrt(y) : k === -1 ? 1 / y : 1 / Math.sqrt(y))), gq = gv.map(y => y ** q);
+        const b1 = (rv[1] - rv[0]) / (gq[1] - gq[0]), a1 = rv[0] - b1 * gq[0];
+        if (!(Number.isFinite(b1) && Math.abs(b1) > 1e-12 && Math.abs(a1 + b1 * gq[2] - rv[2]) < 1e-9 * (1 + Math.abs(rv[2])))) continue;
         const A = ratNode(Math.round(a1 * 1e9) / 1e9), B = ratNode(Math.round(b1 * 1e9) / 1e9);
         if (!A || !B) continue;
-        const line = tidy(add([A, isNum(B, 1) ? sym(u) : mul([B, sym(u)])]));
-        return k === 1 ? line : pow(line, num(k));
+        const U = q === 1 ? sym(u) : pow(sym(u), num(2)), up = isNum(B, 1) ? U : mul([B, U]), line = tidy(add(a1 < 0 && b1 > 0 ? [up, A] : [A, up]));
+        return k === 1 ? line : k > 1 ? pow(line, num(k)) : frac(num(1), k === -1 ? line : pow(line, num(-k)));
       }
       // not a power of g as a whole: its pieces may be ((eᵗ − e⁻ᵗ)² has e⁻ᵗ inside)
       return withKids(m, go);

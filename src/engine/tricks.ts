@@ -175,8 +175,9 @@ export function lettersFor(e: Eq, T: Int, taken: string[], aimed: Node | null = 
     if (!aimed && g !== best && (worse(r.move.eq, e) || toText(I ?? r.move.eq).length > size * 1.5 + 6)) return [];
     const d = derivative(g, T.v), rest = d && tidy(frac(fresh(T.arg), d));
     return [{ text, g, ...r, whole: !!rest && !dependsOn(swapOut(rest, g, sym(u)), T.v), first: !!best && key(g) === key(best) }];
-  }).sort((p, q) => Number(q.first) - Number(p.first) || Number(q.whole) - Number(p.whole) || toText(p.move.eq).length - toText(q.move.eq).length), clean = all.filter(l => !worse(l.move.eq, e));
-  return clean.length ? clean : all;
+  }).sort((p, q) => Number(q.first) - Number(p.first) || Number(q.whole) - Number(p.whole) || toText(p.move.eq).length - toText(q.move.eq).length), clean = all.filter(l => !worse(l.move.eq, e)), good = clean.length ? clean : all;
+  // with a u whose du is there too, one that has to rewrite what is left of x is no way to go
+  return good[0]?.whole ? good.filter(l => l.whole) : good;
 }
 
 /** sec³ x is sec x beside sec² x, and sin⁴ x is sin³ x beside sin x: the one to be u */

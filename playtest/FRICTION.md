@@ -101,6 +101,11 @@ lim (1 + 1/n)ⁿ · lim (eˣ − 1 − x)/x² · x + 1/x = 3, find x³ + 1/x³ �
 | ∫ 1/(1 + (ax)²) dx: "the engine refused this" | the slope of (ax)² holds the very same a twice, and a·a was collected once for each, again on every pass: a^536870912 | collected by place; and the square is read as it is written: (ax)², (x − a)², (x/a)², (3x + 1)², under a root too |
 | C u on ∫ x/(x² + a²) dx: "it would not keep the equation true" | the a stood in u = x² + a² only, so the check had no number for it | every letter gets one |
 | … and beside it du = x² da + 2ax dx | the a counted as a letter that moves | in a substitution only u and the letter the ∫ runs over do: du = 2ax dx |
+| no `u` in C for ∫ x³√(x² + 4) dx, x³e^(x²), sin³ x cos² x (pressing u undid the last step instead) | an x² was left over, and x = √(u − 4) is wrong for negative x | x² goes in as u − 4, sin² x as 1 − u², 1/cos² x as 1 + u²; with letters too |
+| sin⁵ x, cos³ x, 1/cos⁴ x had none either | the u isn't written there | u = cos x, sin x, tan x |
+| Shift + ↑ on ∫ u²(1 − u²) du: "no rule fits, expand it under Tab" | it knew what to do and left it to you | it multiplies out (the bar says so), then a rule a press |
+| 2 ∫ … dw/2 after a number came out | it didn't look below | it meets the number below |
+| (2u^(5/2)/5 − 8u^(3/2)/3)/2 + C stayed after s | a number under a sum went into the sum only by Tab | fractions over a number: s puts it in, x³/6 − 2x/3 |
 | the list of functions said every equation again, and ran out of its panel | f_x and f′ were functions of their own there | only the ones you defined, set as on the page |
 | the name of the last move stood on the box that p opened | nothing told it to go | it makes way for a menu or a box |
 | x·x after the ends go in reads xx | what is typed as xx has to stay xx | open |

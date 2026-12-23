@@ -688,4 +688,14 @@ export const tests = {
     await key('e');
     await until(s => s.eq === 'ln|x^2 + a^2|/2 + C' || s.eq === 'ln(x^2 + a^2)/2 + C', 'and back in x', 9000);
   },
+
+  async '∫ sin³ x cos² x dx by hand: C u takes the sin² left over with it, ⇧↑ multiplies out and opens, e puts x back'({ load, key, hold, until, p }) {
+    await load('int sin(x)^3 cos(x)^2 dx');
+    const up = () => p.keyboard.press('Shift+ArrowUp');
+    await hold('c', 'u');
+    await until(s => s.eq === '∫ −u^2(1 − u^2) du', 'all in u', 9000);
+    for (const want of ['−∫ u^2(1 − u^2) du', '−∫ (u^2 − u^4) du', '−(∫ u^2 du + ∫ −u^4 du)', '−(u^3/3 + ∫ −u^4 du)', '−(u^3/3 − u^5/5) + C']) { await up(); await until(s => s.eq === want, want); }
+    await key('e');
+    await until(s => s.eq === '−cos(x)^3/3 + cos(x)^5/5 + C', 'and back in x', 9000);
+  },
 };
