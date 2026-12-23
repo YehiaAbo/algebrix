@@ -144,7 +144,7 @@ export function goUnder(e: Eq, sel: string | null, far = false): MoveResult | nu
 }
 
 /** C's card: the aimed factor under the d, or (aimed at none) the first that is the d of something written
- *  beside it, x dx beside cos(x²) */
+ *  beside it, x dx beside cos(x²). Then it is the ∫ you go on with, not its d */
 export function underD(e: Eq, sel: string | null): Checked | null {
   const path = sel && sel !== 'eq' ? findPath(e, sel) ?? [] : [];
   let T = path.filter((n): n is Int => n.k === 'int').pop() ?? null;
@@ -154,7 +154,7 @@ export function underD(e: Eq, sel: string | null): Checked | null {
   if (g && g !== I && g.k !== 'eq') { const r = take(g); if (r) return r; }
   for (const f of factors(beside(I)).flatMap(f => (f.k === 'frac' ? [f, f.num] : [f]))) {
     const here = lastIn(e, f.id, true), H = dOf(I)?.arg;
-    if (here && already(here.rest, H ? tidy(mul([fresh(here.g), derivative(H, I.v) ?? num(0)])) : here.g, I.v)) { const r = take(f); if (r) return r; }
+    if (here && already(here.rest, H ? tidy(mul([fresh(here.g), derivative(H, I.v) ?? num(0)])) : here.g, I.v)) { const r = take(f); if (r) return { ...r, select: null }; }
   }
   return null;
 }

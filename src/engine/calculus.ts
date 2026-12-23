@@ -3,7 +3,7 @@
 // differentiation, kept apart from the step-by-step rules in calcmoves.ts (and fuzzed against
 // finite differences in the tests), so a slip in one is caught by the other. Limits are
 // estimated numerically, and give NaN (can't check) when the estimate isn't clean.
-import { mat, cross, EVAL, Node, Deriv, Lim, Int, Sum, Env, num, sym, add, mul, neg, frac, pow, fn, sqrt, call, sum, vec, int, evaluate, CALC, DEFS, primed, children, withChildren, cloneFresh, walk, key, symbols } from './ast';
+import { mat, cross, EVAL, Node, Deriv, Lim, Int, Sum, Env, num, sym, add, mul, neg, frac, pow, fn, sqrt, call, sum, vec, int, evaluate, CALC, DEFS, primed, slopeAlongName, children, withChildren, cloneFresh, walk, key, symbols } from './ast';
 import { compile } from './compile';
 import { UNITS, indexedBy, mentions, reindexed } from './letters';
 import { toText } from './print';
@@ -52,12 +52,13 @@ export function rateOf(n: Node, v: string): Node | null {
   return f.p || !steps.length ? null : steps.length > 1 ? mul(steps) : steps[0];
 }
 
-/** d/dv n, as a plain tree (not pretty: it is only ever evaluated). Null where there's no rule. */
-export function derivative(n: Node, v: string, dep: string[] = []): Node | null {
+/** d/dv n, as a plain tree (not pretty: it is only ever evaluated). dep: the letters that change with v, their
+ *  slopes y′, or z_x where the others are held (partial). Null where there's no rule. */
+export function derivative(n: Node, v: string, dep: string[] = [], partial = false): Node | null {
   if (!dependsOn(n, v, dep)) return num(0);
-  const d = (m: Node) => derivative(m, v, dep);
+  const d = (m: Node) => derivative(m, v, dep, partial);
   switch (n.k) {
-    case 'sym': return n.name === v ? ONE() : sym(primed(n.name));
+    case 'sym': return n.name === v ? ONE() : sym(partial ? slopeAlongName(n.name, v) : primed(n.name));
     case 'neg': { const a = d(n.arg); return a && neg(a); }
     case 'add': { const ts = n.terms.map(d); return ts.every(Boolean) ? add(ts as Node[]) : null; }
     case 'mul': {
@@ -113,7 +114,7 @@ export function derivative(n: Node, v: string, dep: string[] = []): Node | null 
     }
     case 'deriv': {
       // the inner derivative first, then this one (same dependents)
-      const inner = derivative(n.arg, n.v, n.dep);
+      const inner = derivative(n.arg, n.v, n.dep, n.partial);
       return inner && d(inner);
     }
     case 'int': {
@@ -179,7 +180,7 @@ function primeDef(name: string): { param: string; body: Node } | undefined {
 
 const derived = new WeakMap<Deriv, Node | null>();
 function derive(n: Deriv): Node | null {
-  if (!derived.has(n)) derived.set(n, derivative(n.arg, n.v, n.dep));
+  if (!derived.has(n)) derived.set(n, derivative(n.arg, n.v, n.dep, n.partial));
   return derived.get(n)!;
 }
 

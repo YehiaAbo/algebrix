@@ -1,7 +1,7 @@
 // Shift ↑ / ↓ (user 2026-11-28): a piece on a level of the notation (above or below a bar, a bound)
 // travels; a whole object aimed opens up one level with ↑ (Σ written out, ∫ and d/dx one rule) and
 // closes back with ↓. Each step is the same checked move the C menu plays.
-import { At, Eq, Node, Int, Deriv, Lim, Sum, find, findPath, children, walk, replace, cloneFresh, int, deriv, add } from './ast';
+import { At, Eq, Node, Int, Deriv, Lim, Sum, find, findPath, children, walk, replace, cloneFresh, int, deriv, partial, add } from './ast';
 import { applyMove, checked, CheckedResult, isErr } from './moves';
 import { newHints } from './simplify';
 import { writeOutDots, moreTerms, foldBack } from './series';
@@ -35,7 +35,7 @@ function openClose(e: Eq, sel: string | null, dir: -1 | 1): CheckedResult | null
 }
 
 /** the sign of calculus in a piece to do next: the first one, but in ∫∫ what is inside comes first, and its bounds */
-function nextSign(node: Node): Int | Deriv | Lim | At | null {
+export function nextSign(node: Node): Int | Deriv | Lim | At | null {
   const first = (n: Node, ks: string[]) => { let hit: Node | null = null; walk(n, m => { if (!hit && ks.includes(m.k)) hit = m; }); return hit as Node | null; };
   let t = first(node, ['int', 'deriv', 'lim']) ?? first(node, ['at']);
   while (t?.k === 'int') { const inside = first(t.arg, ['int']) ?? first(t.arg, ['at']); if (!inside) break; t = inside; }
@@ -64,12 +64,15 @@ export function opensAs(e: Eq, sel: string | null): string | null {
 /** one rule, nothing more: over a sum it only splits (sum rule); otherwise the rule C plays */
 function pureRule(e: Eq, T: Int | Deriv): CheckedResult {
   if (T.arg.k === 'add') {
-    const parts = T.arg.terms.map(t => (T.k === 'int' ? int(T.v, cloneFresh(t), T.lo && cloneFresh(T.lo), T.hi && cloneFresh(T.hi)) : deriv(T.v, cloneFresh(t), T.dep)));
+    const parts = T.arg.terms.map(t => (T.k === 'int' ? int(T.v, cloneFresh(t), T.lo && cloneFresh(T.lo), T.hi && cloneFresh(T.hi)) : (T.partial ? partial : deriv)(T.v, cloneFresh(t), T.dep)));
     const label = T.k === 'int' ? 'split over +: ∫(f + g) = ∫f + ∫g' : 'sum rule: (f + g)′ = f′ + g′';
     return checked(e, { eq: replace(e, T.id, add(parts)) as Eq, label, hints: newHints(), factor: () => 1, select: null, rule: 'sum rule' });
   }
   return T.k === 'int' ? intStep(e, T.id) : derivStep(e, T.id);
 }
+
+/** is there a sign to open on the other side of the line from the piece at id? */
+const leftBeside = (e: Eq, id: string | null | undefined) => { const at = id ? findPath(e, id)?.[1] : null; return !!at && [e.lhs, e.rhs].some(s => s !== at && !!nextSign(s)); };
 
 /** Shift ↑ / ↓: travel when the piece can, else open or close it */
 export function shiftVertical(e: Eq, sel: string | null, dir: -1 | 1): CheckedResult {
@@ -78,7 +81,8 @@ export function shiftVertical(e: Eq, sel: string | null, dir: -1 | 1): CheckedRe
   // nothing aimed: the line's own first sign. All that stands under a sign: the sign over it
   const none = !sel || sel === 'eq' || sel === e.id, up = dir === -1;
   const oc = none ? (up ? openClose(e, nextSign(e)?.id ?? null, dir) : null) : openClose(e, sel, dir) ?? (up ? openClose(e, signOver(e, sel)?.id ?? null, dir) : null);
-  if (oc) return oc;
+  // the whole line stays aimed while each side has a sign to open
+  if (oc) return none && !isErr(oc) && (sel || leftBeside(oc.eq, oc.select)) ? { ...oc, select: 'eq' } : oc;
   // a worked-out piece with nothing left to open: say that, not why it cannot travel
   const node = sel && sel !== 'eq' ? find(e, sel) : null;
   if (node && node.k === 'add' && /none of those/.test(travel.error)) return { error: 'Nothing in here opens up any further. s tidies it.' };

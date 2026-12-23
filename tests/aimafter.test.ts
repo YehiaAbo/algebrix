@@ -36,6 +36,8 @@ describe('aim after a move', () => {
     const e = parseEquation('int sin(x) dx + int x cos(x) dx', true), T = (e.lhs as Extract<typeof e.lhs, { k: 'add' }>).terms[1];
     const r = byParts(e, T.id); if (isErr(r)) throw new Error(r.error);
     const on = stillToDo(e, r.eq); expect(on).not.toBeNull(); expect(find(r.eq, on!)!.k).toBe('int'); expect(find(e, on!)).toBeFalsy();
+    const d = parseEquation('int_0^1 x cos(x) dx', true), two = byParts(d, null); if (isErr(two)) throw new Error(two.error);
+    expect(find(two.eq, stillToDo(d, two.eq)!)!.k).toBe('add');
     expect(stillToDo(e, e)).toBeNull(); expect(stillToDo(e, parseEquation('x^2 + C', true))).toBeNull();
   });
 });

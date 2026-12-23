@@ -167,13 +167,15 @@ export function aimAfter(before: Eq, after: Eq, sel: string | null, select?: str
   return anc?.id ?? 'eq';
 }
 
-/** Nothing was aimed, and the move left something of calculus still to work out (by parts leaves an ∫, u an ∫ in u): the
- *  first such piece it made or changed is what you go on with. null when it left none */
+/** Nothing was aimed, and the move left something of calculus still to work out (by parts leaves an ∫, u an ∫ in u): that
+ *  is what you go on with, or, when it left more than one (a bracket and an ∫), the piece that holds them, the whole line ('eq') for one on each side. null when it left none */
 export function stillToDo(before: Eq, after: Eq): string | null {
   const had = new Map<string, string>();
   walk(before, n => { if (SIGNS.includes(n.k)) had.set(n.id, key(n)); });
-  let at: string | null = null;
-  walk(after, n => { if (!at && SIGNS.includes(n.k) && had.get(n.id) !== key(n)) at = n.id; });
-  return at;
+  const left: Node[][] = [];
+  walk(after, n => { if (SIGNS.includes(n.k) && had.get(n.id) !== key(n)) left.push(findPath(after, n.id)!); });
+  if (!left.length) return null;
+  const first = left[0], shared = first.filter((n, i) => left.every(p => p[i]?.id === n.id)), holds = shared[shared.length - 1];
+  return !holds || holds.k === 'eq' ? 'eq' : holds.id;
 }
 const SIGNS = ['int', 'sum', 'lim', 'deriv', 'at'];

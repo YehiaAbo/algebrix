@@ -13,7 +13,7 @@ import { asPrime, hasDifferentials, integrateDifferentials, toDifferentials, let
 import { tidy } from '../engine/isolate';
 import { asQuotient, conjugateLim, divideHighest, expLog, lhopital, limTarget, plugIn } from '../engine/limits';
 import { criticalOf, levelsOff, valueThere } from '../engine/extremes';
-import { derivStep, finishCalc, hasCalc, calcVar, bothSides, heldStill, definitionForm, calcVars, gradStep, crossStep, dotStep, hasCross, gradientZero, lagrange, components } from '../engine/calcmoves';
+import { derivStep, finishCalc, hasCalc, calcVar, bothSides, heldStill, hiddenHeight, slopeOfHeight, definitionForm, calcVars, gradStep, crossStep, dotStep, hasCross, gradientZero, lagrange, components } from '../engine/calcmoves';
 import { ratioTest, taylor } from '../engine/seriesmoves';
 import { asCurve, crossingOf, newtonStep, nextGuess } from '../engine/newton';
 import { slopeAlong, surfaceOf, tangentPlane, volumeUnder } from '../engine/surfaces';
@@ -93,6 +93,9 @@ export function calcTechniques(this: App): Tech[] {
     // the constants of it changing too, when that is what is meant
     const held = bv ? heldStill(eq, bv) : [], every = held.length ? bothSides(eq, bv!, []) : null;
     if (every && !isErr(every)) add('Derivatives', { key: 'c', label: `d/d${bv}, ${held.join(', ')} changing too`, ok: true, move: every, run: () => this.apply(bothSides(this.eq, bothVar(this.eq, this.sel)!, []), 1.1) });
+    // x³ + y³ + z³ = 6xyz: z is a height over x and y, with a slope along each while the other is held
+    const H = hiddenHeight(eq);
+    for (const w of H?.vs.slice(0, 3) ?? []) add('Derivatives', { key: w === 't' ? '' : w, near: true, label: `∂${H!.name}/∂${w}, ${H!.vs.filter(u => u !== w).join(', ')} held still`, ok: true, move: slopeOfHeight(eq, w), run: () => this.apply(slopeOfHeight(this.eq, w), 1.1) });
   }
   if (isEq && !rate && !field && !diffs && (high || !multi)) {
     const rates = hasCalc(eq) || symbols(eq).length < 2 ? null : ratesChain(eq);

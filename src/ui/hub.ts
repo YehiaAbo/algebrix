@@ -22,6 +22,7 @@ import { Lens } from './lens';
 import { sceneFor, Told } from '../story/pick';
 import { givensScene } from '../story/givens';
 import { calcVar } from '../engine/calcmoves';
+import { nextSign } from '../engine/levels';
 import { SIGNS, written } from './calcsigns';
 import { IDEAS } from './toolbox';
 import { calcForms } from './calcforms';
@@ -156,7 +157,16 @@ export function openHub(this: App, sticky: boolean, calc = false, given = false)
   this.flush();
   // a move's name from before goes: the menu opens over clear space
   document.querySelectorAll('#stage .bubble').forEach(b => b.remove());
-  showHub(this, buildHub(this, sticky, calc, given));
+  const h = buildHub(this, sticky, calc, given), under = calc || given || this.sel || !toCalc(this, h).length ? null : nextSign(this.eq);
+  // nothing aimed, and Tab has nothing for the line itself: it looks under its ∫, lim or d/dx, and aims there
+  if (under) {
+    const was = this.sel;
+    this.sel = under.arg.id;
+    const inside = buildHub(this, sticky, false);
+    this.sel = was;
+    if (inside.forms.length) { this.select(under.arg.id, true); showHub(this, inside); return sound.labels(); }
+  }
+  showHub(this, h);
   sound.labels();
 }
 

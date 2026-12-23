@@ -2,7 +2,7 @@
 // top that takes any of them typed (int_0^1, d/dt, u = x² + 1). The maths is engine/signs.ts; these are its cards and box.
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
 import { Eq, Node, add as plus, call, cloneFresh as fresh, deriv, eq as mkEq, evaluate, find, frac, int, isDiff, mul, neg, num, relOf, sym, symbols, walk } from '../engine/ast';
-import { bothSides, hasCalc } from '../engine/calcmoves';
+import { bothSides, hasCalc, hiddenHeight, slopeOfHeight } from '../engine/calcmoves';
 import { dependsOn, unknowns } from '../engine/calculus';
 import { bothVar, integrateBoth } from '../engine/general';
 import { Checked, isErr } from '../engine/moves';
@@ -146,6 +146,9 @@ type Said = { add: Eq; why: string } | { move: Checked; side?: Eq } | { error: s
 export function calcSaid(this: App, text: string): Said {
   const e = this.eq, G = this.ground();
   if (/^\s*[a-zA-Zα-ω]\s*=/.test(text)) return ownLetter(e, this.sel, text, this.lettersInUse());
+  // ∂z/∂y, dz/dy or ∂/∂y over x³ + y³ + z³ = 6xyz: z is a height over the others
+  const H = hiddenHeight(e), along = H && /^(?:∂([a-zA-Z]?)\/∂|d([a-zA-Z])\/d)([a-zA-Z])$/.exec(text.replace(/partial/g, '∂').replace(/[\s()]/g, ''));
+  if (along && (!(along[1] || along[2]) || (along[1] || along[2]) === H!.name)) { const r = slopeOfHeight(e, along[3]); return isErr(r) ? r : { move: r }; }
   const S = signOf(text, G?.v ?? bothVar(e, this.sel) ?? 'x');
   if ('error' in S) return S;
   // d/dx and ∫ … dx go over both sides of an equation, when that follows

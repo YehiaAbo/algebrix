@@ -2,7 +2,7 @@
 // limits (plug in, L'Hôpital), differentiating both sides, and the definition of the
 // derivative. Every step goes through the same numeric check as an algebra move: the kernel
 // in calculus.ts says what a derivative or limit is worth.
-import { Node, Cross, Eq, Int, Deriv, Lim, num, sym, add, cross, mul, neg, frac, pow, sqrt, fn, call, deriv, lim, eq, int, sum, findPath, replace, walk, cloneFresh, evaluate, symbols, relOf, primed, Env, children, withChildren, partial, vec, grad, varOrder, isVector, vectorValue, Grad, key } from './ast';
+import { Node, Cross, Eq, Int, Deriv, Lim, num, sym, add, cross, mul, neg, frac, pow, sqrt, fn, call, deriv, lim, eq, int, sum, findPath, replace, walk, cloneFresh, evaluate, symbols, relOf, primed, slopeAlongName, isDiff, Env, children, withChildren, partial, vec, grad, varOrder, isVector, vectorValue, Grad, key } from './ast';
 import { counts, dependsOn, derivative, substitute, unknowns } from './calculus';
 import { checked, CheckedResult, Checked, isErr, indefiniteVars } from './moves';
 import { gcd, negate } from './terms';
@@ -27,7 +27,7 @@ import { comeOut, readOff } from './under';
 import { bySeries, strips, sumAsIntegral } from './swaps';
 import { longName } from './letters';
 import { isNum, isZero } from './small';
-import { surfaceOf } from './surfaces';
+import { isPlain, surfaceOf } from './surfaces';
 import { limit2Step, limitStep, passed, splitSummand, squeezedSum, telescopeSummand } from './limits';
 
 export const one = () => 1;
@@ -108,7 +108,7 @@ function quick(u: Node, c: Ctx): { d: Node; label: string } | null {
   // a vector written out changes entry by entry
   if (u.k === 'vec') { const qs = u.items.map(x => quick(x, c)); return qs.every(Boolean) ? { d: vec(qs.map(q => q!.d)), label: 'entry by entry' } : null; }
   if (!dep(u, c)) return { d: num(0), label: 'constant rule' };
-  if (u.k === 'sym') return u.name === c.v ? { d: num(1), label: `d/d${c.v} ${c.v} = 1` } : { d: sym(primed(u.name)), label: `${u.name} depends on ${c.v}` };
+  if (u.k === 'sym') return u.name === c.v ? { d: num(1), label: `d/d${c.v} ${c.v} = 1` } : { d: sym(c.partial ? slopeAlongName(u.name, c.v) : primed(u.name)), label: `${u.name} depends on ${c.v}` };
   if (u.k === 'pow' && u.base.k === 'sym' && u.base.name === c.v && !dep(u.exp, c)) return { d: times(fresh(u.exp), powOf(fresh(u.base), minusOne(u.exp))), label: 'power rule' };
   if (u.k === 'pow' && u.base.k === 'sym' && u.base.name === 'e' && u.exp.k === 'sym' && u.exp.name === c.v) return { d: fresh(u), label: `d/d${c.v} e^${c.v} = e^${c.v}` };
   if (u.k === 'sqrt' && u.arg.k === 'sym' && u.arg.name === c.v) return { d: frac(num(1), mul([num(2), fresh(u)])), label: 'power rule' };
@@ -144,7 +144,7 @@ export function prettyDerivative(u: Node, v: string): Node {
 }
 
 /** d/dv w as the next piece of a rule: worked out if it is simple, otherwise left to do */
-export const inner = (w: Node, c: Ctx): Node => quick(w, c)?.d ?? (c.partial ? partial(c.v, fresh(w)) : deriv(c.v, fresh(w), c.dep));
+export const inner = (w: Node, c: Ctx): Node => quick(w, c)?.d ?? (c.partial ? partial : deriv)(c.v, fresh(w), c.dep);
 
 /** n², with a power's own exponent doubled: the bottom of (…)/(x²)² is x⁴ */
 const squared = (n: Node): Node => (n.k === 'pow' && n.exp.k === 'num' ? pow(fresh(n.base), num(2 * n.exp.v)) : n.k === 'sqrt' ? fresh(n.arg) : pow(fresh(n), num(2)));
@@ -520,8 +520,8 @@ export function heldStill(e: Eq, v: string): string[] {
 }
 
 /** C + d on an equation: d/dv both sides. The other variables depend on v (implicit
- *  differentiation), so y becomes y′; held: the letters that don't. Not reversible: it is marked ⇒. */
-export function bothSides(e: Eq, v: string, held: string[] = heldStill(e, v)): CheckedResult {
+ *  differentiation), so y becomes y′; held: the letters that don't. along: ∂/∂v, so z becomes z_v. Not reversible: it is marked ⇒. */
+export function bothSides(e: Eq, v: string, held: string[] = heldStill(e, v), along = false): CheckedResult {
   // a definition holds for every value, so its sides' slopes are equal too: I(t) = … gives I′(t) = …
   if (relOf(e) === 'def') e = eq(e.lhs, e.rhs);
   if (relOf(e) !== '=') return { error: 'Differentiate both sides of an equation (=). An inequality may not keep its order.' };
@@ -530,15 +530,33 @@ export function bothSides(e: Eq, v: string, held: string[] = heldStill(e, v)): C
   const all = symbols(e).filter(w => w !== v && !own.includes(w)), others = all.filter(w => !held.includes(w)), still = all.filter(w => held.includes(w));
   // x² = 4 is true at two values of x, not along the line: 2x = 0 would not follow from it
   if (!others.length && onlySome(e, v)) return { error: `This holds only at some ${v} (it is solved by particular values), so the slopes of its sides need not agree. For its curve, write y = ${brief(isNum(e.rhs, 0) ? e.lhs : add([e.lhs, neg(e.rhs)]))}.` };
-  const D = (s: Node) => deriv(v, s, others);
+  const D = (s: Node) => (along ? partial : deriv)(v, s, others);
   const next = eq(D(e.lhs), D(e.rhs));
   const F = add([e.lhs, neg(e.rhs)]);
-  const dF = derivative(F, v, others);
+  const dF = derivative(F, v, others, along);
   if (!dF) return { error: 'There is no derivative rule for something in here yet.' };
   return checked(e, {
-    eq: next, label: `d/d${v} both sides${others.length ? ` (${others.join(', ')} ${others.length > 1 ? 'depend' : 'depends'} on ${v}${still.length ? `; ${still.join(', ')} held still` : ''})` : ''}`, hints: newHints(), factor: one, select: null, rule: 'differentiate both sides', implies: true,
+    eq: next, label: `${along ? '∂/∂' : 'd/d'}${v} both sides${others.length ? ` (${others.join(', ')} ${others.length > 1 ? 'depend' : 'depends'} on ${v}${still.length ? `; ${still.join(', ')} held still` : ''})` : ''}`, hints: newHints(), factor: one, select: null, rule: 'differentiate both sides', implies: true,
     check: env => [[evaluate(next, env), evaluate(dF, env)]],
   });
+}
+
+/** the height hidden in an equation of three letters or more, and what it stands over: z over x and y in
+ *  x³ + y³ + z³ = 6xyz. The letter a side is solved for, else w or z, else the first that isn't x, y or t. null
+ *  where it has slopes of its own already (z = f(x, y)) */
+export function hiddenHeight(e: Eq): { name: string; vs: string[] } | null {
+  if (relOf(e) !== '=' || surfaceOf(e) || !isPlain(e.lhs) || !isPlain(e.rhs)) return null;
+  const held = heldStill(e, 'x'), all = varOrder(unknowns(e).filter(w => !held.includes(w)));
+  if (all.length < 3 || all.some(w => /[′″‴_]/.test(w) || isDiff(w) || longName(w))) return null;
+  const alone = all.find(w => ([[e.lhs, e.rhs], [e.rhs, e.lhs]] as const).some(([a, b]) => a.k === 'sym' && a.name === w && !symbols(b).includes(w)));
+  const name = alone ?? ['w', 'z'].find(w => all.includes(w)) ?? all.find(w => !['x', 'y', 't'].includes(w))!;
+  return { name, vs: all.filter(w => w !== name) };
+}
+/** ∂/∂v of both sides with only the height changing along: x³ + z³ = 6xz gives 3x² + 3z²·z_x = 6z + 6x·z_x */
+export function slopeOfHeight(e: Eq, v: string): CheckedResult {
+  const H = hiddenHeight(e);
+  if (!H?.vs.includes(v)) return { error: `Nothing here is a height over ${v}.` };
+  return bothSides(e, v, symbols(e).filter(w => w !== H.name && w !== v), true);
 }
 
 /* ---------- forms for the C hub ---------- */

@@ -1,6 +1,6 @@
 // z = f(x, y): a height over a plane, by the letter it goes by. Its slopes along each letter have names
 // too (z_x, then z_xy), at a point it has a plane that touches it, and over a box a volume under it. Pure.
-import { Env, Eq, Node, add, cloneFresh, eq, evaluate, int, mul, neg, num, partial, relOf, sym, symbols, walk } from './ast';
+import { Env, Eq, Node, add, cloneFresh, eq, evaluate, int, mul, neg, num, partial, relOf, slopeAlongName, sym, symbols, walk } from './ast';
 import { derivative, substitute } from './calculus';
 import { newHints, simplify } from './simplify';
 import { isNum } from './small';
@@ -34,7 +34,7 @@ export function surfaceOf(e: Eq): Surface | null {
 
 /** its slope along v, named: z_x = ∂/∂x f */
 export function slopeAlong(S: Surface, v: string): Eq {
-  return eq(sym(S.name.includes('_') ? S.name + v : `${S.name}_${v}`), partial(v, cloneFresh(S.f)));
+  return eq(sym(slopeAlongName(S.name, v)), partial(v, cloneFresh(S.f)));
 }
 
 const tidy = (n: Node) => simplify(n, newHints());

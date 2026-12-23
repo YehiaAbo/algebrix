@@ -391,7 +391,7 @@ function slideCalc(e: Eq, sel: string | null, dir: -1 | 1): MoveResult | null {
     const I = node.arg, t = node.v;
     if (I.v === t) return { error: `The integral is in ${t} itself: d/d${t} of it is the function, not a slide.` };
     if ((I.lo && symbols(I.lo).includes(t)) || (I.hi && symbols(I.hi).includes(t))) return { error: `A bound moves with ${t}, so d/d${t} can't just slide in: the full Leibniz rule adds the bound terms (C d).` };
-    return { eq: replace(e, node.id, { ...I, id: node.id, arg: partial(t, I.arg, I.id) }), ...label(`d/d${t} into the integral (Leibniz)`) };
+    return { eq: replace(e, node.id, { ...I, id: node.id, arg: partial(t, I.arg, undefined, I.id) }), ...label(`d/d${t} into the integral (Leibniz)`) };
   }
   if (dir === -1 && node.k === 'int' && node.arg.k === 'deriv' && node.arg.v !== node.v) {
     const t = node.arg.v;

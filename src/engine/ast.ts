@@ -81,7 +81,7 @@ export const fn = (name: FnName, arg: Node, id = newId()): Fn => ({ k: 'fn', id,
 export const call = (name: string, arg: Node, id = newId()): Call => ({ k: 'call', id, name, arg });
 export const deriv = (v: string, arg: Node, dep?: string[], id = newId()): Deriv => (dep?.length ? { k: 'deriv', id, v, arg, dep } : { k: 'deriv', id, v, arg });
 /** ∂/∂v: other variables held constant */
-export const partial = (v: string, arg: Node, id = newId()): Deriv => ({ k: 'deriv', id, v, arg, partial: true });
+export const partial = (v: string, arg: Node, dep?: string[], id = newId()): Deriv => ({ ...deriv(v, arg, dep, id), partial: true });
 /** the d(arg) an integral is against */
 export const under = (v: string, arg: Node, id = newId()): Deriv => ({ k: 'deriv', id, v, arg, under: true });
 const factorsOf = (n: Node): Node[] => (n.k === 'mul' ? n.factors : [n]);
@@ -113,6 +113,8 @@ export const lim = (v: string, to: Node, arg: Node, side?: '+' | '-', id = newId
 export const int = (v: string, arg: Node, lo?: Node, hi?: Node, id = newId()): Int => (lo && hi ? { k: 'int', id, v, arg, lo, hi } : { k: 'int', id, v, arg });
 export const at = (v: string, arg: Node, lo: Node, hi: Node, id = newId()): At => ({ k: 'at', id, v, arg, lo, hi });
 export const sum = (v: string, lo: Node, hi: Node, arg: Node, id = newId(), prod = false): Sum => (prod ? { k: 'sum', id, v, lo, hi, arg, prod } : { k: 'sum', id, v, lo, hi, arg });
+/** the name of a slope with the other letters held still: z → z_x, z_x → z_xy */
+export const slopeAlongName = (name: string, v: string) => (name.includes('_') ? name + v : `${name}_${v}`);
 /** the name of a derivative: y → y′, y′ → y″, y″ → y‴ */
 export const primed = (name: string) => (name + '′').replace('″′', '‴').replace('′′', '″');
 /** a vector by its name or as a gradient: 𝐅, r⃗(t), ∇f, and sums and multiples of those: 𝐮 + 2𝐯 */
@@ -502,7 +504,7 @@ function lettersOf(n: Node): string[] {
     if (isTransposed(m)) { visit((m as Pow).base, bound); return; }
     if (m.k === 'lim') { visit(m.to, bound); visit(m.arg, new Set([...bound, ...m.v.split(',')])); return; }
     if ((m.k === 'int' && m.lo && m.hi) || m.k === 'at' || m.k === 'sum') { children(m).forEach(c => visit(c, c === m.arg ? new Set([...bound, m.v]) : bound)); return; }
-    if (m.k === 'deriv' && m.dep) { const inner = new Set<string>(); walk(m.arg, q => { if (q.k === 'sym') inner.add(q.name); }); m.dep.forEach(w => { if (inner.has(w) && !bound.has(w)) s.add(primed(w)); }); }
+    if (m.k === 'deriv' && m.dep) { const inner = new Set<string>(); walk(m.arg, q => { if (q.k === 'sym') inner.add(q.name); }); m.dep.forEach(w => { if (inner.has(w) && !bound.has(w)) s.add(m.partial ? slopeAlongName(w, m.v) : primed(w)); }); }
     children(m).forEach(c => visit(c, bound));
   };
   visit(n, new Set());
