@@ -53,7 +53,7 @@ describe('Shift ↑ ↓ open and close', () => {
     expect(press('y = int x^2 dx', '∫ x^2 dx', [1])[0]).toMatch(/^error: .*closed/);
   });
   it('∫∫: the inside one, its bounds, then the outside one, with the same key', () => {
-    expect(press('int_0^1 int_0^1 x y dy dx', '∫_{0}^{1} ∫_{0}^{1} xy dy dx', [-1, -1])).toEqual(['∫_{0}^{1} [xy^2/2]_{y=0}^{1} dx', '∫_{0}^{1} (x·1^2/2 − x·0^2/2) dx']);
+    expect(press('int_0^1 int_0^1 x y dy dx', '∫_{0}^{1} ∫_{0}^{1} xy dy dx', [-1, -1])).toEqual(['∫_{0}^{1} [xy^2/2]_{y=0}^{1} dx', '∫_{0}^{1} (1^2x/2 − 0^2x/2) dx']);
   });
   it('what is under the sign, aimed whole, opens the sign; a part of it does not', () => {
     expect(press('int_0^1 3x^2/2 dx', '3x^2/2', [-1, -1])).toEqual(['([x^3]_{x=0}^{1})/2', '(1^3 − 0^3)/2']);

@@ -163,8 +163,14 @@ export function substitute(n: Node, v: string, what: Node): Node {
     return withChildren(n, children(n).map(c => (c === n.arg ? c : substitute(c, v, what))));
   }
   const ks = children(n);
-  return ks.length ? withChildren(n, ks.map(c => substitute(c, v, what))) : n;
+  if (!ks.length) return n;
+  const now = ks.map(c => substitute(c, v, what));
+  // a number put in for a letter goes where numbers go: r z at z = 6 is 6r, not r·6
+  const late = n.k === 'mul' && !plainNumber(now[0]) && now.some(c => symbols(c).length) ? now.filter((c, i) => c !== ks[i] && plainNumber(c)) : [];
+  return withChildren(n, late.length ? [...late, ...now.filter(c => !late.includes(c))] : now);
 }
+/** 3, or 3² */
+export const plainNumber = (n: Node): boolean => n.k === 'num' || (n.k === 'pow' && n.base.k === 'num' && n.exp.k === 'num');
 
 /** f′ for a defined f (and f″ for f′): its body, differentiated */
 function primeDef(name: string): { param: string; body: Node } | undefined {

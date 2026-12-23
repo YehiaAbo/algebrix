@@ -3,7 +3,7 @@
 // derivative. Every step goes through the same numeric check as an algebra move: the kernel
 // in calculus.ts says what a derivative or limit is worth.
 import { Node, Cross, Eq, Int, Deriv, Lim, num, sym, add, cross, mul, neg, frac, pow, sqrt, fn, call, deriv, lim, eq, int, sum, findPath, replace, walk, cloneFresh, evaluate, symbols, relOf, primed, slopeAlongName, isDiff, Env, children, withChildren, partial, vec, grad, varOrder, isVector, vectorValue, Grad, key } from './ast';
-import { counts, dependsOn, derivative, substitute, unknowns } from './calculus';
+import { counts, dependsOn, derivative, plainNumber, substitute, unknowns } from './calculus';
 import { checked, CheckedResult, Checked, isErr, indefiniteVars } from './moves';
 import { gcd, negate } from './terms';
 import { newHints, simplify } from './simplify';
@@ -50,12 +50,12 @@ export function times(...fs: Node[]): Node {
   const g = gcd(Math.round(Math.abs(p)), Math.round(Math.abs(q))) || 1;
   if (Number.isInteger(p) && Number.isInteger(q)) { p /= g; q /= g; }
   if (q < 0) { p = -p; q = -q; }
-  // simple pieces (letters, powers of letters) read best in front: 2x·cos(x²)
+  // powers of numbers, then simple pieces (letters, powers of letters) read best in front: 2x·cos(x²)
   const simple = (n: Node) => n.k === 'sym' || (n.k === 'pow' && n.base.k === 'sym');
   const letter = (n: Node) => (n.k === 'sym' ? n.name : n.k === 'pow' && n.base.k === 'sym' ? n.base.name : '');
   // and a constant's letter before the variables, as written: kx, ax², not xk
   const rank = (n: Node) => { const l = letter(n), i = ['x', 'y', 'z', 't'].indexOf(l); return i >= 0 ? i : /^[a-df-zA-Zα-ω]$/.test(l) ? -1 : 9; };
-  const sorted = [...rest.filter(simple).sort((a, b) => rank(a) - rank(b)), ...rest.filter(f => !simple(f))];
+  const sorted = [...rest.filter(plainNumber), ...rest.filter(simple).sort((a, b) => rank(a) - rank(b)), ...rest.filter(f => !simple(f) && !plainNumber(f))];
   const body = (c: number): Node => {
     if (!sorted.length) return num(c);
     if (c === 1) return sorted.length === 1 ? sorted[0] : mul(sorted);
