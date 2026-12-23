@@ -11,6 +11,11 @@ would. A problem that fails is good news: it points at a mechanic to fix.
 ## Files (read these first, in this order)
 
 - `playtest/CAUSES.md`: the open causes. Every failure ever found points to one of these.
+- `playtest/FRICTION.md`: everything that annoyed on the way through a problem, small things too: what, why, and
+  the general fix. The user (2026-12-23) wants this list kept for every problem done, in any round, and a solution
+  for each line of it when you are done.
+- `playtest/byhand.mjs`: `node playtest/byhand.mjs 'line' 'keys'` plays one derivation and times every press;
+  `--menus file` times C and Tab on every line of a file. The quickest way to be as picky as the user is.
 - `playtest/BANK.md`: one row per problem, with its source, answer and last outcome, plus
   coverage counts by strategy.
 - `playtest/play.mjs`: the driver. `node playtest/play.mjs session.txt` runs one session
@@ -49,7 +54,10 @@ would. A problem that fails is good news: it points at a mechanic to fix.
    - `✓` done by hand · `◐` only with a shortcut (a composability failure) ·
      `✗` stuck · `⚠` wrong math (a false step accepted, a right step refused, a wrong
      answer). `⚠` outranks everything and gets fixed first.
-   - Plus friction notes: the exact keys that felt clumsy, and what paper would do.
+   - Plus a line in FRICTION.md for everything that annoyed, even in a problem that worked: a right step refused, a key
+     that did nothing, a message that didn't help, a press too many, a wait, a letter drawn wrong. Be as picky as someone
+     who has tried this problem fifty times. Try the ways a person would think of (another u, the trick from the lecture,
+     writing the next line straight away), not only the one that works.
 5. **Diagnose to one cause.** For every failure, ask what general mechanic is missing or
    clumsy, not what this problem needs. Name the cause in terms of the mechanic ("sub in
    can't match a side up to a constant"), never the problem ("can't do 7.3 #24"). Look for

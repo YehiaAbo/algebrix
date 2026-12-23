@@ -34,7 +34,7 @@ const PAGES: Page[] = [
     name: 'Both sides', say: 'Do one thing to both sides and watch it before you say yes. No Shift needed.',
     lines: [
       ['[=] [-]', 'add to both sides, or take away'], ['[.] [/]', 'multiply, or divide'], ['[^]', 'raise to a power'],
-      ['[-] then 2#2', 'take away 2 of equation 2 (elimination)'], ['[e]', 'solve it, one step at a time'], ['[Tab]+[i]', 'solve for a letter you choose'],
+      ['[-] then 2#2', 'take away 2 of equation 2 (elimination)'], ['[.] then #2', 'multiply by equation 2, side by side'], ['[e]', 'solve it, one step at a time'], ['[Tab]+[i]', 'solve for a letter you choose'],
     ], tries: ['4x - 8 = 12', 'sqrt(x + 1) = 3'], tour: 'linear',
   },
   {
@@ -58,15 +58,15 @@ const PAGES: Page[] = [
   {
     name: 'Functions menu', say: 'Hold f, or tap it, to put a function on both sides. The box on top takes anything you type.',
     lines: [
-      ['[f]+[i]', 'undo the outer function'], ['[f]+[2] [r] [n]', 'square, square root, any power'], ['[f]+[l] [e]', 'logarithm, and e to it'], ['[f]+[s] [o] [t]', 'sine, cosine, tangent'], ['[f]+[a] [w] [y]', 'their inverses'],
+      ['[f]+[i]', 'undo the outer function'], ['[f]+[q] [u] [n]', 'square, cube, any power'], ['[f]+[r] [c] [k]', 'square root, cube root, any root'], ['[f]+[l] [e] [v]', 'logarithm, e to it, 1 over it'], ['[f]+[s] [o] [t]', 'sine, cosine, tangent'], ['[f]+[a] [w] [y]', 'their inverses'],
       ['[f]+[=]', 'any function; _ is where each side goes'], ['[Tab]+[b]', 'the inverse of a function you defined'], ['[Tab]+[u]', 'write out what f is, or fold it back'],
     ], tries: ['e^(2x) = 7', 'f(x) = 2x + 3', 'x^2 = 9'], tour: 'beyond',
   },
   {
     name: 'Name it, put it in', say: 'Most techniques are these three moves. A substitution, a parameter, Feynman’s trick: name a piece, work on it, put it back.',
     lines: [
-      ['[b]', 'name the aimed piece: u, or a function like I(t); it is an equation of its own'], ['[Tab] and a number', 'put that equation into this one'], ['[p]', 'put a value in for a letter'], ['[C]+[k]', 'differentials: u = x^2 gives du = 2x dx'],
-    ], tries: ['x^4 - 5x^2 + 4 = 0', 'int x e^(x^2) dx'], tour: 'usub',
+      ['[b]', 'name the aimed piece, right where it stands: u, your own like r^2 or e^u, or a function like I(t). [↓] goes through likely names; it is an equation of its own'], ['[Tab] and a number', 'put that equation into this one'], ['[p]', 'put a value in for a letter'], ['[C]+[k]', 'differentials: u = x^2 gives du = 2x dx'],
+    ], tries: ['x^4 - 5x^2 + 4 = 0', 'int x e^(x^2) dx', 'int_-inf^inf int_-inf^inf e^(-(x^2 + y^2)) dx dy'], tour: 'usub',
   },
   {
     name: 'Several equations', say: 'The one you work on has the stage. The tree on top has every equation as a column of its steps, with an arrow where one came from another.',
@@ -76,11 +76,12 @@ const PAGES: Page[] = [
     ], tries: ['x + y = 10'], tour: 'systems',
   },
   {
-    name: 'Calculus menu', say: 'Hold C, or tap it. A tab for each sign of calculus: put the sign over the line, or, when it is there, take one of its moves. The piece you have aimed is your choice in it; with nothing aimed, you type it.',
+    name: 'Calculus menu', say: 'Hold C, or tap it: the tricks for the sign in this line, each filled in already. Rest on one, or go there with the arrows, and it plays on the equation; its key takes it. With no sign there yet, the cards put one over the line.',
     lines: [
-      ['[C] then [=]', 'type any sign over the line: int_0^1, d/dt, sum, lim x->0; or your own u = x^2 + 1'], ['[C]+[d] [i]', 'the next rule of a derivative, of an integral; or put one over the line'], ['[C]+[u] [s] [b]', 'in an integral: a letter for a piece, x as something, by parts. Enter alone takes the usual choice'],
-      ['[C]+[l] [n]', 'one ∫ for each term, the number out'], ['[C]+[.] [+] [?]', 'top and bottom times something, add and take away, or what is inside in your own form'], ['[C]+[m] [r] [j]', 'an integral with ends: cut in two, read from the other end, its ends swapped'], ['[C]+[p] [l]', 'in a limit: plug in, L’Hôpital'],
-      ['[C]+[x] [f] [l] [a] [q]', 'in a sum: write it out, the first or last term out, count from another number, cut it'], ['Ideas', 'the last tab: what a book would try on this one'], ['Applications', 'with no sign there yet: tangent, slope at a point, critical points, average, length, volume, rectangles'], ['⇧← in a corner', 'the same move by hand: aim at the piece and push it'],
+      ['[C]+[d] [i]', 'the next rule of a derivative, of an integral; or put one over the line'], ['[C]+[u] [b] [t]', 'an integral: a letter for a piece, by parts, a sine or tangent for x. Another choice has a number, or aim at your piece first'], ['[C]+[p] [y]', 'two ∫ as one ∫∫, an ∫ as √ of its square, r and θ; the other order, or the other axis'],
+      ['[C]+[r] [v] [f]', 'with ends: read from the other end, averaged with that, Feynman’s trick'], ['[C]+[k] [s] [w]', 'one with a name, a series for a piece, sin² and cos² with the power lowered'],
+      ['[C]+[p] [l] [h] [j] [g]', 'a limit: plug in, L’Hôpital, ÷ the highest power, × the conjugate, the power down'], ['[C]+[x] [k] [f] [l] [h]', 'a sum: write it out, a known one, the first or last term out, count from another number'],
+      ['[C] then [=]', 'your own: type a sign for over the line (int_0^1, d/dt, lim x->0), or a u (u = x^2 + 1)'], ['Applications', 'with no sign there yet: tangent, critical points, average, length, volume, rectangles'], ['⇧← in a corner', 'the same move by hand: aim at the piece and push it'],
     ], tries: ['d/dx x^2 sin(x)', 'lim x->0 sin(x)/x', 'int x^2 ln(x) dx', 'sum_{n=1}^inf 1/n^2'], tour: 'derivatives',
   },
   {

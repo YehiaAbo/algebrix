@@ -12,7 +12,7 @@ import { byParts, intStep, plugBounds } from '../engine/integrate';
 import { knownIntegral } from '../engine/knownint';
 import { isErr } from '../engine/moves';
 import { toText } from '../engine/print';
-import { otherOrder, polarFits, regionOf, toPolar } from '../engine/regions';
+import { asOne, isRadius, otherOrder, polarFits, regionOf, squaredUp, toPolar } from '../engine/regions';
 import { asRectangles, eachTerm, numberOut, ownLetter } from '../engine/signs';
 import { isInf } from '../engine/small';
 import { otherAxis } from '../engine/substitutions';
@@ -49,7 +49,7 @@ export function integralWork(this: App, eq: Eq, sel: string | null, add: (tab: s
   /* your piece as u, or the ones that go */
   const at = pieceIn(T, sel), inD = !!dOf(T), letters = inD || (at && at.k === 'sym') ? [] : lettersFor(eq, T, taken, at), shapes = inD ? [] : insideShapes(eq, T.id, 'int'), ways = inD ? [] : waysFor(eq, T, taken);
   // (its d is there as well, x dx with x² + 1: the steps one by one, as by hand. Else in one go)
-  for (const l of letters.slice(0, 3)) put({ key: 'u', label: l.move.label, ok: true, move: l.move, run: () => (l.whole && l.first ? void this.uSubShortcut() : this.takeOwnFrom(ownLetter(this.eq, T.id, l.text, this.lettersInUse()))) });
+  for (const l of letters.slice(0, 3)) put({ key: 'u', label: l.move.label, ok: true, move: l.move, run: () => (l.whole && l.first ? void this.uSubShortcut(undefined, l.g) : this.takeOwnFrom(ownLetter(this.eq, T.id, l.text, this.lettersInUse()))) });
   step('d', null, (e, s) => underD(e, s) ?? { error: 'Nothing here is the d of the rest.' });
   // by parts: the piece you are on as the u, or each factor of it, unless a letter or a split does it outright
   if (inD || (at && T.arg !== at)) step('b', inD ? 'by parts' : null, (e, s) => byParts(e, s));
@@ -66,7 +66,9 @@ export function integralWork(this: App, eq: Eq, sel: string | null, add: (tab: s
   for (const w of ways) if ((stuck || w.key) && (w.key !== 'x' || toText(w.move.eq).length < toText(eq).length * 1.6)) put({ key: w.key, label: w.name, ok: true, move: w.move, run: () => this.takeWay(w) });
   const over = regionOf(eq, sel), polar = over ? toPolar(eq, sel) : { error: '' };
   if (over) step('y', null, otherOrder, { lead: stuck });
-  if (!isErr(polar) && polarFits(polar)) step('p', 'polar: r and θ', toPolar);
+  // (p until it is in r and θ: two integrals as one ∫∫, or one that has no formula by its square)
+  if (!isErr(polar) && polarFits(polar)) step('p', 'polar: r and θ', toPolar, { lead: isRadius(eq) });
+  else if (!over && ends) { step('p', null, asOne, { lead: true }); if (stuck) step('p', null, e => squaredUp(e, T.id)); }
   if (ends) {
     const avg = averaged(eq, T.id), zero = !isErr(avg) && avg.constant && !has(avg.eq, 'int');
     if (!isErr(avg) && (avg.constant || avg.simpler)) step('v', zero ? 'odd: the two halves cancel' : null, e => averaged(e, T.id), zero ? { lead: true, at: -1 } : {});

@@ -177,7 +177,8 @@ export const defsSig = { v: '' };
 /** while the safety net checks a move, f(x) with no definition is some function: one fixed,
  *  wiggly function per name, so what holds for every f holds for it (f(x) + 2 = 5 can move) */
 export const EVAL = { anyFn: false, /** 𝐮 and v⃗ are vectors, not numbers (asVectors) */ vectors: false,
-  /** one entry of every vector is asked for, not the mix of all */ entry: null as number | null };
+  /** one entry of every vector is asked for, not the mix of all */ entry: null as number | null,
+  /** how many integrals were too much work to give a number (calculus.ts) */ gaveUp: 0 };
 const PIN: Node = { k: 'num', id: 'pin', v: 0.37 };
 function someFunction(name: string, a: number): number {
   let h = 0;

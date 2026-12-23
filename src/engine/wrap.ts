@@ -17,7 +17,8 @@ export type Wrap = 'square' | 'cube' | 'power' | 'recip' | 'sqrt' | 'cbrt' | 'ro
   | 'exp' | 'pow10' | 'powb' | 'ln' | 'log' | 'logb' | 'sin' | 'cos' | 'tan' | 'asin' | 'acos' | 'atan';
 
 
-const nonNeg = (n: Node) => (n.k === 'num' && n.v >= 0) || n.k === 'sqrt' || (n.k === 'fn' && n.name === 'abs') || (n.k === 'pow' && n.exp.k === 'num' && n.exp.v % 2 === 0) || (n.k === 'pow' && n.base.k === 'sym' && n.base.name === 'e');
+/** never below 0: by its form, by what is said of its letters, or as the number it is */
+const nonNeg = (n: Node) => isNonneg(n) || (!hasSymbols(n) && evaluate(n, {}) >= 0);
 const positive = (n: Node) => (n.k === 'num' && n.v > 0) || (n.k === 'pow' && n.base.k === 'sym' && n.base.name === 'e') || (n.k === 'pow' && n.base.k === 'num' && n.base.v > 0);
 
 export function wrapNode(s: Node, f: Wrap, arg: Node): Node {
@@ -78,7 +79,7 @@ export function wrapBoth(e: Eq, f: Wrap, arg: Node = num(2)): MoveResult {
   const conditions: string[] = [];
   const sides = [e.lhs, e.rhs];
   const even = (x: number) => Number.isInteger(x) && x % 2 === 0;
-  if (f === 'square' || (f === 'power' && even(k)) || f === 'sin' || f === 'cos' || f === 'tan') conditions.push('this can add solutions: check answers');
+  if (f === 'square' || (f === 'power' && even(k)) || f === 'sin' || f === 'cos' || f === 'tan') { if (!(f === 'square' && sides.every(nonNeg))) conditions.push('this can add solutions: check answers'); }
   if (f === 'sqrt' || (f === 'root' && !(Number.isInteger(k) && k % 2 === 1)) || (f === 'power' && !Number.isInteger(k))) sides.filter(s => !nonNeg(s) && hasSymbols(s)).forEach(s => conditions.push(`${t(s)} ≥ 0`));
   if (f === 'ln' || f === 'log' || f === 'logb') sides.filter(s => !positive(s)).forEach(s => conditions.push(`${t(s)} > 0`));
   if (f === 'recip' || (f === 'power' && k < 0)) sides.filter(s => hasSymbols(s) && !neverZero(s)).forEach(s => conditions.push(`${t(s)} ≠ 0`));

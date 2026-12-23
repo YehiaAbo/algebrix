@@ -5,7 +5,7 @@ import { ALL, Eq, Node, find, findPath, children, symbols, relOf, key, isVector,
 import { exactSteps } from '../engine/exact';
 import { isIdentity, isProved } from '../engine/goals';
 import { Domain } from '../engine/moves';
-import { opensAs } from '../engine/levels';
+import { nextSign, opensAs } from '../engine/levels';
 import { parseEquation, ParseError, setRedefining, SETS } from '../engine/parse';
 import { toText } from '../engine/print';
 import { applyMove, previewMove, isErr, CheckedResult, Checked, solvedFor } from '../engine/moves';
@@ -34,7 +34,7 @@ import { Manual } from './manual';
 import { allAnswers, renderAnswer } from './answers';
 import { onRest } from './rest';
 import { initMeter } from './fps';
-import { Step, Slot, Mode, $, MOVE_KEYS, LABEL_CHARS, DOMAIN_TEXT, Hub, livePreview, varHtml, escapeHtml, whatHtml, setHtml, onResize, aimBox } from './shared';
+import { Step, Slot, Mode, $, MOVE_KEYS, LABEL_CHARS, DOMAIN_TEXT, Hub, livePreview, varHtml, escapeHtml, whatHtml, setHtml, changedHtml, onResize, aimBox } from './shared';
 import * as nav from './nav';
 import { notationAt } from './notation';
 import { field } from './mathfield';
@@ -111,6 +111,8 @@ export class App {
   noSave = false;
   /** what each variable may be (real by default); moves and answers respect it */
   domains: Record<string, Domain> = {};
+  /** and with what the lines themselves say of a letter */
+  known: Record<string, Domain> = {};
   /** a partial selection: the current step with a run of terms wrapped in a group node */
   grouped: { base: Eq; eq: Eq; id: string; anchor: string; head: string } | null = null;
   drag: { x: number; y: number; on: boolean } | null = null;
@@ -132,8 +134,8 @@ export class App {
   private treeSlots: Slot[] | null = null;
   /** the step of another equation the next move uses (set as a piece of it flies in) */
   linkNext: Link | null = null;
-  /** what the small box is for: both sides (o), naming a piece (b), or putting in a value (p) */
-  opKind: 'both' | 'name' | 'value' | 'divide' | 'one' | 'row' = 'both';
+  /** what the small box is for: both sides (o), or putting in a value (p) */
+  opKind: 'both' | 'value' | 'divide' | 'one' | 'row' = 'both';
   valueOf: string | null = null;
   /** p on an equation that says which value works: a typed value is tried, not put in */
   valueCheck = false;
@@ -446,7 +448,7 @@ export class App {
     // an answer kept beside the line (x ≈ 0.739085, x ∈ [1, 2]) solves it too
     const solved = eq && this.mode === 'write' ? null : eq && (solvedFor(eq) ?? /^(\S+) [≈∈]/.exec(this.step?.answer ?? '')?.[1] ?? null);
     // the rail only changes when what it shows changes: skip the rebuild otherwise
-    const sig = eq ? `${key(eq)}|${defsSig.v}|${solved}|${this.slot?.bad}|${JSON.stringify(this.domains)}|${(this.step?.conditions ?? []).join(';')}|${this.step?.answer}|${this.railOpen}|${this.cur}|${this.slots.map((_, j) => key(this.eqOf(j))).join(';')}|${document.documentElement.dataset.accent ?? ''}|${this.sideNames().map(key).join(';')}` : '';
+    const sig = eq ? `${key(eq)}|${defsSig.v}|${solved}|${this.slot?.bad}|${JSON.stringify(this.known)}|${(this.step?.conditions ?? []).join(';')}|${this.step?.answer}|${this.railOpen}|${this.cur}|${this.slots.map((_, j) => key(this.eqOf(j))).join(';')}|${document.documentElement.dataset.accent ?? ''}|${this.sideNames().map(key).join(';')}` : '';
     const same = sig === this.railSig;
     this.railSig = sig;
     this.renderRailCounts();
@@ -462,7 +464,7 @@ export class App {
       const conds = (this.step?.conditions ?? []).filter(c => new RegExp(`(^|[^a-zα-ω])${v}([^a-zα-ω]|$)`).test(c));
       const kind = kindOf(this, v);
       const side = this.sideNames().find(d => d.lhs.k === 'sym' && d.lhs.name === v);
-      li.innerHTML = `<span class="var">${varHtml(v)}</span><span class="dom">${side ? '' : kind ?? (solved === v ? decimalOf(eq) : null) ?? DOMAIN_TEXT[this.domains[v] ?? 'real']}</span>${solved === v && !kind ? (this.slot?.bad ? '<span class="solved no">not a solution</span>' : noValue(eq) ? '<span class="solved no" title="What it equals has no finite value: an integral that diverges, or a limit that does not exist">no value</span>' : '<span class="solved">solved</span>') : ''}`;
+      li.innerHTML = `<span class="var">${varHtml(v)}</span><span class="dom">${side ? '' : kind ?? (solved === v ? decimalOf(eq) : null) ?? DOMAIN_TEXT[this.known[v] ?? 'real']}</span>${solved === v && !kind ? (this.slot?.bad ? '<span class="solved no">not a solution</span>' : noValue(eq) ? '<span class="solved no" title="What it equals has no finite value: an integral that diverges, or a limit that does not exist">no value</span>' : '<span class="solved">solved</span>') : ''}`;
       // a name kept on the side shows what it stands for, and how to put it back
       if (side) { const d = li.querySelector('.dom')!; d.classList.add('side'); d.append(mathEl(side, 14)); li.title = 'kept on the side: Tab + u puts it back'; }
       if (conds.length) li.title = conds.join(', ');
@@ -512,11 +514,29 @@ export class App {
     $('redo-count').textContent = this.at < this.steps.length - 1 ? `${this.steps.length - 1 - this.at} ahead, r to redo` : '';
   }
 
+  /** what the bar says takes trying the moves, and with an ∫ on the line that is longer than a key press may
+   *  take: then only the aimed piece is named at once, and its keys follow a moment after */
+  private hintsTimer = 0;
   renderHints() {
+    clearTimeout(this.hintsTimer);
+    if (!this.message && this.mode === 'solve' && this.eq && nextSign(this.eq)) { this.nameAim(); this.hintsTimer = window.setTimeout(() => this.drawHints(), 90); }
+    else this.drawHints();
+  }
+  private nameAim() {
+    const host = $('hints'), was = host.querySelector(':scope > .what'), now = prefs.hints ? this.aimHint() : '';
+    if (host.classList.contains('msg') || !was || !now) { host.classList.remove('msg', 'bad'); setHtml(host, now); }
+    else { was.outerHTML = now; changedHtml(host); }
+    this.inkHints(host);
+  }
+  private drawHints() {
     const host = $('hints');
     host.classList.toggle('msg', !!this.message);
     host.classList.toggle('bad', !!this.message?.bad);
     setHtml(host, this.message ? `<span class="mp">${escapeHtml(this.message.text)}</span>` : this.hintsHtml());
+    this.inkHints(host);
+  }
+  /** the maths in the bar, drawn */
+  private inkHints(host: HTMLElement) {
     host.querySelectorAll<HTMLElement>('.mp:not([data-done])').forEach(el => { el.dataset.done = '1'; el.replaceChildren(mathProse(el.textContent ?? '', 12)); });
     host.querySelectorAll<HTMLElement>('.what:not([data-done])').forEach(el => { el.dataset.done = '1'; if (el.dataset.text) el.replaceChildren(mathLabel(el.dataset.text, 15, 24)); });
     upgradeMath(host, 12);
@@ -561,7 +581,7 @@ export class App {
     if (this.mode === 'in') return this.writeInHints();
     if (this.mode === 'walk') return this.walkHints();
     if (this.mode === 'carry') return '<span class="aside">Put it down where it goes: on the line, or on the page.</span><span class="hint"><kbd>Esc</kbd> back</span>';
-    if (this.mode === 'op') return `<span class="aside">${({ both: 'Type what to apply to both sides.', name: 'Type a name: a letter (u), a function (I(t), or I(5) to make the 5 its letter), or what it equals.', value: 'Type a value: 0, t = 0, or a = 1, b = 2.', divide: 'Type the factor to take out.', one: 'Type what to multiply by over itself.', row: 'A row operation: + or − a multiple of another row (3R1), or × ÷ by a number.' })[this.opKind]} The preview is live. <kbd>Enter</kbd> applies, <kbd>Esc</kbd> cancels.</span>`;
+    if (this.mode === 'op') return `<span class="aside">${({ both: 'Type what to apply to both sides.', value: 'Type a value: 0, t = 0, or a = 1, b = 2.', divide: 'Type the factor to take out.', one: 'Type what to multiply by over itself.', row: 'A row operation: + or − a multiple of another row (3R1), or × ÷ by a number.' })[this.opKind]} The preview is live. <kbd>Enter</kbd> applies, <kbd>Esc</kbd> cancels.</span>`;
     const inMatrix = this.matrixHints() ?? this.setHints();
     if (inMatrix) return inMatrix;
     const parts: string[] = [];
@@ -594,11 +614,19 @@ export class App {
     return parts.join('');
   }
 
+  private saidAt = 0;
   say(text: string, bad = false) {
-    this.message = { text, bad };
+    this.message = { text, bad }; this.saidAt = performance.now();
     clearTimeout(this.messageTimer);
     this.renderHints();
     this.messageTimer = window.setTimeout(() => { this.message = null; this.renderHints(); }, bad ? 3200 : 2200);
+  }
+
+  /** a new step: what was said about the one before is over (what this very key says stays) */
+  private hush() {
+    if (!this.message || performance.now() - this.saidAt < 250) return;
+    clearTimeout(this.messageTimer);
+    this.message = null;
   }
 
   /** a move that isn't allowed: the aimed piece resists (a springy nudge), a low sound, the reason at the bottom */
@@ -655,7 +683,7 @@ export class App {
 
   apply(r: CheckedResult, pitch = 1, opts: { quietLabel?: boolean; typed?: string; wrote?: Transition['wrote']; /** the line shows it already (a piece put down): nothing flies in again */ held?: boolean; /** more steps play after it */ midway?: boolean } = {}) {
     if (isErr(r)) { this.refuse(r.error); return false; }
-    this.fromHere();
+    this.fromHere(); this.hush();
     // a group that lands inside a sum (or product) of its own kind melts into it; remember its ends,
     // so the aim stays on exactly what moved instead of growing to the whole side
     const run = runOf(r.eq, r.select ?? null), x0 = this.across(this.sel);
@@ -752,7 +780,7 @@ export class App {
 
   undo() {
     const from = this.at, was = this.slot, n = this.slots.length;
-    this.fromHere();
+    this.fromHere(); this.hush();
     if (this.undoAway()) return;
     if (!sheet.undo(this)) { this.refuse('Nothing to undo. This is the original.'); return; }
     if (this.slots.length < n) return this.stepInto(() => sound.undo(), 'That equation is taken back. r brings it again.');
@@ -868,6 +896,12 @@ export class App {
     if (!offered && (this.sel || isSetEq(this.eq))) {
       const r = applyMove('simplify', this.eq, this.sel);
       if (!isErr(r)) return this.apply(r, 1.2);
+      // nothing to tidy in the piece itself: what holds it, a level at a time, then the line
+      const path = (this.sel && this.sel !== 'eq' && findPath(this.eq, this.sel)) || [];
+      for (const id of [...path.slice(1, -1).reverse().map(n => n.id), 'eq']) {
+        const q = applyMove('simplify', this.eq, id);
+        if (!isErr(q)) return this.apply(q, 1.2);
+      }
     }
     if (this.spot) return this.apply(this.spot.move, 1.2);
     const forms = formsFor(this.eq, this.sel), shorter = forms.find(f => pieces(f.eq) < pieces(this.eq));

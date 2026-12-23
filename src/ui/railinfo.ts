@@ -71,7 +71,7 @@ export function letterCard(app: Host, v: string): HTMLElement {
   const card = document.createElement('div');
   card.className = 'ri-card';
   const rows: string[] = [];
-  const now = app.domains[v] ?? 'real';
+  const now = app.known[v] ?? 'real';
   rows.push(`<div class="ri-row stack"><span>Can be</span><b class="ri-doms">${(Object.keys(DOMAIN_TEXT) as Domain[]).map(d => `<button class="ri-dom${d === now ? ' on' : ''}" data-d="${d}">${DOMAIN_TEXT[d]}</button>`).join('')}</b></div>`);
   // what it equals so far: any equation solved for it with no other letters left
   const vals: string[] = [];

@@ -26,20 +26,20 @@ Every line holds on messy input too (divergent integrals, pieces with no value, 
 
 - [ ] **Typing** (`i` retype, `n` new): live preview each key, grey □ for what is missing; "I should be able to just write anything and for it to parse correctly"; subscripts; any letter defines a function (`I(t) = …`).
 - [ ] **Space:** jump labels, one letter aims anywhere.
-- [ ] **Arrows:** ← → siblings, ↑ grow, ↓ shrink; on a fraction ↓ top, ↓ again bottom.
+- [ ] **Arrows:** ← → siblings, ↑ grow, ↓ shrink; on a fraction ↓ top, ↓ again bottom; on an ∫, Σ or lim ↓ goes to what is under it (its ends are to the left), on a power of e to the exponent.
 - [ ] **Ctrl + ← →:** grow the highlight on that side; let go and it stays.
 - [ ] **Shift + ← →:** reorder a term; slide a factor out or in one level per press (fraction, √, power, |…|, ln, ∫, Σ, d/dx, lim; d/dt into ∫ is Leibniz); a term past the edge of an ∫, Σ, lim, d/dx or fraction takes a copy of it along, and goes back in the same way.
 - [ ] **Shift + ↑ ↓:** across a bar, a power off a log and back, a bound to the other end; an end of a Σ lets a term out or takes one in; a whole Σ, ∫ or d/dx opens one step.
 - [ ] **Mouse:** click aims; a box takes part of a side. The aimed piece, a given and another equation in the tree can be dragged to where they go; the line shows what it makes before it is let go.
 - [ ] **m:** move it across (a term subtracts, a factor divides, a bottom multiplies, a power or function is undone).
 - [ ] **x:** swap sides.
-- [ ] **= - . /** (and `o`): both-sides box, prefilled, live preview. `=` is +, `.` is ×, no Shift.
-- [ ] **s:** simplify, offered with a dashed box and chip, never automatic. **d:** distribute.
+- [ ] **= - . /** (and `o`): both-sides box, prefilled, live preview. `=` is +, `.` is ×, no Shift. `#2` is equation 2: added, taken away, or side by side times and over.
+- [ ] **s:** simplify, offered with a dashed box and chip, never automatic; nothing to do in the aimed piece, it goes on to what holds it. **d:** distribute.
 - [ ] **Tab:** algebra hub. Hold Tab + key, or tap, browse by arrows, tap Tab to apply; forms previewed. Shift+Tab other side. Tab + number subs in from that equation. Tab q takes out any factor. Tab u folds and unfolds a function.
 - [ ] **C:** calculus hub in sections, behaving like Tab ("calculus is basically 90 precent algebra").
 - [ ] **f:** a function on both sides; arrows alone (family, then function), release applies; `f i` inverse; type any function (`e^_`); your own in Yours.
 - [ ] **e:** solve, playing real general moves into the tree.
-- [ ] **b** name it (a letter, `I(t)`, or an expression); **p** put in a value; **sub in** (Tab + number).
+- [ ] **b** name it, written right where the piece stands (a letter, `I(t)`, or an expression in a letter of your own: x² + y² as `r^2`); the likely name is there already, ↓ for others. The x an ∫ runs over is renamed in that ∫ only. Two pieces with an x each never meet: one changes letter by itself; **p** put in a value; **sub in** (Tab + number).
 - [ ] **u undo / r redo:** plays the mechanics back; the same move after undo returns to the existing step; a round trip shows ↺n instead of a new node.
 - [ ] **n** new equation; **1-9** switch (a digit with nowhere to go starts typing one); **Alt + ← →** step between equations.
 - [ ] **Tree:** strip across the top, resizable; click a step to go there; **v** big view (drag, scroll zoom, 0 fits, Esc).

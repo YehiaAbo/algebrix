@@ -429,8 +429,8 @@ export class Graph implements Ground {
     this.grid(pen, [h, named ? v : ''], [anAngle(s, h), named && anAngle(s, v)]);
     if (plan.kind === 'none') return out;
     const pic = numberPicture(s.main);
-    if (plan.kind === 'area' && pic?.k === 'int') return this.shape ? this.drawShape(pen, pic, s.lines[0]?.id ?? '') : drawArea(pen, pic, s.lines[0]?.id ?? '', this.held);
-    if (plan.kind === 'limit' && pic?.k === 'lim') return drawLimit(pen, pic, s.lines[0]?.id ?? '');
+    if (plan.kind === 'area' && pic?.k === 'int') return this.shape ? this.drawShape(pen, pic, s.lines[0]?.id ?? '') : drawArea(pen, this.work, pic, s.lines[0]?.id ?? '', this.held);
+    if (plan.kind === 'limit' && pic?.k === 'lim') return drawLimit(pen, this.work, pic, s.lines[0]?.id ?? '');
     if (plan.kind === 'sum' && pic?.k === 'sum') return drawSum(pen, pic, s.lines[0]?.id ?? '');
     if (slopes) {
       const foot = this.foot, over: Pt[] = foot?.k === 'field' ? [foot.at] : this.mouse ? [[F.ux(this.mouse[0]), F.uy(this.mouse[1])]] : [];
@@ -477,7 +477,7 @@ export class Graph implements Ground {
   private shape: { of: [Int, Int]; ends: [Outline, Outline]; t: number } | null = null;
   private drawShape(pen: Pen, n: Int, line: string): Drawn {
     const { of, ends, t } = this.shape!;
-    drawReshaped(pen, of, ends, t);
+    drawReshaped(pen, this.work, of, ends, t);
     return { spots: [], tracks: [], facts: new Map([[line, `area ${worth(evaluate(n, {}))}`]]) };
   }
 

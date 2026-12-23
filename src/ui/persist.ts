@@ -2,7 +2,6 @@
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
 import { SMOOTH } from '../render/stage';
 import { bumpIds } from '../engine/ast';
-import { setDomains } from '../engine/moves';
 import { sound } from './sound';
 import { ms } from './prefs';
 import { works } from './works';
@@ -59,7 +58,7 @@ export function load(this: App, id: string): boolean {
       if (this.workId === id && !this.slots.length) return true;
       this.workId = id;
       works.setCurrent(id);
-      this.slots = []; this.cur = 0; this.domains = { ...w.domains }; setDomains(this.domains);
+      this.slots = []; this.cur = 0; this.domains = { ...w.domains }; this.syncDomains();
       this.syncDefs();
       this.grouped = null; this.preview = null; this.peek = null;
       this.stage.clear();
@@ -73,7 +72,7 @@ export function load(this: App, id: string): boolean {
     works.setCurrent(id);
     this.graph.data = w.graph;
     this.domains = { ...w.domains };
-    setDomains(this.domains);
+    this.syncDomains();
     this.slots = slots;
     this.cur = Math.min(w.cur ?? 0, slots.length - 1);
     this.grouped = null; this.preview = null; this.peek = null;
@@ -100,7 +99,7 @@ export function newWork(this: App) {
   const w = works.create<Slot>();
   this.workId = w.id;
   this.pagePort?.workChanged();
-  this.slots = []; this.cur = 0; this.domains = {}; setDomains(this.domains);
+  this.slots = []; this.cur = 0; this.domains = {}; this.syncDomains();
   this.graph.data = undefined;
   this.syncDefs();
   this.grouped = null; this.peek = null;

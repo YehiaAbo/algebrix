@@ -7,7 +7,7 @@ import { Pt } from './frame';
 import { stretches, together, values, where } from './answers';
 import { point, say } from './numbers';
 import { Pen, css, hue } from './paint';
-import { Patient } from './patient';
+import { Patient, soon } from './patient';
 import { Fn1, Fn2, Special, contour, curve, meets, specials, zeros } from './sample';
 import { Way, nearest } from './walk';
 import { Line, Plan, Shape, isFree, plane, shapeOf, sideOf, strict } from './scene';
@@ -31,13 +31,7 @@ export interface Plane {
 }
 export interface Drawn { spots: Spot[]; tracks: Track[]; facts: Map<string, string> }
 
-/** f as drawn: itself when quick, else smooth between samples taken in the background. real: f itself */
-function fn1(P: Plane, n: Node, letter: string, values = P.values): { f: Fn1; real: Fn1; every: number } | null {
-  const f = compile(n, [letter], values), F = P.pen.F, id = `${key(n)} ${letter} ${sigOf(values)}${P.sig}`;
-  if (P.work.quick(id, () => f(F.ux(F.W * 0.37)))) return { f, real: f, every: 2 };
-  const g = P.work.smooth1(id, f, F);
-  return g && { f: g, real: f, every: 4 };
-}
+const fn1 = (P: Plane, n: Node, letter: string, values = P.values) => P.work.fn1(n, letter, values, P.pen.F, P.sig);
 const sigOf = (v: Values) => Object.entries(v).map(([k, x]) => `${k}=${x}`).join();
 
 const pieces = (P: Plane, n: Node, swapped = false, values = P.values): { ps: Pt[][]; f: Fn1; real: Fn1; quick: boolean } | null => {
@@ -81,7 +75,7 @@ function drawCurve(P: Plane, l: Line, s: Shape & { k: 'curve' }, out: Drawn) {
   const was = P.before(l.id), on = was && was.shape.k === 'curve' && !!was.shape.swapped === !!s.swapped ? mixed(P, was.shape.of, was.values, g.f, was.t, letter) : null;
   if (side) {
     // y < f(x): the part under the curve, wherever the curve is
-    const below = (side < 0) === (l.eq.lhs.k === 'sym' && l.eq.lhs.name === (s.swapped ? h : v)), f = compile(s.of, [letter], P.values);
+    const below = (side < 0) === (l.eq.lhs.k === 'sym' && l.eq.lhs.name === (s.swapped ? h : v)), { f } = g;
     pen.fill(contour(s.swapped ? (x, y) => x - f(y) : (x, y) => y - f(x), F, below ? -1 : 1).inside, color, 0.14);
   }
   pen.pieces(on ? curve(on, F, { swapped: s.swapped }) : g.ps, color, { width: width(P, l), dash: strict(l.eq) ? [7, 6] : undefined, of: { n: s.of, v: letter, given: P.values, swapped: s.swapped } });
@@ -119,10 +113,11 @@ function drawSides(P: Plane, l: Line, s: Shape & { k: 'sides' }, out: Drawn) {
     pen.pieces(on ? curve(on, F) : g!.ps, color, { width: width(P, l), of: { n, v: h, given: P.values } });
   };
   const xs = Array.from({ length: 301 }, (_, i) => F.x0 + (F.x1 - F.x0) * i / 300), f = (x: number) => L.f(x) - R.f(x), side = sideOf(l.eq);
-  const { roots, parts, says } = P.work.keep(`sides ${key(l.eq)} ${l.root ?? ''} ${sigOf(P.values)}${P.sig} ${F.x0} ${F.x1}`, () => {
+  // (where they meet, to the last digit; for a side too slow for that, to the eye)
+  const find = (exact: boolean) => {
     const a = xs.map(L.f), b = xs.map(R.f), both = xs.filter((_, i) => Number.isFinite(a[i]) && Number.isFinite(b[i])).length;
     const same = both > 20 && a.filter((y, i) => Math.abs(y - b[i]) <= 1e-6 * (1 + Math.abs(y))).length >= 0.9 * both;
-    const real = (x: number) => L.real(x) - R.real(x), parts = same || side || !L.quick || !R.quick ? [] : together(real, xs);
+    const real = exact ? (x: number) => L.real(x) - R.real(x) : f, parts = same || side || !L.quick || !R.quick ? [] : together(real, xs);
     const roots = same ? [] : zeros(real, xs, a.map((y, i) => y - b[i])).filter(x => !parts.some(p => x > p.lo - 1e-6 && x < p.hi + 1e-6));
     const blank = a.every(y => !Number.isFinite(y)) ? 'left' : b.every(y => !Number.isFinite(y)) ? 'right' : '';
     const says = relOf(l.eq) === '≟' || same ? 'both sides are one curve' : blank ? `the ${blank} side has no value: it diverges`
@@ -130,7 +125,8 @@ function drawSides(P: Plane, l: Line, s: Shape & { k: 'sides' }, out: Drawn) {
       : l.root !== undefined ? values(h, real, [l.root]) : parts.length ? stretches(h, parts, roots)
       : roots.length ? values(h, real, roots) : 'the sides do not meet in view';
     return { roots, parts, says };
-  });
+  };
+  const { roots, parts, says } = P.work.keep(`sides ${key(l.eq)} ${l.root ?? ''} ${sigOf(P.values)}${P.sig} ${F.x0} ${F.x1}`, () => soon(() => find(true), () => find(false)));
   if (side) {
     // shaded where it holds
     pen.fill(contour(f, F, side).inside, hue(l.hue), 0.12);

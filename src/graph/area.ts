@@ -2,11 +2,11 @@
 // on the stage. A substitution reshapes it: the area is cut into strips, and on the way from the old
 // curve to the new one every strip gets wider or narrower and shorter or taller, never bigger or smaller.
 import { Int, evaluate } from '../engine/ast';
-import { compile } from '../engine/compile';
 import type { Drawn } from './plane';
 import { fmt, say } from './numbers';
 import { Pen, css, hue } from './paint';
 import { Frame, Pt, clamp } from './frame';
+import { Patient, soon, timed } from './patient';
 import { curve } from './sample';
 
 /** a value the best way: exact when it has a name, with its size beside it */
@@ -19,7 +19,7 @@ const M = 240, STRIPS = 20;
 /** two integrals worth the same, as the same strips: each place in the first with the place in the
  *  second that has as much area before it. Null when they aren't the same areas (or have no end) */
 export function reshape(a: Int, b: Int): [Outline, Outline] | null {
-  const A = running(a), B = running(b);
+  const [A, B] = soon(() => [running(a), running(b)], () => [null, null]);
   if (!A || !B || Math.abs(A.all - B.all) > 2e-3 * A.all || A.all < 1e-9) return null;
   const same = [0, 0.3, 0.7, 1].every(t => { const x = A.lo + (A.hi - A.lo) * t; return Math.abs(A.lo - B.lo) + Math.abs(A.hi - B.hi) < 1e-9 && Math.abs(A.f(x) - B.f(x)) < 1e-6 * (1 + Math.abs(A.f(x))); });
   if (same) return null;
@@ -36,7 +36,7 @@ export function reshape(a: Int, b: Int): [Outline, Outline] | null {
 const FINE = 16, tame = (y: number) => (Number.isFinite(y) ? y : 0);
 /** how much there is under |f| up to each of M·FINE places */
 function running(n: Int) {
-  const lo = evaluate(n.lo!, {}), hi = evaluate(n.hi!, {}), f = compile(n.arg, [n.v]);
+  const lo = evaluate(n.lo!, {}), hi = evaluate(n.hi!, {}), f = timed(n.arg, [n.v]);
   if (!Number.isFinite(lo) || !Number.isFinite(hi) || lo === hi) return null;
   const N = M * FINE, h = Math.abs(hi - lo) / N, sum = [0];
   for (let i = 0; i < N; i++) sum.push(sum[i] + h * Math.abs(tame(f(lo + (hi - lo) * (i + 0.5) / N))));
@@ -54,7 +54,7 @@ export function between([a, b]: [Outline, Outline], t: number): Outline {
 }
 
 /** the outline, its strips and the number it is worth, which stays the same all the way */
-export function drawReshaped(pen: Pen, [was, now]: [Int, Int], ends: [Outline, Outline], t: number) {
+export function drawReshaped(pen: Pen, work: Patient, [was, now]: [Int, Int], ends: [Outline, Outline], t: number) {
   const { F } = pen, o = between(ends, t), value = evaluate(now, {}), at = (i: number): Pt => [F.X(o.x[i]), F.Y(o.y[i])], foot = (i: number): Pt => [F.X(o.x[i]), F.Y(0)];
   for (let k = 0; k < STRIPS; k++) {
     const i = Math.round((k * M) / STRIPS), j = Math.round(((k + 1) * M) / STRIPS), top = Array.from({ length: j - i + 1 }, (_, q) => at(i + q)), up = o.y.slice(i, j + 1).reduce((s, y) => s + y, 0) >= 0;
@@ -64,7 +64,7 @@ export function drawReshaped(pen: Pen, [was, now]: [Int, Int], ends: [Outline, O
   }
   pen.pieces([o.x.map((_, i) => at(i))], hue(0));
   // the rest of each curve, going and coming
-  for (const [n, a] of [[was, 1 - 6 * t], [now, 6 * t - 5]] as const) if (a > 0) pen.pieces(curve(compile(n.arg, [n.v]), F), hue(0), { alpha: a });
+  for (const [n, a] of [[was, 1 - 6 * t], [now, 6 * t - 5]] as const) { const g = a > 0 && work.fn1(n.arg, n.v, {}, F); if (g) pen.pieces(curve(g.f, F, { every: g.every }), hue(0), { alpha: a }); }
   nameArea(pen, o.x, o.y, say(value));
 }
 /** the number an area is worth, in the middle of the larger of its two parts (above the axis or below) */
@@ -79,9 +79,11 @@ function nameArea(pen: Pen, xs: number[], ys: number[], text: string) {
 }
 
 /** hot: the end the pointer is on or holds (0 the lower bound, 1 the upper) */
-export function drawArea(pen: Pen, n: Int, id: string, hot = -1): Drawn {
-  const { F } = pen, f = compile(n.arg, [n.v]), of = { n: n.arg, v: n.v, given: {} }, A = hue(0), out: Drawn = { spots: [], tracks: [], facts: new Map() }, a = evaluate(n.lo!, {}), b = evaluate(n.hi!, {}), value = evaluate(n, {});
-  const lo = Math.max(Math.min(a, b), F.x0), hi = Math.min(Math.max(a, b), F.x1);
+export function drawArea(pen: Pen, work: Patient, n: Int, id: string, hot = -1): Drawn {
+  const { F } = pen, g = work.fn1(n.arg, n.v, {}, F), of = { n: n.arg, v: n.v, given: {} }, A = hue(0), out: Drawn = { spots: [], tracks: [], facts: new Map() }, a = evaluate(n.lo!, {}), b = evaluate(n.hi!, {}), value = evaluate(n, {});
+  if (Number.isFinite(value)) out.facts.set(id, `area ${worth(value)}`);
+  if (!g) return out;
+  const { f } = g, lo = Math.max(Math.min(a, b), F.x0), hi = Math.min(Math.max(a, b), F.x1);
   if (hi > lo) {
     // up counts for it, down against: the two parts in two colours
     const k = Math.max(2, Math.ceil((F.X(hi) - F.X(lo)) / 2)), xs = Array.from({ length: k + 1 }, (_, i) => lo + (hi - lo) * i / k);
@@ -92,7 +94,7 @@ export function drawArea(pen: Pen, n: Int, id: string, hot = -1): Drawn {
     // its value inside the part of it in view when that is wide enough, else beside it
     if (Number.isFinite(value)) nameArea(pen, xs, xs.map(x => { const y = f(x); return Number.isFinite(y) ? clamp(y, Math.min(0, F.y0), Math.max(0, F.y1)) : 0; }), say(value));
   }
-  pen.pieces(curve(f, F), A, { of });
+  pen.pieces(curve(f, F, { every: g.every }), A, { of });
   // its ends, each with a knob on the axis to take it by
   [a, b].forEach((x, i) => {
     if (!Number.isFinite(x)) return;
@@ -102,13 +104,12 @@ export function drawArea(pen: Pen, n: Int, id: string, hot = -1): Drawn {
     if (on) pen.tag(F.X(x), F.Y(0), `${n.v} = ${say(x)}`, css('--ink'), true);
   });
   out.tracks.push({ line: id, color: A, way: { f }, at: px => { const x = F.ux(px), y = f(x); return Number.isFinite(y) ? [x, y] : null; } });
-  if (Number.isFinite(value)) out.facts.set(id, `area ${worth(value)}`);
   return out;
 }
 
 /** the end of the area under this point: its knob, or the edge that stands on it. −1 for none */
 export function endAt(n: Int, F: Frame, px: number, py: number): number {
-  const f = compile(n.arg, [n.v]);
+  const f = timed(n.arg, [n.v]);
   const far = [n.lo!, n.hi!].map(b => { const x = evaluate(b, {}), y = f(x), [p, q] = [F.Y(0), F.Y(Number.isFinite(y) ? y : 0)]; return Number.isFinite(x) && py > Math.min(p, q) - 10 && py < Math.max(p, q) + 10 ? Math.abs(F.X(x) - px) : Infinity; });
   const i = far[0] < far[1] ? 0 : 1;
   return far[i] < 9 ? i : -1;

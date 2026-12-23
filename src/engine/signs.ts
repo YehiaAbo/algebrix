@@ -3,7 +3,7 @@
 // parts, where it is cut, where it starts. A sign over a line is a new question, written out and never answered. Pure.
 import { Env, Eq, Node, Int, add, call, children, deriv, eq as mkEq, evaluate, findPath, fn, frac, int, isDiff, key, lim, mul, neg, num, partial, pow, primed, relOf, replace, sqrt, sum, sym, symbols, varOrder, walk, withChildren } from './ast';
 import { hasCalc } from './calcmoves';
-import { dependsOn, substitute, unknowns } from './calculus';
+import { counts, dependsOn, substitute, unknowns } from './calculus';
 import { changeVariable, differentialsBoth, onlySome } from './general';
 import { byParts } from './integrate';
 import { longName } from './letters';
@@ -194,6 +194,7 @@ export function limitLetter(e: Eq, sel: string | null, text: string, taken: stri
   const L = signAt(e, sel, 'lim'), m = /^\s*([a-zA-Zα-ω])\s*=(.+)$/.exec(text), said = typed(m ? m[2] : text), used = [...symbols(e), ...taken];
   if (!L || L.v.includes(',')) return { error: 'There is no limit in one letter here.' };
   if ('error' in said) return said;
+  if (counts([L.arg]).has(L.v)) return { error: `${L.v} counts the terms, so it stays a whole number.` };
   const x = L.v, back = m?.[1] === x, u = back ? symbols(said).find(c => !used.includes(c)) : m?.[1] ?? ['u', 'w', 's', 'p'].find(c => !used.includes(c))!;
   if (!u || (!back && !dependsOn(said, x))) return { error: back ? `Say ${x} with one new letter, like ${x} = 1/u.` : `Your ${u} should have ${x} in it, like ${u} = 1/${x}.` };
   if (used.includes(u)) return { error: `${u} is in use already. Pick another letter.` };

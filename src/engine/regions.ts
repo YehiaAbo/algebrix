@@ -1,7 +1,8 @@
 // ∫∫ over a region: the same region cut the other way (dx dy for dy dx), and cut into rings and wedges (r dr dθ). Pure.
 // Which u belong to a w is read off the region by trying, and each end of what is found is then named: a bound, or
 // a curve undone. The numbers check what comes out, like any move.
-import { Env, Eq, Int, Node, add, dOf, eq, evaluate, frac, fn, int, key, mul, neg, num, pow, replace, sqrt, sym, symbols, walk, withChildren, children, CONSTS } from './ast';
+import { Env, Eq, Int, Node, add, dOf, eq, evaluate, frac, fn, int, key, mul, neg, num, pow, replace, sqrt, sym, symbols, walk, withChildren, children, find, findPath, CONSTS, LETS } from './ast';
+import { apartFrom } from './dummy';
 import { dependsOn, substitute } from './calculus';
 import { compile } from './compile';
 import { ratNode } from './integrate';
@@ -168,6 +169,49 @@ export function otherOrder(e: Eq, sel: string | null = null): CheckedResult {
   return done(parts.length > 1 ? add(parts) : parts[0]);
 }
 
+/* ---------- two ∫ as one ∫∫ ---------- */
+
+type Ends = Int & { lo: Node; hi: Node };
+const definite = (n: Node): n is Ends => n.k === 'int' && !!n.lo && !!n.hi && !dOf(n);
+/** f(x) and g(y) under one ∫∫: two powers of e are one, as x² + y² is what the next step sees */
+function together(f: Node, g: Node): Node {
+  const up = (n: Node) => (n.k === 'pow' && n.base.k === 'sym' && n.base.name === 'e' ? n.exp : null), a = up(f), b = up(g);
+  if (!a || !b) return mul([f, g].flatMap(n => (n.k === 'mul' ? n.factors : [n])));
+  const minus = [a, b].every(n => n.k === 'neg'), of = (n: Node) => (minus && n.k === 'neg' ? n.arg : n);
+  const sum = add([a, b].flatMap(n => { const m = of(n); return m.k === 'add' ? m.terms : [m]; }));
+  return pow((f as Extract<Node, { k: 'pow' }>).base, minus ? neg(sum) : sum);
+}
+/** ∫ f dx · ∫ g dy as ∫∫ f g dx dy */
+function oneOf(A: Ends, B: Ends): Int {
+  const C = apartFrom(B, [A]);
+  return int(C.v, int(A.v, together(A.arg, C.arg), A.lo, A.hi, A.id), C.lo!, C.hi!, C.id);
+}
+/** two integrals multiplied, or one squared, as one ∫∫ over the plane: ∫ f dx ∫ g dy, and (∫ f dx)² with the
+ *  second one's x called y */
+export function asOne(e: Eq, sel: string | null = null): CheckedResult {
+  const at: { id: string; next: () => Node }[] = [], path = new Set((sel && sel !== 'eq' && findPath(e, sel)) || []);
+  walk(e, n => {
+    if (n.k === 'pow' && definite(n.base) && isNum(n.exp, 2)) { const I = n.base; at.push({ id: n.id, next: () => oneOf(I, fresh(I) as Ends) }); }
+    if (n.k !== 'mul') return;
+    const two = n.factors.filter(definite), [A, B] = two.length > 2 && two.some(f => path.has(f)) ? [two.find(f => path.has(f))!, two.find(f => !path.has(f))!] : two;
+    if (A && B) at.push({ id: n.id, next: () => { const rest = n.factors.flatMap(f => (f === B ? [] : [f === A ? oneOf(A, B) : f])); return rest.length > 1 ? mul(rest, n.id) : rest[0]; } });
+  });
+  const hit = at.find(a => [...path].some(n => n.id === a.id)) ?? at[0];
+  if (!hit) return { error: 'This needs two integrals with ends, multiplied, or one squared.' };
+  const next = hit.next();
+  return checked(e, { eq: replace(e, hit.id, next) as Eq, label: 'as one ∫∫', hints: newHints(), factor: () => 1, select: next.id, rule: 'one double integral' });
+}
+/** ∫ e^(−x²) dx as √ of its square, which is one ∫∫ that goes round: the way in when the ∫ has no formula. Only
+ *  where polar works it out */
+export function squaredUp(e: Eq, sel: string | null): CheckedResult {
+  const T = sel ? find(e, sel) : null;
+  if (!T || !definite(T) || !(evaluate(T, {}) > 0)) return { error: 'This needs an integral with ends, worth more than 0.' };
+  const S = oneOf(T, fresh(T) as Ends);
+  // (seen before anything is worked out: f(x) f(y) has to go by x² + y² alone)
+  if (S.k !== 'int' || S.arg.k !== 'int' || dependsOn(inPolar(S.arg.arg, [S.arg.v, S.v], 'r', 'θ'), 'θ') || !polarFits(toPolar(eq(fresh(S), num(0), 'expr')))) return { error: 'Its square has no short name in r and θ.' };
+  return checked(e, { eq: replace(e, T.id, sqrt(S)) as Eq, label: '√ of its square, as one ∫∫', hints: newHints(), factor: () => 1, select: S.id, rule: 'one double integral' });
+}
+
 /* ---------- rings and wedges ---------- */
 
 /** an angle as a part of π, or tan⁻¹ of a slope */
@@ -204,16 +248,26 @@ export function inPolar(f: Node, [x, y]: string[], r: string, t: string): Node {
   return tidy(outOfRoots(tidy(opened(openPowers(settle(put)))), r));
 }
 
+/** the two letters of the plane, the one across first */
+const flat = (R: Region) => ([R.u, R.w].every(l => PLANE.includes(l)) ? PLANE : [R.u, R.w].sort());
+/** x² + y² called r² already (b): that r is the one to go on with */
+const radiusOf = (R: Region) => symbols(R.f).find(l => { const is = LETS.get(l); return !!is && key(is) === key(sqrt(add(flat(R).map(c => pow(sym(c), num(2)))))); });
+
+/** is a letter in some ∫∫ here the distance from 0, so that polar is what it asks for next */
+export const isRadius = (e: Eq): boolean => { const R = regionOf(e); return !!R && !!radiusOf(R); };
+
 interface Reach { name: string; from: Node; to: Node }
 /** ∫∫ f dx dy as ∫∫ f r dr dθ, where the region is made of rings, wedges and straight sides */
 export function toPolar(e: Eq, sel: string | null = null): CheckedResult {
-  const R = regionOf(e, sel), M = R && read(R);
+  const as = regionOf(e, sel), yours = as && radiusOf(as);
+  const R = as && yours ? regionOf(replace(e, as.T.id, substitute(as.T, yours, LETS.get(yours)!)) as Eq, as.T.id) : as, M = R && read(R);
   if (!R || !M) return { error: 'Polar needs two integrals with bounds over a region of the plane.' };
   const used = new Set(symbols(e)); walk(e, n => { if (n.k === 'int') used.add(n.v); });
   const free = (ls: string[]) => ls.find(l => !used.has(l));
-  const r = free(['r', 'ρ', 's']), t = free(['θ', 'φ', 't']);
+  const [x, y] = flat(R), across = x === R.u;
+  if (yours) used.delete(yours);
+  const r = yours ?? free(['r', 'ρ', 's']), t = free(['θ', 'φ', 't']);
   if (!r || !t || used.has('θ') || used.has('r')) return { error: 'It is in polar form already.' };
-  const [x, y] = [R.u, R.w].every(l => PLANE.includes(l)) ? PLANE : [R.u, R.w].sort(), across = x === R.u;
   const inside = (p: number, q: number) => (across ? M.inside(p, q) : M.inside(q, p));
   const ray = (a: number) => runs(0, Infinity, l => inside(l * Math.cos(a), l * Math.sin(a))).filter(([p, q]) => q - p > 1e-6);
   // how far out the corners are: what a ring can be

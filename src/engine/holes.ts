@@ -368,8 +368,11 @@ function expOf(n: Node): Node {
   return bottom.length ? over(of(top), of(bottom)) : of(top);
 }
 
-/** the one ?, whatever it is: everything around it undone, from the outside in */
-export function undo(target: Node, form: Node, name: string): Node[] | null {
+/** the angle for a wave: sin of it is `n` */
+const ANGLES: Partial<Record<string, Extract<Node, { k: 'fn' }>['name']>> = { sin: 'asin', cos: 'acos', tan: 'atan' };
+/** the one letter `name` in form = target, everything around it undone from the outside in: r in r² = x² + y² is
+ *  √(x² + y²). waves: sin, cos and tan too */
+export function backwards(target: Node, form: Node, name: string, waves = false): Node | null {
   const E = mkEq(form, num(0));
   let hole: string | null = null, twice = false;
   const look = (n: Node) => { if (n.k === 'sym' && n.name === name) { twice = !!hole; hole = n.id; } children(n).forEach(look); };
@@ -387,8 +390,16 @@ export function undo(target: Node, form: Node, name: string): Node[] | null {
     else if (n.k === 'pow' && c === n.base) is = tidy(n.exp.k === 'num' && n.exp.v === 2 ? sqrt(is) : pow(is, frac(num(1), fresh(n.exp))));
     else if (n.k === 'pow') is = tidy(n.base.k === 'sym' && n.base.name === 'e' ? logOf(is) : frac(logOf(is), fn('ln', fresh(n.base))));
     else if (n.k === 'fn' && n.name === 'ln') is = expOf(is);
+    else if (n.k === 'fn' && waves && ANGLES[n.name]) is = fn(ANGLES[n.name]!, is);
     else return null;
   }
+  return is;
+}
+
+/** the one ?, whatever it is */
+export function undo(target: Node, form: Node, name: string): Node[] | null {
+  const is = backwards(target, form, name);
+  if (!is) return null;
   // √(x² + 1) − x does stand in for ? in (x + ?)², and says nothing: a root or a log of a letter only
   // where the target has one
   const deep = (n: Node): boolean => ((n.k === 'sqrt' || (n.k === 'fn' && n.name === 'ln') || (n.k === 'pow' && n.exp.k !== 'num')) && symbols(n).some(v => !(v in CONSTS))) || children(n).some(deep);

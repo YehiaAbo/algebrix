@@ -157,8 +157,8 @@ export const TOURS: TourDef[] = [
   {
     id: 'back', group: BY_HAND, name: 'The integral that comes back', blurb: 'By parts twice, then solve for it.',
     steps: [
-      { load: 'int e^x sin(x) dx', say: `By parts: ${C('b').toLowerCase()}, then <kbd>Enter</kbd> for sin x as u. (Any other part: type it, or aim at it first.)`, done: t => /cos/.test(text(t.app)) },
-      { say: `Not easier, but not worse either. ${C('b')} and <kbd>Enter</kbd> once more.`, done: t => (text(t.app).match(/sin/g) ?? []).length > 1 },
+      { load: 'int e^x sin(x) dx', say: `By parts: ${C('b').toLowerCase()} takes sin x as u. (Any other part: aim at it first.)`, done: t => /cos/.test(text(t.app)) },
+      { say: `Not easier, but not worse either. ${C('b')} once more.`, done: t => (text(t.app).match(/sin/g) ?? []).length > 1 },
       { say: `There it is again, the integral you began with. Call it I: ${C('o').toLowerCase()} solves for it.`, done: t => !text(t.app).includes('∫') },
     ],
   },
@@ -373,7 +373,7 @@ export const TOURS: TourDef[] = [
   {
     id: 'usub', group: 'Calculus 2', name: 'u-substitution', blurb: 'Spot the inside and its derivative.',
     steps: [
-      { load: 'int 2x e^(x^2) dx', say: `The inside x² has its derivative 2x right there. ${C('u')} asks for your u: press <kbd>Enter</kbd> for x², or type another. u = x² becomes its own equation in the tree, and the integral is in u.`, done: t => text(t.app).includes('du') },
+      { load: 'int 2x e^(x^2) dx', say: `The inside x² has its derivative 2x right there. ${C('u')} calls it u: u = x² becomes its own equation in the tree, and the integral is in u. (For another u, aim at your piece first.)`, done: t => text(t.app).includes('du') },
       { say: `Now it is a plain one. ${C('i')}.`, done: t => !calcLeft(t.app) },
       { say: 'Press <kbd>e</kbd> to put x² back for u.', done: t => text(t.app) === 'e^(x^2) + C' },
       { load: 'int_0^1 2x e^(x^2) dx', say: 'With bounds, they change with u and nothing needs putting back. Press <kbd>e</kbd>.', done: t => !calcLeft(t.app) && !text(t.app).includes('u') },
@@ -382,7 +382,7 @@ export const TOURS: TourDef[] = [
   {
     id: 'parts', group: 'Calculus 2', name: 'By parts', blurb: '∫ u dv = uv − ∫ v du.',
     steps: [
-      { load: 'int x cos(x) dx', say: `A product where one part gets simpler when differentiated. ${C('b')} asks which part is u: press <kbd>Enter</kbd> for x, or type cos x and see why not.`, done: t => text(t.app).includes('∫ sin') },
+      { load: 'int x cos(x) dx', say: `A product where one part gets simpler when differentiated. ${C('b')} takes x as u. (Aim at cos x first and it takes that: see why not.)`, done: t => text(t.app).includes('∫ sin') },
       { say: `What’s left is plain. ${C('i')}.`, done: t => !calcLeft(t.app) },
       { load: 'int ln(x) dx', say: 'ln x on its own: u = ln x, dv = dx. Press <kbd>e</kbd> and watch it choose.', done: t => !calcLeft(t.app) },
     ],

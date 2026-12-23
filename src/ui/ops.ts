@@ -101,7 +101,7 @@ export function onOpType(this: App) {
 
 export function closeOp(this: App) {
   $('op').hidden = true;
-  $('op').classList.remove('naming', 'bad');
+  $('op').classList.remove('bad');
   this.giveBackRoom();
   this.opKind = 'both';
   field('op-input').blur();

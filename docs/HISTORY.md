@@ -593,4 +593,17 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     aimed: what a step leaves to do is aimed now. It was all cards: a term is pushed out of an ∫, a Σ, a limit, a d/dx or a
     fraction with a sign of its own, and back in (`engine/apart.ts`), an end of a Σ lets a term out (`engine/ends.ts`), and
     a card whose move is a push says so in its corner.
+  - *C is the tricks, done* (12-23 05:14: "multiplying the function by 1 then another, or adding … I meant integral tricks and
+    stuff this is algebra stuff … there shouldn't be that much manual typing"). The toolbox of blanks went too. A card is a
+    trick for this very integral with the choice in it made (`engine/tricks.ts`): the u, the parts, the letter, by parts to
+    the end, the other half, Feynman's t. No algebra (Tab has it), nothing to type, and resting on a card plays it on the
+    equation ("I wish I can highlight something and see how it applies back to the equation").
+  - *The Gaussian by hand* (05:41: "the substitution b button is kinda meh, I use it and I want it to be something like r^2 and
+    it doesnt let me … I am currently trying to do the gaussian integral … each time I try there is always some error …
+    I purposfuly tried not to tell you to see if I can do it generally"). `playtest/FRICTION.md` has what stood in the way
+    and the general fix for each: b takes an expression (x² + y² as r²) where the piece stands, letters that run stay apart by
+    themselves, ↓ goes under the sign, two ∫ go together as one ∫∫, polar goes on from your own r, equations multiply, a
+    letter that starts as a positive number is one, and nothing that has to be added up may hold a key.
+  - *A list for every problem* (05:46: "any problem you do ever, and see why and try to keep a list and when your done try to
+    have a solutions"): `playtest/FRICTION.md`, kept by the `playtest` skill.
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").

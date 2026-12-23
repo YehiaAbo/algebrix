@@ -20,6 +20,7 @@ import { toText } from './print';
 import { parseExpr, SETS } from './parse';
 import { foldBack } from './series';
 import { pushApart } from './apart';
+import { apartFrom, runs } from './dummy';
 import { pushEnd } from './ends';
 import { comeOut, goUnder, loneD, partsAt, readOff, trade } from './under';
 
@@ -187,6 +188,11 @@ export function multiplyBoth(e: Eq, sel: string | null): MoveResult {
 }
 
 /* ---------- distribute / split a fraction ---------- */
+/** nothing to multiply through in x³ or (∫ …)², but it is a product all the same: x · x² */
+function oneApart(n: Node): Node | null {
+  if (n.k !== 'pow' || n.exp.k !== 'num' || !Number.isInteger(n.exp.v) || n.exp.v < 2) return null;
+  return mul([n.base, n.exp.v === 2 ? cloneFresh(n.base) : { ...n, base: cloneFresh(n.base), exp: num(n.exp.v - 1) }]);
+}
 function distribute(e: Eq, sel: string | null): MoveResult {
   // matrices: rows times columns, a number into every entry, ad − bc
   const M = MATS.on ? openUp(e, sel) : null;
@@ -196,9 +202,9 @@ function distribute(e: Eq, sel: string | null): MoveResult {
   const up = n && n.k === 'add' ? findPath(e, n.id)?.slice(-2)[0] : null;
   if (up && up.k === 'neg') n = up;
   const h = newHints();
-  const out = n ? distributeNode(n, h) : null;
+  const out = n ? distributeNode(n, h) ?? oneApart(n) : null;
   if (!n || !out) return { error: 'Nothing to distribute. Select a product with a bracket, like 2(x + 3), or a sum over a denominator.' };
-  return { eq: replace(e, n.id, out), label: n.k === 'frac' ? 'split fraction' : n.k === 'cross' && ![n.a, n.b].some(m => m.k === 'add') ? 'BAC − CAB' : 'distribute', hints: h, factor: one, select: sel ? out.id : null };
+  return { eq: replace(e, n.id, out), label: n.k === 'frac' ? 'split fraction' : n.k === 'pow' && n.base.k !== 'add' ? 'one factor apart' : n.k === 'cross' && ![n.a, n.b].some(m => m.k === 'add') ? 'BAC − CAB' : 'distribute', hints: h, factor: one, select: !sel ? null : n.k === 'pow' && n.base.k !== 'add' && out.k === 'mul' ? out.factors[1].id : out.id };
 }
 
 /* ---------- simplify the selection ---------- */
@@ -352,6 +358,10 @@ function slideOut(W: Node, holder: Node, c: Node, rest: Node | null): Slid | nul
 function slideIn(W: Node, c: Node, fromRight = false): Slid | null {
   const join = (inside: Node, x: Node = c) => product(fromRight ? [...factorsOf(inside), x] : [x, ...factorsOf(inside)], inside.k === 'mul' ? inside.id : undefined);
   if (isOp(W)) {
+    // (two that run over an x each: the one that goes in gets another letter; and a piece with an x of its own
+    //  makes the ∫ it goes into run over another one)
+    if (runs(c)) c = apartFrom(c, [W]);
+    if (runs(W) && symbols(c).includes(W.v)) W = apartFrom(W, [c]) as typeof W;
     if (symbols(c).includes(W.v)) return { error: `${toText(c)} depends on ${W.v}, so it can't go into ${opName(W)}.` };
     return { node: { ...W, arg: join(W.arg) } as Node, label: `${toText(c)} into ${SIGN[W.k]}` };
   }
@@ -600,9 +610,9 @@ export function applyBoth(e: Eq, text: string, others: Eq[] = []): MoveResult {
 
 /* ---------- elimination: add or subtract a multiple of another equation ---------- */
 function addEquation(e: Eq, op: string, coefText: string, j: number, others: Eq[]): MoveResult {
-  if (op !== '+' && op !== '-') return { error: 'Equations can be added or subtracted, like “-2#2”.' };
   const o = others[j - 1];
   if (!o) return { error: `There is no equation ${j}.` };
+  if (op === '*' || op === '/') return timesEquation(e, op, coefText, j, o);
   if (relOf(o) !== '=' && relOf(o) !== 'def') return { error: `Equation ${j} isn’t an equation (it’s ${relOf(o) === 'expr' ? 'an expression' : 'an inequality'}), so it can’t be added to both sides.` };
   let k: Node;
   try { k = coefText.trim() ? parseExpr(coefText) : num(1); } catch (err) { return { error: (err as Error).message }; }
@@ -622,6 +632,23 @@ function addEquation(e: Eq, op: string, coefText: string, j: number, others: Eq[
   return {
     eq: eq(L, R), label: `${op === '-' ? '−' : '+'} ${kv === 1 ? '' : t(k) + '× '}equation ${j}`, hints: newHints(), factor: one, select: null, rule: 'eliminate',
     check: env => [[evaluate(L, env) - evaluate(R, env), evaluate(e.lhs, env) - evaluate(e.rhs, env) + sgn * evaluate(k, env) * (evaluate(o.lhs, env) - evaluate(o.rhs, env))]],
+  };
+}
+
+/** a = b times c = d is ac = bd, side by side; and a/c = b/d where c isn't 0 */
+function timesEquation(e: Eq, op: '*' | '/', coefText: string, j: number, o: Eq): MoveResult {
+  if (coefText.trim()) return { error: `Multiply by equation ${j} as it stands: ×#${j}.` };
+  if (![e, o].every(q => relOf(q) === '=' || relOf(q) === 'def')) return { error: 'Only two equations multiply side by side: an inequality could turn round.' };
+  const by = (a: Node, b: Node): Node => {
+    if (op === '/') return frac(a, cloneFresh(b));
+    if (key(a) === key(b)) return pow(a, num(2));
+    return mul([a, cloneFresh(b)].flatMap(n => (n.k === 'mul' ? n.factors : [n])));
+  };
+  const [c, d] = [o.lhs, o.rhs], at = (a: Node, b: Node, env: Env) => (op === '*' ? evaluate(a, env) * evaluate(b, env) : evaluate(a, env) / evaluate(b, env));
+  return {
+    eq: eq(by(e.lhs, c), by(e.rhs, d)), label: `${op === '*' ? '×' : '÷'} equation ${j}, side by side`, hints: newHints(), factor: one, select: null, rule: 'eliminate',
+    conditions: hasSymbols(c) && !neverZero(c) ? [`${t(c)} ≠ 0`] : [],
+    check: env => [[evaluate(by(e.lhs, c), env), at(e.lhs, c, env)], [evaluate(by(e.rhs, d), env), at(e.rhs, d, env)]],
   };
 }
 
@@ -687,12 +714,13 @@ function verifyAt(before: Eq, r: MoveOk): string | null {
   const whole = counts([before, r.eq]);
   let checked = 0;
   // with nothing to vary, one look is enough (and integrals in several dimensions aren't cheap)
-  const enough = vars.length ? 6 : 1;
-  for (let i = 0; i < 120 && checked < enough; i++) {
+  const enough = vars.length ? 6 : 1, given = EVAL.gaveUp;
+  // (an integral too heavy to work out is too heavy at other values too)
+  for (let i = 0; i < 120 && checked < enough && EVAL.gaveUp < given + 2; i++) {
     // small values first, then positive ones (logs, roots), then wide ones
     const span = i < 40 ? () => rand() * 9 - 4.5 : i < 80 ? () => rand() * 9 + 0.05 : () => rand() * 120 - 60;
     const env: Env = {};
-    for (const v of vars) env[v] = whole.has(v) ? 1 + Math.floor(rand() * 8) : Math.round(span() * 1000) / 1000 + 0.137;
+    for (const v of vars) env[v] = whole.has(v) ? 1 + Math.floor(rand() * 8) : within(v, Math.round(span() * 1000) / 1000 + 0.137);
     agree(env);
     // lhs − rhs before and after; how big the sides are sets the tolerance, so a side worked out
     // numerically (∫₀¹ x^t dx near its edge) isn't held to 10⁻⁶ when the sides are much bigger
@@ -724,16 +752,18 @@ let DOMAINS: Record<string, Domain> = {};
 export function setDomains(d: Record<string, Domain>) { DOMAINS = d; LIMITS.nonneg = new Set(Object.keys(d).filter(v => d[v] === 'positive' || d[v] === 'nonneg')); }
 export const domainOf = (name: string): Domain => DOMAINS[name] ?? 'real';
 export function sampleIn(name: string, i: number): number {
-  const d = DOMAINS[name] ?? 'real';
+  const d = domainOf(name);
   // every character counts, so y, y′ and y″ get values of their own
   let h = name.charCodeAt(0);
   for (let k = 1; k < name.length; k++) h += name.charCodeAt(k) * (k + 0.618);
   const x = (Math.sin(i * 12.9898 + h * 78.233) * 43758.5453) % 1;
   const u = i < 30 ? x * 9 : x * 60;
-  if (d === 'positive') return Math.abs(u) + 0.013;
-  if (d === 'nonneg') return Math.abs(u);
-  if (d === 'integer') return Math.round(u);
-  return u + 0.137;
+  return d === 'real' ? u + 0.137 : within(name, u);
+}
+/** a value the letter can have, going by what is said of it */
+function within(name: string, x: number): number {
+  const d = DOMAINS[name];
+  return d === 'positive' ? Math.abs(x) + 0.013 : d === 'nonneg' ? Math.abs(x) : d === 'integer' ? Math.round(x) : x;
 }
 
 /** The relation after a step. Equations stay equations. An inequality keeps its direction when
@@ -888,6 +918,7 @@ export function neverZero(n: Node): boolean {
   const nonneg = (m: Node): boolean => (m.k === 'num' && m.v >= 0) || (m.k === 'pow' && ((m.exp.k === 'num' && m.exp.v % 2 === 0) || neverZero(m))) || m.k === 'sqrt' || (m.k === 'fn' && m.name === 'abs') || (m.k === 'mul' && m.factors.every(nonneg)) || (m.k === 'add' && m.terms.every(nonneg));
   switch (n.k) {
     case 'num': return n.v !== 0;
+    case 'sym': return domainOf(n.name) === 'positive';
     case 'neg': return neverZero(n.arg);
     case 'pow': return (n.base.k === 'sym' && n.base.name === 'e') || (n.base.k === 'num' && n.base.v > 0) || (n.exp.k === 'num' && n.exp.v > 0 && neverZero(n.base));
     case 'mul': return n.factors.every(neverZero);

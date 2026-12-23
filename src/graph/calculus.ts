@@ -7,16 +7,17 @@ import { Pt } from './frame';
 import { worth } from './area';
 import { say } from './numbers';
 import { Pen, css, hue } from './paint';
+import type { Patient } from './patient';
 import { curve } from './sample';
 import type { Drawn } from './plane';
 
 const got = (): Drawn => ({ spots: [], tracks: [], facts: new Map() });
-export function drawLimit(pen: Pen, n: Lim, id: string): Drawn {
-  const { F } = pen, f = compile(n.arg, [n.v]), A = hue(0), out = got(), to = evaluate(n.to, {}), value = evaluate(n, {});
-  pen.pieces(curve(f, F), A, { of: { n: n.arg, v: n.v, given: {} } });
+export function drawLimit(pen: Pen, work: Patient, n: Lim, id: string): Drawn {
+  const { F } = pen, g = work.fn1(n.arg, n.v, {}, F), A = hue(0), out = got(), to = evaluate(n.to, {}), value = evaluate(n, {});
+  if (g) pen.pieces(curve(g.f, F, { every: g.every }), A, { of: { n: n.arg, v: n.v, given: {} } });
   if (Number.isFinite(value) && Number.isFinite(to)) { pen.dot(F.X(to), F.Y(value), A, { ring: true }); pen.tag(F.X(to), F.Y(value), say(value)); }
   else if (Number.isFinite(value)) { pen.pieces([[[0, F.Y(value)], [F.W, F.Y(value)]]], A, { width: 1.5, dash: [6, 5] }); pen.tag(F.W - 80, F.Y(value), say(value)); }
-  out.tracks.push({ line: id, color: A, way: { f }, at: px => { const x = F.ux(px), y = f(x); return Number.isFinite(y) ? [x, y] : null; } });
+  if (g) out.tracks.push({ line: id, color: A, way: { f: g.real }, at: px => { const x = F.ux(px), y = g.f(x); return Number.isFinite(y) ? [x, y] : null; } });
   out.facts.set(id, Number.isFinite(value) ? `heads for ${worth(value)}` : 'settles on no single value');
   return out;
 }

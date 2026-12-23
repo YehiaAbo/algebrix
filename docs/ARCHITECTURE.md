@@ -42,7 +42,8 @@ concern, assigned to the prototype at the bottom of the class's own file. `App`,
 Tests: `tests/` (unit, about 18 s), `e2e/` (one file per area, the real app in Chromium by keys and
 mouse), `stress/chaos.mjs` (seeded random play of the built app), `playtest/bank.mjs` (book and
 competition problems through `e`), `playtest/player.mjs` (the same by keys), `scripts/corpus/` (real papers
-pasted cold), `playtest/steps.mjs "problem"` (every step `e` takes on one problem).
+pasted cold), `playtest/steps.mjs "problem"` (every step `e` takes on one problem), `playtest/byhand.mjs 'line' 'keys'` (one derivation,
+every press timed; what annoys goes in `playtest/FRICTION.md`).
 
 ## 2. Life of a key press
 
@@ -101,7 +102,8 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 |---|---|
 | `moves.ts` | The core moves (move across, ÷ ×, distribute, slide, lift, drop, swap, both sides), `verify`, `checked`, domains. |
 | `wrap.ts` | Functions on both sides (√, ln, sin⁻¹, your own), peel the outer one off a side, move anything across (`m`). |
-| `general.ts` | The general moves: name it (b), sub in, put in a value (p), calculus to both sides, rewrite as, multiply by 1, and shortcuts as chains of them. |
+| `general.ts` | The general moves: name it (b; also with an expression, x² + y² as r²: `namedBy` works out what the letter is, `standsFor` reads it back off the line), sub in, put in a value (p), calculus to both sides, rewrite as, multiply by 1, and shortcuts as chains of them. |
+| `names.ts` | What a piece is likely to be called (r² for x² + y², u² under a root, I(5)): what b offers, the likeliest first. |
 | `levels.ts` | Shift + ↑ ↓: a piece moves between a level of the notation and the line. |
 | `vectors.ts` | The laws of 𝐚 × 𝐛 by letters: what simplifying, multiplying out and factoring do with one. (By entries: `crossStep` in `calcmoves.ts`.) |
 | `simplify.ts`, `rewrite.ts`, `spot.ts` | Simplify (with hints), distribute, factor, combine fractions, standard order; the simplify spot (the dashed box `s` takes). |
@@ -146,7 +148,8 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `extremes.ts` | Peaks and dips by hand: slope = 0 as an equation, then the value there and which it is. |
 | `newton.ts` | An equation in one letter as the curve it is a crossing of, and Newton's method a line at a time. |
 | `tangent.ts` | The line that touches a curve at a point: y = f(x), or x² + y² = 25 where the slope takes both letters. |
-| `regions.ts` | ∫∫ over a region: the same region cut the other way (dx dy for dy dx, in one piece or more), and in rings and wedges (r dr dθ). |
+| `regions.ts` | ∫∫ over a region: the same region cut the other way (dx dy for dy dx, in one piece or more), and in rings and wedges (r dr dθ), from your own r too; two ∫ multiplied as one ∫∫, and an ∫ as √ of its square. |
+| `dummy.ts` | The letter an ∫, Σ or lim runs over is only a name: another one for it (`called`), and out of the way of a piece that uses the same (`apartFrom`). |
 | `curves.ts` | A vector with one letter running: its speed, unit tangent, arc length, curvature, the line that touches it. Two arrows: dot, cross, angle, shadow. |
 | `along.ts` | ∫_C 𝐅·d𝐫, ∮_C P dx + Q dy, ∫_C f ds: one letter with a long name until its path is put in, from what the page or another line says of 𝐅, the path and its range. |
 | `fields.ts` | A field and a path through it: the work it does along the path (∫ F·dr), a height added up over one (∫ f ds), and the f a field is the gradient of. |
@@ -160,8 +163,9 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `definite.ts`, `symmetry.ts`, `substitutions.ts`, `knownint.ts`, `swaps.ts` | Definite integrals when no rule fits: split, by symmetry, by a substitution that isn't written, along the other axis, by name; Σ and ∫ trading places. |
 | `ways.ts` | The less common ways above that apply to one ∫, limit or Σ, by name: C's cards for them (`tests/ways.test.ts` checks that every such step of `e` is one). |
 | `ode.ts`, `leibniz.ts` | Differential equations (separable, linear, second order); dy/dx ↔ y′ ↔ differentials. |
-| `signs.ts` | d/dx, ∫, Σ, ∏ and lim put over any line (C's cards, and what is typed in its box: `int_0^1`, `d/dt`), and the choices inside one that are the person's: their u, their parts, where it is cut, where it starts. |
-| `inside.ts` | What is done by hand to what is under a sign: top and bottom by something, add and take away, your form with ?, and what a book would try (parts of a fraction, a square completed, powers brought down). |
+| `signs.ts` | d/dx, ∫, Σ, ∏ and lim put over any line (C's cards, and what is typed in its box: `int_0^1`, `d/dt`), and the choices inside one that are the person's: their u, their parts, where it starts. |
+| `inside.ts` | What is under a sign, in the shape a rule wants it: parts of a fraction, a square completed, powers brought down. |
+| `tricks.ts` | The tricks for an ∫ with the choice in them made, each as a finished move: the letters worth naming, the parts worth taking (and the whole way to the end), x + 1 for the other half, a parameter for a number in it. |
 | `sums.ts`, `series.ts`, `seriesmoves.ts` | Σ and ∏ by the general moves; written out with ⋯; known sums, tests and Taylor. |
 | `summation.ts`, `disguise.ts`, `powerseries.ts`, `waves.ts`, `zeta.ts` | Making a sum telescope, also when its term hides it; power series; sums of waves; Σ 1/(n + a)ʲ. |
 
@@ -190,7 +194,7 @@ change, never only where they are drawn.
 | `pane.ts`, `list.ts` | The section: the picture and the list beside it (click a row to change it, sliders, what the picture answers). |
 | `graph.ts`, `frame.ts`, `framing.ts`, `paint.ts` | The canvas: view, pan, zoom, pointer; units to pixels; what a view should hold for a new problem; pens and labels. |
 | `scene.ts`, `answers.ts`, `numbers.ts` | What a line of work is a picture of (axes, sliders, kind); what it answers in words; ticks and exact coordinates. |
-| `plane.ts`, `sample.ts`, `patient.ts` | Curves, regions and where they meet; sampling with jumps and poles; slow functions without holding up a key. |
+| `plane.ts`, `sample.ts`, `patient.ts` | Curves, regions and where they meet; sampling with jumps and poles; slow functions (an ∫ or Σ in the line) without holding up a key: drawn a little at a time, and a search a key waits on is given 12 ms (`soon`). |
 | `figure.ts` | The picture as LaTeX (y on the graph): a pen that writes down what it is told to draw, and that as a pgfplots axis, each curve as its formula when LaTeX would draw the same one from it. |
 | `stand.ts`, `walk.ts` | The graph by the keys (Shift + V): what you stand on and what each key moves; where the next stop along a curve is, also round one that closes. |
 | `space.ts`, `calculus.ts` | Surfaces in a box you turn; limits, sums and slope fields. |
@@ -228,14 +232,14 @@ A new move in C gets its picture in `pick.ts`: by its key or rule, one line that
 |---|---|
 | `keys.ts` | All mouse and key routing, the hint bar at the bottom, pasting onto the stage. |
 | `carry.ts` | The mouse's way to every move: the aimed piece (or a given, or a line of the tree) is picked up, the line opens where it is held and shows what it makes, and letting go takes the step. Over the page it goes there instead (`WorkPort` side: `over`, `drop`). |
-| `writein.ts` | `?`: the aimed piece (or the whole line) written another way where it stands. The layout leaves a `Hole` for it and the maths field sits in it on the line; as you type, `rewriteAs`/`nextLine` judge it and `restOf` finds what is missing, and `Transition.wrote` lands the letters from where they were typed. |
+| `writein.ts` | `?`: the aimed piece (or the whole line) written another way where it stands. The layout leaves a `Hole` for it and the maths field sits in it on the line; as you type, `rewriteAs`/`nextLine` judge it and `restOf` finds what is missing, and `Transition.wrote` lands the letters from where they were typed. `b` is the same box asking for a name (`openWriteIn(names)`): ↓ goes through the likely ones. |
 | `foundfield.ts` | What was found, drawn in the box itself: a value in place of each ?, the rest after the end. |
 | `ops.ts`, `general.ts` | The small box (both sides, a value, a factor …); b, p, sub in, multiply by 1, chains. |
 | `hub.ts`, `calc.ts`, `calcforms.ts`, `fnpal.ts`, `fntabs.ts` | What Tab, C and f offer (6.2); `lens.ts` plays C's picture. |
 | `calcsigns.ts` | C wide open: a card for every sign that can go over the line, what is yours to do with a d/dx, Σ, ∏ or lim, and the box on top that takes any sign typed. |
-| `toolbox.ts` | C's general moves, tab by tab: their keys, their order, and how each is drawn (`u = □`, never its result). What isn't in it goes to the Ideas tab. |
-| `integralkeys.ts` | Everything C has for an ∫: the general moves by the selected piece or by what is typed, and the ideas. Also over a line with no ∫ yet (`overIt`). |
-| `calchands.ts` | How a card of C is made from a move of the engine: worked out already, certain to go, or yours to fill in. |
+| `toolbox.ts` | The place of each card of C in its tab, by its key, and how the same move is done by hand (`PUSH`, in the card's corner). |
+| `integralkeys.ts` | What C has for an ∫: every trick that goes on this one, filled in already and drawn with what it gives. Nothing to type, and no algebra (that is Tab's). |
+| `calchands.ts` | How a card of C is made from a move of the engine, checked before it shows. |
 | `givens.ts` | What the page says, in hand under the equation (lit where it is written, ticked once used); `;` is C's menu over it. |
 | `again.ts` | The problem changed (a given or the first line on the page, or Alt ↑ ↓ on a number) and the work follows: its steps, its cases, the page's lines, in one undo. A step that can't be taken again stops it there and says why. |
 | `solving.ts`, `answers.ts` | e, cases, domains, inverses; all the answers of an equation that was split. |
@@ -365,9 +369,9 @@ than listed, the architecture is missing something: say so instead of patching a
 - **A new form (Tab, browse with preview):** a `push(name, next, hints)` in `engine/forms.ts formsFor`,
   and a chord in its `CHORDS` table if it gets a key.
 - **A new calculus technique (C):** an entry in `calcTechniques()` (`ui/calc.ts`) under its section; a new sign over the
-  line, or a choice inside one, in `engine/signs.ts` (its card is made from it); a way to work an ∫ in `ui/integralkeys.ts`
-  (`step` or `says`, with its tab, or `IDEAS` for a trick), and its place and drawing in `ui/toolbox.ts`. `near: true` keeps its key to its own tab. A move that can be pushed
-  by hand says so in its corner (`PUSH` there); build the push first. What a sign is used
+  line, or a choice inside one, in `engine/signs.ts` (its card is made from it); a trick for an ∫ in `engine/tricks.ts` and
+  one `step` in `ui/integralkeys.ts`, filled in already (nothing to type, no algebra), and its place in `ui/toolbox.ts`.
+  `near: true` keeps its key to its own tab. A move that can be pushed by hand says so in its corner (`PUSH` there); build the push first. What a sign is used
   for (area, length, average) is an application and goes in that tab, not among the techniques.
 - **A new function family (f):** `FN_TABS` in `ui/fntabs.ts`, and its wrap in `engine/wrap.ts` if it is a new kind.
 - **A new way to do an integral or a sum:** the file of its idea in section 4, tried from `isolate.ts`'s

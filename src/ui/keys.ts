@@ -303,11 +303,10 @@ export function inputKey(this: App, e: KeyboardEvent): boolean {
   return false;
 }
 
-/** a key in the both-sides box (and b, p, ÷ …) */
+/** a key in the both-sides box (and p, ÷ …) */
 export function opKey(this: App, e: KeyboardEvent): boolean {
   if (e.key === 'Escape') { this.closeOp(); return true; }
   if (e.key !== 'Enter') return false;
-  if (this.opKind === 'name') { this.commitName(); return true; }
   if (this.opKind === 'value') { this.commitValue(); return true; }
   if (this.opKind === 'divide') { this.commitDivide(); return true; }
   if (this.opKind === 'one') { this.commitOne(); return true; }

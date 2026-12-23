@@ -4,7 +4,7 @@
 // theorems) these are enough for u-substitution, trig substitution, separable and linear ODEs,
 // the Feynman technique, and the rest, one checked step at a time.
 import { Node, Eq, Int, num, sym, add, neg, mul, frac, call, deriv, int, eq, find, findPath, replace, walk, cloneFresh, evaluate, symbols, key, relOf, isDiff, children, withChildren, Env, LETS, DEFS, CONSTS, fn, lim, holds, CALC, pow, runsIn, varOrder } from './ast';
-import { fresh } from './terms';
+import { fresh, isNeg, negate } from './terms';
 import { CheckedResult, Checked, introduced, checked, isErr, solvedFor, applyBothChecked, applyMove, sampleIn, neverZero } from './moves';
 import { derivative, dependsOn, substitute, unknowns } from './calculus';
 import { newHints, simplify } from './simplify';
@@ -14,13 +14,15 @@ import { fold } from './goals';
 import { toText } from './print';
 import { letters, toDifferentials, hasDifferentials, integrateDifferentials } from './leibniz';
 import { splitXY } from './ode';
-import { signedInf, endDepends } from './integrate';
+import { signedInf, endDepends, endOf } from './integrate';
 import { expandAll } from './rewrite';
 import { finishCalc } from './calcmoves';
 import { fnTemplate, inverseOf, wrapNode } from './wrap';
 import { nonneg } from './simplify';
-import { isNum, tidy } from './small';
+import { isInf, isNum, tidy } from './small';
+import { called, lettersIn, runBy } from './dummy';
 import { nameEverywhere } from './occurrences';
+import { backwards } from './holes';
 import { plainD } from './under';
 
 const one = () => 1;
@@ -69,7 +71,7 @@ export function brief(n: Node): string {
   return n.k === 'int' ? 'the integral' : n.k === 'sum' ? (n.prod ? 'the product' : 'the sum') : n.k === 'lim' ? 'the limit' : n.k === 'frac' ? 'the fraction' : 'the piece';
 }
 
-export interface Named { step: Checked; def: Eq; letter: string | null; inPlace?: boolean; folded?: boolean; note?: string }
+export interface Named { step: Checked; def: Eq; letter: string | null; inPlace?: boolean; /** only this line changes: nothing is named beside it */ alone?: boolean; note?: string }
 
 /** b: let a new letter, a function of a letter, or an expression stand for the aimed piece.
  *  - `u`: u = x² becomes an equation of its own, and x² is u here: every copy of it, inside a longer sum
@@ -84,6 +86,7 @@ export function nameIt(e: Eq, sel: string | null, text: string, taken: string[] 
   if (!P || P.k === 'eq') return { error: 'Aim at the piece to name first, then press b.' };
   const src = text.trim();
   if (!src) return { error: 'Type a new letter (u), a function (I(t)), or what it equals (sin θ).' };
+  if (isInf(P)) return { error: `${t(P)} is not a number, so nothing can stand for it. Aim at another piece.` };
   const used = new Set([...symbols(e), ...taken, ...DEFS.keys()]);
   const pieceLetters = symbols(P);
 
@@ -97,7 +100,7 @@ export function nameIt(e: Eq, sel: string | null, text: string, taken: string[] 
     // a function you already have: the piece is that function at whatever it says (fold)
     if (DEFS.has(F)) {
       const r = fold(e, sel, new Map([[F, DEFS.get(F)!]]));
-      return isErr(r) ? { error: `${t(P)} isn't ${F} at any value: ${F}(${DEFS.get(F)!.param}) = ${brief(DEFS.get(F)!.body)}.` } : { step: r, def: eq(call(F, sym(DEFS.get(F)!.param)), fresh(DEFS.get(F)!.body), 'def'), letter: null, inPlace: false, folded: true };
+      return isErr(r) ? { error: `${t(P)} isn't ${F} at any value: ${F}(${DEFS.get(F)!.param}) = ${brief(DEFS.get(F)!.body)}.` } : { step: r, def: eq(call(F, sym(DEFS.get(F)!.param)), fresh(DEFS.get(F)!.body), 'def'), letter: null, inPlace: false, alone: true };
     }
     // I = ∫ … with I(5) typed for the ∫: I was this at 5 all along, and the equation becomes I(t) = …
     const side = e.lhs.k === 'sym' && e.lhs.name === F && e.rhs.id === P.id ? 'rhs' : e.rhs.k === 'sym' && e.rhs.name === F && e.lhs.id === P.id ? 'lhs' : null;
@@ -139,6 +142,14 @@ export function nameIt(e: Eq, sel: string | null, text: string, taken: string[] 
     return { step: introduced({ eq: next, label: `let ${F}(${p}) = ${brief(P)}`, hints: newHints(), factor: one, select: null, rule: 'name it' }, 'a definition'), def, letter: null };
   }
 
+  // another letter for the one an ∫ runs over: only what it is called changes, there and in its d
+  const over = isLetterName(src) ? runBy(e, sel) : null;
+  if (over) {
+    if (lettersIn(over).has(src)) return { error: `${src} is in there already. Pick another letter.` };
+    const step = checked(e, { eq: replace(e, over.id, called(over, src)) as Eq, label: `${over.v} called ${src} there`, hints: newHints(), factor: one, select: over.id, rule: 'rename' });
+    return isErr(step) ? step : { step, def: eq(called(over, src), num(0), 'expr'), letter: null, alone: true };
+  }
+
   // a new letter
   if (isLetterName(src)) {
     if (used.has(src)) return { error: `${src} is already in use. Pick a new letter.` };
@@ -161,6 +172,8 @@ export function nameIt(e: Eq, sel: string | null, text: string, taken: string[] 
   let E: Node;
   try { E = parseExpr(src); } catch (err) { return { error: (err as Error).message }; }
   if (key(E) === key(P)) return { error: 'That is the same as what is there.' };
+  const own = symbols(E).filter(c => !used.has(c) && !(c in CONSTS));
+  if (P.k !== 'sym' && own.length) return namedBy(e, P, E, own);
   // the letter of a definite integral (x in ∫₀¹ … dx) is bound: the name is its own equation, and
   // the integral changes all at once when you sub in its differentials (bounds and all)
   const at = copiesOf(e, P).filter(m => !(P.k === 'sym' && boundAt(e, m, P.name)));
@@ -186,10 +199,46 @@ export function nameIt(e: Eq, sel: string | null, text: string, taken: string[] 
     }
     ties[P.name] = E;
   }
-  const def = eq(fresh(P), fresh(E));
-  const step = checked(e, { eq: next, label: `let ${brief(P)} = ${brief(E)}`, hints: newHints(), factor: one, select: null, rule: 'name it', ties: P.k === 'sym' ? ties : tieFrom(def) });
-  if (isErr(step)) return step;
+  const def = eq(fresh(P), fresh(E)), put = { eq: next, label: `let ${brief(P)} = ${brief(E)}`, hints: newHints(), factor: one, select: null, rule: 'name it' };
+  const step = checked(e, { ...put, ties: P.k === 'sym' ? ties : tieFrom(def) });
+  if (isErr(step)) {
+    // x² + y² = 1: not so for every x and y, but what you are told. It goes in, and the step says what it takes
+    if (P.k === 'sym') return step;
+    if (neverEqual(P, E)) return { error: `${brief(P)} is never ${brief(E)}.` };
+    const runs = pieceLetters.find(c => at.some(m => boundAt(e, m, c)));
+    if (runs) return { error: `${runs} runs over a whole range here, so ${brief(P)} is not always ${brief(E)}. With a new letter in it it can be: r^2.` };
+    return { step: introduced({ ...put, label: `taking ${brief(P)} = ${brief(E)}`, conditions: [`${t(P)} = ${t(E)}`] }, 'a definition'), def, letter: null };
+  }
   return { step, def, letter: P.k === 'sym' ? P.name : null };
+}
+
+/** x² + y² called r²: the piece is an expression in a letter of your own, which is what that makes it (r = √(x² + y²)) */
+function namedBy(e: Eq, P: Node, E: Node, own: string[]): Named | { error: string } {
+  // (−x² − y² called −r² says x² + y² = r²)
+  const minus = E.k === 'neg' && P.k === 'add' && P.terms.every(isNeg), [p, q] = minus ? [negate(fresh(P)), fresh(E.arg)] : [fresh(P), fresh(E)];
+  const w = own.length === 1 ? own[0] : null, is = w ? backwards(p, q, w, true) : null, def = eq(p, q);
+  const step = { eq: nameEverywhere(e, P, () => fresh(E)), label: `let ${brief(P)} = ${brief(E)}`, hints: newHints(), factor: one, select: null, rule: 'name it' };
+  const r = is ? checked(e, { ...step, ties: { [w!]: is } }) : introduced(step, 'a definition');
+  return isErr(r) ? { error: `${brief(P)} can't be ${brief(E)}: no ${own.join(' and ')} makes it that.` } : { step: r, def, letter: null };
+}
+
+/** two pieces a fixed distance apart: x + 2 and x + 3 */
+function neverEqual(a: Node, b: Node): boolean {
+  const vs = symbols(add([a, b])).filter(c => !(c in CONSTS)), off = [0, 1, 2, 3].map(i => { const env = Object.fromEntries(vs.map(c => [c, sampleIn(c, i)])); return evaluate(a, env) - evaluate(b, env); });
+  return off.every(d => Math.abs(d) > 1e-9 && Math.abs(d - off[0]) < 1e-9 * (1 + Math.abs(d)));
+}
+
+/** I = ∫ e^(−x²) dx starts a line: I is that number from there on, so when that is more than 0, so is I (√(I²) is I) */
+export function knownPositive(first: Eq): string | null {
+  const v = relOf(first) === '=' ? solvedFor(first) : null, is = v && (first.lhs.k === 'sym' && first.lhs.name === v ? first.rhs : first.lhs);
+  return is && !symbols(is).some(c => !(c in CONSTS)) && evaluate(is, {}) > 0 ? v : null;
+}
+
+/** what the letter of a name stands for: u in u = x², and r in x² + y² = r². Null when it says no such thing */
+export function standsFor(def: Eq): { letter: string; is: Node } | null {
+  if (def.lhs.k === 'sym') return isDiff(def.lhs.name) ? null : { letter: def.lhs.name, is: def.rhs };
+  const own = symbols(def.rhs).filter(c => !symbols(def.lhs).includes(c) && !(c in CONSTS)), is = own.length === 1 ? backwards(def.lhs, def.rhs, own[0], true) : null;
+  return is && { letter: own[0], is };
 }
 
 /** an equation as a tie: the letter it is solved for, and what that is */
@@ -359,7 +408,7 @@ export function changeVariable(e: Eq, T: Int, src: Eq, dX: string, dW: string, n
   let lo: Node | undefined, hi: Node | undefined;
   if (T.lo && T.hi) {
     const g = named.g ?? LETS.get(W), h = named.h ?? LETS.get(X);
-    if (g) { lo = tidy(substitute(cloneFresh(g), X, T.lo)); hi = tidy(substitute(cloneFresh(g), X, T.hi)); }
+    if (g) { lo = endOf(g, X, T.lo); hi = endOf(g, X, T.hi); }
     else if (h) {
       // x = sin θ: the new bounds are the θ that give the old ones (θ = sin⁻¹ of each)
       lo = invert(h, W, T.lo) ?? undefined; hi = invert(h, W, T.hi) ?? undefined;

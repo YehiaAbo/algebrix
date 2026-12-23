@@ -38,7 +38,8 @@ function openClose(e: Eq, sel: string | null, dir: -1 | 1): CheckedResult | null
 export function nextSign(node: Node): Int | Deriv | Lim | At | null {
   const first = (n: Node, ks: string[]) => { let hit: Node | null = null; walk(n, m => { if (!hit && ks.includes(m.k)) hit = m; }); return hit as Node | null; };
   let t = first(node, ['int', 'deriv', 'lim']) ?? first(node, ['at']);
-  while (t?.k === 'int') { const inside = first(t.arg, ['int']) ?? first(t.arg, ['at']); if (!inside) break; t = inside; }
+  // (∫ of a derivative is read off as it stands)
+  while (t?.k === 'int') { const inside = first(t.arg, ['int']) ?? first(t.arg, ['at']) ?? first(t.arg, ['lim']) ?? (t.arg.k === 'deriv' ? null : first(t.arg, ['deriv'])); if (!inside) break; t = inside; }
   return t as Int | Deriv | Lim | At | null;
 }
 
@@ -85,7 +86,7 @@ export function shiftVertical(e: Eq, sel: string | null, dir: -1 | 1): CheckedRe
   if (oc) return none && !isErr(oc) && (sel || leftBeside(oc.eq, oc.select)) ? { ...oc, select: 'eq' } : oc;
   // a worked-out piece with nothing left to open: say that, not why it cannot travel
   const node = sel && sel !== 'eq' ? find(e, sel) : null;
-  if (node && node.k === 'add' && /none of those/.test(travel.error)) return { error: 'Nothing in here opens up any further. s tidies it.' };
+  if (node && /none of those/.test(travel.error) && (node.k === 'add' || !isErr(applyMove('simplify', e, node.id)))) return { error: 'Nothing in here opens up any further. s tidies it.' };
   return travel;
 }
 

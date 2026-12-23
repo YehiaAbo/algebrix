@@ -40,7 +40,7 @@ const KEYS: [string, string, string?][] = [
 const ELSEWHERE: [string, string[], string][] = [
   ['factored', ['Tab', 'f'], 'a sum with a common factor, or a polynomial that factors'], ['completed square', ['Tab', 'h'], 'a quadratic'], ['quadratic formula', ['Tab', 'g'], 'a quadratic equation'],
   ['one fraction', ['Tab'], 'fractions added together'], ['partial fractions', ['Tab'], 'a fraction of polynomials whose bottom factors'], ['times the conjugate', ['C', 'j'], 'a root in a fraction or a limit'],
-  ["L'Hôpital", ['C', 'l'], 'a limit that gives 0/0 or ∞/∞'], ['by parts', ['C', 'b'], 'an integral of a product'], ['u-substitution', ['C', 'u'], 'an integral'],
+  ["L'Hôpital", ['C', 'l'], 'a limit that gives 0/0 or ∞/∞'], ['by parts', ['C', 'b'], 'an integral of a product'], ['u-substitution', ['C', 'u'], 'an integral'], ['two integrals as one double integral', ['C', 'p'], 'two integrals with ends, multiplied'],
   ['derivative', ['C', 'd'], 'an expression or a function of x'], ['antiderivative', ['C', 'i'], 'an expression or a function of x'], ['definite integral (area)', ['C', 'a'], 'a function of x'],
   ['Taylor polynomial', ['C', 't'], 'a function of x'], ['ratio test', ['C', 'r'], 'a Σ to infinity'], ['known sum', ['C', 'k'], 'a Σ'], ['write the sum out', ['C', 'x'], 'a Σ or a ∏'],
   ['separate the variables', ['C', 's'], 'an equation with y′ in it'], ['integrating factor', ['C', 'f'], 'an equation like y′ + P y = Q'], ['gradient ∇', ['C', 'n'], 'a function of several letters'], ['curl and divergence', ['C'], 'a vector field'],

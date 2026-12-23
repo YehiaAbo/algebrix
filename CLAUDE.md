@@ -44,7 +44,9 @@ How to decide (the user, 2026-11-28: "if I don't tell you exactly, you take the 
    the reply as "added without asking". Never stop and wait on a question you can answer by trying.
 4. When the look is open, copy what the user already likes rather than inventing. Fewer options on
    screen beats more. For a new visible feature, a moving mockup before real code.
-5. Say which reading of an ask you took. Before coding, write the check that will prove it worked.
+5. Any problem you do, do by the real keys as the user would, and be as picky as they are: list everything that annoys
+   in `playtest/FRICTION.md` (what, why), and bring a general fix for each before you call it done (2026-12-23).
+6. Say which reading of an ask you took. Before coding, write the check that will prove it worked.
    Remove what your change made unused; mention other dead code rather than deleting it.
 
 Skills in `.claude/skills/`: `microdesign` (before any new visible behaviour), `motion` (any animation),

@@ -39,6 +39,8 @@ export const onResize = (el: Element, fn: (r: DOMRectReadOnly) => void) => {
 /** write markup only when it changed: rebuilding the same bar every key costs style and layout for nothing */
 const written = new WeakMap<Element, string>();
 export const setHtml = (el: Element, html: string) => { if (written.get(el) !== html || el.innerHTML === '') { written.set(el, html); el.innerHTML = html; } };
+/** a part of it was changed by hand: write it anew next time, whatever it was */
+export const changedHtml = (el: Element) => { written.delete(el); };
 
 /** single keys that act straight away (aim + key = move) */
 export const MOVE_KEYS: { key: string; name: MoveName | 'any'; verb: string; pitch: number }[] = [

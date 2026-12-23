@@ -420,7 +420,7 @@ export const tests = {
     await load('y = int_0^1 (x^5 - 1)/ln x dx');
     await aim('∫_{0}^{1} (x^5 − 1)/ln(x) dx');
     await key('f', 'b');
-    const offered = await p.evaluate(() => window.field('op-input').value);
+    const offered = await p.evaluate(() => window.field('writein-field').value);
     assert(offered === 'I(5)', `f then b offers I(5): ${offered}`);
     await key('Enter');
     await until(s => s.eq === 'y = I(5)' && s.slots === 2, 'the piece is I(5), and I(t) = … is equation 2');

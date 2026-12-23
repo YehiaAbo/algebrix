@@ -144,7 +144,7 @@ describe('b defines a function from the piece you aimed at', () => {
     const e = start();
     const r = nameIt(e, idOf(e, P), 'I(5)');
     if ('error' in r) throw new Error(r.error);
-    expect(r.folded).toBe(true);
+    expect(r.alone).toBe(true);
     expect(T(r.step.eq)).toBe('y = I(5)');
   });
 });

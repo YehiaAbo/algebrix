@@ -4,7 +4,7 @@ import { symbols, relOf, isIneq, DEFS, defsSig, add, key, holds, Eq, Node, walk,
 import { solveInequality } from '../engine/inequality';
 import { inverseFunction, unfold } from '../engine/goals';
 import { polyOf } from '../engine/rewrite';
-import { setDomains, Domain } from '../engine/moves';
+import { Domain } from '../engine/moves';
 import { toText } from '../engine/print';
 import { sameEverywhere } from '../engine/general';
 import { isLeibniz, ratesIn } from '../engine/leibniz';
@@ -223,7 +223,7 @@ export function judge(this: App, i: number): string | null {
 export function setDomain(this: App, v: string, next: Domain) {
   if ((this.domains[v] ?? 'real') === next) return;
   if (next === 'real') delete this.domains[v]; else this.domains[v] = next;
-  setDomains(this.domains);
+  this.syncDomains();
   sound.tick(2);
   this.slots.forEach((_, i) => this.judge(i));
   this.renderRail();

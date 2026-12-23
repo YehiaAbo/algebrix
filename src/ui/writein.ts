@@ -5,9 +5,11 @@
 // place (engine/holes.ts); a new letter is one too. ↓ goes through the usual forms, ? and all. Enter puts
 // in what you see, Tab makes it yours to type on from. It lands only if it is equal. On the whole line it
 // is the next line, held to the same solutions (engine/judge.ts, engine/holeline.ts).
+// Name it (b) is written the same way: the piece becomes u, r², I(t), where it stands, and under the line
+// is what that says. ↓ goes through the names it is likely to get (engine/names.ts).
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
 import { LETS, Node, find, relOf, symbols, walk } from '../engine/ast';
-import { apartAt, rewriteAs } from '../engine/general';
+import { Named, apartAt, rewriteAs } from '../engine/general';
 import { formsFor } from '../engine/holeforms';
 import { fillLine } from '../engine/holeline';
 import { fillHoles, unknownsIn } from '../engine/holes';
@@ -21,6 +23,7 @@ import type { Glyph, Hole } from '../render/layout';
 import type { Transition } from '../render/stage';
 import { field } from './mathfield';
 import { mathLabel } from './mathlabel';
+import { carryAim } from './nav';
 import { sound } from './sound';
 import { $ } from './shared';
 import type { App } from './app';
@@ -40,6 +43,8 @@ export interface WriteIn {
   /** how long that took to work out the last time, ms: what is quick is there with the letter itself */
   took: number;
   timer?: number;
+  /** b: the names it is likely to get, and the one in the line now, as the field writes it */
+  names?: { all: string[]; at: number; now: string };
   /** the usual forms gone through so far (↓), and the one in the line now, as the field writes it */
   forms?: { more: ReturnType<typeof formsFor>; all: string[]; at: number; now: string };
 }
@@ -54,6 +59,8 @@ interface Written {
   tail: string;
   /** true, but it says little, or a new letter may be the start of a name (s for sin): shown only once the hand rests */
   dull?: boolean;
+  /** b: the name, and what it stands for */
+  named?: Named;
 }
 /** worked out faster than this it is there with the letter you typed; slower than LATE, once the hand stops, ms */
 const QUICK = 9, LATE = 45, PAUSE = 120, REST = 500;
@@ -61,8 +68,8 @@ const QUICK = 9, LATE = 45, PAUSE = 120, REST = 500;
 /** every piece of it: in a sum it melts into, its own name is gone */
 const idsIn = (n: Node) => { const out = new Set<string>(); walk(n, m => { out.add(m.id); }); return out; };
 
-/** ?: the aimed piece (the whole line when none is) opened where it stands */
-export function openWriteIn(this: App) {
+/** ?: the aimed piece (the whole line when none is) opened where it stands. names (b): what it may be called */
+export function openWriteIn(this: App, names?: string[]) {
   const e = this.eq;
   if (!e) return;
   const piece = this.sel && this.sel !== 'eq' ? find(e, this.sel) : relOf(e) === 'expr' ? e.lhs : e;
@@ -78,10 +85,11 @@ export function openWriteIn(this: App) {
   $('writein').hidden = false;
   F.setLatex(toLatex(piece));
   this.writeIn.was = F.value;
+  if (names) { F.value = names[0]; this.writeIn.names = { all: names, at: 0, now: F.value }; }
   F.focus();
   F.select();
   this.fitWriteIn({ quick: true, wrote: { ids: idsIn(piece) } });
-  this.showWriteIn();
+  if (names) this.settleWriteIn(); else this.showWriteIn();
   this.renderHints();
   sound.tick(2);
 }
@@ -166,6 +174,10 @@ export function readWriteIn(this: App): NonNullable<WriteIn['now']> {
   if (text === W.was) return { no: '' };
   if (text.includes('□')) return { no: 'Fill in the empty box, or put a ? there.' };
   const none = { values: [] as Node[], names: [], put: [], tail: '' }, unsure = text.includes('?');
+  if (W.names) {
+    const r = this.nameResult(text);
+    return 'error' in r ? { no: r.error } : { ok: r.step, all: piece, ...none, named: r };
+  }
   if (piece.k === 'eq') {
     const whole = /[=<>≤≥]/.test(text), r = unsure || !whole ? null : nextLine(e, text);
     if (r && !isErr(r)) return { ok: r, all: r.eq, ...none };
@@ -207,7 +219,7 @@ export function showWriteIn(this: App, asked = false) {
     this.fitWriteIn();
     play();
   }
-  const says = is ? is.values.flatMap((v, i) => (is.names[i] ? [`${is.names[i]} = ${toText(v)}`] : [])) : asked && now && 'no' in now && now.no ? [now.no] : [];
+  const says = is?.named ? [toText(is.named.def)] : is ? is.values.flatMap((v, i) => (is.names[i] ? [`${is.names[i]} = ${toText(v)}`] : [])) : asked && now && 'no' in now && now.no ? [now.no] : [];
   note.classList.toggle('no', !is);
   if (note.dataset.says !== says.join('|')) { note.dataset.says = says.join('|'); note.replaceChildren(...says.map(t => { const s = document.createElement('span'); s.append(mathLabel(t)); return s; })); }
   note.hidden = !says.length;
@@ -226,8 +238,17 @@ export function writeInKey(this: App, e: KeyboardEvent): boolean {
 
 /** ↓ and ↑ on a line you have not changed yet: the usual forms of it, each with its ? found, and back to what it was */
 export function usualForm(this: App, by: 1 | -1): boolean {
-  const W = this.writeIn!, F = field('writein-field');
-  if (F.value !== (W.forms?.now ?? W.was)) return false;
+  const W = this.writeIn!, F = field('writein-field'), N = W.names;
+  if (F.value !== ((N ?? W.forms)?.now ?? W.was)) return false;
+  if (N) {
+    N.at = (N.at + by + N.all.length) % N.all.length;
+    F.value = N.all[N.at];
+    N.now = F.value;
+    F.select();
+    sound.tick(N.at + 1);
+    this.settleWriteIn();
+    return true;
+  }
   const f = W.forms ??= { more: formsFor(this.eq, W.piece), all: [], at: -1, now: W.was }, to = f.at + by;
   while (to >= f.all.length) { const n = f.more.next(); if (n.done) break; if (n.value) f.all.push(n.value.latex); }
   if (to < -1 || to >= f.all.length) {
@@ -267,17 +288,22 @@ export function commitWriteIn(this: App) {
     $('writein').animate([{ transform: 'none' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(4px)' }, { transform: 'translateX(-2px)' }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.3,.7,.3,1)' });
     return sound.refuse();
   }
-  const from = this.stage.hole();
+  const from = this.stage.hole(), at = { x: from?.x, base: from?.base };
   this.shutWriteIn();
+  if (now.named) {
+    const id = carryAim(this.eq, now.named.step.eq, W.piece.id), put = id && find(now.named.step.eq, id);
+    return this.addName(now.named, put ? { wrote: { ids: idsIn(put), ...at } } : {});
+  }
   const put = now.ok.select ? find(now.ok.eq, now.ok.select)! : now.ok.eq;
   // (and the minus in front of what was found)
   walk(put, n => { if (n.k === 'neg' && now.put.includes(n.arg.id)) now.put.push(n.id); });
-  this.apply(now.ok, 1.05, { wrote: { ids: idsIn(put), x: from?.x, base: from?.base, fresh: now.put } });
+  this.apply(now.ok, 1.05, { wrote: { ids: idsIn(put), ...at, fresh: now.put } });
 }
 /** the bar while it is open */
 export function writeInHints(this: App): string {
   const W = this.writeIn, now = W?.now, ok = !!now && 'ok' in now && !now.dull, found = ok && (now.values.length > 0 || !!now.tail);
   const key = (k: string, does: string) => `<span class="hint"><kbd${k.length > 1 ? ' class="wide"' : ''}>${k}</kbd> ${does}</span>`;
+  if (W?.names) return `<span class="aside">Write what to call it: u, r², I(t).</span>${ok ? key('Enter', 'calls it that') : ''}${W.names.all.length > 1 && field('writein-field').value === W.names.now ? key('↓', 'other names') : ''}${key('Esc', 'as it was')}`;
   const usual = !W || field('writein-field').value === (W.forms?.now ?? W.was) ? key('↓', 'usual forms') : '';
   return `<span class="aside">${ok ? (found ? 'The rest is worked out.' : 'Equal.') : 'Write the part you know.'}</span>${ok ? key('Enter', 'puts it in') + (found ? key('Tab', 'type on from it') : '') : key('?', 'what you don’t know')}${usual}${key('Esc', 'as it was')}`;
 }

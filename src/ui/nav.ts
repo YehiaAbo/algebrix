@@ -73,13 +73,20 @@ export function down(v: NavView, sel: string | null): string | null {
     const kids = v.kids(n);
     if (!kids.length) return null;
     const remembered = n.k === 'frac' ? undefined : v.memory.get(n.id);
-    const next = kids.find(k => k.id === remembered) ?? kids[0];
+    const next = kids.find(k => k.id === remembered) ?? inside(n, kids);
     if (v.same(next.id, n.id)) { n = next; continue; }
     // into a matrix: the entry you were on, or its first (not the whole first row)
     if (n.k === 'mat' && next.k === 'row') return (next.items.find(x => x.id === v.memory.get(next.id)) ?? next.items[0]).id;
     return next.id;
   }
   return null;
+}
+
+/** where ↓ lands in a piece the first time: what is under an ∫, a Σ or a lim (its ends are to the left of
+ *  that), what is up on an e, and the first part of anything else */
+function inside(n: Node, kids: Node[]): Node {
+  const to = n.k === 'int' || n.k === 'sum' || n.k === 'lim' ? n.arg : n.k === 'pow' && n.base.k === 'sym' && n.base.name === 'e' ? n.exp : null;
+  return kids.find(k => k === to) ?? kids[0];
 }
 
 /** ← →: the neighbour on that side. On the top or bottom of a fraction, walk into it. */

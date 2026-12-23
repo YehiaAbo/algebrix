@@ -2,15 +2,18 @@
 // holds for every value, hold Tab + n subs a piece in from equation n, and C does calculus to both
 // sides. Each is one step in the tree; the shortcuts in C are chains of these.
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
-import { find, symbols, LETS, isDiff, Node, key, replace, walk, DEFS, Eq, eq, num, cloneFresh, runsIn } from '../engine/ast';
+import { find, symbols, LETS, isDiff, Node, key, replace, walk, Eq, eq, num, cloneFresh, runsIn } from '../engine/ast';
 import { parseExpr } from '../engine/parse';
 import { divideOut, polyTarget, factorGuess } from '../engine/polytools';
+import { asFunction, namesFor } from '../engine/names';
 import { newHints } from '../engine/simplify';
+import { isInf } from '../engine/small';
 import { toText } from '../engine/print';
-import { isErr, Checked, CheckedResult, checked } from '../engine/moves';
+import { isErr, Checked, CheckedResult, checked, setDomains } from '../engine/moves';
 import { newD, restIn } from '../engine/halfway';
 import { cardMath } from './mathlabel';
-import { nameIt, subIn, putValue, tryValue, pointOf, valueParts, valueVar, holdsForEvery, integrateBoth, differentialsBoth, bothVar, Named, separateChain, ratesChain, characteristicChain, brief, timesOne, putBack } from '../engine/general';
+import { nameIt, subIn, putValue, tryValue, pointOf, valueParts, valueVar, holdsForEvery, integrateBoth, differentialsBoth, bothVar, Named, separateChain, ratesChain, characteristicChain, brief, timesOne, putBack, standsFor, knownPositive } from '../engine/general';
+import { isRadius } from '../engine/regions';
 import { uCandidate, uSub } from '../engine/integrate';
 import { letters, asPrime } from '../engine/leibniz';
 import { compareCoefficients } from '../engine/systems';
@@ -23,58 +26,25 @@ import type { App } from './app';
 import { field } from './mathfield';
 
 
-/** the letter b offers first: u for a piece, t for a number (a parameter), the next free one after */
-function freshLetter(taken: Set<string>, constant: boolean): string {
-  for (const c of constant ? ['t', 's', 'a', 'k'] : ['u', 'w', 'v', 's', 'z']) if (!taken.has(c)) return c;
-  return 'q';
-}
-
 /** every letter used in any equation, so a new name never collides */
 export function lettersInUse(this: App): string[] {
   return [...new Set(this.slots.flatMap((_, j) => symbols(this.eqOf(j))))];
 }
 
-/** what f then b offers: a function named after a free capital, of the piece's first number when
- *  it has one (I(5): the 5 becomes the letter), else of its first letter (F(x)) */
-function fnSuggestion(P: Node, taken: Set<string>): string {
-  const F = ['I', 'F', 'G', 'J', 'K', 'P', 'Q'].find(c => !taken.has(c) && !DEFS.has(c)) ?? 'H';
-  let n: Node | null = null;
-  walk(P, m => { if (!n && m.k === 'num' && m.v !== 0 && m.v !== 1) n = m; });
-  const v = symbols(P).find(c => c.length === 1 && c !== 'e');
-  return n ? `${F}(${toText(n)})` : `${F}(${v ?? 't'})`;
-}
-
-/** b: open the box to name the aimed piece (f then b: as a function) */
-export function openName(this: App, asFunction = false) {
+/** b: the aimed piece gets a name, written where it stands (ui/writein.ts). f then b: as a function */
+export function openName(this: App, fn = false) {
   const P = this.sel && this.sel !== 'eq' ? find(this.eq, this.sel) : null;
   if (!P || P.k === 'eq') return this.refuse('Aim at the piece to name first (arrows, or Space), then press b.');
+  if (isInf(P)) return this.refuse(`${toText(P)} is not a number, so nothing can stand for it. Aim at another piece.`);
   if (this.slots.length >= 9) return this.refuse('Nine equations is the limit for now.');
-  this.opKind = 'name';
-  this.closeHub(false);
-  this.setMode('op');
-  const input = field('op-input');
-  input.value = asFunction ? fnSuggestion(P, new Set(this.lettersInUse())) : freshLetter(new Set(this.lettersInUse()), symbols(P).length === 0);
-  $('op').hidden = false;
-  $('op').classList.add('naming');
-  this.place($('op'));
-  input.focus();
-  input.select();
-  this.onOpType();
-  this.renderHints();
+  const taken = new Set(this.lettersInUse());
+  this.openWriteIn(fn ? [asFunction(P, taken)] : namesFor(this.eq, P, taken));
 }
 
-export function nameResult(this: App): Named | { error: string } {
-  const text = field('op-input').value;
+/** the aimed piece called what is written */
+export function nameResult(this: App, text: string): Named | { error: string } {
   const others = this.slots.flatMap((_, j) => (j === this.cur ? [] : symbols(this.eqOf(j))));
   return nameIt(this.eq, this.sel, text, others);
-}
-
-/** Enter in the b box: the step here, and the name as an equation of its own, linked to it */
-export function commitName(this: App) {
-  const r = this.nameResult();
-  if ('error' in r) return this.refuse(r.error);
-  this.closeOp();
-  this.addName(r);
 }
 
 /** what a letter stands for, as an equation of its own beside the one it was brought into */
@@ -86,18 +56,18 @@ export function addDefinition(this: App, def: Eq, named: Slot['named']) {
 }
 
 /** a name taken: the step in this equation, then the name as an equation of its own beside it */
-export function addName(this: App, r: Named) {
-  // the piece is a function you already have, at some value: only this equation changes
-  if (r.folded) { this.apply(r.step, 1.05); return; }
+export function addName(this: App, r: Named, opts: Parameters<App['apply']>[2] = {}) {
+  // a function you already have, at some value, or another letter for an ∫ to run over
+  if (r.alone) { this.apply(r.step, 1.05, opts); return; }
   // the equation itself becomes the definition (I = ∫ … turned into I(t) = ∫ …)
   if (r.inPlace) {
-    if (!this.apply(r.step, 1.05)) return;
+    if (!this.apply(r.step, 1.05, opts)) return;
     this.syncDefs();
     this.say(`${r.note ? r.note + '. ' : ''}${brief(r.def.lhs)} = ${brief(r.def.rhs)}. C d differentiates both sides; p puts in a value; ${toText(r.def.lhs).replace(/\(.*/, '')}(…) works in any equation.`);
     return;
   }
   // a bound letter (x in ∫₀¹ … dx) stays as it is here: only the name is new
-  if (key(r.step.eq) !== key(this.eq) && !this.apply(r.step, 1.05)) return;
+  if (key(r.step.eq) !== key(this.eq) && !this.apply(r.step, 1.05, opts)) return;
   const kind = r.def.rel === 'def' ? 'fn' : r.letter ? 'letter' : r.def.lhs.k === 'sym' && symbols(r.def.rhs).length === 0 ? 'param' : 'expr';
   // a new letter for a piece of plain algebra is a note on the side, not an equation (user 2026-11-28);
   // with an integral here it stays an equation, for C k (du = … dx) and the u-substitution
@@ -117,6 +87,7 @@ export function addName(this: App, r: Named) {
   this.say(kind === 'param'
     ? `Equation ${n}: ${what}, the value you want in the end. This one now holds for every ${toText(r.def.lhs)}.`
     : kind === 'fn' ? `${r.note ? r.note + '. ' : ''}Equation ${n}: ${what}. C d differentiates both sides; p puts in a value.`
+    : isRadius(this.eq) ? `Equation ${n}: ${what}. C p goes round: dx dy is r dr dθ.`
     // an integral half in the new letter: its d comes next, here
     : !isErr(newD(this.eq, null)) ? `Equation ${n}: ${what}. C k changes the d of the integral to go with it.`
     : !isErr(restIn(this.eq, null)) ? `Equation ${n}: ${what}, and the integral runs over it now. C x writes what is left of the old letter in it.`
@@ -261,12 +232,6 @@ export function onNameType(this: App) {
     $('op').classList.toggle('bad', isErr(r));
     note.textContent = isErr(r) ? r.error : r.label.includes('left over') ? `${r.label.split(', ')[1]}: not a factor · Enter` : 'a factor, nothing left over · Enter';
     this.peek = isErr(r) ? null : r.eq;
-  } else if (this.opKind === 'name') {
-    const r = this.nameResult();
-    symEl.textContent = 'name it';
-    $('op').classList.toggle('bad', 'error' in r);
-    if ('error' in r) note.textContent = r.error; else gives(r.def);
-    this.peek = 'error' in r ? null : r.step.eq;
   } else {
     const text = field('op-input').value;
     // "t = 0" names its own letter, so the box only shows "t =" before a bare value
@@ -316,10 +281,19 @@ export function syncLets(this: App) {
   LETS.clear();
   this.slots.forEach(s => {
     if (s.named !== 'letter' && s.named !== 'expr') return;
-    const e = s.steps[0].eq;
-    if (e.lhs.k === 'sym' && !isDiff(e.lhs.name)) LETS.set(e.lhs.name, e.rhs);
+    const n = standsFor(s.steps[0].eq);
+    if (n) LETS.set(n.letter, n.is);
   });
   for (const d of this.sideNames()) if (d.lhs.k === 'sym') LETS.set(d.lhs.name, d.rhs);
+  this.syncDomains();
+}
+
+const positives = new WeakMap<Eq, string | null>();
+/** what each letter can be: what you said on the left, and what a line says of itself (I = ∫ e^(−x²) dx) */
+export function syncDomains(this: App) {
+  const says = this.slots.map(s => s.steps[0].eq).map(e => { if (!positives.has(e)) positives.set(e, knownPositive(e)); return positives.get(e)!; }).filter(Boolean) as string[];
+  this.known = { ...Object.fromEntries(says.map(v => [v, 'positive' as const])), ...this.domains };
+  setDomains(this.known);
 }
 
 /** the names kept on the side (b on a piece of algebra), from the steps up to where each equation is */
@@ -373,8 +347,8 @@ function leftOver(e: Eq, def: Eq, letter: string): boolean {
 
 /** C + u, the shortcut: name the inside u, take the differentials of u = g, sub them in, and write what
  *  is left of x in u. General steps, each in the tree; e then integrates in u and puts x back. */
-export function uSubShortcut(this: App, then?: () => void): boolean {
-  const g = uCandidate(this.eq, then ? null : this.sel);
+export function uSubShortcut(this: App, then?: () => void, piece?: Node): boolean {
+  const g = piece ?? uCandidate(this.eq, then ? null : this.sel);
   if (!g) { if (then) return false; const r = uSub(this.eq, this.sel).move; this.refuse(isErr(r) ? r.error : 'No inside function whose derivative is also there.'); return false; }
   if (this.slots.length >= 9) { if (!then) this.refuse('Nine equations is the limit for now.'); return false; }
   const taken = new Set(this.lettersInUse());
@@ -398,7 +372,8 @@ export function uSubShortcut(this: App, then?: () => void): boolean {
       const old = runsIn(symbols(n.def.rhs)), rest = leftOver(this.eq, n.def, letter);
       const done = () => {
         const moves = `name ${letter} = ${toText(n.def.rhs)}, its differentials, sub them in${rest ? `, then what is left of ${old}` : ''}`;
-        this.say(`u-substitution, one move at a time: ${moves}.${then ? '' : ` Now C i integrates in ${letter}, and e puts ${old} back.`}`);
+        const ends = (() => { let yes = false; walk(this.eq, m => { if (m.k === 'int' && m.v === letter && m.lo) yes = true; }); return yes; })();
+        this.say(`One move at a time: ${moves}.${then ? '' : ends ? ` Its ends are in ${letter} too, so ${old} never has to come back.` : ` Shift + ↑ integrates it, and e puts ${old} back.`}`);
         if (then) this.later(ms(560), then);
       };
       if (!rest) return done();

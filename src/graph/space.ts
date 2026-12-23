@@ -2,10 +2,10 @@
 // of quads over them; any other equation is found where it balances, by marching tetrahedra. Planes of
 // a system come as faces ready made.
 import { Eq, symbols } from '../engine/ast';
-import { compile } from '../engine/compile';
 import { Pt, clamp } from './frame';
 import { fmt, niceStep } from './numbers';
 import { css, themeKey } from './paint';
+import { soon, timed } from './patient';
 import { levelPlaces } from './sample';
 
 export type P3 = [number, number, number];
@@ -48,11 +48,12 @@ export function clip(poly: P3[], w: number, R: number): P3[] {
   return poly;
 }
 
-/** the equation as a surface inside the box */
-export function surface(e: Eq, axes: string[], values: Record<string, number>, R: number): Face[] {
+/** the equation as a surface inside the box; nothing when it would hold up the key that asked for it */
+export const surface = (e: Eq, axes: string[], values: Record<string, number>, R: number): Face[] => soon(() => faces(e, axes, values, R), () => []);
+function faces(e: Eq, axes: string[], values: Record<string, number>, R: number): Face[] {
   for (const [a, b] of [[e.lhs, e.rhs], [e.rhs, e.lhs]]) if (a.k === 'sym' && axes.includes(a.name) && !symbols(b).includes(a.name)) {
     const w = axes.indexOf(a.name), [u, v] = [0, 1, 2].filter(i => i !== w);
-    return sheet(compile(b, [axes[u], axes[v]], values), u, v, w, R);
+    return sheet(timed(b, [axes[u], axes[v]], values), u, v, w, R);
   }
   return balance(e, axes, values, R);
 }
@@ -66,10 +67,10 @@ export function flatWay(faces: Face[]): number[] | null {
 
 /** where one height over the plane touches another: level with it, at the same height (a tangent plane) */
 export function touching(a: Eq, b: Eq, axes: string[], values: Record<string, number>, R: number): P3[] {
-  const height = (e: Eq) => { const f = e.lhs.k === 'sym' && e.lhs.name === axes[2] ? e.rhs : e.rhs.k === 'sym' && e.rhs.name === axes[2] ? e.lhs : null; return f && !symbols(f).includes(axes[2]) ? compile(f, [axes[0], axes[1]], values) : null; };
+  const height = (e: Eq) => { const f = e.lhs.k === 'sym' && e.lhs.name === axes[2] ? e.rhs : e.rhs.k === 'sym' && e.rhs.name === axes[2] ? e.lhs : null; return f && !symbols(f).includes(axes[2]) ? timed(f, [axes[0], axes[1]], values) : null; };
   const f = height(a), g = height(b);
   if (!f || !g) return [];
-  return levelPlaces((x, y) => f(x, y) - g(x, y), [0, 0], [R, R]).filter(([x, y]) => Math.abs(f(x, y) - g(x, y)) < 1e-6 * (1 + Math.abs(f(x, y))) && Math.abs(f(x, y)) <= R).map(([x, y]): P3 => [x, y, f(x, y)]);
+  return soon(() => levelPlaces((x, y) => f(x, y) - g(x, y), [0, 0], [R, R]).filter(([x, y]) => Math.abs(f(x, y) - g(x, y)) < 1e-6 * (1 + Math.abs(f(x, y))) && Math.abs(f(x, y)) <= R).map(([x, y]): P3 => [x, y, f(x, y)]), () => []);
 }
 
 /** the height f over a grid of the two other letters */
@@ -92,7 +93,7 @@ function sheet(f: (a: number, b: number) => number, u: number, v: number, w: num
 /** Where the two sides balance: sample them on a grid, split each cube into six tetrahedra, and put a
  *  triangle (or two) wherever the sign changes. Seamless for any equation */
 function balance(e: Eq, axes: string[], values: Record<string, number>, R: number, n = 32): Face[] {
-  const L = compile(e.lhs, axes, values), Rh = compile(e.rhs, axes, values), at = (x: number, y: number, z: number) => L(x, y, z) - Rh(x, y, z);
+  const L = timed(e.lhs, axes, values), Rh = timed(e.rhs, axes, values), at = (x: number, y: number, z: number) => L(x, y, z) - Rh(x, y, z);
   const g = (i: number) => -R + (2 * R * i) / n, N = n + 1, S = new Float64Array(N * N * N);
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) for (let k = 0; k < N; k++) S[(i * N + j) * N + k] = at(g(i), g(j), g(k));
   const TETS = [[0, 1, 3, 7], [0, 3, 2, 7], [0, 2, 6, 7], [0, 6, 4, 7], [0, 4, 5, 7], [0, 5, 1, 7]];

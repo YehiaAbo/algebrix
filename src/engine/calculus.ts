@@ -380,18 +380,27 @@ function outTo(f: (x: number) => number, a: number, b: number, wavy: boolean): n
   return Number.isFinite(b) ? swinging(back, -b) : swinging(f, 0) + swinging(back, 0);
 }
 
+/** how many values one integral may ask for, the ones inside it counted too: ∫∫ of waves out to ∞ would take minutes,
+ *  and the key that asked for it would hang (no integral of the tests needs more than 600,000) */
+const ENOUGH = 1e6;
+let deep = 0, asked = 0;
 function integral(n: Int, env: Env): number {
   return worth(n, env, () => {
-    const a = evaluate(n.lo!, env), b = evaluate(n.hi!, env);
-    if (Number.isNaN(a) || Number.isNaN(b)) return NaN;
-    const f = compile(n.arg, [n.v], env);
-    // a corner inside (|x − 1| at 1) slows the quadrature to a stop: integrate up to each corner
-    const cuts = corners(n, env, a, b);
-    if (cuts.length) return [a, ...cuts, b].slice(1).reduce((s, hi, i, arr) => s + quad(f, i ? arr[i - 1] : a, hi), 0);
-    let wavy = false;
-    walk(n.arg, m => { if (m.k === 'fn' && (m.name === 'sin' || m.name === 'cos') && symbols(m.arg).includes(n.v)) wavy = true; });
-    return outTo(f, a, b, wavy);
+    if (!deep) asked = 0;
+    deep++;
+    try { return added(n, env); } finally { if (!--deep && asked > ENOUGH) EVAL.gaveUp++; }
   });
+}
+function added(n: Int, env: Env): number {
+  const a = evaluate(n.lo!, env), b = evaluate(n.hi!, env);
+  if (Number.isNaN(a) || Number.isNaN(b)) return NaN;
+  const g = compile(n.arg, [n.v], env), f = (x: number) => (++asked > ENOUGH ? NaN : g(x));
+  // a corner inside (|x − 1| at 1) slows the quadrature to a stop: integrate up to each corner
+  const cuts = corners(n, env, a, b);
+  if (cuts.length) return [a, ...cuts, b].slice(1).reduce((s, hi, i, arr) => s + quad(f, i ? arr[i - 1] : a, hi), 0);
+  let wavy = false;
+  walk(n.arg, m => { if (m.k === 'fn' && (m.name === 'sin' || m.name === 'cos') && symbols(m.arg).includes(n.v)) wavy = true; });
+  return outTo(f, a, b, wavy);
 }
 /** where an |…| inside an integral turns, strictly between finite bounds a < b */
 function corners(n: Int, env: Env, a: number, b: number): number[] {
@@ -426,6 +435,8 @@ function worth(n: Node, env: Env, work: () => number): number {
   const at = (EVAL.vectors ? `v${EVAL.entry ?? ''}${[...UNITS.names]} ` : EVAL.entry ?? '') + shape.key + shape.vars.map(v => env[v]).join(','), had = WORTH.get(at);
   if (had !== undefined) return had;
   const r = work();
+  // (one given up inside another says nothing about it on its own)
+  if (asked > ENOUGH && deep) return r;
   if (WORTH.size > 50000) WORTH.clear();
   WORTH.set(at, r);
   return r;
