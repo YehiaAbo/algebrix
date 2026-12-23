@@ -606,4 +606,15 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     letter that starts as a positive number is one, and nothing that has to be added up may hold a key.
   - *A list for every problem* (05:46: "any problem you do ever, and see why and try to keep a list and when your done try to
     have a solutions"): `playtest/FRICTION.md`, kept by the `playtest` skill.
+  - *Back the way it came* (06:44: "what if instead of switching them I want to bring an integral out? you can bring it in but
+    if you click the key to make it do the opposite it just switches the integral, you should always be able to go back like
+    that"). An inner ∫ or Σ comes out by itself, and only one that holds both letters changes places (`engine/nested.ts`).
+    Every piece of 80 lines was then pushed all four ways and back, and 326 of 578 returned; the ones with a true opposite got
+    it, and right after a push the opposite key takes back any of them (`ui/push.ts`). What has something after it keeps its
+    brackets on the stage too: (Σ n)x, (∫ y² dy)x.
+  - *The Lego sound* (05:10, with a clip of the game: "I remember you did it but it quite wasnt the same, can you add it and
+    make it well?"). The old one was a bell in a room, climbing a scale. The clip is dry clicks with no note, five
+    milliseconds each, in twos and threes, in a run of 0.62 s; then a burst with air and weight in it, and a sparkle up a
+    major scale. Each was measured and made again from scratch (`packs/sounds/build.ts`; no recording is in the repo). Fast
+    moves are the next handful of the run each, so working quickly is the sound of building.
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").

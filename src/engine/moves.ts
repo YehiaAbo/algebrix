@@ -22,6 +22,7 @@ import { foldBack } from './series';
 import { pushApart } from './apart';
 import { apartFrom, runs } from './dummy';
 import { pushEnd } from './ends';
+import { comesOut, goesPast, nests } from './nested';
 import { comeOut, goUnder, loneD, partsAt, readOff, trade } from './under';
 
 export interface MoveOk {
@@ -77,9 +78,9 @@ declare const PASSED: unique symbol;
 export type Checked = MoveOk & { readonly [PASSED]: true };
 export type CheckedResult = Checked | { error: string };
 /** The one other way in, for steps that claim nothing the numbers could test: a definition you
- *  introduce (b: I(t) = …, let u = x²; it is a choice, not a consequence) or an answer read off an
- *  equation that stays as it is. Every use names which, so the bypasses can be listed with grep. */
-export function introduced(r: MoveOk, _what: 'a definition' | 'an answer'): Checked { return r as Checked; }
+ *  introduce (b: I(t) = …, let u = x²; it is a choice, not a consequence), an answer read off an
+ *  equation that stays as it is, or a push taken back (checked on the way there). Every use names which, so the bypasses can be listed with grep. */
+export function introduced(r: MoveOk, _what: 'a definition' | 'an answer' | 'a line it was before'): Checked { return r as Checked; }
 
 /** the strict check alone: the numbers must agree, with no fallback for pieces that have no value and
  *  nothing logged. For trying many candidates (Tab's forms), where a refusal just means "not offered". */
@@ -303,21 +304,14 @@ const needsNonneg = (rule: string, c: Node) => `${rule} needs ${toText(c)} ≥ 0
 const isConstNum = (n: Node) => !hasSymbols(n) && Number.isFinite(evaluate(n, {}));
 
 /** c (the first factor of holder, which sits in W) out of W: the rest stays inside */
-function slideOut(W: Node, holder: Node, c: Node, rest: Node | null): Slid | null {
+function slideOut(W: Node, holder: Node, c: Node, rest: Node | null, path: Node[], toRight = false): Slid | null {
   const keep = rest ?? num(1);
   if (isOp(W) && W.arg === holder) {
-    // Σ ∫ and ∫ Σ (and ∫∫, ΣΣ) change places: the inner one comes out, what was beside it goes in
-    const outer = (n: Node) => (n.k === 'sum' && !n.prod) || (n.k === 'int' && !!n.lo && !!n.hi);
-    if (outer(W) && outer(c)) {
-      const C = c as Extract<Node, { k: 'int' | 'sum' }>, Wo = W as Extract<Node, { k: 'int' | 'sum' }>;
-      if ([C.lo, C.hi].some(b => b && symbols(b).includes(Wo.v))) return { error: `The ends of the inner ${C.k === 'sum' ? 'Σ' : '∫'} hold ${Wo.v}, so the two can't change places as they are.` };
-      if (rest && symbols(rest).includes(C.v)) return null;
-      const both = `${Wo.k === 'sum' ? 'Σ' : '∫'} and ${C.k === 'sum' ? 'Σ' : '∫'} change places`;
-      return { node: { ...C, arg: { ...Wo, arg: rest ? mul([rest, C.arg]) : C.arg } as Node } as Node, label: both };
-    }
-    if (!rest) return null;
+    if (nests(W) && nests(c)) return comesOut(W, c, rest, toRight);
+    // (all there is in an ∫ or a Σ leaves a 1 behind: ∫ c dx is c ∫ 1 dx)
+    if (!rest && !(W.k === 'int' || W.k === 'sum')) return null;
     if (symbols(c).includes(W.v)) return { error: `${toText(c)} depends on ${W.v}, so it can't come out of ${opName(W)}.` };
-    return { node: mul([c, { ...W, arg: rest } as Node]), label: `${toText(c)} out of ${SIGN[W.k]}` };
+    return { node: mul([c, { ...W, arg: keep } as Node]), label: `${toText(c)} out of ${SIGN[W.k]}` };
   }
   if (W.k === 'frac' && W.num === holder) {
     if (!rest) return null;
@@ -330,8 +324,9 @@ function slideOut(W: Node, holder: Node, c: Node, rest: Node | null): Slid | nul
   if (!rest) return null;
   if (W.k === 'sqrt' && W.arg === holder) {
     if (isConstNum(c) && evaluate(c, {}) < 0) return { error: `√(ab) = √a √b needs a ≥ 0, and ${toText(c)} is negative.` };
-    const r = sqrt(c);
-    return { node: mul([r, { ...W, arg: keep }]), label: '√(ab) = √a √b', select: r.id, ifRefused: needsNonneg('√(ab) = √a √b', c), needs: [[c, '≥ 0'], [keep, '≥ 0']] };
+    // (a square that went in comes out as it was: √(2²x) is 2√x)
+    const r = c.k === 'pow' && c.exp.k === 'num' && c.exp.v === 2 && !needed([[c.base, '≥ 0']], path).length ? c.base : sqrt(c);
+    return { node: mul([r, { ...W, arg: keep }]), label: r.k === 'sqrt' ? '√(ab) = √a √b' : `${toText(c)} out of the root, as ${toText(r)}`, select: r.id, ifRefused: needsNonneg('√(ab) = √a √b', c), needs: [[c, '≥ 0'], [keep, '≥ 0']] };
   }
   if (W.k === 'fn' && W.name === 'abs' && W.arg === holder) {
     // |ab| = |a| |b| always; a number at least 0 comes out bare
@@ -363,7 +358,7 @@ function slideIn(W: Node, c: Node, fromRight = false): Slid | null {
     if (runs(c)) c = apartFrom(c, [W]);
     if (runs(W) && symbols(c).includes(W.v)) W = apartFrom(W, [c]) as typeof W;
     if (symbols(c).includes(W.v)) return { error: `${toText(c)} depends on ${W.v}, so it can't go into ${opName(W)}.` };
-    return { node: { ...W, arg: join(W.arg) } as Node, label: `${toText(c)} into ${SIGN[W.k]}` };
+    return { node: { ...W, arg: W.arg.k === 'num' && W.arg.v === 1 ? c : join(W.arg) } as Node, label: `${toText(c)} into ${SIGN[W.k]}` };
   }
   if (W.k === 'frac') return { node: { ...W, num: join(W.num) }, label: `${toText(c)} into the fraction` };
   // the same base: the powers add, a^m a^n = a^(m + n) (a alone counts as a¹)
@@ -371,7 +366,7 @@ function slideIn(W: Node, c: Node, fromRight = false): Slid | null {
   if (W.k === 'pow' && key(base(c)) === key(W.base)) {
     const terms = (n: Node) => (n.k === 'add' ? n.terms : [n]);
     const sum = add(fromRight ? [...terms(W.exp), ...terms(expOf(c))] : [...terms(expOf(c)), ...terms(W.exp)], W.exp.k === 'add' ? W.exp.id : undefined);
-    return { node: { ...W, exp: sum }, label: `${toText(c)} joins the power: a^m a^n = a^(m + n)` };
+    return { node: { ...W, exp: sum }, label: `${toText(c)} joins the power: a^m a^n = a^(m + n)`, select: (fromRight ? terms(sum).at(-1)! : terms(sum)[0]).id };
   }
   if (W.k === 'sqrt' || (W.k === 'fn' && W.name === 'abs')) {
     if (isConstNum(c) && evaluate(c, {}) < 0) return { error: `Only what is at least 0 goes in: a√b = √(a²b), a|b| = |ab|. ${toText(c)} is negative.` };
@@ -380,7 +375,7 @@ function slideIn(W: Node, c: Node, fromRight = false): Slid | null {
     const inside = same ? (c as { arg: Node }).arg : W.k === 'sqrt' ? pow(c, num(2)) : c;
     const node = { ...W, arg: join(W.arg, inside) } as Node;
     const rule = W.k === 'sqrt' ? 'a√b = √(a²b)' : 'a|b| = |ab|';
-    return { node, label: same ? `${toText(c)} joins it: ${W.k === 'sqrt' ? '√a √b = √(ab)' : '|a| |b| = |ab|'}` : W.k === 'sqrt' ? `${toText(c)} into the root, as ${toText(c)}²` : `${toText(c)} into |…|`, ifRefused: same ? undefined : needsNonneg(rule, c), needs: same ? [] : [[c, '≥ 0']] };
+    return { node, select: inside.id, label: same ? `${toText(c)} joins it: ${W.k === 'sqrt' ? '√a √b = √(ab)' : '|a| |b| = |ab|'}` : W.k === 'sqrt' ? `${toText(c)} into the root, as ${toText(c)}²` : `${toText(c)} into |…|`, ifRefused: same ? undefined : needsNonneg(rule, c), needs: same ? [] : [[c, '≥ 0']] };
   }
   return null;
 }
@@ -420,12 +415,12 @@ function slideCalc(e: Eq, sel: string | null, dir: -1 | 1): MoveResult | null {
   if (W && edge === node && !(dir === 1 && !inner && W.k !== 'frac')) {
     const holder = inner ?? node;
     const rest = inner ? product(dir === -1 ? inner.factors.slice(1) : inner.factors.slice(0, -1), inner.id) : null;
-    const out = slideOut(W, holder, node, rest);
+    const out = slideOut(W, holder, node, rest, path, dir === 1);
     if (out) {
       if ('error' in out) return out;
       const host = path[path.length - (inner ? 4 : 3)];
       let R = out.node;
-      if (dir === 1 && (R.k === 'mul' || R.k === 'add')) R = R.k === 'mul' ? { ...R, factors: [...R.factors].reverse() } : { ...R, terms: [...R.terms].reverse() };
+      if (dir === 1 && !nests(node) && (R.k === 'mul' || R.k === 'add')) R = R.k === 'mul' ? { ...R, factors: [...R.factors].reverse() } : { ...R, terms: [...R.terms].reverse() };
       const eq2 = host?.k === 'mul' && R.k === 'mul'
         ? replace(e, host.id, { ...host, factors: host.factors.flatMap(f => (f === W ? R.factors : [f])) })
         : replace(e, W.id, R);
@@ -442,6 +437,16 @@ function slideCalc(e: Eq, sel: string | null, dir: -1 | 1): MoveResult | null {
       return { eq: replace(e, P.id, mul(dir === -1 ? [a, rest2] : [rest2, a])), ...label(`${toText(node)} out of the power: a^(m + n) = a^m a^n`), select: a.id };
     }
   }
+  // an outer power goes back into the exponent: (a^m)^n is a^(mn), on the side it is pushed from
+  if (parent.k === 'pow' && parent.exp === node && parent.base.k === 'pow') {
+    const P = parent.base, m = factorsOf(P.exp), whole = product(dir === 1 ? [node, ...m] : [...m, node], P.exp.k === 'mul' ? P.exp.id : undefined);
+    return { eq: replace(e, parent.id, { ...P, exp: whole }), ...label(`${toText(node)} into the exponent: (a^m)^n = a^(mn)`), ifRefused: `(a^m)^n = a^(mn) needs a > 0 or a whole power; ${toText(P.base)} can be negative here.` };
+  }
+  // in: the outer one of two goes past the inner one, when nothing stands beside it on that side
+  if (dir === 1 && nests(node) && !((parent.k === 'mul' && parent.factors.at(-1) !== node) || (parent.k === 'add' && parent.terms.at(-1) !== node))) {
+    const past = goesPast(node);
+    if (past) return 'error' in past ? past : { eq: replace(e, node.id, past.node), ...label(past.label) };
+  }
   // in: a factor next to a wrapper in a product slides into it, from either side
   if (parent.k === 'mul') {
     const i = parent.factors.indexOf(node), nb = parent.factors[i + dir];
@@ -449,7 +454,7 @@ function slideCalc(e: Eq, sel: string | null, dir: -1 | 1): MoveResult | null {
     if (!into) return null;
     if ('error' in into) return into;
     const rest = parent.factors.flatMap((f, j) => (j === i ? [] : j === i + dir ? [into.node] : [f]));
-    return { eq: replace(e, parent.id, product(rest, parent.id)), ...label(into.label), ifRefused: into.ifRefused, conditions: needed(into.needs, path) };
+    return { eq: replace(e, parent.id, product(rest, parent.id)), ...label(into.label), select: into.select ?? node.id, ifRefused: into.ifRefused, conditions: needed(into.needs, path) };
   }
   return null;
 }
@@ -501,8 +506,9 @@ function vertical(e: Eq, sel: string | null, dir: -1 | 1): MoveResult {
   const I = parent;
   if (I.k === 'int' && I.lo && I.hi && (node === I.lo || node === I.hi)) {
     if ((dir === -1 && node !== I.lo) || (dir === 1 && node !== I.hi)) return { error: dir === -1 ? 'The top bound is already up: Shift + ↓ takes it down.' : 'The bottom bound is already down: Shift + ↑ takes it up.' };
-    const turned = neg({ ...I, lo: I.hi, hi: I.lo });
-    return done(replace(e, I.id, turned) as Eq, `${toText(node)} to the ${dir === -1 ? 'top' : 'bottom'}, for a minus`);
+    // (one that has a minus already gives it back)
+    const turned = { ...I, lo: I.hi, hi: I.lo }, up = path[path.length - 3], minus = up?.k === 'neg' ? up : null;
+    return done(replace(e, minus?.id ?? I.id, minus ? turned : neg(turned)) as Eq, `${toText(node)} to the ${dir === -1 ? 'top' : 'bottom'}, for ${minus ? 'the' : 'a'} minus`);
   }
   // a power down in front of its log, and back up
   const L = path[path.length - 3];

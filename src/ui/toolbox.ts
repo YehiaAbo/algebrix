@@ -11,7 +11,7 @@ const ORDER: Record<string, string> = { Derivatives: 'dgsnh', Integrals: 'okpiuw
 const [OUT, UP, DOWN] = ['⇧←', '⇧↑', '⇧↓'], TERM = 'a term at the edge', NUMBER = 'the number';
 const PUSH: Record<string, Record<string, [string, string]>> = {
   Derivatives: { d: [UP, 'the d/dx'], s: [OUT, TERM], n: [OUT, NUMBER] },
-  Integrals: { i: [UP, 'the ∫'], l: [OUT, TERM], n: [OUT, NUMBER] },
+  Integrals: { i: [UP, 'the ∫'], l: [OUT, TERM], n: [OUT, NUMBER], y: ['⇧→', 'the outer ∫'] },
   Sums: { x: [UP, 'the Σ'], s: [OUT, TERM], n: [OUT, NUMBER], f: [UP, 'the start'], l: [DOWN, 'the top end'] },
   Products: { x: [UP, 'the ∏'], s: [OUT, 'a factor at the edge'], f: [UP, 'the start'], l: [DOWN, 'the top end'] },
   Limits: { p: [UP, 'the limit'], s: [OUT, TERM], n: [OUT, NUMBER] },

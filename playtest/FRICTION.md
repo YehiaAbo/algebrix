@@ -8,7 +8,7 @@ too. Done means every line of a problem has its fix, or says why not yet.
 
 ## The Gaussian, ∫ e^(−x²) dx over the whole line = √π (2026-12-23)
 
-By hand: `f q`, `d`, `⇧←`, `⇧→`, `Tab p`, `b` Enter, `C p`, `C u`, `⇧↑` to the end, `f r`, `s`. With the tricks: `C p`,
+By hand: `f q`, `d`, `⇧←`, `← ⇧→`, `Tab p`, `b` Enter, `C p`, `C u`, `⇧↑` to the end, `f r`, `s`. With the tricks: `C p`,
 `C p`, `C u`, `⇧↑` …, and it is √π without squaring by hand. Or write the ∫∫ yourself (`?`), or multiply two equations (`× #2`).
 
 | What annoyed | Why | Now |
@@ -32,6 +32,21 @@ By hand: `f q`, `d`, `⇧←`, `⇧→`, `Tab p`, `b` Enter, `C p`, `C u`, `⇧�
 | 60 to 140 ms on the keys of an ∫∫ | the bar at the bottom tried every move before the line was drawn | the bar follows the line |
 | a message stays through the steps after it | it had its own time, whatever you did | a new step ends what was said about the one before |
 | `⇧↑` once more, with every sign open: a lecture on what ⇧↑ lifts | the message was about the key, not the piece | "Nothing in here opens up any further. s tidies it." |
+
+## In and out again (user, 2026-12-23)
+
+"You can bring it in but if you click the key to make it do the opposite it just switches the integral, you should always be
+able to go back like that." Every piece of 80 lines pushed all four ways and then the opposite way: 326 of 578 came back.
+
+| What annoyed | Why | Now |
+|---|---|---|
+| an ∫ pushed into another one, then pushed out: the two change places | an ∫ at the edge of an ∫ always swapped, looked at nowhere else | it comes out by itself; what holds only the outer letter stays behind; the two change places only when it holds both |
+| after two changed places there was no way back | only the inner one could be pushed | `⇧→` on the outer one goes in past the other |
+| ends with a letter in them: "can't change places as they are" | C y knew the region, a push didn't | the push cuts the region the other way |
+| −∫ᵇₐ pushed back gave −(−∫ₐᵇ) | turning an ∫ always made a minus | it gives its minus back |
+| (eˣ)² , √(2²x), eˣ⁺²: nothing went back into the exponent, or out as it was | only one direction was written | both are |
+| x² out of ∫(x² + 3x) dx, then the other way: under the d, not back in | an arrow means what it means there, whatever you did just now | right after a push the opposite one takes it back, whatever it was; aim again and it means the rest |
+| ∫(∫ y² dy) x dx was drawn ∫∫ y² dyx dx, and (Σ n)x as Σ nx | the page had the brackets, the stage and the text didn't | brackets round what has something after it, everywhere |
 
 ## Fourteen problems of a calculus course and a contest, by hand (2026-12-23)
 

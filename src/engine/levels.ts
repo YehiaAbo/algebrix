@@ -8,6 +8,8 @@ import { writeOutDots, moreTerms, foldBack } from './series';
 import { intStep, plugBounds, quick } from './integrate';
 import { toText } from './print';
 import { plugIn } from './limits';
+import { ENDS_HOLD } from './nested';
+import { otherOrder } from './regions';
 import { derivStep } from './calcmoves';
 import { dependsOn } from './calculus';
 
@@ -78,6 +80,14 @@ function pureRule(e: Eq, T: Int | Deriv): CheckedResult {
 
 /** is there a sign to open on the other side of the line from the piece at id? */
 const leftBeside = (e: Eq, id: string | null | undefined) => { const at = id ? findPath(e, id)?.[1] : null; return !!at && [e.lhs, e.rhs].some(s => s !== at && !!nextSign(s)); };
+
+/** Shift ← / →: along, out or in; and one ∫ past another whose letter its ends hold cuts the region the other way */
+export function shiftSideways(e: Eq, sel: string | null, dir: -1 | 1): CheckedResult {
+  const travel = applyMove(dir === -1 ? 'slideL' : 'slideR', e, sel);
+  if (!isErr(travel) || !travel.error.startsWith(ENDS_HOLD)) return travel;
+  const cut = otherOrder(e, sel, dir === -1 ? 'inner' : 'outer');
+  return isErr(cut) ? travel : { ...cut, select: sel };
+}
 
 /** Shift ↑ / ↓: travel when the piece can, else open or close it */
 export function shiftVertical(e: Eq, sel: string | null, dir: -1 | 1): CheckedResult {

@@ -107,9 +107,18 @@ export class Settings {
 
   private mark() { [...$('settings-rows').children].forEach((c, k) => c.classList.toggle('focus', k === this.row)); }
 
+  private hearing: number[] = [];
+  /** a sound pack chosen: a few moves in a row, and the end of a problem */
+  private hear() {
+    this.hearing.forEach(clearTimeout);
+    this.hearing = [0, 140, 270, 380].map((t, k) => window.setTimeout(() => sound.move(1 + 0.04 * k), t));
+    this.hearing.push(window.setTimeout(() => sound.solved(), 640));
+  }
+
   private set(r: Row, o: Option) {
     setPref(r.key!, o.v as never);
-    if (r.key === 'sounds' || r.key === 'volume') sound.move(1);
+    if (r.key === 'sounds') this.hear();
+    else if (r.key === 'volume') sound.move(1);
     else sound.tick(1);
     this.render();
   }

@@ -158,6 +158,7 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `halfway.ts` | A substitution done by hand, a piece at a time: u is named, then dx = du/g′, then what is left of x written in u. |
 | `under.ts` | A factor under the d and out again (x dx = ½ d(x²)), an integral against d(g): read off in g, its two sides traded (by parts). |
 | `apart.ts` | Shift + ← → on a term at the edge of an ∫, Σ, lim, d/dx or fraction: out with a copy of it, or into the next one just like it. |
+| `nested.ts` | An ∫ or a Σ inside another, pushed out: by itself when it can, past the outer one (the two change places) when it holds both letters; and the outer one pushed in. |
 | `ends.ts` | Shift + ↑ ↓ on an end of a Σ or ∏: the term there falls out, or the one beside it goes back in. |
 | `backwards.ts` | An integral read backwards: an answer built from the integral's own pieces with unknown numbers, solved for. `e` turns to it when the rules get stuck or take the long way. |
 | `definite.ts`, `symmetry.ts`, `substitutions.ts`, `knownint.ts`, `swaps.ts` | Definite integrals when no rule fits: split, by symmetry, by a substitution that isn't written, along the other axis, by name; Σ and ∫ trading places. |
@@ -244,6 +245,7 @@ A new move in C gets its picture in `pick.ts`: by its key or rule, one line that
 | `again.ts` | The problem changed (a given or the first line on the page, or Alt ↑ ↓ on a number) and the work follows: its steps, its cases, the page's lines, in one undo. A step that can't be taken again stops it there and says why. |
 | `solving.ts`, `answers.ts` | e, cases, domains, inverses; all the answers of an equation that was split. |
 | `vectorkeys.ts` | What C has for a path, an arrow or a field. |
+| `push.ts` | Shift + an arrow: the push, and right after it the opposite key, which takes it back whatever it was. |
 | `matrixkeys.ts`, `matrixfield.ts`, `letterfield.ts`, `setkeys.ts` | Matrices on the stage and in a typing box; letters that wear something as they are typed (xbar, vec u); the sets part. |
 | `graphwork.ts` | What the graph is told to draw, what a change made in it does to the equations, and the keys while you stand on it. |
 | `persist.ts`, `replay.ts` | Saving and loading; playing the steps back, and looking at one, of any equation, without going there (`lookAt`). |

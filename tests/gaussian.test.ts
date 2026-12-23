@@ -55,7 +55,7 @@ describe('the letter an ∫ runs over is only a name', () => {
     expect(nextLetter('x', lettersIn(T))).toBe('y');
   });
   it.each([
-    ['int_-inf^inf e^(-x^2) dx int_-inf^inf e^(-x^2) dx', '∫_{−∞}^{∞} e^(−x^2) dx', 'slideR', '∫_{−∞}^{∞} ∫_{−∞}^{∞} e^(−y^2) dye^(−x^2) dx'],
+    ['int_-inf^inf e^(-x^2) dx int_-inf^inf e^(-x^2) dx', '∫_{−∞}^{∞} e^(−x^2) dx', 'slideR', '∫_{−∞}^{∞} (∫_{−∞}^{∞} e^(−y^2) dy)e^(−x^2) dx'],
     ['x int_0^1 e^x dx', 'x', 'slideR', '∫_{0}^{1} xe^y dy'],
     ['n sum_(n=1)^9 n^2', 'n', 'slideR', 'Σ_{k=1}^{9} nk^2'],
   ] as const)('%s: %s pushed in changes a letter, not the value', (line, piece, move, want) => {

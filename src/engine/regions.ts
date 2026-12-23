@@ -22,8 +22,8 @@ const PLANE = ['x', 'y'];
 const once = () => { const seen = new Set<Node>(); return (n: Node) => (seen.has(n) ? fresh(n) : (seen.add(n), n)); };
 const times = (ns: Node[]) => (ns.length > 1 ? mul(ns) : ns[0] ?? num(1));
 
-/** the pair of integrals the aim is on or in, else the first pair there is */
-export function regionOf(e: Eq, sel: string | null = null): Region | null {
+/** the pair of integrals the aim is on or in, else the first pair there is. held: the aim is the inner (or outer) one of it */
+export function regionOf(e: Eq, sel: string | null = null, held?: 'inner' | 'outer'): Region | null {
   const pairs: Region[] = [];
   walk(e, T => {
     if (T.k !== 'int' || !T.lo || !T.hi || dOf(T)) return;
@@ -32,6 +32,7 @@ export function regionOf(e: Eq, sel: string | null = null): Region | null {
     const letters = symbols(T).filter(s => s !== T.v && s !== S.v && !(s in CONSTS));
     pairs.push({ T, S, u: T.v, w: S.v, a: T.lo, b: T.hi, g: S.lo, h: S.hi, f: tidy(times([...fs.filter(f => f !== S), ...(S.arg.k === 'mul' ? S.arg.factors : [S.arg])])), given: Object.fromEntries(letters.map((l, i) => [l, 1.3 + 0.4 * i])) });
   });
+  if (held) return pairs.find(R => (held === 'inner' ? R.S : R.T).id === sel) ?? null;
   let hit: Region | undefined;
   if (sel && sel !== 'eq') { const on = (R: Region) => { let f = false; walk(R.T, n => { if (n.id === sel) f = true; }); return f; }; hit = [...pairs].reverse().find(on); }
   return hit ?? pairs[0] ?? null;
@@ -139,8 +140,8 @@ const measured = (T: Node, to: Node, R: Region) => (): [number, number][] => (Ob
 /* ---------- the other order ---------- */
 
 /** ∫ₐᵇ ∫_g^h f dw du as ∫∫ f du dw over the same region, in one piece or two */
-export function otherOrder(e: Eq, sel: string | null = null): CheckedResult {
-  const R = regionOf(e, sel);
+export function otherOrder(e: Eq, sel: string | null = null, held?: 'inner' | 'outer'): CheckedResult {
+  const R = regionOf(e, sel, held);
   if (!R) return { error: 'The other order needs two integrals with bounds, one inside the other.' };
   // (each ∫ goes with its letter)
   const { u, w } = R, put = once(), ofW = R.S.id, ofU = R.T.id, plain = !dependsOn(R.g, u) && !dependsOn(R.h, u), done = (next: Node) =>

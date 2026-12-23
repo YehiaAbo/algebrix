@@ -1,7 +1,6 @@
 // Input: mouse and keyboard bindings, and the key dispatcher.
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
 import { applyMove, isErr } from '../engine/moves';
-import { shiftVertical } from '../engine/levels';
 import { moveAny } from '../engine/wrap';
 import { sound } from './sound';
 import { cycleGraph, toggleGraph } from './panels';
@@ -221,14 +220,14 @@ export function key(this: App, e: KeyboardEvent) {
   }
   switch (k) {
     case ' ': handled(); return this.showLabels();
-    case 'h': case 'ArrowLeft': handled(); return e.altKey ? this.stepEquation(-1) : e.shiftKey ? this.apply(applyMove('slideL', this.eq, this.sel)) : this.sideways(-1);
-    case 'l': case 'ArrowRight': handled(); return e.altKey ? this.stepEquation(1) : e.shiftKey ? this.apply(applyMove('slideR', this.eq, this.sel)) : this.sideways(1);
-    case 'H': handled(); return this.apply(applyMove('slideL', this.eq, this.sel));
-    case 'L': handled(); return this.apply(applyMove('slideR', this.eq, this.sel));
-    case 'k': case 'ArrowUp': handled(); if (e.altKey) return this.nudge(1); return e.shiftKey ? this.apply(shiftVertical(this.eq, this.sel, -1)) : this.grow();
-    case 'j': case 'ArrowDown': handled(); if (e.altKey) return this.nudge(-1); return e.shiftKey ? this.apply(shiftVertical(this.eq, this.sel, 1)) : this.shrink();
-    case 'K': handled(); return this.apply(shiftVertical(this.eq, this.sel, -1));
-    case 'J': handled(); return this.apply(shiftVertical(this.eq, this.sel, 1));
+    case 'h': case 'ArrowLeft': handled(); return e.altKey ? this.stepEquation(-1) : e.shiftKey ? this.push('slideL') : this.sideways(-1);
+    case 'l': case 'ArrowRight': handled(); return e.altKey ? this.stepEquation(1) : e.shiftKey ? this.push('slideR') : this.sideways(1);
+    case 'H': handled(); return this.push('slideL');
+    case 'L': handled(); return this.push('slideR');
+    case 'k': case 'ArrowUp': handled(); if (e.altKey) return this.nudge(1); return e.shiftKey ? this.push('lift') : this.grow();
+    case 'j': case 'ArrowDown': handled(); if (e.altKey) return this.nudge(-1); return e.shiftKey ? this.push('drop') : this.shrink();
+    case 'K': handled(); return this.push('lift');
+    case 'J': handled(); return this.push('drop');
     case 'Tab': handled(); if (e.shiftKey) return this.toggleSide(); if (!e.repeat) this.openHub(false); return;
     case 'a': handled(); return this.select('eq');
     case 'Escape': handled(); return this.select(null, true);

@@ -39,7 +39,7 @@ describe('a factor goes under the d', () => {
     expect(toText(go(e, 'sin(x)^2', 'slideR').eq)).toBe('(1/3) ∫ d(sin(x)^3)');
   });
   it('a constant still comes out to the right, and a factor in the middle still moves one along', () => {
-    expect(push('int x*3 dx', '3')).toBe('∫ x dx·3');
+    expect(push('int x*3 dx', '3')).toBe('(∫ x dx)·3');
     expect(push('int x cos(x^2) dx', 'x')).toBe('∫ cos(x^2)x dx');
   });
   it('says so when the piece is the slope of nothing short', () => {

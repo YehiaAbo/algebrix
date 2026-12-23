@@ -1,7 +1,7 @@
 // Math layout: turns a tree into positioned glyphs. Every glyph carries a stable
 // key derived from node ids, and the ids of all nodes that own it, so the stage
 // can animate glyphs between layouts and draw selection boxes.
-import { Node, children, withChildren, crossHeld, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, dotted, setApart, logBase } from '../engine/ast';
+import { Node, children, withChildren, crossHeld, FN_TEXT, beside, dOf, isDiff, isDiff2, isLeibniz2, dotted, setApart, runsOn, logBase } from '../engine/ast';
 import { isNeg, absOf, signKey } from '../engine/terms';
 import { alongIn } from '../engine/along';
 import { ACCENTS, longName, nameParts, upright, wordUnder } from '../engine/letters';
@@ -314,7 +314,7 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
         // sin x x² reads as sin(x·x²): a function with more factors after it keeps its brackets
         const shut = (f.k === 'fn' || (f.k === 'pow' && f.base.k === 'fn')) && i < n.factors.length - 1;
         let b = L(f, s, me, shut ? { base: c.base, bare: false } : c);
-        const wrap = f.k === 'add' || (drawn > 0 && isNeg(f)) || f.k === 'neg' || f.k === 'cross' || setApart(f, n.factors);
+        const wrap = f.k === 'add' || (drawn > 0 && isNeg(f)) || f.k === 'neg' || f.k === 'cross' || setApart(f, n.factors) || runsOn(f, n.factors[i + 1]);
         if (wrap) b = parens(b, s, f.id, [...me, f.id], f.from);
         const prev = n.factors[i - 1];
         if (drawn > 0) {
@@ -322,7 +322,7 @@ function L0(n: Node, s: number, own: string[], c: Ctx): Box {
           const diff = (m?: Node) => !!m && ((m.k === 'sym' && isDiff(m.name)) || isLeibniz2(m) || (m.k === 'frac' && m.num.k === 'sym' && isDiff(m.num.name) && m.den.k === 'sym' && isDiff(m.den.name)));
           const dot = f.k === 'num' || (f.k === 'frac' && prev?.k === 'frac') || dotted(prev, f) || (f.k === 'pow' && f.base.k === 'num');
           if (dot) parts.push(0.1 * s, text('·', s, `d${f.id}`, me, false), 0.1 * s);
-          else parts.push(((f.k === 'fn' && f.name !== 'abs') || (f.k === 'pow' && f.base.k === 'fn' && f.base.name !== 'abs') || diff(f) || diff(prev) ? 0.16 : wrap || prev?.k === 'add' ? 0.02 : f.k === 'mat' && prev?.k === 'mat' ? 0.14 : 0.05) * s);
+          else parts.push(((f.k === 'fn' && f.name !== 'abs') || (f.k === 'pow' && f.base.k === 'fn' && f.base.name !== 'abs') || diff(f) || diff(prev) || (prev?.k === 'int' && f.k === 'int') ? 0.16 : wrap || prev?.k === 'add' ? 0.02 : f.k === 'mat' && prev?.k === 'mat' ? 0.14 : 0.05) * s);
         }
         parts.push(b);
         drawn++;

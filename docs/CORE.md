@@ -28,7 +28,8 @@ Every line holds on messy input too (divergent integrals, pieces with no value, 
 - [ ] **Space:** jump labels, one letter aims anywhere.
 - [ ] **Arrows:** ← → siblings, ↑ grow, ↓ shrink; on a fraction ↓ top, ↓ again bottom; on an ∫, Σ or lim ↓ goes to what is under it (its ends are to the left), on a power of e to the exponent.
 - [ ] **Ctrl + ← →:** grow the highlight on that side; let go and it stays.
-- [ ] **Shift + ← →:** reorder a term; slide a factor out or in one level per press (fraction, √, power, |…|, ln, ∫, Σ, d/dx, lim; d/dt into ∫ is Leibniz); a term past the edge of an ∫, Σ, lim, d/dx or fraction takes a copy of it along, and goes back in the same way.
+- [ ] **Shift + ← →:** reorder a term; slide a factor out or in one level per press (fraction, √, power, |…|, ln, ∫, Σ, d/dx, lim; d/dt into ∫ is Leibniz); a term past the edge of an ∫, Σ, lim, d/dx or fraction takes a copy of it along, and goes back in the same way. An ∫ or Σ inside another comes out by itself, and changes places with it only when it holds both letters.
+- [ ] **The opposite push, right after a push, always takes it back** (any of the four arrows, as many as were made in a row), with the same piece in hand.
 - [ ] **Shift + ↑ ↓:** across a bar, a power off a log and back, a bound to the other end; an end of a Σ lets a term out or takes one in; a whole Σ, ∫ or d/dx opens one step.
 - [ ] **Mouse:** click aims; a box takes part of a side. The aimed piece, a given and another equation in the tree can be dragged to where they go; the line shows what it makes before it is let go.
 - [ ] **m:** move it across (a term subtracts, a factor divides, a bottom multiplies, a power or function is undone).

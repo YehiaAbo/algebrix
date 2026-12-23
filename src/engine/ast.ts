@@ -148,6 +148,9 @@ export const dotted = (a: Node | undefined, b: Node) => (a?.k === 'vec' || aVect
 /** a dot product beside another vector is a number of its own, and its brackets say which: (𝐚·𝐛)𝐜, not 𝐚(𝐛·𝐜) */
 export const setApart = (f: Node, fs: Node[]) => isDot(f) && fs.some(g => g !== f && (isDot(g) || g.k === 'vec' || aVector(g)));
 const isDot = (n: Node) => n.k === 'mul' && n.factors.filter(f => f.k === 'vec' || aVector(f)).length === 2;
+/** a factor whose end can't be seen when another comes after it: (∑ n)x is not ∑ nx, and dy x reads as dyx. So it keeps
+ *  its brackets, but for an ∫ beside an ∫, whose dx is its end */
+export const runsOn = (f: Node, next: Node | undefined) => !!next && ((f.k === 'int' && next.k !== 'int') || (f.k === 'sum' && !f.dots) || f.k === 'lim' || (f.k === 'deriv' && !f.under));
 /** the factors of a product, with the products among them opened (the same list when there is nothing to open) */
 export const opened = (fs: Node[]): Node[] => (fs.some(f => f.k === 'mul' && !setApart(f, fs)) ? fs.flatMap(f => (f.k === 'mul' && !setApart(f, fs) ? f.factors : [f])) : fs);
 /** a differential: dx, dy, dt (a letter of its own, d + one letter; written with an upright d) */

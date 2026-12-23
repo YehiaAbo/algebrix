@@ -15,7 +15,7 @@ describe('a term pushed out takes its sign with it', () => {
   it.each([
     ['int (x^2 + 3x) dx', 'x^2', '←', '∫ x^2 dx + ∫ 3x dx'], ['int (x^2 + 3x) dx', '3x', '→', '∫ x^2 dx + ∫ 3x dx'], ['int_0^2 (x^3 + x^2 + x) dx', 'x', '→', '∫_{0}^{2} (x^3 + x^2) dx + ∫_{0}^{2} x dx'],
     ['int (x^2 - 3x) dx', '−3x', '→', '∫ x^2 dx − ∫ 3x dx'], ['sum_{n=1}^9 (n^2 + n)', 'n^2', '←', 'Σ_{n=1}^{9} n^2 + Σ_{n=1}^{9} n'], ['d/dx (x^2 + sin(x))', 'sin(x)', '→', 'd/dx(x^2) + d/dx(sin(x))'],
-    ['lim x->2 (x^2 + 3x)', 'x^2', '←', 'lim_{x→2} x^2 + lim_{x→2} 3x'], ['y = (x + 3)/7', 'x', '←', 'y = x/7 + 3/7'], ['prod_{k=1}^5 2k', '2', '←', '∏_{k=1}^{5} 2 ∏_{k=1}^{5} k'],
+    ['lim x->2 (x^2 + 3x)', 'x^2', '←', 'lim_{x→2} x^2 + lim_{x→2} 3x'], ['y = (x + 3)/7', 'x', '←', 'y = x/7 + 3/7'], ['prod_{k=1}^5 2k', '2', '←', '(∏_{k=1}^{5} 2) ∏_{k=1}^{5} k'],
     ['y = 5 + int_0^1 (x + e^x) dx', 'x', '←', 'y = 5 + ∫_{0}^{1} x dx + ∫_{0}^{1} e^x dx'], ['y = 5 - int_0^1 (x + e^x) dx', 'x', '←', 'y = 5 − ∫_{0}^{1} x dx − ∫_{0}^{1} e^x dx'], ['y = 2 int_0^1 (x + e^x) dx', 'x', '←', 'y = 2(∫_{0}^{1} x dx + ∫_{0}^{1} e^x dx)'],
   ] as [string, string, '←' | '→', string][])('%s, %s %s', (src, piece, dir, want) => expect(pushed(src, piece, dir)).toBe(want));
 });

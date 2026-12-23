@@ -5,7 +5,7 @@ import { ALL, Eq, Node, find, findPath, children, symbols, relOf, key, isVector,
 import { exactSteps } from '../engine/exact';
 import { isIdentity, isProved } from '../engine/goals';
 import { Domain } from '../engine/moves';
-import { nextSign, opensAs } from '../engine/levels';
+import { nextSign, opensAs, shiftSideways } from '../engine/levels';
 import { parseEquation, ParseError, setRedefining, SETS } from '../engine/parse';
 import { toText } from '../engine/print';
 import { applyMove, previewMove, isErr, CheckedResult, Checked, solvedFor } from '../engine/moves';
@@ -71,6 +71,8 @@ import * as givensPart from './givens';
 import * as againPart from './again';
 import * as writeInPart from './writein';
 import * as carryPart from './carry';
+import * as pushPart from './push';
+import type { Pushed } from './push';
 import { Aim, pathOf } from '../engine/again';
 import { goUnder, loneD, partsAt, placesFromD } from '../engine/under';
 import { cardMath, mathLabel, mathProse, upgradeMath } from './mathlabel';
@@ -148,6 +150,8 @@ export class App {
   writeIn: writeInPart.WriteIn | null = null;
   /** the piece (or the given) in hand, on its way to where it is put down (ui/carry.ts) */
   carry: carryPart.Carry | null = null;
+  /** the pushes made in a row with the piece still in hand (ui/push.ts) */
+  pushes: Pushed[] = [];
   graphTimer = 0;
   /** Shift+P playing the steps back: where it stops, and the next beat */
   replaying: { to: number; timer: number } | null = null;
@@ -601,7 +605,8 @@ export class App {
       // Shift slides through ∫ Σ d/dx lim: say where, since it is more than a reorder there; ↑ ↓ move up and down through the notation
       // (↑ ↓ label from the move itself: checking it here would integrate numerically on every aim)
       for (const [name, arrow] of [['slideL', '←'], ['slideR', '→'], ['lift', '↑'], ['drop', '↓']] as const) {
-        const r = name === 'lift' || name === 'drop' ? previewMove(name, this.eq, this.sel) : applyMove(name, this.eq, this.sel);
+        if (this.pushBack(name)) { parts.push(`<span class="hint"><kbd class="wide">⇧${arrow}</kbd> back</span>`); continue; }
+        const r = name === 'lift' || name === 'drop' ? previewMove(name, this.eq, this.sel) : shiftSideways(this.eq, this.sel, name === 'slideL' ? -1 : 1);
         // a factor of an integral further in: as many presses take it under the d
         const on = name === 'slideR' && !isErr(r) && r.label === 'reorder' ? placesFromD(this.eq, this.sel) : 0, far = on ? goUnder(this.eq, this.sel, true) : null;
         if (far && !('error' in far)) parts.push(`<span class="hint"><kbd class="wide">⇧${arrow.repeat(on + 1)}</kbd> <span class="ml">${escapeHtml(far.label)}</span></span>`);
@@ -681,7 +686,7 @@ export class App {
     els.forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { transform: 'none' }], { duration: ms(300), delay: ms(i * step), easing: SMOOTH, fill: 'backwards' }));
   }
 
-  apply(r: CheckedResult, pitch = 1, opts: { quietLabel?: boolean; typed?: string; wrote?: Transition['wrote']; /** the line shows it already (a piece put down): nothing flies in again */ held?: boolean; /** more steps play after it */ midway?: boolean } = {}) {
+  apply(r: CheckedResult, pitch = 1, opts: { quietLabel?: boolean; typed?: string; wrote?: Transition['wrote']; /** the line shows it already (a piece put down): nothing flies in again */ held?: boolean; /** more steps play after it */ midway?: boolean; /** a push taken back: how it plays */ along?: Transition } = {}) {
     if (isErr(r)) { this.refuse(r.error); return false; }
     this.fromHere(); this.hush();
     // a group that lands inside a sum (or product) of its own kind melts into it; remember its ends,
@@ -705,7 +710,7 @@ export class App {
     // judged first, so a wrong answer is drawn as one
     const now = solvedFor(r.eq);
     const bad = now ? this.judge(this.cur) : null;
-    this.renderAll({ focus: r.focus, absorbs: r.hints.absorbs, flights: opts.held ? [] : r.hints.flights, passes: opts.held ? undefined : r.hints.passes, wrote: opts.wrote }, true, !r.implies);
+    this.renderAll(opts.along ?? { focus: r.focus, absorbs: r.hints.absorbs, flights: opts.held ? [] : r.hints.flights, passes: opts.held ? undefined : r.hints.passes, wrote: opts.wrote }, true, !r.implies);
     if (!opts.quietLabel) { if (r.beside) this.besideRows(r.beside); else this.bubble(r.label, false, r.focus ?? this.sel); }
     // a round trip shows as ↺n on the step in the tree; no words needed
     if (!out.back && out.again && !r.auto) this.say('Same as a step you already took, so you are back on it (the tree keeps one of each).');
@@ -837,7 +842,7 @@ export class App {
   select(id: string | null, quiet = false) {
     if (id === this.sel) return;
     if (this.grouped && id !== this.grouped.id) { this.grouped = null; this.renderMain(null); }
-    this.sel = id;
+    this.sel = id; this.pushes = [];
     if (!quiet) sound.tick(id ? (findPath(this.eq, id)?.length ?? 1) - 1 : 0, this.across(id));
     this.renderSelection();
     this.renderHints();
@@ -1425,8 +1430,8 @@ function runOf(e: Eq, id: string | null): [string, string] | null {
 
 /** the methods that live in their own files */
 type Part<M> = { [K in keyof M]: M[K] };
-export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof signsPart>, Part<typeof integralPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart>, Part<typeof vectorPart>, Part<typeof setPart>, Part<typeof graphPart>, Part<typeof givensPart>, Part<typeof againPart>, Part<typeof writeInPart>, Part<typeof carryPart> {}
-for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, signsPart, integralPart, generalPart, replayPart, matrixPart, vectorPart, setPart, graphPart, givensPart, againPart, writeInPart, carryPart]) Object.assign(App.prototype, part);
+export interface App extends Part<typeof opsPart>, Part<typeof hubPart>, Part<typeof fnpalPart>, Part<typeof solvingPart>, Part<typeof keysPart>, Part<typeof persistPart>, Part<typeof calcPart>, Part<typeof signsPart>, Part<typeof integralPart>, Part<typeof generalPart>, Part<typeof replayPart>, Part<typeof matrixPart>, Part<typeof vectorPart>, Part<typeof setPart>, Part<typeof graphPart>, Part<typeof givensPart>, Part<typeof againPart>, Part<typeof writeInPart>, Part<typeof carryPart>, Part<typeof pushPart> {}
+for (const part of [opsPart, hubPart, fnpalPart, solvingPart, keysPart, persistPart, calcPart, signsPart, integralPart, generalPart, replayPart, matrixPart, vectorPart, setPart, graphPart, givensPart, againPart, writeInPart, carryPart, pushPart]) Object.assign(App.prototype, part);
 
 /** what a solved line's letter equals, as a number: NaN with letters in it, or no finite value. Worked out once */
 const amounts = new Map<string, number>();
