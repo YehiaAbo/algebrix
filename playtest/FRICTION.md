@@ -47,6 +47,8 @@ able to go back like that." Every piece of 80 lines pushed all four ways and the
 | (eˣ)² , √(2²x), eˣ⁺²: nothing went back into the exponent, or out as it was | only one direction was written | both are |
 | x² out of ∫(x² + 3x) dx, then the other way: under the d, not back in | an arrow means what it means there, whatever you did just now | right after a push the opposite one takes it back, whatever it was; aim again and it means the rest |
 | ∫(∫ y² dy) x dx was drawn ∫∫ y² dyx dx, and (Σ n)x as Σ nx | the page had the brackets, the stage and the text didn't | brackets round what has something after it, everywhere |
+| ∫∫ e^(−x² − y²) dx dy: the inner ∫ "holds both letters", so it could only change places | the exponent was one piece | it splits into e^(−x²) e^(−y²) by itself when that sets the letters apart, and C `l` makes it one ∫ times the other |
+| x² + y² written as r² in place: −(r²), brackets round what needs none | they were decided by what stood there before | by what is written there now |
 
 ## Fourteen problems of a calculus course and a contest, by hand (2026-12-23)
 

@@ -46,6 +46,17 @@ export const tests = {
     await until(s => s.eq === 'y = (x + 3)^2 − 7', 'and Enter takes it');
   },
 
+  async 'brackets stand round what is written only when it needs them'(h) {
+    const { load, key, p, assert, wait } = h;
+    const rounds = () => p.evaluate(() => window.algebrix.stage.layout.glyphs.filter(g => g.kind === 'paren' || /[()]/.test(g.text ?? '')).length);
+    for (const [line, aim, text, want] of [['y = 3(x + 1)', 'x + 1', 'x', 0], ['y = 3(x + 1)', 'x + 1', '1+x', 2], ['y = 2x', 'x', 'x+1', 2], ['int e^(-(x^2+1)) dx', 'x^2 + 1', 'x^2', 0]]) {
+      await load(line); await dig(h, aim);
+      await key('?', 'Control+a'); await type(p, text); await wait(260);
+      assert(await rounds() === want, `${line}, ${text} for ${aim}: ${await rounds()} brackets, not ${want}`);
+      await key('Escape');
+    }
+  },
+
   async 'a new letter is found too, and named under the line'(h) {
     const { load, key, until, p, assert, wait } = h;
     await load('y = 1/(x^2 - 1)');

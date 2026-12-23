@@ -3,6 +3,8 @@
 // a curve undone. The numbers check what comes out, like any move.
 import { Env, Eq, Int, Node, add, dOf, eq, evaluate, frac, fn, int, key, mul, neg, num, pow, replace, sqrt, sym, symbols, walk, withChildren, children, find, findPath, CONSTS, LETS } from './ast';
 import { apartFrom } from './dummy';
+import { comesOut } from './nested';
+import { ungroup } from './select';
 import { dependsOn, substitute } from './calculus';
 import { compile } from './compile';
 import { ratNode } from './integrate';
@@ -201,6 +203,13 @@ export function asOne(e: Eq, sel: string | null = null): CheckedResult {
   if (!hit) return { error: 'This needs two integrals with ends, multiplied, or one squared.' };
   const next = hit.next();
   return checked(e, { eq: replace(e, hit.id, next) as Eq, label: 'as one ∫∫', hints: newHints(), factor: () => 1, select: next.id, rule: 'one double integral' });
+}
+/** one ∫∫ as one ∫ times the other, when nothing in it holds both letters: ∫∫ f(x) g(y) dy dx */
+export function asTwo(e: Eq, sel: string | null = null): CheckedResult {
+  const R = regionOf(e, sel), rest = R ? (R.T.arg.k === 'mul' ? R.T.arg.factors.filter(f => f !== R.S) : []) : [];
+  const out = R ? comesOut(R.T, R.S, rest.length ? times(rest) : null, false) : null;
+  if (!R || !out || 'error' in out || out.node.k !== 'mul') return { error: 'Something in it holds both letters, or one end holds the other letter.' };
+  return checked(e, { eq: ungroup(replace(e, R.T.id, out.node) as Eq), label: 'one ∫ times the other', hints: newHints(), factor: () => 1, select: R.S.id, rule: 'two integrals' });
 }
 /** ∫ e^(−x²) dx as √ of its square, which is one ∫∫ that goes round: the way in when the ∫ has no formula. Only
  *  where polar works it out */

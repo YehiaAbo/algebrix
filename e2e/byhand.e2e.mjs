@@ -130,7 +130,7 @@ export const tests = {
     await key('Shift+ArrowRight', 'Shift+ArrowRight');
     await until(s => s.eq === '∫ cos(x^2) d(x^2)' && s.aim === 'd(x^2)', '2x dx is d(x²), and the aim is on it');
     await key('Shift+ArrowLeft');
-    await until(s => /dx$/.test(s.eq) && /2x/.test(s.eq), 'out again');
+    await until(s => s.eq === '∫ 2 cos(x^2)x dx' && s.aim === 'x', 'out again, as it was');
     await key('Shift+ArrowRight');
     await until(s => s.eq === '∫ cos(x^2) d(x^2)', 'and under');
     await dig(h, 'cos(x^2)');

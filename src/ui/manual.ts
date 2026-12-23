@@ -88,7 +88,7 @@ const PAGES: Page[] = [
   {
     name: 'More letters, and y′', say: 'With two or more letters a derivative is partial, and z = f(x, y) is a surface. An equation with y′ in it shows its slope field: click the graph for the solution through a point.',
     lines: [
-      ['[C]+[d]', 'the slope along one letter (aim at it)'], ['[C]+[p]', 'the plane that touches it at a point'], ['[C], Applications, [a]', 'the volume under it, over a box'], ['[C]+[n]', 'the gradient'], ['[C]+[k]', 'Lagrange, with the constraint as another equation'], ['[C]+[m]', 'every partial derivative is 0'], ['[C]+[y] [p]', 'on ∫∫: the other order, or polar'],
+      ['[C]+[d]', 'the slope along one letter (aim at it)'], ['[C]+[p]', 'the plane that touches it at a point'], ['[C], Applications, [a]', 'the volume under it, over a box'], ['[C]+[n]', 'the gradient'], ['[C]+[k]', 'Lagrange, with the constraint as another equation'], ['[C]+[m]', 'every partial derivative is 0'], ['[C]+[y] [p] [l]', 'on ∫∫: the other order, polar, or one ∫ times the other'],
       ['[C]+[s] [f]', 'separate the letters, or an integrating factor'], ['[C]+[r] [g]', 'try y = e^(r x), and the general solution'],
     ], tries: ['z = 4 - x^2 - y^2', 'x^2 y + y^3', "y' = x y", "y'' - 3y' + 2y = 0"], tour: 'gradient',
   },

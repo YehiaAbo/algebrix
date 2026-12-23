@@ -20,6 +20,7 @@ describe('out of the integral it stands in', () => {
     [`int_0^inf (int_0^inf e^(-x^2) dx) e^(-y^2) dy`, X, '←', `${X} ${Y}`], [`int_0^inf e^(-y^2) int_0^inf e^(-x^2) dx dy`, X, '→', `${Y} ${X}`],
     // what holds only the outer letter stays behind
     ['int_0^1 int_0^2 x y^2 dy dx', '∫_{0}^{2} xy^2 dy', '←', '∫_{0}^{2} y^2 dy ∫_{0}^{1} x dx'], ['int_0^1 int_0^2 -x/y dy dx', '∫_{0}^{2} −x/y dy', '←', '!!'], ['int_0^1 int_1^2 (3x)/(y sqrt(x+1)) dy dx', '∫_{1}^{2} 3x/(y sqrt(x + 1)) dy', '←', '∫_{1}^{2} 3/y dy ∫_{0}^{1} x/sqrt(x + 1) dx'],
+    ['int_0^inf int_0^inf e^(-(x^2+y^2)) dx dy', '∫_{0}^{∞} e^(−(x^2 + y^2)) dx', '←', `${X} ${Y}`], ['int_0^1 int_0^2 x e^(x y + y) dx dy', '∫_{0}^{2} xe^(xy + y) dx', '←', '∫_{0}^{2} ∫_{0}^{1} xe^(xy + y) dy dx'],
     ['sum_{n=1}^9 sum_{m=1}^4 n m', 'Σ_{m=1}^{4} nm', '←', '(Σ_{m=1}^{4} m) Σ_{n=1}^{9} n'], ['5 int_0^1 int_0^2 x^2 dx dy', '∫_{0}^{2} x^2 dx', '←', '5 ∫_{0}^{2} x^2 dx ∫_{0}^{1} 1 dy'],
     // held by both letters: the two change places, and a region is cut the other way
     ['int_0^1 int_0^2 e^(x y) dy dx', '∫_{0}^{2} e^(xy) dy', '←', '∫_{0}^{2} ∫_{0}^{1} e^(xy) dx dy'], ['int_0^1 int_x^1 e^(y^2) dy dx', '∫_{x}^{1} e^(y^2) dy', '←', '∫_{0}^{1} ∫_{0}^{y} e^(y^2) dx dy'],

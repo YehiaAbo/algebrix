@@ -25,6 +25,6 @@ export function inOrder(techs: Tech[], tab: string, there: boolean) {
     if (t.group !== tab || (!there && !t.over)) continue;
     const at = ORDER[tab].indexOf(t.key || '?');
     t.at ??= at < 0 ? LAST + 1 : at;
-    if (there && !(splits && 'id'.includes(t.key))) t.push = PUSH[tab][t.key];
+    if (there && !(splits && 'id'.includes(t.key))) t.push ??= PUSH[tab][t.key];
   }
 }

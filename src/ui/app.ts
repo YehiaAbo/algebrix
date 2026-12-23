@@ -1,7 +1,7 @@
 // The App: the equations being worked on, what is aimed, and everything drawn for them. What it does is
 // in its parts (hub, keys, solving …), put on its prototype at the bottom of this file.
 
-import { ALL, Eq, Node, find, findPath, children, symbols, relOf, key, isVector, evaluate, isDiff, defsSig, DEFS } from '../engine/ast';
+import { ALL, Eq, Node, find, findPath, children, symbols, relOf, key, isVector, evaluate, isDiff, replace, defsSig, DEFS } from '../engine/ast';
 import { exactSteps } from '../engine/exact';
 import { isIdentity, isProved } from '../engine/goals';
 import { Domain } from '../engine/moves';
@@ -254,7 +254,8 @@ export class App {
     const W = $('stage').clientWidth, H = $('stage').clientHeight;
     const pad = 32;
     let S = Math.min(68, Math.max(30, W / 15)) * prefs.size;
-    const hole = this.writeIn?.hole;
+    const hole = this.writeIn?.hole, as = this.writeIn?.as;
+    if (hole && as && hole.id !== eq.id && find(eq, hole.id)) eq = replace(eq, hole.id, { ...as, id: hole.id }) as Eq;
     let lay = layout(eq, S, hole);
     if (lay.w > W - 2 * pad) { S = Math.max(22, S * (W - 2 * pad) / lay.w); lay = layout(eq, S, hole); }
     const h = lay.asc + lay.desc;

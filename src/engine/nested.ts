@@ -1,11 +1,12 @@
 // An ∫ or a Σ inside another one, pushed out of it. It comes out by itself when it can:
 // ∫ (∫ f(x) dx) g(y) dy is ∫ f(x) dx · ∫ g(y) dy, and what holds only the outer letter stays behind (∫∫ x y² dy dx is
-// ∫ y² dy · ∫ x dx). When something in it holds both letters, past the outer one is the only way out, so the two change
+// ∫ y² dy · ∫ x dx, and so is e^(−x² − y²) taken apart). When something in it holds both letters, past the outer one is the only way out, so the two change
 // places. Pushing the outer one in changes them back. Pure.
-import { Int, Node, Sum, frac, mul, neg, num } from './ast';
+import { Int, Node, Sum, cloneFresh, frac, mul, neg, num, pow } from './ast';
 import { dependsOn } from './calculus';
 import { apartFrom } from './dummy';
 import { isNum } from './small';
+import { negate } from './terms';
 
 type Nest = Int | Sum;
 /** one that adds up between two ends */
@@ -16,11 +17,15 @@ const product = (ns: Node[]): Node => (ns.length > 1 ? mul(ns) : ns[0] ?? num(1)
 const holds = (n: Node, v: string) => dependsOn(n, v);
 const endsHold = (n: Nest, v: string) => !!n.lo && !!n.hi && (holds(n.lo, v) || holds(n.hi, v));
 
-/** the factors of n, those below a bar marked */
-function pieces(n: Node, up = true): { n: Node; up: boolean }[] {
-  if (n.k === 'mul') return n.factors.flatMap(f => pieces(f, up));
-  if (n.k === 'frac') return [...(isNum(n.num, 1) ? [] : pieces(n.num, up)), ...pieces(n.den, !up)];
-  return n.k === 'neg' ? [{ n: num(-1), up: true }, ...pieces(n.arg, up)] : [{ n, up }];
+/** the factors of n, those below a bar marked; and e^(−x² − y²) as e^(−x²) and e^(−y²), when that takes both letters apart */
+function pieces(n: Node, both: (n: Node) => boolean, up = true): { n: Node; up: boolean }[] {
+  if (n.k === 'mul') return n.factors.flatMap(f => pieces(f, both, up));
+  if (n.k === 'frac') return [...(isNum(n.num, 1) ? [] : pieces(n.num, both, up)), ...pieces(n.den, both, !up)];
+  if (n.k === 'pow' && both(n.exp) && !both(n.base)) {
+    const x = n.exp, ts = x.k === 'add' ? x.terms : x.k === 'neg' && x.arg.k === 'add' ? x.arg.terms.map(negate) : [];
+    if (ts.length && !ts.some(both)) return ts.map((t, i) => ({ n: pow(i ? cloneFresh(n.base) : n.base, t), up }));
+  }
+  return n.k === 'neg' ? [{ n: num(-1), up: true }, ...pieces(n.arg, both, up)] : [{ n, up }];
 }
 function together(ps: { n: Node; up: boolean }[]): Node {
   const minus = ps.filter(p => p.n.k === 'num' && p.n.v === -1).length % 2 === 1, rest = ps.filter(p => !(p.n.k === 'num' && p.n.v === -1));
@@ -34,7 +39,7 @@ export function comesOut(W: Nest, C: Nest, rest: Node | null, toRight: boolean):
   const out = `${named(C)} out of ${W.k === 'int' && C.k === 'int' ? named(W) : sign(W)}`;
   if (!holds(C, u)) return { node: put(C, beside), label: out };
   if (endsHold(C, u)) return { error: `${ENDS_HOLD} ${sign(C)} hold ${u}, so it can't come out past ${named(W)} as it is.` };
-  const ps = pieces(C.arg), stay = ps.filter(p => holds(p.n, u)), go = ps.filter(p => !holds(p.n, u));
+  const ps = pieces(C.arg, n => holds(n, u) && holds(n, C.v)), stay = ps.filter(p => holds(p.n, u)), go = ps.filter(p => !holds(p.n, u));
   if (go.length && !stay.some(p => holds(p.n, C.v))) return { node: put({ ...C, arg: together(go) }, toRight ? [...beside, together(stay)] : [together(stay), ...beside]), label: `${out}, ${stay.length > 1 ? 'the rest stays' : 'and what is left stays'}` };
   const I = apartFrom(C, [...beside, W.lo!, W.hi!]), inner = factors(I.arg);
   return { node: { ...I, arg: { ...W, arg: product(toRight ? [...beside, ...inner] : [...inner, ...beside]) } } as Node, label: changed(W, C) };

@@ -8,7 +8,7 @@
 // Name it (b) is written the same way: the piece becomes u, r², I(t), where it stands, and under the line
 // is what that says. ↓ goes through the names it is likely to get (engine/names.ts).
 // Methods of App, kept in their own file; app.ts puts them on App.prototype.
-import { LETS, Node, find, relOf, symbols, walk } from '../engine/ast';
+import { LETS, Node, add, find, num, relOf, symbols, walk } from '../engine/ast';
 import { Named, apartAt, rewriteAs } from '../engine/general';
 import { formsFor } from '../engine/holeforms';
 import { fillLine } from '../engine/holeline';
@@ -37,6 +37,8 @@ export interface WriteIn {
   /** the line it stands on, which stays put however tall what is written gets */
   base: number;
   piece: Node;
+  /** what is written there now, as far as it can be read: brackets stand round it only when that needs them */
+  as?: Node;
   /** what it was, as the field writes it */
   was: string;
   /** what it comes to now, or why not (typing: nothing said yet) */
@@ -117,7 +119,8 @@ function liftPowers(host: HTMLElement) {
 export function fitWriteIn(this: App, tr: Transition = { quick: true }) {
   const W = this.writeIn;
   if (!W) return;
-  const host = $('writein'), size = parseFloat(host.style.fontSize) || this.stage.layout!.glyphs[0].s;
+  const host = $('writein'), size = parseFloat(host.style.fontSize) || this.stage.layout!.glyphs[0].s, tail = host.querySelector('.mf-tail')?.textContent;
+  try { const n = parseExpr(field('writein-field').value.replace(/\?/g, '1')); W.as = tail ? add([n, num(1)]) : n; } catch { /* half a word: as it was */ }
   host.style.fontSize = `${size}px`;
   // (what is still growing in is measured as big as it will be)
   const moving = host.getAnimations({ subtree: true }).filter(a => a.playState === 'running').map(a => ({ a, at: a.currentTime }));

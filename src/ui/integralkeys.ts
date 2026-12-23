@@ -12,7 +12,7 @@ import { byParts, intStep, plugBounds } from '../engine/integrate';
 import { knownIntegral } from '../engine/knownint';
 import { isErr } from '../engine/moves';
 import { toText } from '../engine/print';
-import { asOne, isRadius, otherOrder, polarFits, regionOf, squaredUp, toPolar } from '../engine/regions';
+import { asOne, asTwo, isRadius, otherOrder, polarFits, regionOf, squaredUp, toPolar } from '../engine/regions';
 import { asRectangles, eachTerm, numberOut, ownLetter } from '../engine/signs';
 import { isInf } from '../engine/small';
 import { otherAxis } from '../engine/substitutions';
@@ -84,7 +84,8 @@ export function integralWork(this: App, eq: Eq, sel: string | null, add: (tab: s
   /* one that is known, or read backwards; and what a sum or a number in it lets go of */
   if (!half) step('k', null, (e, s) => knownIntegral(e, s) ?? { error: 'It has no name.' });
   if (stuck) step('g', 'read backwards', backwardsStep);
-  step('l', 'one ∫ for each term', (e, s) => eachTerm(e, s, 'int'), { off: true });
+  const two = over && step('l', null, asTwo, { push: ['⇧←', 'the inner ∫'] });
+  step(two ? '' : 'l', 'one ∫ for each term', (e, s) => eachTerm(e, s, 'int'), two ? {} : { off: true });
   step('n', 'the number out', (e, s) => numberOut(e, s, 'int'), { off: true });
 }
 /** of an ∫ of an ∫, the one inside */
