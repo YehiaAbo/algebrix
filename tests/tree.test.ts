@@ -46,6 +46,16 @@ describe('the tree keeps every line', () => {
     expect(now(s)).toBe('x = 2');
   });
 
+  it('one step back and the same move again on the same line is no news', () => {
+    const s = start('2x + 3 = 7');
+    addStep(s, move('2x = 4'));
+    undo(s);
+    const out = { again: false };
+    addStep(s, move('2x = 4'), { out });
+    expect(out.again).toBe(false);
+    expect(treeOf(s.slots[0]).nodes.size).toBe(2);
+  });
+
   it('goto jumps to a step on another line, and the line you leave is kept', () => {
     const s = start('x + 1 = 3');
     addStep(s, move('x = 3 - 1'));

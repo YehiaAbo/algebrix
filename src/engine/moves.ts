@@ -470,6 +470,7 @@ function slide(e: Eq, sel: string | null, dir: -1 | 1): MoveResult {
     const up = at.path[at.path.length - 3], turned = { ...X, a: X.b, b: X.a };
     return { eq: up?.k === 'neg' ? replace(e, up.id, turned) : replace(e, X.id, neg(turned)), label: 'the other way round, for a minus', hints: { ...newHints(), passes: [at.node.id, (first ? X.b : X.a).id] }, factor: one, select: at.node.id };
   }
+  if (at && nests(at.node) && nests(at.parent) && at.parent.arg === at.node) return { error: dir === 1 ? 'It is inside already. ⇧← brings it out.' : 'Already at the edge.' };
   if (!at || (at.parent.k !== 'add' && at.parent.k !== 'mul')) return { error: 'Only a term in a sum or a factor in a product can slide.' };
   const list = at.parent.k === 'add' ? at.parent.terms : at.parent.factors;
   const i = list.indexOf(at.node), j = i + dir;

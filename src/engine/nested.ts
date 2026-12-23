@@ -1,7 +1,7 @@
 // An ∫ or a Σ inside another one, pushed out of it. It comes out by itself when it can:
 // ∫ (∫ f(x) dx) g(y) dy is ∫ f(x) dx · ∫ g(y) dy, and what holds only the outer letter stays behind (∫∫ x y² dy dx is
-// ∫ y² dy · ∫ x dx, and so is e^(−x² − y²) taken apart). When something in it holds both letters, past the outer one is the only way out, so the two change
-// places. Pushing the outer one in changes them back. Pure.
+// ∫ y² dy · ∫ x dx, and so is e^(−x² − y²) taken apart). When something in it holds both letters, past the outer one
+// is the only way out, so the two change places. Pushing the outer one in changes them back. Pure.
 import { Int, Node, Sum, cloneFresh, frac, mul, neg, num, pow } from './ast';
 import { dependsOn } from './calculus';
 import { apartFrom } from './dummy';

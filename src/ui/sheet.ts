@@ -109,9 +109,10 @@ export function addStep(s: Sheet, r: Checked, opts: { link?: Link | null; out?: 
     const next = line[slot.at + 1];
     if (next && key(next.eq) === k && path.every((st, i) => line[i].id === st.id)) {
       next.eq = r.eq;
+      // (one step back and forth on the same line is no news)
+      if (opts.out) opts.out.again = line !== slot.steps;
       switchLine(slot, line);
       slot.at++;
-      if (opts.out) opts.out.again = true;
       return next;
     }
   }
