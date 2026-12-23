@@ -5,7 +5,7 @@ import { At, Eq, Node, Int, Deriv, Lim, Sum, find, findPath, children, walk, rep
 import { applyMove, checked, CheckedResult, isErr } from './moves';
 import { newHints } from './simplify';
 import { writeOutDots, moreTerms, foldBack } from './series';
-import { intStep, plugBounds, quick } from './integrate';
+import { beforeRules, insideFirst, intStep, plugBounds, quick } from './integrate';
 import { toText } from './print';
 import { plugIn } from './limits';
 import { ENDS_HOLD } from './nested';
@@ -67,14 +67,18 @@ export function opensAs(e: Eq, sel: string | null): string | null {
   if (n.k === 'sum') return 'written out';
   if (n.k === 'at') return 'the bounds go in';
   if (n.k === 'lim') return `${n.v} is ${toText(n.to)}`;
+  const first = n.k === 'int' ? beforeRules(n.arg) : null;
+  if (first) return first.label;
   if (n.arg.k === 'add' && !(n.k === 'int' && !dependsOn(n.arg, n.v))) return n.k === 'int' ? 'one ∫ for each term' : 'one d/dx for each term';
   return n.k === 'deriv' ? 'one rule of it' : n.k === 'int' ? quick(n.arg, n.v)?.label ?? null : null;
 }
 
-/** one rule, nothing more: over a sum it only splits (sum rule); otherwise the rule C plays */
+/** one rule, nothing more: over a sum it only splits (sum rule), once sin² + cos² in it is 1; otherwise the rule C plays */
 function pureRule(e: Eq, T: Int | Deriv): CheckedResult {
   // (nothing in it moves with θ: it comes out whole, 1/4 − 0 of it for every θ)
   if (T.arg.k === 'add' && (T.k !== 'int' || dependsOn(T.arg, T.v))) {
+    const first = T.k === 'int' ? insideFirst(e, T) : null;
+    if (first) return first;
     const parts = T.arg.terms.map(t => (T.k === 'int' ? int(T.v, cloneFresh(t), T.lo && cloneFresh(T.lo), T.hi && cloneFresh(T.hi)) : (T.partial ? partial : deriv)(T.v, cloneFresh(t), T.dep)));
     const label = T.k === 'int' ? 'split over +: ∫(f + g) = ∫f + ∫g' : 'sum rule: (f + g)′ = f′ + g′';
     return checked(e, { eq: replace(e, T.id, add(parts)) as Eq, label, hints: newHints(), factor: () => 1, select: null, rule: 'sum rule' });

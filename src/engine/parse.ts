@@ -128,6 +128,7 @@ function dsBelow(ts: Tok[]): Tok[] {
 const UP = '(?:\\^?[({]?[23][)}]?|[²³])?', OF = `∂ ?[a-zA-Zα-ω]${UP} ?`;
 const PARTIAL = new RegExp(`^(\\(∂${UP} ?[a-zA-Zα-ω]\\)|∂${UP} ?[a-zA-Zα-ω])\\/(\\((?:${OF})+\\)|(?:${OF})+)`, 'u');
 const D_GREEK = /(?<![a-zA-Z\\])((?:d[a-zA-Z])*d)(theta|phi|psi|rho|sigma|tau|alpha|beta|gamma|lambda|omega)(?![a-zA-Z])/g;
+const last = (ts: Tok[]) => ts[ts.length - 1];
 function tokenize(src: string): Tok[] {
   const s = plain(src).replace(/\\?binom(?=\s*\()/g, 'C').replace(D_GREEK, (_, d: string, g: string) => d + GREEK[g]);
   const out: Tok[] = [];
@@ -138,7 +139,7 @@ function tokenize(src: string): Tok[] {
   while (i < s.length) {
     const c = s[i];
     // a space after a token is remembered: 4/3 π r³ reads as (4/3)·π r³
-    if (/\s/.test(c)) { const last = out[out.length - 1]; if (last) last.space = true; i++; continue; }
+    if (/\s/.test(c)) { if (last(out)) last(out).space = true; i++; continue; }
     // calculus: d/dx, d²/dx², dy/dx (= y′), \frac{d}{dx}, lim, →, ∞
     const rest = s.slice(i), prevLetter = i > 0 && LETTERISH.test(s.slice(Math.max(0, i - 2), i));
     const cal = prevLetter ? null
@@ -149,6 +150,9 @@ function tokenize(src: string): Tok[] {
     if (slope) { out.push({ t: 'id', v: slope }); i += pz![0].length; continue; }
     const par = /^(?:∂\/∂|\\frac\{\\partial\}\{\\partial ?)([a-zA-Zα-ω])\}?/.exec(rest);
     if (par) { out.push({ t: 'cmd', v: `pderiv:${par[1]}` }); i += par[0].length; continue; }
+    // u dot v, u cross v as said, and ⟨1, 2⟩ . ⟨3, 4⟩ (typed, the words turn into their sign at the space)
+    const between = out.length && last(out).t !== 'op' || /^[)}\]>⟩|]$/.test(last(out)?.v ?? '') ? /^(?:(dot|cross)(?=\s)|\.(?=\s*[<⟨]))/.exec(rest) : null;
+    if (between && (between[1] ? /\s$/.test(s.slice(0, i)) : /[>⟩]\s*$/.test(s.slice(0, i)))) { out.push({ t: 'op', v: '*', cross: between[1] === 'cross' }); i += between[0].length; continue; }
     // ∇· and ∇× (or div, curl) before plain ∇
     const vop = /^(?:(?:∇|\\nabla) ?(?:·|\\cdot|\*)|div(?![a-zA-Z]))/.exec(rest) ?? null;
     const cop = /^(?:(?:∇|\\nabla) ?(?:×|\\times)|curl(?![a-zA-Z]))/.exec(rest) ?? null;

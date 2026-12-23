@@ -37,3 +37,16 @@ describe('d/dx of both sides, by hand', () => {
   });
   it('V = πr²h is differentiated by r, not by V', () => expect(bothVar(ex('V = π r^2 h'), null)).toBe('r'));
 });
+
+describe('the differential of a rule is its name\'s: C k on f(x, y) = …', () => {
+  it.each([
+    ['f(x, y) = x y', 'df = y dx + x dy'],
+    ['f(x) = x^2', 'df = 2x dx'],
+    ['V(r, h) = pi r^2 h', 'dV = 2πrh dr + πr^2 dh'],
+    ['x(t) = cos(t)', 'dx = −sin(t) dt'],
+    // it changes with its own letters: a is held still
+    ['f(x) = a x^2', 'df = 2ax dx'],
+    // no rule, nothing held still
+    ['z = a x', 'dz = x da + a dx'],
+  ])('%s', (s, out) => { const r = differentialsBoth(ex(s)); expect(isErr(r) ? r.error : toText(r.eq)).toBe(out); });
+});

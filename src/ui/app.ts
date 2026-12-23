@@ -5,7 +5,7 @@ import { ALL, Eq, Node, find, findPath, children, symbols, relOf, key, isVector,
 import { exactSteps } from '../engine/exact';
 import { isIdentity, isProved } from '../engine/goals';
 import { Domain } from '../engine/moves';
-import { nextSign, opensAs, shiftSideways } from '../engine/levels';
+import { nextSign, opensAs, shiftSideways, shiftVertical } from '../engine/levels';
 import { parseEquation, ParseError, setRedefining, SETS } from '../engine/parse';
 import { toText } from '../engine/print';
 import { applyMove, previewMove, isErr, CheckedResult, Checked, solvedFor } from '../engine/moves';
@@ -912,7 +912,10 @@ export class App {
     }
     if (this.spot) return this.apply(this.spot.move, 1.2);
     const forms = formsFor(this.eq, this.sel), shorter = forms.find(f => pieces(f.eq) < pieces(this.eq));
-    this.refuse(unlike(this.eq) ?? (shorter ? `Shorter under Tab: ${shorter.name}.` : hasCalc(this.eq) ? 'The algebra is done. What is left is calculus: hold C.' : forms.length ? 'Nothing left to simplify. Other forms (factored, divided out…) are under Tab.' : 'Already as simple as it gets.'));
+    // calculus left: the key that goes on with it, or what stands in its way (0/0: factor and cancel, or L'Hôpital)
+    const on = shorter || !hasCalc(this.eq) ? null : shiftVertical(this.eq, null, -1), as = on && opensAs(this.eq, null);
+    const calculus = on && (!isErr(on) ? `The algebra is done. Shift + ↑ goes on${as ? `: ${as}` : ''}.` : nextSign(this.eq) ? on.error : 'The algebra is done. What is left is calculus: hold C.');
+    this.refuse(unlike(this.eq) ?? (shorter ? `Shorter under Tab: ${shorter.name}.` : calculus || (forms.length ? 'Nothing left to simplify. Other forms (factored, divided out…) are under Tab.' : 'Already as simple as it gets.')));
   }
 
   /* ---------------- the system of equations ---------------- */

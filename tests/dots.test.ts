@@ -82,3 +82,12 @@ describe('simplify gives back the Σ', () => {
     expect(isErr(r) ? r.error : toText(r.eq)).toBe('Σ_{k=1}^{500} k^2 = 5x');
   });
 });
+
+describe('a product of arrows as people write it in a line they paste', () => {
+  it.each([
+    ['<1, 2> dot <3, 4>', '⟨1, 2⟩·⟨3, 4⟩'], ['<1,2>.<3,4>', '⟨1, 2⟩·⟨3, 4⟩'], ['⟨1, 2⟩ . ⟨3, 4⟩', '⟨1, 2⟩·⟨3, 4⟩'],
+    ['<1, 2, 3> cross <0, 1, 0>', '⟨1, 2, 3⟩ × ⟨0, 1, 0⟩'], ['int_0^1 <t, 1> dot <1, t> dt', '∫_{0}^{1} ⟨t, 1⟩·⟨1, t⟩ dt'],
+    // on their own they are still letters
+    ['d dot t', 'd·t'], ['d o t + 1', 'd·ot + 1'], ['3.5x', '(7/2)x'],
+  ])('%s', (s, out) => expect(toText(parseEquation(s, true))).toBe(out));
+});

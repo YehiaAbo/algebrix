@@ -227,14 +227,16 @@ function simplifyMove(e: Eq, sel: string | null): MoveResult {
   let next: Eq, whole: Node | null = null;
   if (!target) next = eq(simplify(e.lhs, h), simplify(e.rhs, h), e.rel);
   else next = replace(e, target.id, (whole = simplify(target, h)));
-  if (folded && key(next) === key(e)) return { eq: e, label: 'back into one Σ', hints: h, factor: one, select: target?.id ?? null };
+  // (−(a/b) as (−a)/b: a change you couldn't see isn't one)
+  const same = () => key(next) === key(e) || toText(next) === toText(e);
+  if (folded && same()) return { eq: e, label: 'back into one Σ', hints: h, factor: one, select: target?.id ?? null };
   // nothing to tidy: vectors written out are dotted and crossed
   const did: string[] = [];
-  if (key(next) === key(e)) {
+  if (same()) {
     const work = (n: Node) => simplify(workedOut(n, did), h), out = target ? replace(e, target.id, work(target)) : eq(work(e.lhs), work(e.rhs), e.rel);
     if (did.length) next = out;
   }
-  if (key(next) === key(e)) return { error: unlike(target ?? e.lhs) ?? unlike(target ?? e.rhs) ?? 'Already as simple as it gets.' };
+  if (same()) return { error: unlike(target ?? e.lhs) ?? unlike(target ?? e.rhs) ?? 'Already as simple as it gets.' };
   // all of what it became stays aimed: 5r(π/4) is 5πr/4, not the top of it
   const keep = [whole?.id, target?.id].find(id => id && find(next, id)) ?? null;
   return { eq: next, label: did.length ? did[0] : said(e, next), hints: h, factor: one, select: target ? keep : null };
@@ -470,7 +472,7 @@ function slide(e: Eq, sel: string | null, dir: -1 | 1): MoveResult {
     const up = at.path[at.path.length - 3], turned = { ...X, a: X.b, b: X.a };
     return { eq: up?.k === 'neg' ? replace(e, up.id, turned) : replace(e, X.id, neg(turned)), label: 'the other way round, for a minus', hints: { ...newHints(), passes: [at.node.id, (first ? X.b : X.a).id] }, factor: one, select: at.node.id };
   }
-  if (at && nests(at.node) && nests(at.parent) && at.parent.arg === at.node) return { error: dir === 1 ? 'It is inside already. ⇧← brings it out.' : 'Already at the edge.' };
+  if (at && nests(at.node) && nests(at.parent) && at.parent.arg === at.node) return { error: dir === 1 ? 'It is inside already. Shift + ← brings it out.' : 'Already at the edge.' };
   if (!at || (at.parent.k !== 'add' && at.parent.k !== 'mul')) return { error: 'Only a term in a sum or a factor in a product can slide.' };
   const list = at.parent.k === 'add' ? at.parent.terms : at.parent.factors;
   const i = list.indexOf(at.node), j = i + dir;
@@ -922,6 +924,8 @@ export function applyBothChecked(e: Eq, text: string, others: Eq[] = []): Checke
 /** Is this equation solved for some variable? Returns that variable. */
 /** can't be 0 whatever the letters are: e^(2x), x² + 1, 2^x + 3^x. Saying "≠ 0" about these is noise. */
 export function neverZero(n: Node): boolean {
+  // (π, ln 2 and √3 − 1 are what they are)
+  if (!symbols(n).length) { const x = evaluate(n, {}); return Number.isFinite(x) && Math.abs(x) > 1e-12; }
   const nonneg = (m: Node): boolean => (m.k === 'num' && m.v >= 0) || (m.k === 'pow' && ((m.exp.k === 'num' && m.exp.v % 2 === 0) || neverZero(m))) || m.k === 'sqrt' || (m.k === 'fn' && m.name === 'abs') || (m.k === 'mul' && m.factors.every(nonneg)) || (m.k === 'add' && m.terms.every(nonneg));
   switch (n.k) {
     case 'num': return n.v !== 0;

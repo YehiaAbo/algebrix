@@ -668,15 +668,17 @@ export function bothVar(e: Eq, sel: string | null): string | null {
 /* ---------- differentials of both sides ---------- */
 
 /** d of both sides as differentials: u = x² gives du = 2x dx, x = sin θ gives dx = cos θ dθ,
- *  x² + y² = 1 gives 2x dx + 2y dy = 0. Every letter on a side brings its own d. */
-export function differentialsBoth(e: Eq): CheckedResult {
+ *  x² + y² = 1 gives 2x dx + 2y dy = 0. Every letter on a side brings its own d. A rule brings its name's,
+ *  and changes with its own letters only: f(x, y) = axy gives df = ay dx + ax dy. */
+export function differentialsBoth(line: Eq): CheckedResult {
+  const rule = relOf(line) === 'def' && line.lhs.k === 'call' ? line.lhs : null, e = rule ? eq(sym(rule.name, rule.id), line.rhs) : line;
   if (relOf(e) !== '=' && relOf(e) !== 'def') return { error: 'Take the differential of both sides of an equation (=).' };
   if (symbols(e).some(isDiff)) return { error: 'This is already in differentials.' };
   // x² = 4 is true at two values of x, so nothing changes along it: 2x dx = 0 says only dx = 0
   const [v, more] = symbols(e);
   if (v && !more && onlySome(e, v)) return { error: `This holds only at some ${v} (it is solved by particular values), so nothing in it changes with ${v}. Differentials are for letters that change together, like y = ${v}².` };
   // in the order they are written: πr²h changes with r first
-  const vars = (n: Node) => { const out = new Set<string>(); walk(n, m => { if (m.k === 'sym') out.add(m.name); }); const real = symbols(n); return [...out].filter(w => real.includes(w) && w !== 'C' && !w.endsWith('′')); };
+  const vars = (n: Node) => { const out = new Set<string>(); walk(n, m => { if (m.k === 'sym') out.add(m.name); }); const real = symbols(n); return [...out].filter(w => real.includes(w) && w !== 'C' && !w.endsWith('′') && (!rule || w === rule.name || symbols(rule.arg).includes(w))); };
   const dOf = (n: Node): Node | null => {
     const parts: Node[] = [];
     for (const w of vars(n)) {
@@ -696,7 +698,7 @@ export function differentialsBoth(e: Eq): CheckedResult {
   const ws = vars(F);
   const dF = ws.map(w => derivative(F, w));
   if (dF.some(d => !d)) return { error: 'There is no derivative rule for something in here yet.' };
-  return checked(e, {
+  return checked(line, {
     eq: next, label: 'differentials of both sides', hints: newHints(), factor: one, select: null, rule: 'differentiate both sides', implies: true,
     check: env => [[evaluate(next, env), ws.reduce((s, w, i) => s + evaluate(dF[i]!, env) * (env['d' + w] ?? NaN), 0)]],
   });

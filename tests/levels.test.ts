@@ -97,3 +97,27 @@ describe('Shift ↑ ↓ open and close', () => {
     expect(press('y = 1/x^2', 'x^2', [-1])[0]).toBe('y = x^(−2)');
   });
 });
+
+describe('what comes before the rules, in a sum too', () => {
+  it.each([
+    ['int_0^(2pi) (sin(t)^2 + cos(t)^2 + t + cos(t)) dt', '∫_{0}^{2π} (1 + t + cos(t)) dt', 'sin² + cos² = 1'],
+    ['int (3 sin(t)^2 + 3 cos(t)^2 + t) dt', '∫ (3 + t) dt', 'sin² + cos² = 1'],
+    ['int (|<cos(t), t>| + t) dt', '∫ (sqrt(cos(t)^2 + t^2) + t) dt', 'the length, as a root'],
+    ['int (sin(t)^2 + cos(2t)^2) dt', '∫ sin(t)^2 dt + ∫ cos(2t)^2 dt', 'one ∫ for each term'],
+  ])('Shift ↑ on %s, and the bar says so', (s, out, said) => {
+    const e = parseEquation(s, true), r = shiftVertical(e, null, -1);
+    expect(isErr(r) ? r.error : toText(r.eq)).toBe(out);
+    expect(opensAs(e, null)).toBe(said);
+  });
+});
+
+describe('s never spends a press on what you could not see', () => {
+  // −(sin(2t)/4) and (−sin(2t))/4 read the same
+  it.each(['[t/2 - sin(2t)/4]_{t=0}^{2pi} + [t^2/2]_{t=0}^{2pi}', 'y = x/2 - sin(2x)/4'])('%s', s => {
+    const first = shiftVertical(parseEquation('int_0^(2pi) (sin(t)^2 + t) dt', true), null, -1), opened = isErr(first) ? first : shiftVertical(first.eq, null, -1);
+    for (const e of [parseEquation(s, true), ...(isErr(opened) ? [] : [opened.eq])]) {
+      const r = applyMove('simplify', e, null);
+      if (!isErr(r)) expect(toText(r.eq)).not.toBe(toText(e));
+    }
+  });
+});

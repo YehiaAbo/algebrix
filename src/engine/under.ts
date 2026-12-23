@@ -7,7 +7,7 @@
 import { Eq, Int, Node, at, beside, dOf, evaluate, find, findPath, frac, key, mul, neg, num, replace, sym, symbols, under, walk } from './ast';
 import { dependsOn, derivative, substitute } from './calculus';
 import { prettyDerivative, plus } from './calcmoves';
-import { endOf, finish, fresh, powersOf, quick, ratNode, withKids } from './integrate';
+import { endOf, finish, fresh, powersOf, quick, ratNode, unsigned, withKids } from './integrate';
 import { Checked, CheckedResult, MoveResult, checked, isErr, sampleIn } from './moves';
 import { toText } from './print';
 import { newHints } from './simplify';
@@ -79,13 +79,6 @@ function lastIn(e: Eq, sel: string | null, far = false): { T: Int; g: Node; rest
   return null;
 }
 
-/** a constant without its minus sign, and whether it had one */
-function unsigned(c: Node): { minus: boolean; c: Node } {
-  if (c.k === 'neg') return { minus: true, c: c.arg };
-  if (c.k === 'num' && c.v < 0) return { minus: true, c: num(-c.v) };
-  if (c.k === 'frac') { const t = unsigned(c.num); if (t.minus) return { minus: true, c: { ...c, num: t.c } }; }
-  return { minus: false, c };
-}
 /** c in front of an integral, joining the product it stands in */
 function inFront(e: Eq, T: Int, c: Node, to: Node): Eq {
   if (isNum(c, 1)) return replace(e, T.id, to);
