@@ -72,7 +72,7 @@ describe('components', () => {
 
 describe('C + i on a double integral', () => {
   it('works the inner one first', () => expect(txt(intStepOf('int_0^1 int_0^2 x y dy dx'))).toBe('∫_{0}^{1} [xy^2/2]_{y=0}^{2} dx'));
-  it('refuses the outer one while the inner is there', () => expect(isErr(intStepAim('int_0^1 int_0^2 x y dy dx'))).toBe(true));
+  it('aimed at the outer one, it does the inner one: that comes first', () => { const r = intStepAim('int_0^1 int_0^2 x y dy dx'); expect(isErr(r) ? r.error : toText(r.eq)).toBe('∫_{0}^{1} [xy^2/2]_{y=0}^{2} dx'); });
 });
 
 describe('stacked indefinite integrals', () => {

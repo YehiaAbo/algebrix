@@ -1,14 +1,6 @@
 // Writing a piece another way where it stands (?): typed into the line itself, checked as you go, a ?
 // filled in, what is missing worked out, and on the whole line the next line by hand. Real keys, real focus.
-const dig = async ({ p, until }, target) => {
-  await p.evaluate(t => {
-    const a = window.algebrix, hits = [];
-    const visit = n => { if (!n || typeof n !== 'object') return; if (n.k && n.k !== 'eq' && window.toText(n) === t) hits.push(n.id); for (const v of Object.values(n)) if (Array.isArray(v)) v.forEach(visit); else if (v && typeof v === 'object' && v.k) visit(v); };
-    visit(a.eq);
-    a.select(hits[0] ?? null);
-  }, target);
-  await until(s => s.aim === target, `aimed at ${target}`);
-};
+import { dig } from './helpers.mjs';
 const type = (p, s) => p.keyboard.type(s, { delay: 15 });
 const note = p => p.evaluate(() => { const n = document.querySelector('#writein-note'); return n.hidden ? '' : n.textContent; });
 

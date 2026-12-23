@@ -23,6 +23,7 @@ import { sceneFor, Told } from '../story/pick';
 import { givensScene } from '../story/givens';
 import { calcVar } from '../engine/calcmoves';
 import { SIGNS, written } from './calcsigns';
+import { IDEAS } from './toolbox';
 import { calcForms } from './calcforms';
 import type { App } from './app';
 import { mathLabel, cardMath, roomFor, stepShown, mathProse } from './mathlabel';
@@ -506,13 +507,13 @@ function toCalc(app: App, h: Hub): Tech[] {
 const hasSign = (e: Eq) => SIGNS.some(t => written(e, t));
 /** the picture of this section, and of the card browsed or pointed at (typed: with what it was given so far) */
 function pictureOf(app: App, at: number | null, typed?: { text: string; eq: Eq }) {
-  const h = app.hub!, sec = hubSpec(app, h).sections[h.menu.section], told = toldOf(sec, at);
+  const h = app.hub!, sec = hubSpec(app, h).sections[h.menu.section], told = toldOf(sec, at, typed), name = pictured(app, sec.name, told?.key);
   // a sign that isn't in the line yet: the picture is of what it would go over
-  const G = SIGNS.includes(sec.name as never) && !written(app.eq, sec.name) ? app.ground() : null, on = G && hasSign(app.eq) ? mkEq(G.f, num(0), 'expr') : app.eq;
+  const G = SIGNS.includes(name as never) && !written(app.eq, name) ? app.ground() : null, on = G && hasSign(app.eq) ? mkEq(G.f, num(0), 'expr') : app.eq;
   // Σ and ∏ of a line without one: its first few, as many as they may be
   const few = G && told?.key !== 't' && told?.key !== 'o' && (sec.name === 'Sums' || sec.name === 'Products') ? cardsOf(sec).map(c => TECH.get(c)!).find(t => t.key === (sec.name === 'Sums' ? 's' : 'p'))?.face?.() : undefined;
   if (few) return sceneFor(sec.name, few, null, null, told, []);
-  return sceneFor(sec.name, on, on === app.eq ? app.sel : null, G?.v ?? calcVar(app.eq, null), told && typed ? { ...told, typed: typed.text, eq: typed.eq } : told, [...app.facts(), ...app.slots.flatMap(s => s.steps)].map(t => t.eq), app.steps[0]?.eq);
+  return sceneFor(name, on, on === app.eq ? app.sel : null, G?.v ?? calcVar(app.eq, null), told, [...app.facts(), ...app.slots.flatMap(s => s.steps)].map(t => t.eq), app.steps[0]?.eq);
 }
 
 /** the mouse moved over C: the card under it plays in the picture; off the cards, the one browsed is back */
@@ -532,11 +533,19 @@ function showMade(app: App, at: number | null) {
   document.querySelector('.forms.calc .hub-eg')?.replaceChildren(...app.calcEgs(sec.name, c && techMakes(TECH.get(c)!)));
 }
 
+/** the tab whose pictures a card has: an application is about the slope or about the area, an idea about the sign that is there */
+function pictured(app: App, tab: string, key?: string): string {
+  if (tab === 'Applications') return key && 'avgrynx'.includes(key) && app.ground()?.vs.length === 1 ? 'Integrals' : 'Derivatives';
+  return tab === IDEAS ? SIGNS.find(s => written(app.eq, s)) ?? tab : tab;
+}
+
 /** a card in C, as its picture needs it told */
-function toldOf(sec: Section, at: number | null): Told | null {
+function toldOf(sec: Section, at: number | null, typed?: { text: string; eq: Eq }): Told | null {
   const t = at === null ? undefined : TECH.get(cardsOf(sec)[at]);
   if (!t) return null;
-  const m = t.move && !isErr(t.move) ? t.move : null;
+  const p = t.ask?.pic?.(typed?.text ?? null), m = t.move && !isErr(t.move) ? t.move : null;
+  if (p) return { key: t.key, ...p };
+  if (typed) return { key: t.key, label: t.label, typed: typed.text, eq: typed.eq, made: techMakes(t) };
   return { key: t.key, label: m?.label ?? t.label, rule: m?.rule, eq: m?.eq, made: techMakes(t) };
 }
 

@@ -136,6 +136,8 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `limits.ts`, `leading.ts` | The moves on lim (L'Hôpital, conjugates, squeezing); the leading term near a point or far out. |
 | `integrate.ts`, `trigint.ts` | Antiderivatives a rule at a time, u-sub, by parts, bounds; the ones with trig in them. |
 | `holes.ts` | A form with ? in it filled in so that it equals the piece: numbers (least squares, then read as fractions, roots, π), one ? of any kind (undone from the outside in), several in the other letters (coefficients), an ∫ by its derivative, a matrix entry by entry. |
+| `rest.ts` | The part you know written, the rest worked out: ` + ?`, ` · ?` or `= ?` put after it, and kept only when it doesn't take back what you wrote. |
+| `opened.ts` | A piece opened up (logs, angles added, a derivative worked out, Σ and ∫ term by term), for a form in which the like terms can only be seen then. |
 | `holeline.ts` | The same for a whole line: `(x - ?)^2 = ?` for x² − 6x = 7. Any line that holds where the one above does. |
 | `holeforms.ts` | The forms a book would write a piece in, with ? where the numbers go, for the row under the write-it box. |
 | `trace.ts` | Where a piece came from: the pieces it was in each line before, for the tree to light. |
@@ -152,6 +154,8 @@ Undo plays the same step's stored `fx` backwards (`Step.fx`), so it shows the me
 | `cameback.ts` | The integral that by parts brings back (∫ eˣ sin x dx): it is an unknown on both sides, solved for. |
 | `halfway.ts` | A substitution done by hand, a piece at a time: u is named, then dx = du/g′, then what is left of x written in u. |
 | `under.ts` | A factor under the d and out again (x dx = ½ d(x²)), an integral against d(g): read off in g, its two sides traded (by parts). |
+| `apart.ts` | Shift + ← → on a term at the edge of an ∫, Σ, lim, d/dx or fraction: out with a copy of it, or into the next one just like it. |
+| `ends.ts` | Shift + ↑ ↓ on an end of a Σ or ∏: the term there falls out, or the one beside it goes back in. |
 | `backwards.ts` | An integral read backwards: an answer built from the integral's own pieces with unknown numbers, solved for. `e` turns to it when the rules get stuck or take the long way. |
 | `definite.ts`, `symmetry.ts`, `substitutions.ts`, `knownint.ts`, `swaps.ts` | Definite integrals when no rule fits: split, by symmetry, by a substitution that isn't written, along the other axis, by name; Σ and ∫ trading places. |
 | `ways.ts` | The less common ways above that apply to one ∫, limit or Σ, by name: C's cards for them (`tests/ways.test.ts` checks that every such step of `e` is one). |
@@ -224,7 +228,8 @@ A new move in C gets its picture in `pick.ts`: by its key or rule, one line that
 |---|---|
 | `keys.ts` | All mouse and key routing, the hint bar at the bottom, pasting onto the stage. |
 | `carry.ts` | The mouse's way to every move: the aimed piece (or a given, or a line of the tree) is picked up, the line opens where it is held and shows what it makes, and letting go takes the step. Over the page it goes there instead (`WorkPort` side: `over`, `drop`). |
-| `writein.ts` | Shift + I: the aimed piece (or the whole line) written another way where it stands. The layout leaves a `Hole` for it, the maths field sits in it on the line, `rewriteAs`/`nextLine` judge it, and `Transition.wrote` lands the letters from where they were typed. |
+| `writein.ts` | `?`: the aimed piece (or the whole line) written another way where it stands. The layout leaves a `Hole` for it and the maths field sits in it on the line; as you type, `rewriteAs`/`nextLine` judge it and `restOf` finds what is missing, and `Transition.wrote` lands the letters from where they were typed. |
+| `foundfield.ts` | What was found, drawn in the box itself: a value in place of each ?, the rest after the end. |
 | `ops.ts`, `general.ts` | The small box (both sides, a value, a factor …); b, p, sub in, multiply by 1, chains. |
 | `hub.ts`, `calc.ts`, `calcforms.ts`, `fnpal.ts`, `fntabs.ts` | What Tab, C and f offer (6.2); `lens.ts` plays C's picture. |
 | `calcsigns.ts` | C wide open: a card for every sign that can go over the line, what is yours to do with a d/dx, Σ, ∏ or lim, and the box on top that takes any sign typed. |
@@ -361,7 +366,8 @@ than listed, the architecture is missing something: say so instead of patching a
   and a chord in its `CHORDS` table if it gets a key.
 - **A new calculus technique (C):** an entry in `calcTechniques()` (`ui/calc.ts`) under its section; a new sign over the
   line, or a choice inside one, in `engine/signs.ts` (its card is made from it); a way to work an ∫ in `ui/integralkeys.ts`
-  (`step` or `says`, with its tab, or `IDEAS` for a trick), and its place and drawing in `ui/toolbox.ts`. `near: true` keeps its key to its own tab. What a sign is used
+  (`step` or `says`, with its tab, or `IDEAS` for a trick), and its place and drawing in `ui/toolbox.ts`. `near: true` keeps its key to its own tab. A move that can be pushed
+  by hand says so in its corner (`PUSH` there); build the push first. What a sign is used
   for (area, length, average) is an application and goes in that tab, not among the techniques.
 - **A new function family (f):** `FN_TABS` in `ui/fntabs.ts`, and its wrap in `engine/wrap.ts` if it is a new kind.
 - **A new way to do an integral or a sum:** the file of its idea in section 4, tried from `isolate.ts`'s

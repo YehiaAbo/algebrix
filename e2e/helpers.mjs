@@ -64,3 +64,15 @@ export async function helpers(p, url) {
   };
   return { p, wait, key, hold, type, state, text, until, expectEq, load, aim, countRefusals, refusals, graphSays, assert, steady };
 }
+
+/** aimed at the piece written so, however deep it is (the arrows have tests of their own; this
+ *  picks it the way a click does). nth: the one after that many others like it */
+export const dig = async ({ p, until }, target, nth = 0) => {
+  await p.evaluate(([t, nth]) => {
+    const a = window.algebrix, hits = [];
+    const visit = n => { if (!n || typeof n !== 'object') return; if (n.k && n.k !== 'eq' && window.toText(n) === t) hits.push(n.id); for (const v of Object.values(n)) if (Array.isArray(v)) v.forEach(visit); else if (v && typeof v === 'object' && v.k) visit(v); };
+    visit(a.eq);
+    a.select(hits[nth] ?? null);
+  }, [target, nth]);
+  await until(s => s.aim === target, `aimed at ${target}`);
+};

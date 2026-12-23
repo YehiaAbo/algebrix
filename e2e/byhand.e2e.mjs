@@ -1,14 +1,6 @@
 // Techniques by hand that playtests found missing: Tab + p splits a power so a quadratic form shows,
 // b names the inside, f + i undoes a fractional power, cases stay alternatives, and Tab + q takes out a factor.
-const dig = async ({ p, until }, target, nth = 0) => {
-  await p.evaluate(([t, nth]) => {
-    const a = window.algebrix, hits = [];
-    const visit = n => { if (!n || typeof n !== 'object') return; if (n.k && n.k !== 'eq' && window.toText(n) === t) hits.push(n.id); for (const v of Object.values(n)) if (Array.isArray(v)) v.forEach(visit); else if (v && typeof v === 'object' && v.k) visit(v); };
-    visit(a.eq);
-    a.select(hits[nth] ?? null);
-  }, [target, nth]);
-  await until(s => s.aim === target, `aimed at ${target}`);
-};
+import { dig } from './helpers.mjs';
 
 export const tests = {
   async 'Tab + p shows the quadratic form, b names the inside, and it factors'(h) {
@@ -171,11 +163,12 @@ export const tests = {
     const { load, key, hold, until, p, assert } = h;
     await load('int x e^x dx');
     await dig(h, '∫ xe^x dx');
-    await key('c');
+    // (yours to say with b; what a book would try is in Ideas, the last tab)
+    await key('c'); await key('ArrowLeft', 'ArrowLeft');
     const names = await p.evaluate(() => [...document.querySelectorAll('#forms .form-name, #forms .chip')].map(e => { const c = e.cloneNode(true); c.querySelectorAll('.mlabel').forEach(m => m.replaceWith(m.dataset.text)); return c.textContent; }).join(' | '));
     assert(names.includes('u = x') && names.includes('u = e^x'), `both choices of u: ${names}`);
     await key('Escape');
-    await hold('c', 'b');
+    await hold('c', 'b'); await key('Enter');
     await until(s => s.eq === 'xe^x − ∫ e^x dx', 'by parts with u = x');
   },
 
@@ -606,7 +599,7 @@ export const tests = {
     await until(s => s.eq === 'y = sqrt(x + 1) sqrt(x − 1)', 'the last factor out to the right');
   },
 
-  async 'a substitution by hand: b names the inside, C k changes the d, C x writes what is left of x'(h) {
+  async 'a substitution by hand: b names the inside, C k changes the d, and again writes what is left of x'(h) {
     const { load, key, until, type, p, assert, wait } = h;
     await load('int x sqrt(x + 1) dx');
     await dig(h, 'x + 1');
@@ -617,7 +610,7 @@ export const tests = {
     assert(await cards() > 0, 'C has something to do here (it said nothing applies)');
     await key('k');
     await until(s => s.eq === '∫ x sqrt(u) du', 'dx = du');
-    await key('c'); await wait(250); await key('x');
+    await key('c'); await wait(250); await key('k');
     await until(s => s.eq === '∫ (u − 1) sqrt(u) du', 'x = u − 1');
     // the definite one takes its ends along, in one step
     await load('int_0^3 x sqrt(x + 1) dx');
@@ -629,10 +622,10 @@ export const tests = {
   },
 
   async 'by parts twice by hand: the integral that comes back is solved for with C o'(h) {
-    const { load, hold, until } = h;
+    const { load, hold, until, key } = h;
     await load('int e^x sin(x) dx');
-    await hold('c', 'b'); await until(s => s.eq === 'e^x sin(x) − ∫ e^x cos(x) dx', 'by parts');
-    await hold('c', 'b'); await until(s => /∫ e\^x sin\(x\) dx/.test(s.eq), 'and again: it is back');
+    await hold('c', 'b'); await key('Enter'); await until(s => s.eq === 'e^x sin(x) − ∫ e^x cos(x) dx', 'by parts');
+    await hold('c', 'b'); await key('Enter'); await until(s => /∫ e\^x sin\(x\) dx/.test(s.eq), 'and again: it is back');
     await hold('c', 'o'); await until(s => s.eq === '(e^x sin(x) − e^x cos(x))/2 + C', 'solved for');
   },
 

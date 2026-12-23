@@ -58,7 +58,7 @@ export const DOMAIN_TEXT: Record<Domain, string> = { real: 'real number', positi
 /** group: its section in the C hub. ask: it needs something typed first (a limit's target, bounds, a point);
  *  makes: what that gives, shown while it is typed */
 export interface Tech {
-  key: string; label: string; ok: boolean; why?: string; run: () => void; group?: string; lead?: boolean; shortcut?: boolean; ask?: { prompt: string; hint: string; run: (text: string) => void; makes?: (text: string) => Eq | { error: string }; /** Enter with nothing said: the choice is Algebrix's */ bare?: () => void };
+  key: string; label: string; ok: boolean; why?: string; run: () => void; group?: string; lead?: boolean; shortcut?: boolean; ask?: { prompt: string; hint: string; run: (text: string) => void; makes?: (text: string) => Eq | { error: string }; /** as the picture of C is told of it, for what is typed (null: nothing yet, what fits best) */ pic?: (text: string | null) => { label: string; rule?: string } | null; /** Enter with nothing said: the choice is Algebrix's */ bare?: () => void };
   /** what it does to this equation, already worked out: drawn on its card, and played on the stage while you browse to it */
   move?: MoveResult;
   /** a new equation it adds instead (a derivative, a gradient): drawn on its card */

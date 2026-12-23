@@ -55,10 +55,10 @@ export function integralWork(this: App, eq: Eq, sel: string | null, add: (tab: s
       const text = `${free} = ${toText(at)}`, got = ownLetter(eq, T.id, text, taken), d = derivative(at, x), rest = d && tidy(frac(cloneFresh(T.arg), d));
       const easy = !!rest && toText(rest).length < toText(T.arg).length && !dependsOn(swapOut(rest, at, sym(free)), x);
       add(I, { key: 'u', label: 'this piece as a letter', shape: mkEq(sym(free), at), ...('error' in got ? { ok: false, why: got.error } : { ok: true, move: got.move }), run: () => (easy ? void this.uSubShortcut() : this.takeOwnFrom(ownLetter(this.eq, T.id, text, this.lettersInUse()))) });
-    } else says(I, 'u', 'a letter for a piece', `${free} =`, `${x}^2 + 1`, (e, s, text) => ownLetter(e, s, /=/.test(text) ? text : `${free} = ${text}`, this.lettersInUse()), uCandidate(eq, sel) ? () => void this.uSubShortcut() : undefined);
-    says(I, 's', `${x} as something`, `${x} =`, '3 sin(θ)', (e, s, text) => ownLetter(e, s, `${x} = ${text}`, this.lettersInUse()));
+    } else { const fits = uCandidate(eq, sel); says(I, 'u', 'a letter for a piece', `${free} =`, `${x}^2 + 1`, (e, s, text) => ownLetter(e, s, /=/.test(text) ? text : `${free} = ${text}`, this.lettersInUse()), fits ? { bare: () => void this.uSubShortcut(), pic: t => ({ label: t && /=/.test(t) ? t : `${free} = ${t ?? toText(fits)}` }) } : { pic: t => (t ? { label: /=/.test(t) ? t : `${free} = ${t}` } : null) }); }
+    says(I, 's', `${x} as something`, `${x} =`, '3 sin(θ)', (e, s, text) => ownLetter(e, s, `${x} = ${text}`, this.lettersInUse()), { pic: t => (t ? { label: `${x} = ${t}` } : null) });
     if (at && T.arg !== at) step(I, 'b', 'by parts, with this as u', parts, { shape: mkEq(sym('u'), at), off: true });
-    else says(I, 'b', 'by parts', 'u =', x, ownParts, () => this.apply(byParts(this.eq, this.sel), 1.1));
+    else says(I, 'b', 'by parts', 'u =', x, ownParts, { bare: () => this.apply(byParts(this.eq, this.sel), 1.1), pic: t => { const r = t ? null : byParts(eq, sel); return t ? { label: `by parts: u = ${t}`, rule: 'by parts' } : r && !isErr(r) ? { label: r.label, rule: 'by parts' } : null; } });
   }
   step(I, 'l', 'one for each term', (e, s) => eachTerm(e, s, 'int'), { near: true, off: true });
   step(I, 'n', 'the number out', (e, s) => numberOut(e, s, 'int'), { near: true, off: true });

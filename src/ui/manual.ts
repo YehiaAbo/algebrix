@@ -41,8 +41,9 @@ const PAGES: Page[] = [
     name: 'Slide things', say: 'With Shift the aimed piece itself moves, one place at a time, through whatever holds it.',
     lines: [
       ['[Shift]+[←] [→]', 'past its neighbour, then out of a bracket, a root, a power, a logarithm, an integral or a sum; the other way takes it back in'],
-      ['[Shift]+[↑] [↓]', 'across a fraction bar, a power down off a logarithm, a bound to the other end'],
-    ], tries: ['int 3x^2 dx', 'ln(x^3)', '1/x^2'], tour: 'pick',
+      ['x^2 out of ∫(x^2 + 3x) dx', 'a term goes out with an ∫ of its own; the same for a Σ, a limit, a derivative, a fraction. Push it at one just like it and they are one again'],
+      ['[Shift]+[↑] [↓]', 'across a fraction bar, a power down off a logarithm, a bound to the other end'], ['the start or the end of a Σ', 'pushed inwards lets its term out, pushed outwards takes the one beside it back in'],
+    ], tries: ['int (x^2 + 3x) dx', 'sum_(n=1)^9 n^2', 'ln(x^3)', '1/x^2'], tour: 'pick',
   },
   {
     name: 'Algebra menu', say: 'Hold Tab, or tap it to keep the menu open. It shows only what works here, already worked out. Arrows look at each one on the equation; Tab takes it.',
@@ -74,16 +75,17 @@ const PAGES: Page[] = [
     ], tries: ['x + y = 10'], tour: 'systems',
   },
   {
-    name: 'Calculus menu', say: 'Hold C, or tap it. It has a tab for each sign of calculus: put one over the line, or, when it is there, choose what to do with it. ← → go from tab to tab, and … on a card asks for your own numbers.',
+    name: 'Calculus menu', say: 'Hold C, or tap it. A tab for each sign of calculus: put the sign over the line, or, when it is there, take one of its moves. The piece you have aimed is your choice in it; with nothing aimed, you type it.',
     lines: [
-      ['[C] then [=]', 'type any sign over the line: int_0^1, d/dt, sum, lim x->0; or your own u = x^2 + 1'], ['[C]+[d]', 'the next derivative rule, or differentiate it'], ['[C]+[i] [u] [b]', 'integrate, u-substitution, by parts'], ['[C]+[p] [l]', 'plug in, L’Hôpital'], ['[C]+[h] [j] [q] [g]', 'in a limit: over the highest power, times the conjugate, as a fraction, power down'],
-      ['[C]+[l] [a]', 'its limit, or the area under it'], ['[C], Integrals', 'average height, length, volume, rectangles; on an ∫: your letter [s], your parts [w], cut it [m]'], ['[C], Sums', 'Σ of it, a power series, Taylor about a point; on a Σ: count from another number [a], cut it [q]'], ['[C]+[k] [r] [t]', 'known sum, ratio test, Taylor'], ['[C]+[x]', 'write a sum out'], ['[C]+[m]', 'where the slope is 0'], ['[C]+[n] [y]', 'on an equation: Newton’s method from a guess, or the curve it crosses 0 on'],
+      ['[C] then [=]', 'type any sign over the line: int_0^1, d/dt, sum, lim x->0; or your own u = x^2 + 1'], ['[C]+[d] [i]', 'the next rule of a derivative, of an integral; or put one over the line'], ['[C]+[u] [s] [b]', 'in an integral: a letter for a piece, x as something, by parts. Enter alone takes the usual choice'],
+      ['[C]+[l] [n]', 'one ∫ for each term, the number out'], ['[C]+[.] [+] [?]', 'top and bottom times something, add and take away, or what is inside in your own form'], ['[C]+[m] [r] [j]', 'an integral with ends: cut in two, read from the other end, its ends swapped'], ['[C]+[p] [l]', 'in a limit: plug in, L’Hôpital'],
+      ['[C]+[x] [f] [l] [a] [q]', 'in a sum: write it out, the first or last term out, count from another number, cut it'], ['Ideas', 'the last tab: what a book would try on this one'], ['Applications', 'with no sign there yet: tangent, slope at a point, critical points, average, length, volume, rectangles'], ['⇧← in a corner', 'the same move by hand: aim at the piece and push it'],
     ], tries: ['d/dx x^2 sin(x)', 'lim x->0 sin(x)/x', 'int x^2 ln(x) dx', 'sum_{n=1}^inf 1/n^2'], tour: 'derivatives',
   },
   {
     name: 'More letters, and y′', say: 'With two or more letters a derivative is partial, and z = f(x, y) is a surface. An equation with y′ in it shows its slope field: click the graph for the solution through a point.',
     lines: [
-      ['[C]+[d]', 'the slope along one letter (aim at it)'], ['[C]+[p]', 'the plane that touches it at a point'], ['[C]+[a]', 'the volume under it, over a box'], ['[C]+[n]', 'the gradient'], ['[C]+[k]', 'Lagrange, with the constraint as another equation'], ['[C]+[m]', 'every partial derivative is 0'], ['[C]+[y] [p]', 'on ∫∫: the other order, or polar'],
+      ['[C]+[d]', 'the slope along one letter (aim at it)'], ['[C]+[p]', 'the plane that touches it at a point'], ['[C], Applications, [a]', 'the volume under it, over a box'], ['[C]+[n]', 'the gradient'], ['[C]+[k]', 'Lagrange, with the constraint as another equation'], ['[C]+[m]', 'every partial derivative is 0'], ['[C]+[y] [p]', 'on ∫∫: the other order, or polar'],
       ['[C]+[s] [f]', 'separate the letters, or an integrating factor'], ['[C]+[r] [g]', 'try y = e^(r x), and the general solution'],
     ], tries: ['z = 4 - x^2 - y^2', 'x^2 y + y^3', "y' = x y", "y'' - 3y' + 2y = 0"], tour: 'gradient',
   },

@@ -28,7 +28,8 @@ Every line holds on messy input too (divergent integrals, pieces with no value, 
 - [ ] **Space:** jump labels, one letter aims anywhere.
 - [ ] **Arrows:** ← → siblings, ↑ grow, ↓ shrink; on a fraction ↓ top, ↓ again bottom.
 - [ ] **Ctrl + ← →:** grow the highlight on that side; let go and it stays.
-- [ ] **Shift + ← →:** reorder a term; slide a factor out or in one level per press (fraction, √, power, |…|, ln, ∫, Σ, d/dx, lim; d/dt into ∫ is Leibniz).
+- [ ] **Shift + ← →:** reorder a term; slide a factor out or in one level per press (fraction, √, power, |…|, ln, ∫, Σ, d/dx, lim; d/dt into ∫ is Leibniz); a term past the edge of an ∫, Σ, lim, d/dx or fraction takes a copy of it along, and goes back in the same way.
+- [ ] **Shift + ↑ ↓:** across a bar, a power off a log and back, a bound to the other end; an end of a Σ lets a term out or takes one in; a whole Σ, ∫ or d/dx opens one step.
 - [ ] **Mouse:** click aims; a box takes part of a side. The aimed piece, a given and another equation in the tree can be dragged to where they go; the line shows what it makes before it is let go.
 - [ ] **m:** move it across (a term subtracts, a factor divides, a bottom multiplies, a power or function is undone).
 - [ ] **x:** swap sides.
@@ -58,6 +59,9 @@ Every line holds on messy input too (divergent integrals, pieces with no value, 
 
 - General moves first: "if you remove a technique’s shortcut, can you still carry it out comfortably?" Shortcuts stay, right next to the general move, as chains of it. "everything should be to the general case and not hyper specific when not necessary".
 - Do not do the thinking: Algebrix executes the user's reasoning.
+- Push before pick (2026-11-23, "it lets you feel the math"): a move that has a direction is a push on the aimed piece first, and a card second; the card says the push in its corner.
+- A menu shows only what applies (2026-11-28), never a greyed card; the key of what is left out still says why. Every card plays its move on the line while you are on it, and no menu covers the line.
+- What you changed stays aimed (2026-11-26); with nothing aimed, what the step leaves to do is.
 - No pop-ups: "the equation should just resist and make that noise, if you want an error put it at the bottom".
 - No auto-simplify: highlight what could simplify, one key takes it.
 - Single, familiar keys; no Shift for common moves; few binds; hubs are chords (hold a key + a key).

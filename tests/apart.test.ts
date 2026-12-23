@@ -42,3 +42,10 @@ describe('what a push did before, it still does', () => {
   it('a factor goes under the d', () => expect(pushed('int x cos(x^2) dx', 'x', '→')).toMatch(/d/));
   it('an ∫ that only adds up as one is not taken apart', () => expect(pushed('int_1^inf (1/x - 1/(x+1)) dx', '1/x', '←')).toMatch(/^!!/));
 });
+
+describe('all of ∫∫ aimed', () => {
+  it('C i does the inside one', async () => {
+    const { intStep } = await import('../src/engine/integrate'), e = parseEquation('int_0^1 int_0^y x dx dy', true), r = intStep(e, e.lhs.id);
+    expect(isErr(r) ? r.error : toText(r.eq)).toBe('∫_{0}^{1} [x^2/2]_{x=0}^{y} dy');
+  });
+});

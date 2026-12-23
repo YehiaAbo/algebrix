@@ -578,10 +578,19 @@ Added 2026-12-08 from the project notes and the commit log; each round's details
     beside Σ 1/n²). A sign that is in the line has the choices in it that are yours: u, parts, where to cut, where to start.
     A card too long for its line is drawn over f(x), as a book has it, and the box says it in full. The old keys are where
     they were and work from every tab; a new card's key is its own tab's. The picture is a tile beside the cards now.
-  - *C's tabs are techniques, not applications* (12-22 23:33, on seeing the cards above: "you are finding the curve, avg,
-    around the x axis, I meant techniques there and stuff to do the integral, how to move it around, not do special problems
-    on it"). A tab is a bench now: a row for each kind of move, its name in front (Work it out, Substitute, By parts,
-    Rewrite it, Move it), and on every row a card that is yours to fill in. The same moves are there over a line with no
-    sign yet; taking one puts the sign first. Area, length, average, tangent and the rest have a last tab of their own.
-    The picture is not on a bench: the rows need its place, and each card draws its own result.
+  - *C is a toolbox* (12-22 23:33, on seeing the cards above: "you are finding the curve, avg, around the x axis, I meant
+    techniques there and stuff to do the integral, how to move it around, not do special problems on it"; and at the first
+    answer to that, rows of worked-out results, "do you remember our philosophies building this?"). Each tab has the few
+    general moves of its sign, always in the same order under the same keys, each card drawn as the move (u = □) and never as
+    its result (`ui/toolbox.ts`). The choice in it is yours: the piece you have selected, or what you type; Enter alone takes
+    the usual one. What a book would try is in Ideas, what a sign is used for in Applications: the last two tabs.
+  - *Write it with ?* (`engine/rest.ts`, `ui/foundfield.ts`). The user: "the move where you want it in a form but you dont
+    know the other terms around is a really good feature, it should be like a staple, and really intuitive, fast and very
+    expressible to use". ? opens the aimed piece (chosen on a card; the manual moved to F1). You write the part you know and
+    what is missing stands after it as you type; a ? inside shows its value in its place; Tab makes it yours to type on.
+  - *The smaller philosophies* (12-23 03:44: "all the smaller philosophies that I always yapped with you about"). The new C
+    held up against them broke three. It showed greyed cards: gone, their keys still say why. By parts and u left nothing
+    aimed: what a step leaves to do is aimed now. It was all cards: a term is pushed out of an ∫, a Σ, a limit, a d/dx or a
+    fraction with a sign of its own, and back in (`engine/apart.ts`), an end of a Σ lets a term out (`engine/ends.ts`), and
+    a card whose move is a push says so in its corner.
   - *Parked by the user:* hand signs or writing in the air ("too ambitious yet").

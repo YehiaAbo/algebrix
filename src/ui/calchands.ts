@@ -21,10 +21,10 @@ export function hands(app: App, eq: Eq, sel: string | null, add: (tab: string, t
       add(tab, { key: k, label: label ?? (ok ? r.label : 'work it out'), ok, ...(ok ? { move: r } : { why: r.error }), run: () => (tidies ? app.applyTidy(go(app.eq, app.sel), pitch) : app.apply(go(app.eq, app.sel), pitch)), ...more });
       return ok;
     },
-    /** bare: what Enter alone does */
-    says(tab: string, k: string, label: string, prompt: string, hint: string, go: (e: Eq, sel: string | null, text: string) => Own, bare?: () => void) {
+    /** bare: what Enter alone does. pic: how the picture is told of it */
+    says(tab: string, k: string, label: string, prompt: string, hint: string, go: (e: Eq, sel: string | null, text: string) => Own, { bare, pic }: { bare?: () => void; pic?: NonNullable<Tech['ask']>['pic'] } = {}) {
       add(tab, { key: k, near: true, here: true, label, ok: true, run: () => {}, ask: {
-        prompt, hint: `like ${hint}`, ...(bare ? { bare } : {}),
+        prompt, hint: `like ${hint}`, ...(bare ? { bare } : {}), ...(pic ? { pic } : {}),
         makes: text => { const r = go(eq, sel, text); return 'error' in r ? r : 'move' in r ? r.move.eq : r.eq; },
         run: text => { const r = go(app.eq, app.sel, text); if ('error' in r) return app.refuse(r.error); app.takeOwn('move' in r ? r : { move: r }); },
       } });

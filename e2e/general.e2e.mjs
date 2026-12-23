@@ -1,15 +1,6 @@
 // The general moves by keyboard: b names a piece, p puts in a value, hold Tab + n subs in, and
 // C does calculus to both sides. Techniques done by hand with them, no shortcut.
-/** aim at a piece deep inside (the arrows have tests of their own; this picks it the way a click does) */
-const dig = async ({ p, until }, target, nth = 0) => {
-  await p.evaluate(([t, nth]) => {
-    const a = window.algebrix, hits = [];
-    const visit = n => { if (!n || typeof n !== 'object') return; if (n.k && n.k !== 'eq' && window.toText(n) === t) hits.push(n.id); for (const v of Object.values(n)) if (Array.isArray(v)) v.forEach(visit); else if (v && typeof v === 'object' && v.k) visit(v); };
-    visit(a.eq);
-    a.select(hits[nth] ?? null);
-  }, [target, nth]);
-  await until(s => s.aim === target, `aimed at ${target}`);
-};
+import { dig } from './helpers.mjs';
 
 export const tests = {
   async 'Alt ↑ ↓ on a number of the problem changes it and every step after it follows; undo has the old problem, redo the new one'(h) {

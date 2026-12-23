@@ -50,7 +50,7 @@ export function toolsOf(tab: string, x: string, ends: boolean): [string, Eq | nu
 /** every card of this tab put in its place in the box, and the rest with the ideas. there: the sign is in the line (else
  *  the cards that put one over it stand in front, as they are) */
 export function intoBox(techs: Tech[], tab: string, x: string, ends: boolean, there: boolean) {
-  const tools = toolsOf(tab, x, ends), sum = techs.some(t => t.group === tab && t.ok && t.key === (tab === 'Integrals' ? 'l' : 's') && (tab === 'Integrals' || tab === 'Derivatives'));
+  const tools = toolsOf(tab, x, ends), splits = techs.some(t => t.group === tab && t.ok && t.key === (tab === 'Integrals' ? 'l' : 's') && (tab === 'Integrals' || tab === 'Derivatives'));
   for (const t of techs) {
     if (t.group !== tab || (!there && !t.over)) continue;
     const at = tools.findIndex(([k]) => k === t.key);
@@ -58,6 +58,6 @@ export function intoBox(techs: Tech[], tab: string, x: string, ends: boolean, th
     t.at = at;
     t.shape ??= tools[at][1] ?? undefined;
     // (pushed over a sum, an ∫ or a d/dx only splits, which is the card beside it)
-    if (there && !(sum && 'id'.includes(t.key))) t.push = PUSH[tab]?.[t.key];
+    if (there && !(splits && 'id'.includes(t.key))) t.push = PUSH[tab]?.[t.key];
   }
 }

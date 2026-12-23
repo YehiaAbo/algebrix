@@ -1,4 +1,5 @@
 // The calculus hub (C): a rule at a time, limits that resist, and C released closes it.
+import { dig } from './helpers.mjs';
 export const tests = {
   async 'C shows the rule that fits, and d takes it'({ load, p, key, hold, until, assert, wait }) {
     await load('d/dx x^2 sin(x)');
@@ -28,7 +29,7 @@ export const tests = {
     await key('Enter');
     await until(s => s.eq === 'z = 2 − 2(x − 1) − 2(y − 1)', 'the plane that touches it at (1, 1)');
     await load('z = 4 - x^2 - y^2');
-    await key('c'); await wait(200); await key('a'); await wait(150); await type('0, 1, 0, 1'); await key('Enter');
+    await key('c'); await wait(200); await key('ArrowLeft', 'a'); await wait(150); await type('0, 1, 0, 1'); await key('Enter');
     await until(s => s.eq.startsWith('∫_{0}^{1} ∫_{0}^{1}'), 'the volume over the box');
     await key('e'); await until(s => s.eq === '10/3', 'worked out', 15000);
   },
@@ -53,6 +54,7 @@ export const tests = {
     assert(await say() === '', 'nothing plays by itself');
     const at = async k => { const r = await p.evaluate(k => { const b = [...document.querySelectorAll('.pal-items [data-i]')].find(b => b.textContent[0] === k).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }, k); await p.mouse.move(r[0] - 6, r[1], { steps: 3 }); await p.mouse.move(...r, { steps: 3 }); await wait(400); };
     await at('n'); assert(/gradient/.test(await say()), 'the gradient');
+    await key('ArrowLeft'); await wait(300);
     await at('m'); assert(/level/.test(await say()), 'then where it is level');
   },
 
@@ -94,7 +96,7 @@ export const tests = {
 
   async 'u-substitution is a chain: name u, its differentials, sub them in; e puts x back'({ load, hold, key, until, p, assert }) {
     await load('int 2x cos(x^2) dx');
-    await hold('c', 'u');
+    await hold('c', 'u'); await key('Enter');
     await until(s => s.eq === '∫ cos(u) du' && s.slots === 2, 'the integral in u, u = x² beside it', 6000);
     const side = await p.evaluate(() => window.algebrix.slots[1].steps.map(s => s.eq).length);
     assert(side === 2, `u = x², then du = 2x dx, in equation 2: ${side} steps`);
@@ -172,7 +174,7 @@ export const tests = {
     await key('c'); await wait(150);
     const tabs = () => p.evaluate(() => [...document.querySelectorAll('#forms .pal-tab')].map(t => t.textContent + (t.classList.contains('on') ? '*' : '')));
     const t0 = await tabs();
-    assert(t0.join() === 'Derivatives*,Integrals,Sums,Products,Limits', `the five, Derivatives open: ${t0}`);
+    assert(t0.join() === 'Derivatives*,Integrals,Sums,Products,Limits,Applications', `the five, Derivatives open, and what they are for: ${t0}`);
     await key('ArrowRight');
     assert((await tabs()).includes('Integrals*'), `→ moves to Integrals: ${await tabs()}`);
     for (let i = 0; i < 3; i++) await key('ArrowRight');
@@ -191,7 +193,7 @@ export const tests = {
   },
   async 'C puts any sign over the line: a card of a tab, or typed after =, drawn as it is typed'({ load, p, key, type, until, assert, wait, countRefusals, refusals }) {
     const over = async (line, keys, text, want, why) => { await load(line); await key('c'); await wait(80); for (const k of keys) await key(k); if (text) { await wait(40); await type(text); await wait(80); await key('Enter'); } await until(s => s.eq === want, why); };
-    await over('x^2', ['ArrowRight', 'v'], '0, 2', '(1/2) ∫_{0}^{2} x^2 dx', 'the average height, its ends asked for');
+    await over('x^2', ['ArrowLeft', 'v'], '0, 2', '(1/2) ∫_{0}^{2} x^2 dx', 'the average height, its ends asked for');
     await over('x^2', ['ArrowRight', 'ArrowRight', 's'], '1, n', 'Σ_{k=1}^{n} k^2', 'a sum of it, counted by k');
     await over('x^2', ['ArrowRight', 'ArrowRight', 'ArrowRight', 'w'], '', '∏_{k=1}^{∞} k^2', 'a product of it');
     await over('x^2 + 1', ['='], '2pi int_0^1 x', '2π ∫_{0}^{1} x(x^2 + 1) dx', 'an integral typed around it');
@@ -199,17 +201,17 @@ export const tests = {
     await over('x^2 + 1', ['='], 'd^2/dx^2', 'd/dx(d/dx(x^2 + 1))', 'd²/dx² typed');
     await over('x^2 + y^2 = 25', ['='], 'd/dt', 'd/dt(x^2 + y^2) = d/dt(25)', 'both sides of an equation');
     // a key of another tab says where it is, and what can't be read says why with the box still open
-    await load('x^2'); await key('c'); await wait(80); await countRefusals(); await key('r');
-    assert(await refusals() === 1 && await p.evaluate(() => !document.getElementById('forms').hidden), 'r is in Integrals: said, and C stays');
+    await load('x^2'); await key('c'); await wait(80); await countRefusals(); await key('v');
+    assert(await refusals() === 1 && await p.evaluate(() => !document.getElementById('forms').hidden), 'v is in Applications: said, and C stays');
     await key('='); await type('lim h->0'); await wait(80);
     assert(await p.evaluate(() => document.getElementById('calc-note').classList.contains('bad')), 'there is no h in x²');
     await key('Escape'); await key('Escape'); await until(s => s.mode === 'solve', 'Esc closes the box, then C');
   },
   async 'inside an ∫ or a Σ the choices are yours: your u, your parts, where it is cut, where it starts'({ load, key, type, until, wait, assert, state }) {
     const own = async (line, keys, text, want, why) => { await load(line); await key('c'); await wait(80); for (const k of keys) await key(k); if (text) { await wait(40); await type(text); await wait(80); await key('Enter'); } await until(s => s.eq === want || s.all?.includes(want), why); };
-    await own('int x (x^2+1)^5 dx', ['s'], 'x^2+1', '∫ u^5/2 du', 'your own u');
+    await own('int x (x^2+1)^5 dx', ['u'], 'x^2+1', '∫ u^5/2 du', 'your own u');
     await own('int_0^1 x (x^2+1)^5 dx', ['='], 'w = x^2+1', '∫_{1}^{2} w^5/2 dw', 'typed in the box, its ends too');
-    await own('int x^2 e^x dx', ['w'], 'x^2', 'x^2e^x − ∫ 2xe^x dx', 'by parts with your u');
+    await own('int x^2 e^x dx', ['b'], 'x^2', 'x^2e^x − ∫ 2xe^x dx', 'by parts with your u');
     await own('int_0^3 x^2 dx', ['m'], '1', '∫_{0}^{1} x^2 dx + ∫_{1}^{3} x^2 dx', 'cut in two');
     await own('sum_{n=2}^∞ 1/n^2', ['a'], '1', 'Σ_{n=1}^{∞} 1/((n + 1)^2)', 'counted from 1');
     await own('sum_{n=1}^∞ 1/n^2', ['q'], '3', 'Σ_{n=1}^{3} 1/(n^2) + Σ_{n=4}^{∞} 1/(n^2)', 'cut after 3');
@@ -274,14 +276,16 @@ export const tests = {
     const still = await look();
     assert(still.startsWith('drawn'), 'the area is there before anything is chosen');
     assert(await says() === '', 'and says nothing yet');
-    await key('ArrowDown'); await wait(1500);
+    await key('ArrowDown', 'ArrowRight', 'ArrowRight'); await wait(1500);
     const box = await look();
     assert(box !== still && box.startsWith('drawn'), 'by parts changes the picture');
     assert((await says()).includes('box'), `and says what it does: ${await says()}`);
-    await key('ArrowDown'); await wait(1300);
-    assert((await says()).includes('height'), `the next card plays its own: ${await says()}`);
-    await key('Escape');
+    await key('Escape'); await key('Escape');
     await until(s => s.mode === 'solve' && s.eq.startsWith('∫'), 'Escape puts the integral back');
+    await load('int 2x cos(x^2) dx');
+    await key('c'); await wait(200); await key('ArrowDown'); await wait(1300);
+    assert((await says()).includes('along u'), `another card plays its own: ${await says()}`);
+    await key('Escape'); await key('Escape'); await until(s => s.mode === 'solve', 'and out');
     // a system: its lines, and a row operation turning one of them
     await load('[1 2 | 5; 3 4 | 6]');
     await key('c'); await wait(600);
@@ -289,5 +293,34 @@ export const tests = {
     await key('s');
     await until(s => s.mode === 'solve', 'its key takes the step');
     assert(await p.evaluate(() => document.getElementById('forms').hidden), 'and the menu goes with its picture');
+  },
+  async 'C shows only what applies, and its key still says why'({ load, p, key, assert, wait, countRefusals, refusals }) {
+    await load('int x sqrt(x + 1) dx');
+    await key('c'); await wait(200);
+    const seen = await p.evaluate(() => { const bs = [...document.querySelectorAll('#forms .pal-items [data-i]')]; return { keys: bs.map(b => b.querySelector('kbd')?.textContent).join(''), off: bs.filter(b => b.classList.contains('off')).length }; });
+    assert(seen.off === 0 && !/[ln]/.test(seen.keys), `no card that can't be used: ${JSON.stringify(seen)}`);
+    await countRefusals(); await key('n');
+    assert(await refusals() === 1 && await p.evaluate(() => /number/.test(window.algebrix.message.text) && !document.getElementById('forms').hidden), 'n says there is no number to take out, and C stays');
+  },
+  async 'what a step leaves to do stays aimed: by parts, a u, L’Hôpital'({ load, key, wait, p, assert, until }) {
+    const aimed = () => p.evaluate(() => { const a = window.algebrix; let k = null; const go = n => { if (n && typeof n === 'object') { if (n.id === a.sel) k = n.k; for (const v of Object.values(n)) Array.isArray(v) ? v.forEach(go) : go(v); } }; go(a.eq); return k; });
+    await load('int x cos(x) dx'); await key('c'); await key('b'); await key('Enter'); await until(s => s.eq === 'x sin(x) − ∫ sin(x) dx', 'by parts'); assert(await aimed() === 'int', `the ∫ that is left: ${await aimed()}`);
+    await load('int 2x cos(x^2) dx'); await key('c'); await key('u'); await key('Enter'); await until(s => s.eq === '∫ cos(u) du', 'in u', 6000); await wait(200); assert(await aimed() === 'int', `the ∫ in u: ${await aimed()}`);
+    await load('lim x->0 (1 - cos(x))/x^2'); await key('c'); await key('l'); await until(s => s.eq === 'lim_{x→0} sin(x)/(2x)', 'once'); assert(await aimed() === 'lim', 'the limit that is left');
+    await load('int_0^2 (x^2 + 3x) dx'); await key('e'); await until(s => s.eq === '26/3', 'e to the end', 9000);
+  },
+  async 'a card with a push in its corner is that push: the same line both ways'(h) {
+    const { load, key, wait, p, until, assert, state } = h;
+    const PUSH = [['int_0^2 (x^2 + 3x) dx', 'l', 'x^2', 'Shift+ArrowLeft'], ['int_0^2 5x^2 dx', 'n', '5', 'Shift+ArrowLeft'], ['int_0^2 x^2 dx', 'j', '0', 'Shift+ArrowUp'], ['int_0^2 x^2 dx', 'i', '∫_{0}^{2} x^2 dx', 'Shift+ArrowUp'],
+      ['sum_(n=1)^9 (n^2 + n)', 's', 'n^2', 'Shift+ArrowLeft'], ['sum_(n=1)^9 n^2', 'f', '1', 'Shift+ArrowUp'], ['sum_(n=1)^9 n^2', 'l', '9', 'Shift+ArrowDown'], ['sum_(n=1)^9 n^2', 'x', 'Σ_{n=1}^{9} n^2', 'Shift+ArrowUp'],
+      ['d/dx (x^2 + sin(x))', 's', 'sin(x)', 'Shift+ArrowRight'], ['lim x->2 (x^2 + 3x)', 's', 'x^2', 'Shift+ArrowLeft']];
+    for (const [line, card, piece, push] of PUSH) {
+      await load(line); await key('c'); await wait(100);
+      const arrow = await p.evaluate(k => [...document.querySelectorAll('#forms .pal-items [data-i]')].find(b => b.querySelector('kbd')?.textContent === k)?.querySelector('.by-hand')?.textContent, card);
+      assert(arrow === '⇧' + { Left: '←', Right: '←', Up: '↑', Down: '↓' }[push.slice(11)], `${line}: the corner of ${card} says ${arrow}`);
+      await key(card); await until(s => s.eq !== '' && s.mode === 'solve', 'taken'); await wait(150); const by = (await state()).eq;
+      await load(line); await dig(h, piece); await key(push); await wait(150); const pushed = (await state()).eq;
+      assert(by === pushed, `${line}: C ${card} gives ${by}, the push ${pushed}`);
+    }
   },
 };

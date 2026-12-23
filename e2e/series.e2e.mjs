@@ -114,10 +114,12 @@ export const tests = {
     await until(s => s.mode === 'solve', 'Esc closes it');
   },
 
-  async 'C hub cards draw their maths'({ p, load, aim, until, assert, wait, key }) {
+  async 'C hub cards draw their maths, also in their names'({ p, load, aim, until, assert, wait, key }) {
     await load('S = sum_{k=1}^{n} k');
     await aim('Σ_{k=1}^{n} k');
     await p.keyboard.down('c'); await wait(200);
+    assert(await p.evaluate(() => [...document.querySelectorAll('#forms .pal-items [data-i]')].every(b => b.querySelector('.mini'))), 'every card is maths');
+    await key('ArrowLeft', 'ArrowLeft', 'ArrowLeft'); await wait(150);
     const n = await p.evaluate(() => document.querySelectorAll('#forms .mlabel').length);
     await p.keyboard.up('c');
     assert(n > 0, 'some labels in the hub are drawn as maths');

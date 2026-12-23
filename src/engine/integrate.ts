@@ -369,7 +369,12 @@ export function intStep(e: Eq, sel: string | null): CheckedResult {
   if (!T) return { error: 'No integral here.' };
   if (dOf(T)) return readOff(e, T) ?? { error: `What is beside d(${toText(dOf(T)!.arg)}) isn't one rule in it. x trades the two (by parts), Shift + ← brings it out of the d.` };
   const ftc = !T.lo && T.arg.k === 'deriv' && T.arg.v === T.v && !T.arg.partial;
-  if (holdsCalc(T) && !ftc) return { error: 'Work out what is inside the integral first.' };
+  if (holdsCalc(T) && !ftc) {
+    // aimed at all of ∫∫: the inside one is the one to do
+    let inner: Node | null = null;
+    walk(T.arg, n => { if (!inner && n.k === 'int' && !holdsCalc(n)) inner = n; });
+    return inner ? intStep(e, (inner as Node).id) : { error: 'Work out what is inside the integral first.' };
+  }
   if (!(T.lo && T.hi) && findPath(e, T.id)?.some(n => n !== T && n.k === 'int' && n.lo && n.hi)) return { error: 'The inside integral has no bounds, so its + C would end up inside the outer one. Give it bounds too.' };
   const v = T.v, def = !!(T.lo && T.hi);
   const tied = tiedIn(e, T);
