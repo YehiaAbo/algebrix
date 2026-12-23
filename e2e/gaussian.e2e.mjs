@@ -83,6 +83,23 @@ export const tests = {
     await until(s => s.eq === '∫_{0}^{1} y^2 dy', 'the letter an ∫ runs over is only a name');
   },
 
+  async 'x + 1/x = 3, find x³ + 1/x³: cubed, multiplied out, and the first line put to use where it hides'(h) {
+    const { load, key, hold, type, until, p, assert } = h;
+    await load('x + 1/x = 3');
+    await key('f', 'u');
+    await until(s => s.eq === '(x + 1/x)^3 = 3^3', 'cubed');
+    await key('ArrowRight');
+    await hold('Tab', 'x');
+    await until(s => s.eq === 'x^3 + 3x + 3/x + 1/(x^3) = 3^3', 'multiplied out, no fraction left over a sum');
+    await dig(h, '3x');
+    await key('Control+ArrowRight');
+    await until(s => s.aim === '3x + 3/x', 'both of them');
+    await key('?'); await type('9'); await h.wait(300);
+    assert(/x \+ 1\/x = 3/.test(await p.evaluate(() => [...document.querySelectorAll('#writein-note .mlabel')].map(m => m.dataset.text).join(' '))), 'and why it is 9 stands beside it');
+    await key('Enter');
+    await until(s => s.eq === 'x^3 + 9 + 1/(x^3) = 3^3', '9 for 3(x + 1/x)');
+  },
+
   async '↓ goes to what is under the ∫, and C, Tab and b answer at once on the heavy ones'({ load, key, until, p, assert }) {
     await load(PLANE);
     await key('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');

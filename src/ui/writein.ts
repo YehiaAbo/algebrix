@@ -16,7 +16,8 @@ import { fillHoles, unknownsIn } from '../engine/holes';
 import { nextLine } from '../engine/judge';
 import { toLatex } from '../engine/latex';
 import { Checked, isErr } from '../engine/moves';
-import { parseEquation } from '../engine/parse';
+import { parseEquation, parseExpr } from '../engine/parse';
+import { worthBy } from '../engine/givens';
 import { toText } from '../engine/print';
 import { restOf, restOfLine } from '../engine/rest';
 import type { Glyph, Hole } from '../render/layout';
@@ -57,6 +58,8 @@ interface Written {
   values: Node[]; names: (string | null)[]; put: string[];
   /** what goes after the end (LaTeX) */
   tail: string;
+  /** the fact it is so by, when it isn't always */
+  since?: string;
   /** true, but it says little, or a new letter may be the start of a name (s for sin): shown only once the hand rests */
   dull?: boolean;
   /** b: the name, and what it stands for */
@@ -191,6 +194,9 @@ export function readWriteIn(this: App): NonNullable<WriteIn['now']> {
   // a name on the side (t = x + 1/x) stands for something, so only the check itself knows
   const at = unsure ? null : [...LETS.keys()].some(l => text.includes(l)) ? null : apartAt(piece, text);
   const r = unsure || at ? null : as(text);
+  // 3 for x + 1/x is so because of what else is known: another line, the page, or the line this one began with
+  const by = at || (r && isErr(r)) ? this.knownBy(piece, text) : null;
+  if (by) return { ...none, ...by };
   // (∫ x eˣ dx written as x eˣ − eˣ is so but for its C)
   const c = r && !isErr(r) && piece.k === 'int' ? restOf(piece, text, here) : null;
   if (r && !isErr(r) && c?.tail !== '+C') return { ok: r, all: r.select ? find(r.eq, r.select)! : r.eq, ...none };
@@ -199,6 +205,14 @@ export function readWriteIn(this: App): NonNullable<WriteIn['now']> {
   const more = c ?? restOf(piece, text, here);
   if (more) { const s = as(more.filled.form); if (!isErr(s)) return { ok: s, all: more.filled.form, values: more.filled.values, names: more.filled.names, put: more.filled.put, tail: more.tail }; }
   return { no: full && 'error' in full ? full.error : at ?? (r && isErr(r) ? r.error : 'That is not equal to it.') };
+}
+/** the piece as what is written, by one of the facts: x + 1/x as 3 */
+export function knownBy(this: App, piece: Node, text: string): Pick<Written, 'ok' | 'all' | 'since'> | null {
+  const facts = this.facts(), form = (() => { try { return parseExpr(text); } catch { return null; } })();
+  const r = form && facts.length ? worthBy(this.eq, piece.id, form, facts.map(f => f.eq)) : null;
+  if (!r) return null;
+  const { at, eq } = facts[r.of];
+  return { ok: { ...r.step, given: [{ at, eq }] }, all: find(r.step.eq, piece.id)!, since: toText(eq) };
 }
 /** letters that stand nowhere in the line: they are to be found, A/(x − 1) + B/(x + 1) */
 function newLetters(text: string, here: string[]): boolean {
@@ -219,7 +233,7 @@ export function showWriteIn(this: App, asked = false) {
     this.fitWriteIn();
     play();
   }
-  const says = is?.named ? [toText(is.named.def)] : is ? is.values.flatMap((v, i) => (is.names[i] ? [`${is.names[i]} = ${toText(v)}`] : [])) : asked && now && 'no' in now && now.no ? [now.no] : [];
+  const says = is?.named ? [toText(is.named.def)] : is?.since ? [is.since] : is ? is.values.flatMap((v, i) => (is.names[i] ? [`${is.names[i]} = ${toText(v)}`] : [])) : asked && now && 'no' in now && now.no ? [now.no] : [];
   note.classList.toggle('no', !is);
   if (note.dataset.says !== says.join('|')) { note.dataset.says = says.join('|'); note.replaceChildren(...says.map(t => { const s = document.createElement('span'); s.append(mathLabel(t)); return s; })); }
   note.hidden = !says.length;

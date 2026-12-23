@@ -125,6 +125,7 @@ export const tests = {
     const { load, key, until, p, assert } = h, hints = () => p.locator('#hints').innerText();
     await load('int 2x cos(x^2) dx');
     await dig(h, 'x');
+    await h.wait(300); // (what the bar can do with an ∫ on the line follows the aim)
     assert(/⇧→→/.test(await hints()), `the bar says how far it is to the d: ${await hints()}`);
     await key('Shift+ArrowRight', 'Shift+ArrowRight');
     await until(s => s.eq === '∫ cos(x^2) d(x^2)' && s.aim === 'd(x^2)', '2x dx is d(x²), and the aim is on it');
@@ -163,12 +164,11 @@ export const tests = {
     const { load, key, hold, until, p, assert } = h;
     await load('int x e^x dx');
     await dig(h, '∫ xe^x dx');
-    // (yours to say with b; what a book would try is in Ideas, the last tab)
-    await key('c'); await key('ArrowLeft', 'ArrowLeft');
+    await key('c');
     const names = await p.evaluate(() => [...document.querySelectorAll('#forms .form-name, #forms .chip')].map(e => { const c = e.cloneNode(true); c.querySelectorAll('.mlabel').forEach(m => m.replaceWith(m.dataset.text)); return c.textContent; }).join(' | '));
     assert(names.includes('u = x') && names.includes('u = e^x'), `both choices of u: ${names}`);
     await key('Escape');
-    await hold('c', 'b'); await key('Enter');
+    await hold('c', 'b');
     await until(s => s.eq === 'xe^x − ∫ e^x dx', 'by parts with u = x');
   },
 

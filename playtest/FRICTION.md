@@ -30,3 +30,25 @@ By hand: `f q`, `d`, `⇧←`, `⇧→`, `Tab p`, `b` Enter, `C p`, `C u`, `⇧�
 | `s` with √π aimed did nothing for √(I²) beside it | s only looked at the aimed piece | it goes on to what holds the piece, then the line |
 | `× #2`: "Equations can be added or subtracted" | only elimination was there | two equations multiply (and divide) side by side |
 | 60 to 140 ms on the keys of an ∫∫ | the bar at the bottom tried every move before the line was drawn | the bar follows the line |
+| a message stays through the steps after it | it had its own time, whatever you did | a new step ends what was said about the one before |
+| `⇧↑` once more, with every sign open: a lecture on what ⇧↑ lifts | the message was about the key, not the piece | "Nothing in here opens up any further. s tidies it." |
+
+## Fourteen problems of a calculus course and a contest, by hand (2026-12-23)
+
+∫ √(1 − x²) dx · ∫₀¹ (x² − 1)/ln x dx · ∫∫ over a quarter disk · ∫ x sin x dx · ∫₀^∞ sin x/x dx · ∫ x √(x + 1) dx · Σ 1/(n(n + 1)) ·
+lim (1 + 1/n)ⁿ · lim (eˣ − 1 − x)/x² · x + 1/x = 3, find x³ + 1/x³ · y′ = y(1 − y) · y″ − 3y′ + 2y = 0 · x² + 6x + 5 = 0 · a 2 by 2 matrix.
+
+| What annoyed | Why | Now |
+|---|---|---|
+| C on ∫₀^∞ sin x/x dx: 69 seconds | the square of it was worked out in the plane before anyone looked whether that helps | looked at first (it has to go by x² + y² alone); and any integral stops at a million values |
+| C on lim Σ …: a third of a second | n was tried as 1/u, though it counts the terms | a letter that counts stays a whole number |
+| (x + 1/x)³ multiplied out: x³ + 2x + 1/x + (x² + 1 + (x + 1/x)/x)/x | a sum over a letter was left as it came, only one over a number was split | split like any other: x³ + 3x + 3/x + 1/x³ |
+| 1/(xy) + 1/(yx) stayed two terms | the bottom was compared as written | the order below doesn't matter |
+| x + 1/x = 3, cubed: no way to say that 3x + 3/x is 9 | a line knew the other equations, not its own first line | it does: `?` and 9 ("x + 1/x = 3" stands beside it), Tab and its number, or `;` |
+| L'Hôpital on (1/u) ln(1 + u): "needs a fraction" | the fraction was one of two factors | it is read as ln(1 + u)/u, and written so |
+| `⇧↑` on a limit L'Hôpital left: "work out the derivatives first" | it named what to do instead of doing it | it opens the d/dx inside |
+| ∫ of 1/4 − 0 over θ came apart into two integrals | a sum was always split | a sum with no θ in it comes out whole |
+| θ/2 + sin(2θ)/4 + C: C offered ∂/∂C, a gradient, a mixed derivative | + C counted as a letter that moves | it stays what it is, so there is one variable |
+| the aim was on e^(…), not on the limit left to do | nothing said which piece comes next | the limit is aimed |
+| s on a telescoping sum written out folds it up again | asked for on 11-28: written-out terms are a pattern, not numbers to add | left as it is: `C o` crosses out what cancels |
+| Tab on sin(2 sin⁻¹ x) has "double angle" with no key | one of many trig forms, by number | open: say it as √ and x in one step |

@@ -344,7 +344,8 @@ class Parser {
       this.i++;
       const t = this.term();
       // x − (y + 1) stays as typed: a group taken away keeps its brackets
-      terms.push(minus ? (t.k === 'add' ? neg(t) : negate(t)) : t);
+      // (1 − 0 is not 1 + 0: what is written stays)
+      terms.push(minus ? (t.k === 'add' || (t.k === 'num' && t.v === 0) ? neg(t) : negate(t)) : t);
     }
     return terms.length === 1 ? terms[0] : add(terms);
   }

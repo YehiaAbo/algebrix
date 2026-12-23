@@ -53,14 +53,16 @@ function around(n: Node, A: Node, id: string, hits: string[][]): Node {
   return kids.length ? withChildren(n, kids.map(c => around(c, A, id, hits))) : n;
 }
 
+/** the ways it goes in: the longer way of saying it for the other, x + y for 7, x² + 1 for u, never 7 for x + y */
+const ways = (fact: Eq): [Node, Node][] => ([[fact.lhs, fact.rhs], [fact.rhs, fact.lhs]] as [Node, Node][])
+  .filter(([A, B]) => letters(A).length > 0 && !letters(A).some(s => letters(B).includes(s)) && (letters(B).length > 0 || Number.isFinite(evaluate(B, {}))));
+
 /** where the fact is written in the aimed piece (or the line): the side that goes (A) and what comes for
  *  it (B), the line with holes for A, and the pieces each hole took. Null when it isn't there */
 export function givenAt(e: Eq, sel: string | null, fact: Eq): { B: Node; A: Node; at: Node; gone: Node; hits: string[][] } | null {
   if (!isFact(fact)) return null;
   const at = (sel && sel !== 'eq' ? find(e, sel) : null) ?? e;
-  // the longer way of saying it goes: x + y for 7, x² + 1 for u, never 7 for x + y
-  for (const [A, B] of [[fact.lhs, fact.rhs], [fact.rhs, fact.lhs]]) {
-    if (!letters(A).length || letters(A).some(s => letters(B).includes(s)) || !(letters(B).length || Number.isFinite(evaluate(B, {})))) continue;
+  for (const [A, B] of ways(fact)) {
     const hits: string[][] = [], gone = around(at, A, shape(A), hits);
     if (hits.length) return { A, B, at, gone, hits };
   }
@@ -166,6 +168,23 @@ function built(terms: { e: number[]; c: [number, number] }[], pieces: Node[]): N
     return p < 0 ? neg(t) : t;
   });
   return made.length === 1 ? made[0] : add(made);
+}
+
+/** the piece at id as something it is only because of a fact: 3 for x + 1/x, or 18 for x³ + 1/x³, once x + 1/x = 3 is
+ *  said. The step, and which fact; null when none of them makes it so */
+export function worthBy(e: Eq, id: string, form: Node, facts: Eq[]): { step: Checked; of: number } | null {
+  const P = find(e, id);
+  if (!P || !plain(P) || !plain(form)) return null;
+  for (const [i, f] of facts.entries()) for (const [A, B] of isFact(f) ? ways(f) : []) {
+    if (A.k === 'sym' || !letters(P).every(v => letters(A).includes(v) || letters(form).includes(v))) continue;
+    const W = shape(P) === shape(A) ? P : writeWith(P, [A]), at = W && around(W, A, shape(A), []);
+    if (!at || !symbols(at).includes(HOLE)) continue;
+    // (the piece with A in the holes, and what is written with B there)
+    const v = (n: Node, env: Record<string, number>) => evaluate(at, { ...env, [HOLE]: evaluate(n, env) }), to = { ...fresh(form), id: P.id };
+    const r = checked(e, { eq: replace(e, P.id, to) as Eq, label: `${toText(form)}, since ${toText(f)}`, rule: 'use a given', hints: newHints(), factor: () => 1, select: P.id, check: env => [[evaluate(P, env), v(A, env)], [evaluate(form, env), v(B, env)]] });
+    if (!isErr(r)) return { step: r, of: i };
+  }
+  return null;
 }
 
 /* ---------- what can be done now ---------- */

@@ -9,6 +9,7 @@ import { intStep, plugBounds, quick } from './integrate';
 import { toText } from './print';
 import { plugIn } from './limits';
 import { derivStep } from './calcmoves';
+import { dependsOn } from './calculus';
 
 const holdsDots = (n: Node) => (n.k === 'add' || n.k === 'mul') && (n.k === 'add' ? n.terms : n.factors).some(t => t.k === 'sum' && t.dots);
 const isInf = (n: Node | undefined) => !!n && n.k === 'sym' && n.name === '∞';
@@ -40,6 +41,8 @@ export function nextSign(node: Node): Int | Deriv | Lim | At | null {
   let t = first(node, ['int', 'deriv', 'lim']) ?? first(node, ['at']);
   // (∫ of a derivative is read off as it stands)
   while (t?.k === 'int') { const inside = first(t.arg, ['int']) ?? first(t.arg, ['at']) ?? first(t.arg, ['lim']) ?? (t.arg.k === 'deriv' ? null : first(t.arg, ['deriv'])); if (!inside) break; t = inside; }
+  // (a limit of a derivative, as L'Hôpital leaves it: the derivative first)
+  if (t?.k === 'lim') t = first(t.arg, ['deriv']) ?? t;
   return t as Int | Deriv | Lim | At | null;
 }
 
@@ -58,13 +61,14 @@ export function opensAs(e: Eq, sel: string | null): string | null {
   if (n.k === 'sum') return 'written out';
   if (n.k === 'at') return 'the bounds go in';
   if (n.k === 'lim') return `${n.v} is ${toText(n.to)}`;
-  if (n.arg.k === 'add') return n.k === 'int' ? 'one ∫ for each term' : 'one d/dx for each term';
+  if (n.arg.k === 'add' && !(n.k === 'int' && !dependsOn(n.arg, n.v))) return n.k === 'int' ? 'one ∫ for each term' : 'one d/dx for each term';
   return n.k === 'deriv' ? 'one rule of it' : n.k === 'int' ? quick(n.arg, n.v)?.label ?? null : null;
 }
 
 /** one rule, nothing more: over a sum it only splits (sum rule); otherwise the rule C plays */
 function pureRule(e: Eq, T: Int | Deriv): CheckedResult {
-  if (T.arg.k === 'add') {
+  // (nothing in it moves with θ: it comes out whole, 1/4 − 0 of it for every θ)
+  if (T.arg.k === 'add' && (T.k !== 'int' || dependsOn(T.arg, T.v))) {
     const parts = T.arg.terms.map(t => (T.k === 'int' ? int(T.v, cloneFresh(t), T.lo && cloneFresh(T.lo), T.hi && cloneFresh(T.hi)) : (T.partial ? partial : deriv)(T.v, cloneFresh(t), T.dep)));
     const label = T.k === 'int' ? 'split over +: ∫(f + g) = ∫f + ∫g' : 'sum rule: (f + g)′ = f′ + g′';
     return checked(e, { eq: replace(e, T.id, add(parts)) as Eq, label, hints: newHints(), factor: () => 1, select: null, rule: 'sum rule' });

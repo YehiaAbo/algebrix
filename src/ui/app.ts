@@ -896,7 +896,8 @@ export class App {
     if (!offered && (this.sel || isSetEq(this.eq))) {
       const r = applyMove('simplify', this.eq, this.sel);
       if (!isErr(r)) return this.apply(r, 1.2);
-      // nothing to tidy in the piece itself: what holds it, a level at a time, then the line
+      // nothing to tidy in the piece itself: what the dashed box offers, else what holds it, a level at a time, then the line
+      if (this.spot) return this.apply(this.spot.move, 1.2);
       const path = (this.sel && this.sel !== 'eq' && findPath(this.eq, this.sel)) || [];
       for (const id of [...path.slice(1, -1).reverse().map(n => n.id), 'eq']) {
         const q = applyMove('simplify', this.eq, id);

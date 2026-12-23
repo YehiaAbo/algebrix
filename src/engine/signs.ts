@@ -27,7 +27,7 @@ export interface Ground { f: Node; v: string; vs: string[]; gap?: true; called?:
 export function groundOf(e: Eq, aimed: string | null = null): Ground | null {
   const of = (f: Node, gap?: true): Ground | null => {
     if (['vec', 'mat', 'set', 'grad'].includes(f.k)) return null;
-    const vs = varOrder(unknowns(f).filter(w => dependsOn(f, w) && !longName(w) && !isDiff(w) && !/[′″‴]$|^□$/.test(w)));
+    const vs = varOrder(unknowns(f).filter(w => dependsOn(f, w) && !longName(w) && !isDiff(w) && !/[′″‴]$|^□$/.test(w))).filter((w, _, all) => !/^C(_\d+)?$/.test(w) || all.every(u => /^C(_\d+)?$/.test(u)));
     if (!vs.length || vs.some(w => !free(f, w))) return null;
     const v = aimed && vs.includes(aimed) ? aimed : ['x', 't', 'θ'].find(w => vs.includes(w)) ?? vs[0];
     return { f, v, vs, ...(gap ? { gap } : {}) };

@@ -582,7 +582,8 @@ export function definitionForm(e: Eq, sel: string | null): Checked | null {
 export function calcVars(e: Eq): string[] {
   const body = bodyOf(e) ?? e.lhs;
   if (relOf(e) === '=') return surfaceOf(e)?.vs ?? varOrder(symbols(body));
-  return varOrder(unknowns(body).filter(v => !v.endsWith('′') && v !== 'λ' && !longName(v)));
+  const vs = varOrder(unknowns(body).filter(v => !v.endsWith('′') && v !== 'λ' && !longName(v))), moving = vs.filter(v => !/^C(_\d+)?$/.test(v));
+  return moving.length ? moving : vs; // (θ/2 + C: C stays what it is)
 }
 
 /** what is worked on: the expression, the function's rule, or the height of z = f(x, y) */

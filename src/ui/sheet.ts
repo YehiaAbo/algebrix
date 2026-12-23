@@ -1,7 +1,8 @@
 // The work as data: the equations on the sheet, each with its steps and where you are in
 // them. No drawing and no sound here, so the rules (undo skips automatic tidy steps,
 // conditions add up, nine equations at most, nothing you tried is lost) are unit-tested on their own.
-import { Eq, symbols, isIneq, key } from '../engine/ast';
+import { Eq, symbols, isIneq, key, relOf } from '../engine/ast';
+import { hasCalc } from '../engine/calcmoves';
 import { solveInequality } from '../engine/inequality';
 import { direction, Checked, solvedFor } from '../engine/moves';
 import { Link, Slot, Step } from './shared';
@@ -15,10 +16,13 @@ export const MAX_EQUATIONS = 9;
 /** the equation a case came out of (itself, when it isn't a case) */
 export const homeOf = (s: Sheet, of: Slot): Slot => (of.origin && of.from ? s.slots.find(h => h.uid === of.from!.slot) : null) ?? of;
 
+/** the line this one began with, once you are past it: it still holds (x + 1/x = 3, cubed, and put to use in what comes) */
+export const firstLine = (s: Sheet): Eq | null => { const o = s.slots[s.cur], e = o && !o.focus && o.at > 0 ? o.steps[0].eq : null; return e && relOf(e) === '=' && !hasCalc(e) && key(e) !== key(eqOf(s, s.cur)) ? e : null; };
+
 /** the other equations on the sheet, as facts about the one you are on: not another case of it (that is
- *  an alternative), nor a piece taken aside */
+ *  an alternative), nor a piece taken aside; and the line it began with */
 export const sheetFacts = (s: Sheet): { at: string; eq: Eq; slot: number }[] =>
-  s.slots.flatMap((o, j) => (j === s.cur || o.focus || !o.uid || areCases(s, s.cur, j) ? [] : [{ at: o.uid, eq: eqOf(s, j), slot: j }]));
+  s.slots.flatMap((o, j) => (j === s.cur ? [firstLine(s)].flatMap(e => (e && o.uid ? [{ at: `${o.uid}:start`, eq: e, slot: j }] : [])) : o.focus || !o.uid || areCases(s, s.cur, j) ? [] : [{ at: o.uid, eq: eqOf(s, j), slot: j }]));
 
 export const eqOf = (s: Sheet, i: number): Eq => { const sl = s.slots[i]; return sl.steps[sl.at].eq; };
 

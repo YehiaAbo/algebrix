@@ -66,8 +66,8 @@ export function signKey(n: Node): string {
 /** turn: −1 where mkey has its cross product the other way round (𝐯 × 𝐮 under 𝐮 × 𝐯) */
 export interface TermInfo { coef: Rat; mono: Node[]; mkey: string; turn: 1 | -1 }
 
-/** a factor's key, the same for 𝐚·𝐜 and 𝐜·𝐚 */
-export const alike = (f: Node): string => (f.k === 'mul' ? f.factors.map(key).sort().join('*') : key(f));
+/** a factor's key, the same for 𝐚·𝐜 and 𝐜·𝐚, and for 1/(xy) and 1/(yx) */
+export const alike = (f: Node): string => (f.k === 'mul' ? f.factors.map(key).sort().join('*') : f.k === 'frac' ? `${alike(f.num)}/${alike(f.den)}` : key(f));
 
 /** View a term as coefficient × monomial (the non-numeric factors). */
 export function termInfo(n: Node): TermInfo {

@@ -304,8 +304,10 @@ const productPower = (n: Node) => n.k === 'pow' && n.base.k === 'mul' && n.base.
 
 export const hasExpandable = (n: Node) => findExpandable(n) !== null;
 
-/** a sum over a number standing as a term of a sum: x + (1 + 2x)/2 */
-const sumOver = (n: Node): Node | null => (n.k === 'add' ? n.terms.find(t => t.k === 'frac' && t.num.k === 'add' && t.den.k === 'num') ?? null : null);
+/** the sums over a single thing standing as a term of a sum: x + (1 + 2x)/2, x² + 1 + (x + 1/x)/x (not over a sum: that is
+ *  a fraction of its own) */
+const sumsOver = (n: Node): Node[] => [...(n.k === 'add' ? n.terms.filter(t => t.k === 'frac' && t.num.k === 'add' && !holds(t.den, 'add')) : []), ...children(n).flatMap(sumsOver)];
+const holds = (n: Node, k: Node['k']): boolean => n.k === k || children(n).some(c => holds(c, k));
 
 /** (a + b)⁷ to (a + b)¹², which only multiplying everything out opens */
 function highPower(n: Node): (Node & { k: 'pow' }) | null {
@@ -334,10 +336,10 @@ function binomial({ terms: [a, b] }: Add, k: number): Node {
 /** Multiply everything out and collect like terms. */
 export function expandAll(n: Node, h: Hints): Node {
   let cur = n;
-  // ½(1 + 2x) that multiplying out leaves is taken apart as well; one that was there to begin with stays
-  const whole = !sumOver(n);
+  // ½(1 + 2x) and (x + 1/x)/x that multiplying out leaves are taken apart as well; one that was there to begin with stays
+  const had = new Set(sumsOver(n).map(key));
   for (let i = 0; i < 80; i++) {
-    const t = findExpandable(cur) ?? highPower(cur) ?? (whole && i ? sumOver(cur) : null);
+    const t = findExpandable(cur) ?? highPower(cur) ?? (i ? sumsOver(cur).find(f => !had.has(key(f))) : null);
     if (!t) break;
     let rep = openCross(t) ?? putIn(t, h);
     if (rep) { /* a cross product opened, or a number put into a vector */ }

@@ -11,6 +11,7 @@ import { partialFractions } from './polytools';
 import { ratNode } from './integrate';
 import { rationalizeTop } from './surds';
 import { reduced } from './multipoly';
+import { isNum } from './small';
 import { riemann } from './swaps';
 import { telescoping } from './sums';
 import { toText } from './print';
@@ -350,13 +351,20 @@ function oneSided(L: Lim, env: Env, a: number): string | null {
   return only ? `${toText(L.arg).replace(/sqrt\(/g, '√(')} only exists to the ${only > 0 ? 'right' : 'left'} of ${L.v} = ${toText(L.to)}, so the limit can only come from that side: lim_(${L.v}→${toText(L.to)}${only > 0 ? '+' : '−'}).` : null;
 }
 
+/** (1/u) ln(1 + u) is ln(1 + u)/u: a product with a fraction in it, as the one fraction it is */
+function oneFraction(n: Node): Node {
+  if (n.k !== 'mul' || !n.factors.some(f => f.k === 'frac')) return n;
+  const all = (ns: Node[]) => { const fs = ns.flatMap(f => (f.k === 'mul' ? f.factors : [f])).filter(f => !isNum(f, 1)); return fs.length > 1 ? mul(fs) : fs[0] ?? num(1); };
+  return frac(all(n.factors.map(f => (f.k === 'frac' ? f.num : f))), all(n.factors.flatMap(f => (f.k === 'frac' ? [f.den] : []))));
+}
+
 /** C + l: 0/0 or ∞/∞ becomes the limit of the derivatives' quotient */
 export function lhopital(e: Eq, sel: string | null): CheckedResult {
   const L = limTarget(e, sel);
   if (!L) return { error: 'No limit here.' };
   if (L.v.includes(',')) return { error: "L'Hôpital is for one letter. With two, try paths (C + p), or polar form." };
   // −f/g, (f/g)/2: the minus and the number wait outside
-  const { core: f, wrap } = peelConst(L.arg, L.v);
+  const { core, wrap } = peelConst(L.arg, L.v), f = oneFraction(core);
   if (f.k !== 'frac') return { error: "L'Hôpital needs a fraction. Make it one first (Tab + c)." };
   const env = sampleEnv(L);
   // ±∞ from the two sides (1/x at 0) still counts as ∞
@@ -395,8 +403,8 @@ export function expLog(e: Eq, sel: string | null): CheckedResult {
   const t = tends(L), b = t(L.arg.base), x = Math.abs(t(L.arg.exp)) || t(fn('abs', fresh(L.arg.exp)));
   const form = near(b, 1) && huge(x) ? '1^∞' : near(b, 0) && near(x, 0) ? '0⁰' : huge(b) && near(x, 0) ? '∞⁰' : null;
   if (!form) return { error: 'Only for 1^∞, 0⁰ or ∞⁰.' };
-  const next = pow(sym('e'), lim(L.v, fresh(L.to), mul([fresh(L.arg.exp), fn('ln', fresh(L.arg.base))]), L.side));
-  return checked(e, { eq: replace(e, L.id, next), label: `${form}: the power comes down, since f^g = e^(g ln(f))`, hints: newHints(), factor: one, select: null, rule: 'limit of a power' });
+  const left = lim(L.v, fresh(L.to), oneFraction(mul([fresh(L.arg.exp), fn('ln', fresh(L.arg.base))])), L.side), next = pow(sym('e'), left);
+  return checked(e, { eq: replace(e, L.id, next), label: `${form}: the power comes down, since f^g = e^(g ln(f))`, hints: newHints(), factor: one, select: left.id, rule: 'limit of a power' });
 }
 
 /** 0·∞: one factor goes underneath as 1/it, so L'Hôpital can take the 0/0 */

@@ -16,7 +16,8 @@ import { $, Tech, Hub, escapeHtml, varHtml } from './shared';
 import { fitting, keysOf } from '../engine/letters';
 import { solvable } from '../engine/leibniz';
 import type { Form } from '../engine/forms';
-import { areCases } from './sheet';
+import { areCases, firstLine } from './sheet';
+import { useGiven } from '../engine/givens';
 import { appearsIn } from '../engine/general';
 import { CALC_GROUPS } from './calc';
 import { Lens } from './lens';
@@ -89,6 +90,9 @@ export function techniques(this: App): Tech[] {
   // any piece times A/A: e⁻ˣ on top and below, a conjugate, a missing factor
   if (aimed) out.push({ key: 'm', label: 'multiply by 1…', ok: true, run: () => this.openOne() });
   this.slots.forEach((_, j) => {
+    // the line this one began with, where a side of it is written: x + 1/x is 3 all the way down
+    const began = j === this.cur ? firstLine(this) : null, back = began && useGiven(eq, this.sel, began);
+    if (began && back && !isErr(back)) out.push({ key: String(j + 1), label: `sub in ${toText(began)}, its first line`, ok: true, move: back, run: () => { const e = firstLine(this); if (e) this.apply(useGiven(this.eq, this.sel, e), 1.2); } });
     if (j === this.cur || this.slots[j].focus || this.slot?.focus) return;
     // a shared letter, a letter an integral here runs over, or a side of it written here (I(0) = 0)
     const shares = appearsIn(eq, this.eqOf(j));

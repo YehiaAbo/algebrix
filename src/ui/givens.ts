@@ -120,7 +120,7 @@ export function takeGiven(this: App, m: GivenMove, all: Fact[]) {
   const of = m.facts.map(i => all[i]), was = this.eq;
   // the given itself flies in, to every place it is written; a line written with some of them has them glow
   if (m.kind === 'use' && of[0].slot === undefined) this.flyGiven(of[0], (givenAt(was, this.sel, of[0].eq) ?? givenAt(was, null, of[0].eq))?.hits ?? []);
-  if (m.kind === 'use' && of[0].slot !== undefined) this.flyFrom(of[0].slot);
+  if (m.kind === 'use' && of[0].slot !== undefined && of[0].slot !== this.cur) this.flyFrom(of[0].slot);
   if (m.kind === 'write') for (const f of of) this.chipOf(f)?.animate([{ transform: 'none', boxShadow: '0 0 0 0 var(--copy)' }, { transform: 'translateY(-3px)', boxShadow: '0 0 0 2px var(--copy)' }, { transform: 'none', boxShadow: '0 0 0 0 transparent' }], { duration: ms(520), easing: SMOOTH });
   this.apply({ ...m.step, given: of.map(({ at, eq }) => ({ at, eq })) }, m.kind === 'use' ? 1.25 : 0.9);
 }
